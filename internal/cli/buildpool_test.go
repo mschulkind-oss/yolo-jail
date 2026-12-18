@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -949,4 +950,49 @@ func TestBuildPoolMultiBuildModeMatrix(t *testing.T) {
 			t.Errorf("tiny-height run missing final summary:\n%s", log)
 		}
 	})
+}
+
+// A KEY WHOSE PATCH SERIES MAY REFUSE THE LAUNCH SETTLES BEFORE ANY OTHER KEY BUILDS (XB-D66): a
+// settler discovering a fresh conflict slowly holds the one build slot while an independent key is
+// ready. The independent key waits at the barrier, so when the conflict refuses, it never builds.
+// Without the barrier the second slot is free, and the independent key builds during the walk.
+func TestAnIndependentBuildWaitsForAFreshConflictToSettle(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 2, &run.ActInterrupt{})
+	var independentBuilt bool
+	var mu sync.Mutex
+	pool.addSettlingFork(packload.Fork{Bin: "patched"}, func(it *poolItem) { // the slow walk, under the slot
+		release, ok := it.build()
+		if !ok {
+			t.Error("the settler was refused its own slot")
+			return
+		}
+		defer release()
+		// Event-driven: the walk's conflict is found once the independent key has reached its build.
+		for {
+			pool.mu.Lock()
+			reached := pool.items[1].note != "" || pool.items[1].phase == "building" || pool.items[1].ended
+			pool.mu.Unlock()
+			if reached {
+				break
+			}
+			runtime.Gosched()
+		}
+		pool.failFast() // the fresh conflict refuses the launch
+	})
+	pool.add("independent", func(it *poolItem) { // ready, with a free slot
+		if release, ok := it.build(); ok {
+			release()
+			mu.Lock()
+			independentBuilt = true
+			mu.Unlock()
+		}
+	})
+	pool.run()
+	mu.Lock()
+	defer mu.Unlock()
+	if independentBuilt {
+		t.Error("an independent build started while another key's fresh patch conflict was still being discovered")
+	}
 }

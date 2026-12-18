@@ -1697,6 +1697,7 @@ func (a *advance) run() advanceResult {
 	defer release()
 	a.slotHeld = true
 	w := a.walk(list, base == baseNone)
+	a.o.slot.settle() // the walk found this key's applicability; the barrier may open (XB-D66)
 	if a.interrupted() {
 		return a.finish(nil, forkBuild{}, 0, nil, "")
 	}

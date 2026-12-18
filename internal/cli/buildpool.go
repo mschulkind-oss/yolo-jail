@@ -72,6 +72,13 @@ type buildPool struct {
 	refusing     chan struct{}
 	refusingOnce sync.Once
 
+	// settling counts the settler keys (addSettlingFork) whose patch-series applicability is not yet
+	// settled; settledCh closes once none is, and every other key waits on it before a build slot
+	// (XB-D66). settledOpen says it has closed. Under mu, except settling, which is set before run.
+	settling    int
+	settledCh   chan struct{}
+	settledOpen bool
+
 	mu         sync.Mutex
 	ctx        context.Context
 	panel      *progress.Panel
@@ -94,6 +101,9 @@ type poolItem struct {
 	preResolved bool
 	work        func(it *poolItem)
 
+	settler    bool // a key whose patch series may refuse the launch (XB-D66)
+	settleOnce sync.Once
+
 	buf            keyBuffer           // the key's lines (out and errw both), printed in declaration order
 	phase          string              // "checking", "building" or "", under pool.mu
 	note           string              // what a building key waits for, under pool.mu
@@ -115,7 +125,7 @@ func newBuildPool(w io.Writer, cfg progress.Config, color bool, workspace, rt st
 		maxBuilds = buildSlots(rt)
 	}
 	p := &buildPool{w: w, cfg: cfg, color: color, checks: newFIFOSem(maxChecks), builds: newFIFOSem(maxBuilds),
-		act: act, ctx: context.Background(), refusing: make(chan struct{})}
+		act: act, ctx: context.Background(), refusing: make(chan struct{}), settledCh: make(chan struct{})}
 	p.report = newBuildReport(workspace, rt, w, color)
 	return p
 }
@@ -157,6 +167,67 @@ func (p *buildPool) addReusedFork(f packload.Fork) {
 		preResolved: true,
 		ended:       true,
 	})
+}
+
+// addSettlingFork appends a patched fork whose patch series may refuse the launch. Until its work
+// settles (after its walk, or on any exit), every other key waits before its build slot (XB-D66). With
+// a patch-refusal hatch set nothing refuses, so it is an ordinary fork.
+func (p *buildPool) addSettlingFork(f packload.Fork, work func(it *poolItem)) {
+	if patchRefusalBypassed() {
+		p.addFork(f, work)
+		return
+	}
+	p.addFork(f, func(it *poolItem) {
+		defer it.settle()
+		work(it)
+	})
+	p.items[len(p.items)-1].settler = true
+	p.settling++
+}
+
+// openSettledLocked opens the settle barrier once no settler is pending. Call with mu held.
+func (p *buildPool) openSettledLocked() {
+	if p.settling == 0 && !p.settledOpen {
+		p.settledOpen = true
+		close(p.settledCh)
+	}
+}
+
+// settle records that this settler's patch-series applicability is known. Safe on a nil item, a
+// non-settler, and any number of calls.
+func (it *poolItem) settle() {
+	if it == nil || !it.settler {
+		return
+	}
+	it.settleOnce.Do(func() {
+		p := it.pool
+		p.mu.Lock()
+		p.settling--
+		p.openSettledLocked()
+		p.mu.Unlock()
+	})
+}
+
+// awaitSettled waits, holding no slot, until every settler has settled, or the pool starts refusing,
+// or ctx ends. It reports whether the wait ended with the barrier open.
+func (it *poolItem) awaitSettled(ctx context.Context) bool {
+	p := it.pool
+	p.mu.Lock()
+	open, ch := p.settledOpen, p.settledCh
+	p.mu.Unlock()
+	if open {
+		return true
+	}
+	it.setNote("waits for the other keys' patch series to settle", true)
+	defer it.setNote("", false)
+	select {
+	case <-ch:
+		return true
+	case <-p.refusing:
+		return false
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // resolveShortNames disambiguates only colliding ShortLabel() items in the pool (BUI-D1):
@@ -280,6 +351,7 @@ func (p *buildPool) runUnder(ctx context.Context) {
 	p.resolveShortNames()
 	p.mu.Lock()
 	p.ctx = ctx
+	p.openSettledLocked() // a pool with no settler opens the barrier at once
 	p.coalescer = packsrc.NewCheckCoalescer(ctx)
 	panel := p.cfg.StartPanel(p.w)
 	p.panel = panel
@@ -591,6 +663,9 @@ func (it *poolItem) build() (release func(), ok bool) {
 	if it.pool.isRefusing() {
 		return func() {}, false
 	}
+	if !it.settler && !it.awaitSettled(it.context()) {
+		return func() {}, false
+	}
 	// The wait for a slot also ends when the pool starts refusing (failFast), which cancels nothing
 	// that already runs.
 	ctx, cancel := context.WithCancel(it.context())
@@ -858,7 +933,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 	missing, packTrees := 0, 0
 	for _, p := range req.Pins {
 		if p.Fork.Patched() {
-			pool.addFork(p.Fork, func(it *poolItem) {
+			pool.addSettlingFork(p.Fork, func(it *poolItem) {
 				if req.FreshUpdate {
 					noteSkipPatchesFresh(it.stream(), color, p.Fork)
 					after := req.FreshBoundary[p.Fork.Key()]
