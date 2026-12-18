@@ -3,7 +3,7 @@ title: "Fine-grained per-workspace filtering for external Model Context Protocol
 date: 2026-12-16
 status: accepted
 stage: DECIDED
-next: "Author the companion implementation plan (docs/design/external-tool-filtering-plan.md) covering OQ-EF1 through OQ-EF5 and EF-D1 through EF-D5, then build"
+next: "Author the companion implementation plan (docs/design/external-tool-filtering-plan.md) covering OQ-EF1 through OQ-EF5 and EF-D1 through EF-D7, then build"
 tags: [design, mcp, permissions, service-grants, coworker]
 summary: "How a workspace narrows external Model Context Protocol tools and writes on top of OQ-GS2 default-off service grants using generic allow, ask, and deny rules under a user-scope ceiling, without hardcoding vendor or service names in core; all five owner rulings (OQ-EF1 through OQ-EF5) are settled."
 vantage:
@@ -17,8 +17,10 @@ depends-on:
 # Fine-grained per-workspace filtering for external Model Context Protocol tools and writes
 
 **Status:** 2026-12-18. All five owner rulings ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)) are
-settled; nothing in this document is built yet. Next step is authoring the companion implementation
-plan (`docs/design/external-tool-filtering-plan.md`). The
+settled, and designer decisions [`EF-D6`](#EF-D6) and [`EF-D7`](#EF-D7) fix the unmatched-tool
+verdict and the layer resolution order the plan builds on
+([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)); nothing in this document is built yet. Next step
+is authoring the companion implementation plan (`docs/design/external-tool-filtering-plan.md`). The
 underlying default-off `[auth_services.*]` grant layer from
 [`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2) is shipped in `ReadAuthServices`
 (`internal/config/authservices.go`), `ResolveAuthServiceGrants`
@@ -64,8 +66,8 @@ specific to MCP tools. [§4](#4-architecture-pure-evaluator-effectful-host-shell
 sets the pure and effectful split and failure behavior, and [§6](#6-decision-ledger) holds the five
 owner rulings and designer decisions.
 
-**Needs your ruling:** None. All five owner questions ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5))
-are settled in the [Decision Ledger](#6-decision-ledger).
+**Needs your ruling:** None. Every owner question is settled in the
+[Decision Ledger](#6-decision-ledger).
 
 **Reads with:**
 [`generalized-service-sign-in.md`](generalized-service-sign-in.md#generalized-host-side-service-sign-in-register-once-at-user-scope-grant-per-jail)
@@ -149,7 +151,10 @@ decisions recorded in [§6](#6-decision-ledger).
   accepted 2026-11-17). Untrusted workspace config (`yolo-jail.toml` and `yolo-jail.local.toml`,
   defined by `WorkspaceConfigTOMLName` and `WorkspaceLocalConfigTOMLName` in
   `internal/paths/paths.go`) may never silently widen beyond the user's host-scope ceiling; when
-  both layers supply a rule, the stricter verdict wins (`deny > ask > allow`).
+  both layers supply a rule, the stricter verdict wins (`deny > ask > allow`). A workspace
+  rule loosens only once the host launch approval gate admits it, and never past a matching user
+  rule: for a pack default by the owner's [OQ-EF5](#OQ-EF5) ruling, and for the baseline by
+  designer decision [`EF-D7`](#EF-D7) ([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)).
 - **One verdict vocabulary and approval lifecycle** ([`EF-D4`](#EF-D4), designer decision,
   2026-12-16, reversible by the owner; reusing
   [`scoped-broker-policy.md` §1](scoped-broker-policy.md#1-terms) and
@@ -184,7 +189,8 @@ Two properties of MCP make tool filtering distinct from HTTP routes or command-l
 every MCP tool carries a server-defined `name`, and MCP servers may attach
 `annotations.readOnlyHint` to declare whether a tool mutates external state. Neither signal is
 sufficient on its own (server updates rename tools, and annotations are self-reported), which is
-why [OQ-EF1](#OQ-EF1) leaves the matching model open for the owner.
+why the [OQ-EF1](#OQ-EF1) ruling matches on both, with a missing annotation failing closed as
+`write`.
 
 ## 4. Architecture: pure evaluator, effectful host shell, and failure modes
 
@@ -198,7 +204,8 @@ tool descriptor and returning a verdict (`allow`, `ask`, or `deny`) plus the win
 Evaluate(policyLayers, toolName, annotations) -> (Verdict, MatchedRule)
 ```
 
-Three structural invariants hold regardless of how the open questions are ruled:
+Five structural invariants, fixed by the owner rulings and the designer decisions in
+[§4.4](#44-layer-resolution-order-ef-d6-ef-d7), govern the evaluator:
 
 1. **Matching dimensions and specificity within a layer ([OQ-EF1](#OQ-EF1)):** Rules match on exact
    tool names, globs, and write class (`read` vs. `write`), with exact names taking precedence over
@@ -211,12 +218,18 @@ Three structural invariants hold regardless of how the open questions are ruled:
 3. **Ceiling across layers and pack defaults ([`EF-D1`](#EF-D1), [OQ-EF5](#OQ-EF5)):** The user
    ceiling bounds the resolved verdict. Packs may ship default tool-filter rules (such as write
    holds), and a workspace's `yolo-jail.toml` may tighten any rule or request loosening a pack
-   default at the host launch approval gate, strictly within the user's host ceiling.
+   default at the host launch approval gate, strictly within the user's host ceiling. Designer
+   decision [`EF-D7`](#EF-D7) extends the same gate to loosening the baseline and gives the exact
+   order in [§4.4](#44-layer-resolution-order-ef-d6-ef-d7).
 4. **Unmatched-tool baseline and opt-in strict mode ([OQ-EF2](#OQ-EF2)):** By default, tools on an
-   approved server that match no explicit name or glob rule allow `read` (`readOnlyHint = true`) and
-   require explicit configuration/approval (`ask` or explicit rule) for `write` and unannotated
-   tools. A config option lets an operator disable this read-only escape hatch so every tool —
-   including read-only ones — requires explicit config rules.
+   approved server that no effective config rule governs (no matching user rule, and no workspace
+   rule that applies) allow `read` (`readOnlyHint = true`) and
+   require explicit configuration/approval for `write` and unannotated tools, which the evaluator
+   expresses as an `ask` baseline ([`EF-D6`](#EF-D6)). A config option lets an operator disable
+   this read-only escape hatch (strict mode) so every unmatched tool, including read-only ones, is
+   refused (`deny`) until an effective config rule names it. A pack default is not config, and
+   an unadmitted workspace loosening proposal is not yet effective
+   ([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)).
 5. **List preservation and transport scope ([OQ-EF3](#OQ-EF3)):** By default, the host proxy leaves
    `tools/list` untouched (no rewriting of tool catalogs or descriptions) and enforces rules on
    `tools/call`; an opt-in config option lets an operator strip denied tools from `tools/list`. First
@@ -261,6 +274,106 @@ reversible by the owner):
   copy of the filter policy, never cache a pre-filter `allow` across a tool rename, and never
   silently allow a call when no approver can answer.
 
+### 4.4 Layer resolution order ([`EF-D6`](#EF-D6), [`EF-D7`](#EF-D7))
+
+The owner rulings leave two points a build plan would otherwise guess: the verdict for a tool no
+config rule names, and how the layers combine. Both are settled here as designer decisions
+(2026-12-18) that the owner may overturn.
+
+**Effective config rules, and the fallback.** The [OQ-EF2](#OQ-EF2) ruling sets a default for
+"unmatched" tools, and says that writes, and in strict mode every tool, "require explicit config".
+The design reads *explicit config* as a rule the operator wrote, and separates two roles:
+
+- An **effective config rule** is a rule that actually governs the call. A matching user-scope rule
+  (`~/.config/yolo-jail/config.toml`, host only) is always effective, because user scope is
+  trusted. A matching workspace rule (`yolo-jail.toml` or `yolo-jail.local.toml`) is untrusted, so
+  it is only a **proposal** until it applies: it becomes effective when it tightens the floor `F`,
+  or when the host launch approval gate has admitted it as a loosening (step 3 below). An
+  unadmitted loosening proposal is not effective config. A pack default is not operator config at
+  all and can only tighten ([OQ-EF5](#OQ-EF5)).
+- The **fallback** ([`EF-D6`](#EF-D6)), which this document also calls the baseline, is the
+  [OQ-EF2](#OQ-EF2) default by write class. It plays
+  two parts in the algorithm. With no matching user rule, it is the start `S` against which the
+  floor `F` is built and every workspace proposal is compared (steps 1–3). And it is the verdict
+  that governs a call (tightened by any pack default) whenever no effective config rule applies.
+  Comparing a proposal against the fallback does not make the proposal effective, so the fallback
+  still governs when that proposal is unadmitted.
+
+**The fallback follows the two halves of the [OQ-EF2](#OQ-EF2) ruling ([`EF-D6`](#EF-D6)).**
+
+- **Default mode:** a `read` tool gets `allow`, and a `write` or unannotated tool gets `ask`. The
+  call files a pending request through `internal/brokerstore` (the approval half), and an effective
+  config rule settles it ahead of time (the config half).
+- **Strict mode:** every tool, `read` included, gets `deny`. An approval would let a tool run
+  without the config rule the ruling requires, so strict mode offers no `ask`. The refusal names
+  both ways to add an effective rule: `yolo allow` for a user-scope rule, or `yolo request` for a
+  workspace rule that the host launch approval gate then admits.
+
+**One resolution order ([`EF-D7`](#EF-D7)).** For one tool call, `Evaluate` first picks the winning
+rule inside each layer by the [OQ-EF1](#OQ-EF1) specificity (exact name, then glob, then write
+class; strictest verdict at a tie). Call the winners `U` (user scope), `P` (the stricter of every
+matching pack default) and `W` (workspace). It then works in four steps:
+
+1. **Start `S`.** If `U` matches, `S` is `U`: a user rule is an effective config rule from a
+   trusted scope, so it replaces the fallback. Otherwise `S` is the [`EF-D6`](#EF-D6) fallback,
+   whatever any workspace rule proposes.
+2. **Floor `F`.** `F` is the stricter of `S` and `P` when a pack default matches, else `S`. A pack
+   default only ever tightens, and a user rule never loosens a pack default, because the
+   [`EF-D1`](#EF-D1) stricter-wins rule holds between those two layers. A pack that could loosen
+   would be a widening path that skips the host gate, because a workspace may select shipped packs
+   ([`workspace-packs.md`](../reference/workspace-packs.md)).
+3. **Workspace rule `W`, compared against `F`:**
+   - `W` stricter than `F` is a tightening and applies at once.
+   - `W` looser than `F` is a loosening request. It applies only after the host launch approval
+     gate admits it and records it under `paths.ApprovalsDir()`. An unadmitted request has no
+     effect: the result stays `F`, and launch output and `yolo config check` name the pending
+     request and the step that admits it.
+   - `W` equal to `F`, or no matching `W`, leaves `F`.
+4. **Ceiling.** If `U` matches, the final verdict is the stricter of the step 3 result and `U`
+   ([`EF-D1`](#EF-D1)), so an admitted request never passes a user rule. With no matching user rule,
+   user scope adds nothing beyond the [`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2) grant. An
+   absent ceiling does not mean `deny` here, unlike operation brokers
+   ([`scoped-broker-policy.md` §3.3](scoped-broker-policy.md#33-how-the-two-layers-combine)),
+   because that reading would contradict the [OQ-EF2](#OQ-EF2) ruling that unmatched reads are
+   allowed by default.
+
+**Who authorized each loosening.** Only two things make a verdict looser than the baseline or a
+pack default, and they have different authors:
+
+- A workspace request admitted at the host gate may loosen a **pack default**. This is the owner's
+  [OQ-EF5](#OQ-EF5) ruling.
+- A workspace request admitted at the host gate may loosen the **baseline**, and a matching user
+  rule replaces the baseline outright. Both are this design's [`EF-D7`](#EF-D7), a designer
+  decision the owner may overturn. It follows from the [OQ-EF2](#OQ-EF2) words "explicit config"
+  (an operator rule is what settles a write) and from [`EF-D1`](#EF-D1) (an untrusted workspace
+  rule never widens without the host gate).
+
+A workspace rule is judged against `F` alone, so it is a tightening or a loosening request, never
+both, and no user rule can make an unadmitted request take effect. Worked cases for the plan's
+evaluator tests. The baseline column is the [`EF-D6`](#EF-D6) fallback, which is `S` when no
+user rule matches. A row's final verdict comes from the fallback exactly when it has no matching
+`U` and its `W` is absent or unadmitted:
+
+| Baseline | `P` (pack) | `U` (user) | `W` (workspace) | Admitted? | `F` | Final |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `ask` (write) | `deny` | none | `ask` | no | `deny` | `deny` (an unadmitted request has no effect) |
+| `ask` (write) | `deny` | none | `ask` | yes | `deny` | `ask` |
+| `ask` (write) | `deny` | `allow` | `ask` | no | `deny` | `deny` (a user rule never loosens a pack default) |
+| `ask` (write) | `deny` | `allow` | `ask` | yes | `deny` | `ask` |
+| `ask` (write) | none | `allow` | none | not applicable | `allow` | `allow` (a user rule replaces the baseline) |
+| `ask` (write) | none | `ask` | `allow` | yes | `ask` | `ask` (capped by `U`) |
+| `allow` (read) | none | `deny` | none | not applicable | `deny` | `deny` |
+| `deny` (strict, read) | none | none | `allow` | no | `deny` | `deny` (the refusal names `yolo allow` and `yolo request`) |
+| `deny` (strict, read) | none | none | `allow` | yes | `deny` | `allow` |
+| `deny` (strict, read) | none | `allow` | none | not applicable | `allow` | `allow` (a user rule is the explicit config strict mode asks for) |
+
+The two switches the rulings add combine the same way. Strict mode ([OQ-EF2](#OQ-EF2)) is on when
+either scope turns it on, and a workspace cannot turn off a user-scope strict mode. `tools/list`
+hiding ([OQ-EF3](#OQ-EF3)) is on when either scope turns it on, because it only changes what the
+agent is shown, never what `tools/call` permits. Key spellings belong to the companion plan,
+following the existing `yolo config-ref` conventions and reachable through `yolo allow` (user
+scope) and `yolo request` (workspace scope).
+
 ## 5. What done looks like
 
 Once the settled design is built, an operator can verify the feature by checking five observable
@@ -291,11 +404,13 @@ outcomes:
 | <a id="OQ-EF3"></a>[`OQ-EF3`](#OQ-EF3) | **Owner ruling:** Leave `tools/list` untouched by default (do not rewrite tool catalogs or descriptions; enforce on `tools/call` for remote servers first in v1), and provide an opt-in config option to hide/remove denied tools from `tools/list`. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3), [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4) | Unbuilt |
 | <a id="OQ-EF4"></a>[`OQ-EF4`](#OQ-EF4) | **Owner ruling:** Reuse the exact same established broker lifecycle ([`scoped-broker-policy.md` §5](scoped-broker-policy.md#5-approvals-what-is-bound-what-is-reused)–[§6](scoped-broker-policy.md#6-one-lifecycle-for-every-broker-proposed): hold briefly and leave a pending request in `yolo approve`) with no separate unattended path. | 2026-12-18 | [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4), [§4.3](#43-degenerate-inputs-failure-paths-concurrency-and-forbidden-behavior) | Unbuilt |
 | <a id="OQ-EF5"></a>[`OQ-EF5`](#OQ-EF5) | **Owner ruling:** Option A — packs may ship default tool-filter rules (such as write holds), and repositories may request loosening a pack default at the host launch approval gate, strictly within the user's host ceiling. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt |
-| <a id="EF-D1"></a>`EF-D1` | *Designer decision (reversible by the owner).* User scope is the hard ceiling for external tool filters: workspace rules may tighten verdicts (`allow -> ask -> deny`) and never silently widen beyond the user ceiling; when layers specify conflicting verdicts, the stricter verdict wins (`deny > ask > allow`). | 2026-12-16 | [§2](#2-settled-constraints), [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt |
+| <a id="EF-D1"></a>`EF-D1` | *Designer decision (reversible by the owner).* User scope is the hard ceiling for external tool filters: workspace rules may tighten verdicts (`allow -> ask -> deny`) and never silently widen beyond the user ceiling; when layers specify conflicting verdicts, the stricter verdict wins (`deny > ask > allow`). An admitted workspace request may loosen a pack default (the owner's [OQ-EF5](#OQ-EF5) ruling) or the baseline (designer decision [`EF-D7`](#EF-D7)), never past a matching user rule. | 2026-12-16 | [§2](#2-settled-constraints), [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt |
 | <a id="EF-D2"></a>`EF-D2` | *Designer decision (reversible by the owner).* Declarative `[http_proxy.<name>]` loopholes (covered by route and method ceilings) and `pack-brokers-http` operation brokers (covered by `callbroker` cells) stay outside MCP tool filtering; this design governs MCP `tools/list` and `tools/call` mediation only. | 2026-12-16 | [§3](#3-consumer-scope-and-where-this-gap-lives) | Unbuilt |
 | <a id="EF-D3"></a>`EF-D3` | *Designer decision (reversible by the owner).* One pure, side-effect-free rule evaluator drives `tools/call` gating, opt-in `tools/list` filtering, and `yolo config check`; overlapping globs at one layer resolve to the strictest verdict, and missing or non-boolean `readOnlyHint` annotations fail closed as `write`. | 2026-12-16 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3), [§4.3](#43-degenerate-inputs-failure-paths-concurrency-and-forbidden-behavior) | Unbuilt |
 | <a id="EF-D4"></a>`EF-D4` | *Designer decision (reversible by the owner).* State ownership stays single-writer: the planned host MCP proxy owns JSON-RPC mediation, `internal/brokerstore` owns pending asks and approvals, host-only `yolo allow` owns user ceilings, `yolo request` owns workspace rules, and `paths.ApprovalsDir()` owns host gate records. | 2026-12-16 | [§2](#2-settled-constraints), [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4) | Unbuilt |
 | <a id="EF-D5"></a>`EF-D5` | *Designer decision (reversible by the owner).* Enforcement of `allow`, `ask`, and `deny` decisions lives strictly on the host outside the jail trust boundary; rendered in-jail agent config is never treated as an enforcement mechanism. | 2026-12-16 | [§2](#2-settled-constraints), [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4) | Unbuilt |
+| <a id="EF-D6"></a>`EF-D6` | *Designer decision (reversible by the owner).* The [OQ-EF2](#OQ-EF2) fallback is `allow` for `read` and `ask` for `write` or unannotated tools in default mode, and `deny` for every tool in strict mode, with a refusal naming `yolo allow` and `yolo request`, because an approval would let a tool run without the config rule the ruling requires. The fallback governs a call whenever no effective config rule applies: no matching user rule, and no workspace rule that tightens or has been admitted at the host gate (a pack default is not config). With no matching user rule it is also the start against which workspace proposals are compared, which does not make an unadmitted proposal effective. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3), [§4.4](#44-layer-resolution-order-ef-d6-ef-d7) | Unbuilt |
+| <a id="EF-D7"></a>`EF-D7` | *Designer decision (reversible by the owner).* Layers resolve in four steps: start `S` is a matching user rule, else the baseline; floor `F` is the stricter of `S` and any matching pack default (a user rule never loosens a pack default); a workspace rule judged against `F` applies at once if stricter and only once the host launch approval gate admits it if looser (an unadmitted request has no effect); the result is capped by any matching user rule. The owner's [OQ-EF5](#OQ-EF5) ruling authorizes gated loosening of a pack default; extending the gate to loosening the baseline, and letting a user rule replace the baseline, are this decision's. An absent user rule adds nothing beyond the [`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2) grant. Strict mode and `tools/list` hiding are on when either scope enables them. | 2026-12-18 | [§4.4](#44-layer-resolution-order-ef-d6-ef-d7) | Unbuilt |
 
 ## 7. Queue hand-off
 
@@ -303,17 +418,18 @@ outcomes:
 
 Approving an external Model Context Protocol service for a workspace currently opens every tool on
 that server at once, leaving teams with no way to allow read tools while holding or blocking
-destructive writes. Because five policy and trust-boundary choices (what rules match on, the
-default posture for unnamed tools, host proxy list hiding and transport scope, unattended ask
-handling, and pack-default authority) belong to the owner, implementation tasks cannot be cut yet.
-Once the owner rules on those five open questions, a follow-up design pass must compact the
-rulings into the normative design and produce a concrete companion implementation plan so builders
-never guess.
+destructive writes. The owner has ruled on all five policy and trust-boundary choices (what
+rules match on, the default posture for unnamed tools, host proxy list hiding and transport scope,
+unattended ask handling, and pack-default authority), recorded as [OQ-EF1](#OQ-EF1) through
+[OQ-EF5](#OQ-EF5) in the [Decision Ledger](#6-decision-ledger), and designer decisions
+[`EF-D6`](#EF-D6) and [`EF-D7`](#EF-D7) fix the unmatched-tool verdict and the layer resolution
+order ([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)). Nothing remains for the owner; the work left
+is a concrete companion implementation plan so builders never guess, and a truthful roadmap entry.
 
 **Outcomes:**
 
-- Compact the owner's five rulings into the settled external-tool filtering specification and mark
-  it ready to plan.
+- Confirm the owner's five rulings are compacted into the settled external-tool filtering
+  specification and that it is marked ready to plan (done in the body and ledger as of 2026-12-18).
 - Author a companion implementation plan with ordered tasks covering rule evaluation, host proxy
   enforcement, approval waits, and config verbs.
 - Update the roadmap entry to link the settled design and its build plan.
@@ -322,7 +438,7 @@ never guess.
 
 - **Ref:**
   [this design](#fine-grained-per-workspace-filtering-for-external-model-context-protocol-tools-and-writes)
-  ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5), [`EF-D1`](#EF-D1) through [`EF-D5`](#EF-D5)),
+  ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5), [`EF-D1`](#EF-D1) through [`EF-D7`](#EF-D7)),
   [`generalized-service-sign-in.md`](generalized-service-sign-in.md#generalized-host-side-service-sign-in-register-once-at-user-scope-grant-per-jail),
   [`generic-mcp-elicitation.md`](generic-mcp-elicitation.md#generic-mcp-form-and-url-elicitation-across-host-approvals-and-mcp-proxies),
   and [`item-idea-81b353896c.txt`](../intake/item-idea-81b353896c.txt).
@@ -341,5 +457,5 @@ sh ~/.pi/agent/skills/design-doc/references/status-lines.sh docs/design/external
 <!-- tillr: item id="item-design-external-tool-filtering" seat="design" paths="docs/design/external-tool-filtering.md,docs/design/external-tool-filtering-plan.md,docs/plans/roadmap.md" from="item-idea-81b353896c" prose="2" -->
 
 - **c1:** Compact the owner's rulings on [OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5) into the normative body and [Decision Ledger](#6-decision-ledger) of [this design document](#fine-grained-per-workspace-filtering-for-external-model-context-protocol-tools-and-writes), remove the answered question scaffolds, and set frontmatter `status: accepted` and `stage: DECIDED`.
-- **c2:** Author the new companion implementation plan beside this design with ordered build tasks covering the pure rule evaluator, host MCP proxy enforcement and `ask` lifecycle, user and workspace config schema and editing verbs, and call-site regression tests.
+- **c2:** Author the new companion implementation plan beside this design with ordered build tasks covering the pure rule evaluator (including the [§4.4](#44-layer-resolution-order-ef-d6-ef-d7) resolution order, strict mode, and opt-in `tools/list` hiding), host MCP proxy enforcement and `ask` lifecycle, pack manifest default rules, user and workspace config schema and editing verbs, and call-site regression tests.
 - **c3:** Update [the roadmap](../plans/roadmap.md#v022-remaining-v0221-follow-ups-post-v0220--wave-1) so the external-tool filtering entry links the settled design and companion plan, and verify `vantage-check` passes with zero errors and reports zero open questions on the design document.

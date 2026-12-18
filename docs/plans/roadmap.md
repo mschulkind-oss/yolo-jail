@@ -93,7 +93,7 @@ isolation, and zero-restart live operation.
      `mcp_servers.<name>.sign_in = "once"` servers (`t4`), and live grant revocation + non-header
      MCP backend fallback (`t5`).
    - **Fine-grained per-workspace external-tool filtering**: per-workspace allow/ask/deny rules for
-     external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants. Designed in [`external-tool-filtering.md`](../design/external-tool-filtering.md); owner rulings [OQ-EF1](../design/external-tool-filtering.md#OQ-EF1) through [OQ-EF5](../design/external-tool-filtering.md#OQ-EF5) are pending.
+     external MCP tools and writes on top of [`OQ-GS2`](../design/generalized-service-sign-in.md#OQ-GS2) default-off service grants. Designed in [`external-tool-filtering.md`](../design/external-tool-filtering.md); owner rulings [OQ-EF1](../design/external-tool-filtering.md#OQ-EF1) through [OQ-EF5](../design/external-tool-filtering.md#OQ-EF5) are recorded (2026-12-18); the companion implementation plan is next.
    - **Agent-bundled connector filtering**: gate or filter third-party connectors that ride on inference
      auth so workspaces cannot silently reach external services through an agent's built-in connector plane.
 
