@@ -88,7 +88,8 @@ func loadTOMLConfigFile(path, label string, strict bool, warn Warn, record bool,
 	if err := consumeReadableFormat(doc.Values, label, path); err != nil {
 		return nil, nil, nil, err
 	}
-	if err := validateReadableTOML(doc.Values, scope, label, doc.Index, at.via); err != nil {
+	forwardCompat := scope == SchemaScopeUserOnly && liveUserConfigFallbackEnabled()
+	if err := validateReadableTOMLWithOptions(doc.Values, scope, label, doc.Index, forwardCompat, warn, at.via); err != nil {
 		return nil, nil, nil, err
 	}
 	file := &srcFile{path: path, data: data, format: configdoc.TOML, document: doc,

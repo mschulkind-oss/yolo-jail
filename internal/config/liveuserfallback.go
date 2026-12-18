@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -148,4 +149,21 @@ func fallbackLiveUserConfigSnapshot(userPath string, err error) (user *jsonx.Ord
 	liveUserFallbackLogMu.Unlock()
 
 	return cloned, snapSources, note, true
+}
+
+func logLiveUserConfigForwardCompat(label string, path []string, warn Warn) {
+	msg := fmt.Sprintf("%s: ignoring unrecognized TOML config key %q in live broker reload (likely added by a newer yolo version)",
+		termsafe.Visible(label), strings.Join(path, "."))
+	if warn != nil {
+		warn(msg)
+	}
+	liveUserFallbackMu.RLock()
+	log := liveUserFallbackLog
+	liveUserFallbackMu.RUnlock()
+	if log == nil {
+		return
+	}
+	liveUserFallbackLogMu.Lock()
+	_, _ = fmt.Fprintf(log, "user-config-forward-compat: %s\n", msg)
+	liveUserFallbackLogMu.Unlock()
 }

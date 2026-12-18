@@ -203,7 +203,7 @@ func TestLiveUserConfigFallbackFailsClosedOnInitialStartupAndPolicyRefusals(t *t
 		if _, _, _, err := BrokeredGrantKindsWithNotes("git"); err != nil {
 			t.Fatalf("initial read: %v", err)
 		}
-		if err := os.WriteFile(cfgPath, []byte("unknown_policy_key = true\n"), 0o600); err != nil {
+		if err := os.WriteFile(cfgPath, []byte("packs = true\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, _, err := BrokeredGrantKindsWithNotes("git"); err == nil {
@@ -211,6 +211,74 @@ func TestLiveUserConfigFallbackFailsClosedOnInitialStartupAndPolicyRefusals(t *t
 		}
 		if _, _, _, complete := UserScopeSelectedPacksWithNotes(); complete {
 			t.Fatal("expected validateReadableTOML refusal to be incomplete")
+		}
+	})
+
+	t.Run("live broker ignores unrecognized future top-level TOML keys without falling back", func(t *testing.T) {
+		cfgPath := setupAuthorityTestUserConfig(t, "packs = [\"git\"]\n[allow.git]\nalways = [\"push\"]\n")
+		fragDir := filepath.Join(filepath.Dir(cfgPath), "config.d")
+		if err := os.MkdirAll(fragDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		stubAuthorityRetrySleep(t, nil)
+		logBuf := enableLiveUserConfigFallbackForTest(t)
+
+		// Initial read populates the snapshot.
+		kinds, canonical, _, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || len(kinds) != 1 || kinds[0] != "branch" {
+			t.Fatalf("initial read: kinds=%v canonical=%v err=%v", kinds, canonical, err)
+		}
+
+		// A newer yolo binary adds an unrecognized top-level table in config.d/work.toml.
+		fragPath := filepath.Join(fragDir, "work.toml")
+		if err := os.WriteFile(fragPath, []byte("[future_ec2_fences.dev]\ninstance_types = [\"t3.micro\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kinds, canonical, _, err = BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || len(kinds) != 1 || kinds[0] != "branch" {
+			t.Fatalf("live reload with future key in config.d: kinds=%v canonical=%v err=%v", kinds, canonical, err)
+		}
+		if !strings.Contains(logBuf.String(), `ignoring unrecognized TOML config key "future_ec2_fences"`) {
+			t.Fatalf("expected forward-compat warning in broker log, got %q", logBuf.String())
+		}
+
+		// Revoking [allow.git] while keeping the future key must read the live empty policy,
+		// never the stale pre-edit snapshot.
+		if err := os.WriteFile(cfgPath, []byte("packs = [\"git\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kinds, canonical, _, err = BrokeredGrantKindsWithNotes("git")
+		if err != nil {
+			t.Fatalf("revocation with future key: %v", err)
+		}
+		if canonical || len(kinds) != 0 {
+			t.Fatalf("revocation with future key must not fall back to stale snapshot: kinds=%v canonical=%v", kinds, canonical)
+		}
+
+		// Known retired/singular/scope refusals still fail closed in live broker mode.
+		for _, tc := range []struct {
+			name string
+			body string
+		}{
+			{"retired brokered key", "brokered = {}\n"},
+			{"singular typo mount", "mount = []\n"},
+			{"workspace-only key in user scope", "[requests.git]\nread = true\n"},
+		} {
+			if err := os.WriteFile(cfgPath, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, _, err := BrokeredGrantKindsWithNotes("git"); err == nil {
+				t.Fatalf("%s: expected live broker reload to fail closed", tc.name)
+			}
+		}
+
+		// Short-lived commands (fallback disabled) still refuse the unknown future key strictly.
+		EnableLiveUserConfigFallback(nil)
+		if err := os.WriteFile(cfgPath, []byte("packs = [\"git\"]\n[allow.git]\nalways = [\"push\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := LoadReadableUserScopeConfigWithSources(true, nil); err == nil || !strings.Contains(err.Error(), `unknown TOML config key "future_ec2_fences"`) {
+			t.Fatalf("expected strict CLI read to refuse unknown key, got err=%v", err)
 		}
 	})
 

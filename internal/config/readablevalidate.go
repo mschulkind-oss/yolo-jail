@@ -13,7 +13,29 @@ import (
 )
 
 func validateReadableTOML(values *jsonx.OrderedMap, scope SchemaScope, label string, index *configdoc.Index, via ...string) error {
-	if v := firstReadableTOMLViolation(values, scope); v != nil {
+	return validateReadableTOMLWithOptions(values, scope, label, index, false, nil, via...)
+}
+
+// validateReadableTOMLWithOptions validates a parsed TOML document against the readable schema.
+// When forwardCompat is true (reserved for long-lived host broker reloads of user-scope config),
+// unrecognized future TOML keys are logged and stripped rather than failing the reload, while
+// known legacy/renamed/singular-typo keys, policy-critical subtrees (allow, repos, forbid_host),
+// type errors, and scope violations still fail closed.
+func validateReadableTOMLWithOptions(values *jsonx.OrderedMap, scope SchemaScope, label string, index *configdoc.Index, forwardCompat bool, warn Warn, via ...string) error {
+	var onUnknown func(parent *jsonx.OrderedMap, key string, path []string) bool
+	if forwardCompat {
+		onUnknown = func(parent *jsonx.OrderedMap, key string, path []string) bool {
+			if !isUnrecognizedFutureTOMLKey(path) {
+				return false
+			}
+			logLiveUserConfigForwardCompat(label, path, warn)
+			if parent != nil {
+				parent.Delete(key)
+			}
+			return true
+		}
+	}
+	if v := firstReadableTOMLViolationWithOptions(values, scope, onUnknown); v != nil {
 		if scope == SchemaScopeWorkspaceOnly && len(v.path) == 1 && v.path[0] == resourceGroupsKey {
 			copy := *v
 			fileVia := ""
@@ -31,6 +53,31 @@ func validateReadableTOML(values *jsonx.OrderedMap, scope SchemaScope, label str
 		return readableTOMLError(label, index, v.path, v.locationPath, v.message)
 	}
 	return nil
+}
+
+// isUnrecognizedFutureTOMLKey reports whether an unknown schema path looks like a key added by
+// a newer yolo version rather than a known legacy/renamed key, a singular root typo, or a typo
+// inside a broker-policy-critical subtree.
+func isUnrecognizedFutureTOMLKey(path []string) bool {
+	if len(path) == 0 {
+		return false
+	}
+	switch path[0] {
+	case "allow", "repos", "forbid_host":
+		return false
+	}
+	if len(path) == 1 {
+		if path[0] == brokeredKey || path[0] == ConvertLaterKey {
+			return false
+		}
+		if _, ok := singularRootKeys[path[0]]; ok {
+			return false
+		}
+	}
+	if _, ok := readableRenameForPath(path); ok {
+		return false
+	}
+	return true
 }
 
 // readableTOMLViolation is the first value the readable schema refuses: its schema path, its
@@ -77,11 +124,15 @@ func (v *readableTOMLViolation) display() string {
 // firstReadableTOMLViolation is validateReadableTOML's walk, returning the first refusal as a
 // value so a caller can look up who wrote the key; nil when values is representable.
 func firstReadableTOMLViolation(values *jsonx.OrderedMap, scope SchemaScope) *readableTOMLViolation {
-	var visit func(any, []string, []configdoc.Step) *readableTOMLViolation
+	return firstReadableTOMLViolationWithOptions(values, scope, nil)
+}
+
+func firstReadableTOMLViolationWithOptions(values *jsonx.OrderedMap, scope SchemaScope, onUnknown func(parent *jsonx.OrderedMap, key string, path []string) bool) *readableTOMLViolation {
+	var visit func(*jsonx.OrderedMap, string, any, []string, []configdoc.Step) *readableTOMLViolation
 	refuse := func(path []string, locationPath []configdoc.Step, message string) *readableTOMLViolation {
 		return &readableTOMLViolation{path: path, locationPath: locationPath, message: message}
 	}
-	visit = func(value any, path []string, locationPath []configdoc.Step) *readableTOMLViolation {
+	visit = func(parent *jsonx.OrderedMap, key string, value any, path []string, locationPath []configdoc.Step) *readableTOMLViolation {
 		if len(path) == 1 && IsRemovedSetupKey(path[0]) {
 			// A REMOVED SETUP KEY IS READ, NOT REFUSED HERE: v0.16.1 wrote it to TOML, and a
 			// file holding one must still reach `yolo config migrate` and the edit verbs that
@@ -97,6 +148,9 @@ func firstReadableTOMLViolation(values *jsonx.OrderedMap, scope SchemaScope) *re
 		if len(path) > 0 {
 			rule, ok := readableSchemaRule(path)
 			if !ok {
+				if onUnknown != nil && onUnknown(parent, key, path) {
+					return nil
+				}
 				return refuse(path, locationPath, readableUnknownMessage(path))
 			}
 			if !readableTypeMatches(rule.Type, value, rule.Removal) && !readableLegacyShapeAccepted(path, value) {
@@ -124,22 +178,23 @@ func firstReadableTOMLViolation(values *jsonx.OrderedMap, scope SchemaScope) *re
 		}
 		switch current := value.(type) {
 		case *jsonx.OrderedMap:
-			for _, key := range current.Keys() {
-				child, _ := current.Get(key)
-				if v := visit(child, appendReadablePath(path, key), appendReadableLocation(locationPath, configdoc.Step{Key: key})); v != nil {
+			keys := append([]string(nil), current.Keys()...)
+			for _, childKey := range keys {
+				child, _ := current.Get(childKey)
+				if v := visit(current, childKey, child, appendReadablePath(path, childKey), appendReadableLocation(locationPath, configdoc.Step{Key: childKey})); v != nil {
 					return v
 				}
 			}
 		case []any:
 			for i, child := range current {
-				if v := visit(child, appendReadablePath(path, "*"), appendReadableLocation(locationPath, configdoc.Step{Index: i, IsIndex: true})); v != nil {
+				if v := visit(nil, "", child, appendReadablePath(path, "*"), appendReadableLocation(locationPath, configdoc.Step{Index: i, IsIndex: true})); v != nil {
 					return v
 				}
 			}
 		}
 		return nil
 	}
-	return visit(values, nil, nil)
+	return visit(nil, "", values, nil, nil)
 }
 
 func appendReadableLocation(path []configdoc.Step, step configdoc.Step) []configdoc.Step {
