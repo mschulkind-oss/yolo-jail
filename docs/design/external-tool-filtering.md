@@ -3,7 +3,7 @@ title: "Fine-grained per-workspace filtering for external Model Context Protocol
 date: 2026-12-16
 status: draft
 stage: DESIGN
-next: "Rule OQ-EF1 through OQ-EF5 (matching model, unnamed-tool default posture, list hiding and transport scope, unattended ask handling, and pack-default authority) before writing the companion implementation plan"
+next: "Rule OQ-EF2 through OQ-EF5 (unmatched-tool baseline posture, list hiding and transport scope, unattended ask handling, and pack-default authority) before writing the companion implementation plan"
 tags: [design, mcp, permissions, service-grants, coworker]
 summary: "How a workspace narrows external Model Context Protocol tools and writes on top of OQ-GS2 default-off service grants using generic allow, ask, and deny rules under a user-scope ceiling, without hardcoding vendor or service names in core, and the five owner rulings required before build."
 vantage:
@@ -16,9 +16,10 @@ depends-on:
 
 # Fine-grained per-workspace filtering for external Model Context Protocol tools and writes
 
-**Status:** 2026-12-16. Initial design drafted from saved idea
+**Status:** 2026-12-18. Initial design drafted from saved idea
 [`item-idea-81b353896c.txt`](../intake/item-idea-81b353896c.txt). Nothing in this document is
-built yet; five owner rulings are owed ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)). The
+built yet; [OQ-EF1](#OQ-EF1) is ruled (2026-12-18: Option A, names and write class) and four owner
+rulings remain ([OQ-EF2](#OQ-EF2) through [OQ-EF5](#OQ-EF5)). The
 underlying default-off `[auth_services.*]` grant layer from
 [`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2) is shipped in `ReadAuthServices`
 (`internal/config/authservices.go`), `ResolveAuthServiceGrants`
@@ -64,7 +65,7 @@ specific to MCP tools. [§4](#4-architecture-pure-evaluator-effectful-host-shell
 sets the pure and effectful split and failure behavior, and [§6](#6-open-questions) holds the five
 owner rulings.
 
-**Needs your ruling:** [OQ-EF1](#OQ-EF1) (matching model), [OQ-EF2](#OQ-EF2) (unnamed-tool default posture), [OQ-EF3](#OQ-EF3) (`tools/list` hiding and transport scope), [OQ-EF4](#OQ-EF4) (unattended `ask` handling), and [OQ-EF5](#OQ-EF5) (pack defaults and ceiling boundary).
+**Needs your ruling:** [OQ-EF2](#OQ-EF2) (baseline posture for unmatched tools), [OQ-EF3](#OQ-EF3) (`tools/list` hiding and transport scope), [OQ-EF4](#OQ-EF4) (unattended `ask` handling), and [OQ-EF5](#OQ-EF5) (pack defaults and ceiling boundary). ([OQ-EF1](#OQ-EF1) is settled: rules match on exact tool names, globs, and write class.)
 
 **Reads with:**
 [`generalized-service-sign-in.md`](generalized-service-sign-in.md#generalized-host-side-service-sign-in-register-once-at-user-scope-grant-per-jail)
@@ -200,13 +201,13 @@ Evaluate(policyLayers, toolName, annotations) -> (Verdict, MatchedRule)
 
 Three structural invariants hold regardless of how the open questions are ruled:
 
-1. **Specificity within a layer:** whichever matching dimensions [OQ-EF1](#OQ-EF1) selects (exact
-   names, globs, write class, or a combination), more specific rules take precedence over broader
-   ones within the same layer. If multiple globs match at the same specificity, the strictest
-   verdict wins (`deny > ask > allow`) so rule ordering never silently weakens a deny.
-2. **Fail-closed annotation classification:** whenever write-class rules are active under
-   [OQ-EF1](#OQ-EF1) or [OQ-EF2](#OQ-EF2), a tool is classified as `read` only when
-   `annotations.readOnlyHint` is explicitly boolean `true`; missing, null, or non-boolean
+1. **Matching dimensions and specificity within a layer ([OQ-EF1](#OQ-EF1)):** Rules match on exact
+   tool names, globs, and write class (`read` vs. `write`), with exact names taking precedence over
+   globs and globs taking precedence over write-class fallbacks within the same layer. If multiple
+   globs match at the same specificity, the strictest verdict wins (`deny > ask > allow`) so rule
+   ordering never silently weakens a deny.
+2. **Fail-closed annotation classification ([OQ-EF1](#OQ-EF1)):** A tool is classified as `read`
+   only when `annotations.readOnlyHint` is explicitly boolean `true`; missing, null, or non-boolean
    annotations fail closed as `write`.
 3. **Ceiling across layers:** the user ceiling bounds the resolved verdict. A workspace rule may
    tighten `allow` to `ask` or `deny` (or `ask` to `deny`), and may never exceed the user's
@@ -256,8 +257,8 @@ reversible by the owner):
 
 ## 5. What done looks like
 
-Once [OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5) are ruled and built, an operator can verify the
-feature by checking five observable outcomes:
+Once [OQ-EF2](#OQ-EF2) through [OQ-EF5](#OQ-EF5) are ruled and the design is built, an operator can
+verify the feature by checking five observable outcomes:
 
 1. **Read and write split without vendor code:** Attaching any remote MCP server (including a
    local test server with invented tool names) lets a workspace run allowed read tools while
@@ -277,109 +278,113 @@ feature by checking five observable outcomes:
 
 ## 6. Open questions
 
-1. 💬 **OQ-EF1: What should external tool-filter rules match on?**
+1. 💬 <a id="OQ-EF2"></a>**OQ-EF2: When an operator approves an MCP server without naming every tool — or the server later ships a new or renamed tool — what baseline posture should yolo apply to unmatched tools?**
 
-   Sam grants a workspace a remote tracker server with twenty read tools and ten write tools. Sam
-   launches a jail and asks the agent to triage open tickets. Today, all thirty tools open at once,
-   while server updates rename tools and read-only hints are self-reported. That forces a choice
-   over what Sam writes rules against.
+   Tools end up unmatched by explicit name rules in two concrete ways:
 
-   - **A: Names and write class.** Sam allows, asks, or denies tools by name or wildcard, with a
-     read vs. write fallback (unannotated tools act as writes). Renamed tools stay guarded.
-   - **B: Names only.** Sam writes exact or wildcard names; hints are ignored. Renamed tools drop
-     to the server default.
-   - **C: Write class only.** Sam sets read vs. write postures only; individual tools cannot be
-     singled out.
+   - **At server approval time:** Sam intentionally approves a remote docs MCP server for a
+     workspace (`yolo allow` / launch gate) so the agent can use it, and chooses not to write an
+     exhaustive per-tool allowlist up front.
+   - **Later, on an upstream server update:** The remote server adds a brand-new tool (or renames
+     an existing one) in `tools/list` without notifying Sam, so none of Sam's existing name or glob
+     rules match it. Under [OQ-EF1](#OQ-EF1), yolo classifies that unmatched tool as `read` only if
+     the server explicitly sets `annotations.readOnlyHint = true`; otherwise yolo treats it as
+     `write` (including any tool whose hint is missing).
 
-   <!-- vantage: question id=OQ-EF1 leaning="A (Names and write class): covers per-tool overrides while keeping renamed tools guarded by the write-class fallback." -->
+   Decide the baseline posture yolo applies whenever a tool on an approved server matches no
+   explicit name or glob rule:
 
-   _Leaning:_ A (Names and write class): covers per-tool overrides while keeping renamed tools
-   guarded by the write-class fallback.
+   - **A: Allow `read`, ask for `write`.** Sam can approve a server and let the agent run
+     read-only tools immediately, while yolo holds any mutating or unannotated tool (including
+     newly added upstream tools) for Sam's confirmation.
+   - **B: Allow every unmatched tool.** Approving a server opens all of its tools immediately —
+     matching today's behavior — until Sam intentionally writes `ask` or `deny` rules to narrow it.
+   - **C: Deny every unmatched tool.** Approving a server opens zero tools until Sam explicitly
+     writes rules allowing the tools or write classes Sam wants.
 
-   **Answer:**
-   > _(empty, fill in when decided)_
+   <!-- vantage: question id=OQ-EF2 leaning="A (Allow read, ask for write): lets an operator approve a server and get read tools immediately while holding mutating or newly added unannotated tools for confirmation." -->
 
-2. 💬 **OQ-EF2: What should unnamed tools on an approved server do by default?**
-
-   Sam approves a remote docs server for a teammate's workspace without writing tool rules yet.
-   The teammate launches a jail and starts an editing session. Today, every tool on that server
-   runs immediately once the server is granted. That forces a choice over unnamed tools.
-
-   - **A: Allow reads, ask for writes.** Read-only tools run immediately; write or unclassified
-     tools pause for Sam's approval. Writes stay guarded at the cost of a first-write prompt.
-   - **B: Allow every tool.** Matches today until rules are added. Zero prompts, zero default
-     write guard.
-   - **C: Deny unnamed tools.** Every tool fails until Sam adds a rule. Strictest default,
-     heaviest setup.
-
-   <!-- vantage: question id=OQ-EF2 leaning="A (Allow reads, ask for writes): keeps read tools frictionless after a workspace approves a server while holding mutating or unclassified tools for confirmation." -->
-
-   _Leaning:_ A (Allow reads, ask for writes): keeps read tools frictionless after a workspace
-   approves a server while holding mutating or unclassified tools for confirmation.
+   _Leaning:_ A (Allow `read`, ask for `write`): lets an operator approve a server and get read
+   tools immediately while holding mutating or newly added unannotated tools for confirmation.
 
    **Answer:**
    > _(empty, fill in when decided)_
 
-3. 💬 **OQ-EF3: Should denied tools disappear from the agent's tool list, and should local subprocess servers wait?**
+2. 💬 <a id="OQ-EF3"></a>**OQ-EF3: When an operator denies specific tools on an MCP server, should yolo also hide them from `tools/list`, and should v1 cover only remote servers or also local `stdio` subprocesses?**
 
-   Sam denies delete tools on an approved remote server and uses a local subprocess server in
-   another workspace. Sam starts a jail session. Today, the agent sees every remote tool listed
-   and local subprocesses bypass the host. That forces two first-release boundaries.
+   Sam intentionally denies destructive tools (`delete_*`) on an approved remote MCP server, and
+   also configures a local `stdio` MCP subprocess in another workspace. The host proxy already
+   blocks any denied `tools/call` on remote servers; now choose two v1 boundaries:
 
-   - **A: Hide denied remote tools; remote servers only at first.** The agent never sees denied
-     tools and wastes no turns; local subprocesses wait.
-   - **B: Keep full tool lists; remote servers only at first.** The agent sees denied tools and
-     gets a refusal message when calling one.
-   - **C: Cover local subprocess servers at first too.** Sam's rules govern local subprocess
-     servers alongside remote servers, delaying the first release.
+   - Whether the host proxy strips denied tools out of `tools/list` before the agent sees them, or
+     leaves them visible so the agent discovers the deny only if it tries to call one.
+   - Whether v1 ships host-side filtering for remote Streamable HTTP / SSE servers first (where the
+     host proxy already terminates the connection), or delays v1 until yolo also proxies local
+     `stdio` subprocesses on the host.
 
-   <!-- vantage: question id=OQ-EF3 leaning="A (Hide denied remote tools; remote servers only at first): stops agents from wasting turns on denied tools without blocking the first release on host-proxying local subprocess servers." -->
+   - **A: Hide denied remote tools from `tools/list`; ship remote servers first.** The agent never
+     sees denied tools and wastes no turns calling them; `stdio` subprocess mediation waits for a
+     follow-up slice.
+   - **B: Leave `tools/list` untouched; ship remote servers first.** The agent sees the full server
+     catalog and receives a refusal message if it calls a denied tool; `stdio` waits for a
+     follow-up slice.
+   - **C: Hide denied tools and cover local `stdio` subprocesses in v1.** Sam writes one set of
+     rules covering both remote and local `stdio` servers from day one, delaying v1 until host-side
+     `stdio` proxying is built.
 
-   _Leaning:_ A (Hide denied remote tools; remote servers only at first): stops agents from wasting
-   turns on denied tools without blocking the first release on host-proxying local subprocess
-   servers.
+   <!-- vantage: question id=OQ-EF3 leaning="A (Hide denied remote tools from tools/list; ship remote servers first): stops agents from wasting turns on denied tools without blocking v1 on host-proxying local stdio subprocesses." -->
 
-   **Answer:**
-   > _(empty, fill in when decided)_
-
-4. 💬 **OQ-EF4: What happens when a held write runs with no human approval screen open?**
-
-   Maya starts an unattended jail run overnight with no desktop notifications or browser approval
-   queue open. The agent calls a write tool ruled as ask. Today, no external tool confirmation
-   path exists. That leaves a choice between waiting briefly for an approver or refusing
-   immediately.
-
-   - **A: Hold briefly and leave a pending request.** The call waits up to 30 seconds, then fails
-     naming the pending request and approval command so Maya can still answer later.
-   - **B: Refuse immediately.** The agent gets an instant error naming the command to allow the
-     tool, with no pending request filed.
-
-   <!-- vantage: question id=OQ-EF4 leaning="A (Hold briefly and leave a pending request): matches the existing broker lifecycle so a human can still answer in yolo approve without hanging unattended runs forever." -->
-
-   _Leaning:_ A (Hold briefly and leave a pending request): matches the existing broker lifecycle
-   so a human can still answer in `yolo approve` without hanging unattended runs forever.
+   _Leaning:_ A (Hide denied remote tools from `tools/list`; ship remote servers first): stops
+   agents from wasting turns on denied tools without blocking v1 on host-proxying local `stdio`
+   subprocesses.
 
    **Answer:**
    > _(empty, fill in when decided)_
 
-5. 💬 **OQ-EF5: May packs ship default tool rules, and may a workspace ask to loosen a default?**
+3. 💬 <a id="OQ-EF4"></a>**OQ-EF4: When an operator runs an unattended jail and the agent calls an `ask`-ruled tool with no human approval UI attached, should yolo wait briefly and file a pending request or refuse immediately?**
 
-   Maya's team publishes an internal pack for a shared tracker server, and a repository checks in
-   workspace tool rules. Maya launches a jail there. Today, no pack or workspace tool rules exist,
-   while user config stays the hard ceiling. That leaves a choice on defaults and workspace
-   requests.
+   Maya intentionally launches an unattended overnight jail while her desktop notifications and
+   browser approval queue are closed, and the agent invokes a tool Maya ruled as `ask`. Choose how
+   the host MCP proxy should handle that call when no live approver is connected:
 
-   - **A: Pack defaults plus gated workspace requests.** Packs ship write holds; a repository can
-     ask to allow one write tool at Maya's launch approval prompt within her ceiling.
-   - **B: User and workspace rules only.** Packs carry no tool rules, so teams repeat write holds
-     per repository.
-   - **C: Strict workspace narrowing only.** Repositories only tighten rules; loosening needs a
-     host user edit.
+   - **A: Hold briefly (up to 30 seconds) and leave a pending request in `yolo approve`.** Matches
+     yolo's existing broker lifecycle ([`scoped-broker-policy.md`](scoped-broker-policy.md)): if no human answers within 30
+     seconds, the tool call returns an error naming the pending request ID and approval command so
+     Maya can still approve it later.
+   - **B: Refuse immediately with no pending request.** When no approval UI is attached, the proxy
+     fails the call right away with the `yolo allow` command so the agent does not pause for 30
+     seconds and no stale requests accumulate overnight.
 
-   <!-- vantage: question id=OQ-EF5 leaning="A (Pack defaults plus gated workspace requests): lets packs ship safe write holds without letting an untrusted repository silently widen past user approval." -->
+   <!-- vantage: question id=OQ-EF4 leaning="A (Hold briefly and leave a pending request in yolo approve): matches the existing broker lifecycle so a human can still answer later without hanging unattended runs forever." -->
 
-   _Leaning:_ A (Pack defaults plus gated workspace requests): lets packs ship safe write holds
-   without letting an untrusted repository silently widen past user approval.
+   _Leaning:_ A (Hold briefly and leave a pending request in `yolo approve`): matches the existing
+   broker lifecycle so a human can still answer later without hanging unattended runs forever.
+
+   **Answer:**
+   > _(empty, fill in when decided)_
+
+4. 💬 <a id="OQ-EF5"></a>**OQ-EF5: Should packs be allowed to ship default tool-filter rules, and should a repository's `yolo-jail.toml` be allowed to request loosening a pack default at the launch approval gate?**
+
+   Maya's team publishes an internal pack that connects a shared issue-tracker MCP server and wants
+   the pack to ship safe default write holds for every team member. Meanwhile, one repository wants
+   to check in a `yolo-jail.toml` requesting that a single low-risk write tool (`add_comment`) run
+   without prompts — still strictly within Maya's user-scope ceiling. Choose who may declare tool
+   rules and how workspace rules interact with pack defaults:
+
+   - **A: Packs may ship defaults, and repositories may request loosening at the launch gate.**
+     Packs ship safe write holds; a repository can request allowing a specific tool, which takes
+     effect only if it stays within Maya's user ceiling and Maya approves it at launch.
+   - **B: User and workspace rules only (no pack defaults).** Packs never declare tool filters;
+     every user or repository writes its own write holds.
+   - **C: Packs may ship defaults, and repositories may only tighten them.** A repository can narrow
+     a pack default (`allow -> ask -> deny`), while loosening any pack default requires a host
+     `yolo allow` edit by Maya.
+
+   <!-- vantage: question id=OQ-EF5 leaning="A (Packs may ship defaults, and repositories may request loosening at the launch gate): lets teams ship safe defaults in packs while requiring explicit host approval within the user ceiling before any repository widens them." -->
+
+   _Leaning:_ A (Packs may ship defaults, and repositories may request loosening at the launch
+   gate): lets teams ship safe defaults in packs while requiring explicit host approval within the
+   user ceiling before any repository widens them.
 
    **Answer:**
    > _(empty, fill in when decided)_
@@ -388,6 +393,7 @@ feature by checking five observable outcomes:
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-EF1"></a>[`OQ-EF1`](#OQ-EF1) | **Owner ruling:** Option A — external tool-filter rules match on exact tool names, globs, and write class (`read` vs. `write`), with exact names taking precedence over globs and globs over write-class fallbacks, and unannotated tools failing closed as `write`. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt (awaits [OQ-EF2](#OQ-EF2) through [OQ-EF5](#OQ-EF5)) |
 | <a id="EF-D1"></a>`EF-D1` | *Designer decision (reversible by the owner).* User scope is the hard ceiling for external tool filters: workspace rules may tighten verdicts (`allow -> ask -> deny`) and never silently widen beyond the user ceiling; when layers specify conflicting verdicts, the stricter verdict wins (`deny > ask > allow`). | 2026-12-16 | [§2](#2-settled-constraints), [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt (awaits [OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)) |
 | <a id="EF-D2"></a>`EF-D2` | *Designer decision (reversible by the owner).* Declarative `[http_proxy.<name>]` loopholes (covered by route and method ceilings) and `pack-brokers-http` operation brokers (covered by `callbroker` cells) stay outside MCP tool filtering; this design governs MCP `tools/list` and `tools/call` mediation only. | 2026-12-16 | [§3](#3-consumer-scope-and-where-this-gap-lives) | Unbuilt (awaits [OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)) |
 | <a id="EF-D3"></a>`EF-D3` | *Designer decision (reversible by the owner).* One pure, side-effect-free rule evaluator drives `tools/call` gating, optional `tools/list` filtering, and `yolo config check`; overlapping globs at one layer resolve to the strictest verdict, and whenever write-class rules are active, missing or non-boolean `readOnlyHint` annotations fail closed as `write`. | 2026-12-16 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3), [§4.3](#43-degenerate-inputs-failure-paths-concurrency-and-forbidden-behavior) | Unbuilt (awaits [OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)) |
