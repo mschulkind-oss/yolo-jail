@@ -22,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -486,7 +487,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		s.Exit(64)
 		return
 	}
-	allowed := map[string]bool{"op": true, "argv": true, "stdin": true}
+	allowed := map[string]bool{"op": true, "argv": true, "stdin": true, "stdin_mode": true}
 	for _, key := range s.Request.Keys() {
 		if !allowed[key] {
 			s.Stderr("Unsupported call broker field; update the client and retry.\n")
@@ -570,6 +571,31 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 			s.Exit(64)
 			return
 		}
+	} else if mode == "act" {
+		if rawMode, hasMode := s.Get("stdin_mode"); hasMode {
+			stdinMode, ok := rawMode.(string)
+			if !ok || stdinMode != "negotiate" {
+				s.Stderr("Invalid stdin_mode; update the client and retry.\n")
+				s.Exit(64)
+				return
+			}
+			probeCtx, cancelProbe := h.budget(h.shutdown, decideBudget)
+			wantsStream := h.probeStreamStdin(probeCtx, s.JailID, argv)
+			cancelProbe()
+			if !wantsStream {
+				ctrl, err := json.Marshal(cliControlFrame{BufferStdin: true})
+				if err != nil || s.WriteControl(ctrl) != nil {
+					s.Exit(64)
+					return
+				}
+				buf, err := frameproto.ReadRequestBytesBounded(s.Conn(), 3<<20)
+				if err != nil {
+					s.Exit(64)
+					return
+				}
+				stdin = buf
+			}
+		}
 	}
 	h.lifetimes.Track(s.JailID)
 	var se *streamExecution
@@ -623,6 +649,29 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		s.StderrBytes(result.Stderr)
 	}
 	s.Exit(result.ExitCode)
+}
+
+// probeStreamStdin checks whether the classifier marks this CLI call as a
+// bidirectional streaming command (StreamStdin: true) before asking the client
+// to buffer stdin upfront. Any error returns false so the normal path handles it.
+func (h *CLIHandler) probeStreamStdin(ctx context.Context, jail string, argv []string) bool {
+	if err := h.live(); err != nil || jail == "" || len(argv) == 0 {
+		return false
+	}
+	classifier := h.classifier
+	if h.start != "" {
+		if jail != h.input.FrontJailID {
+			return false
+		}
+		sf, _, err := h.currentAuthority()
+		if err != nil {
+			return false
+		}
+		classifier.Roots = slices.Clone(sf.Repos)
+	}
+	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	ans, err := classifier.ClassifyCLIDigest(ctx, argv, emptySHA256, h.lookupWithClassifier(jail, classifier))
+	return err == nil && ans.Refused == nil && !ans.Local && ans.Classification != nil && ans.Classification.StreamStdin
 }
 
 func formatCLIVerdictMessage(pack, source string, verdict Verdict) string {

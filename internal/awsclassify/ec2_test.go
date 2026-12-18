@@ -50,6 +50,31 @@ func TestClassifyEC2AndSSMOperations(t *testing.T) {
 		}
 	})
 
+	t.Run("ssm start-session requires target instance-id, restricts documents, and sets StreamStdin", func(t *testing.T) {
+		okSSH := Classify(ec2Input(roots, "ssm", "start-session", "--target", "i-0123456789abcdef0", "--document-name", "AWS-StartSSHSession", "--parameters", "portNumber=22"))
+		if okSSH.Refused != nil || okSSH.Classification == nil || len(okSSH.Classification.Writes) != 1 || okSSH.Classification.Writes[0].Cell != "ssm_start_session" || !okSSH.Classification.StreamStdin {
+			t.Fatalf("expected ssm_start_session with StreamStdin=true, got %+v", okSSH)
+		}
+		okPF := Classify(ec2Input(roots, "ssm", "start-session", "--target", "i-0123456789abcdef0", "--document-name", "AWS-StartPortForwardingSession", "--parameters", "portNumber=8080,localPortNumber=18080"))
+		if okPF.Refused != nil || okPF.Classification == nil || okPF.Classification.Writes[0].Cell != "ssm_start_session" || !okPF.Classification.StreamStdin {
+			t.Fatalf("expected port-forwarding ssm_start_session, got %+v", okPF)
+		}
+		okDefault := Classify(ec2Input(roots, "ssm", "start-session", "--target", "i-0123456789abcdef0"))
+		if okDefault.Refused != nil || okDefault.Classification == nil || okDefault.Classification.Writes[0].Cell != "ssm_start_session" || !okDefault.Classification.StreamStdin {
+			t.Fatalf("expected default shell ssm_start_session, got %+v", okDefault)
+		}
+		// Lateral VPC pivot document must be refused.
+		badRemote := Classify(ec2Input(roots, "ssm", "start-session", "--target", "i-0123456789abcdef0", "--document-name", "AWS-StartPortForwardingSessionToRemoteHost", "--parameters", "host=10.0.0.5,portNumber=5432"))
+		if badRemote.Refused == nil {
+			t.Fatalf("expected refusal for AWS-StartPortForwardingSessionToRemoteHost, got %+v", badRemote)
+		}
+		// Non-EC2 target ID must be refused.
+		badTarget := Classify(ec2Input(roots, "ssm", "start-session", "--target", "mi-0123456789abcdef0", "--document-name", "AWS-StartSSHSession"))
+		if badTarget.Refused == nil {
+			t.Fatalf("expected refusal for non-EC2 managed instance target, got %+v", badTarget)
+		}
+	})
+
 	t.Run("refuses global profile/region/endpoint flags", func(t *testing.T) {
 		for _, flag := range []string{"--profile=prod", "--region=eu-west-1", "--endpoint-url=http://127.0.0.1:9999"} {
 			ans := Classify(ec2Input(roots, "ec2", "describe-instances", flag))

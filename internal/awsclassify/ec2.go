@@ -66,9 +66,11 @@ var ec2Flags = map[string]bool{
 var ssmFlags = map[string]bool{
 	"instance-ids":      true,
 	"instance-id":       true,
+	"target":            true,
 	"command-id":        true,
 	"document-name":     true,
 	"parameters":        true,
+	"reason":            true,
 	"comment":           true,
 	"timeout-seconds":   true,
 	"execution-timeout": true,
@@ -228,9 +230,25 @@ func classifySSM(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 		canon := append([]string{"ssm", sub}, args...)
 		return ec2Write(answer, input, canon, "ssm_send_command", fenceRoot+"/ssm-send-command/"+strings.Join(ids, ","),
 			fmt.Sprintf("run SSM document %q on %s under host fence %s", docName, strings.Join(ids, ", "), fenceName), fenceRoot)
+
+	case "start-session":
+		targetID, docName, err := validateSSMStartSessionArgs(args)
+		if err != nil {
+			return unsupported(answer, "ssm start-session: "+err.Error())
+		}
+		canon := append([]string{"ssm", sub}, args...)
+		summary := fmt.Sprintf("start SSM session on %s under host fence %s", targetID, fenceName)
+		if docName != "" {
+			summary = fmt.Sprintf("start SSM session (%s) on %s under host fence %s", docName, targetID, fenceName)
+		}
+		ans := ec2Write(answer, input, canon, "ssm_start_session", fenceRoot+"/ssm-start-session/"+targetID, summary, fenceRoot)
+		if ans.Classification != nil {
+			ans.Classification.StreamStdin = true
+		}
+		return ans
 	}
 
-	return unsupported(answer, "ssm "+safe(sub)+" is not enabled by the aws pack (only send-command, get-command-invocation, and list-command-invocations are allowed)")
+	return unsupported(answer, "ssm "+safe(sub)+" is not enabled by the aws pack (only start-session, send-command, get-command-invocation, and list-command-invocations are allowed)")
 }
 
 func ec2Read(answer callbroker.Answer, input callbroker.CLIInput, canon []string, fenceRoot, sub string) callbroker.Answer {
@@ -324,7 +342,7 @@ func ec2RunInstancesSummary(args []string, fenceName string) string {
 
 func ec2Write(answer callbroker.Answer, input callbroker.CLIInput, canon []string, capability, resourceID, summary, fenceRoot string) callbroker.Answer {
 	resType := "ec2_resource"
-	if capability == "ssm_send_command" {
+	if capability == "ssm_send_command" || capability == "ssm_start_session" {
 		resType = "ssm_command"
 	}
 	answer.Classification = &callbroker.Classification{
@@ -772,6 +790,79 @@ func validateSSMSendCommandArgs(args []string) ([]string, string, error) {
 		return nil, "", fmt.Errorf("--document-name is required")
 	}
 	return ids, docName, nil
+}
+
+var allowedSSMStartSessionDocs = map[string]bool{
+	"AWS-StartSSHSession":            true,
+	"AWS-StartPortForwardingSession": true,
+}
+
+func validateSSMStartSessionArgs(args []string) (string, string, error) {
+	allowed := map[string]bool{
+		"target":        true,
+		"document-name": true,
+		"parameters":    true,
+		"reason":        true,
+	}
+	var targetID string
+	var docName string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if err := rejectControlOrFileURI(arg); err != nil {
+			return "", "", err
+		}
+		if !strings.HasPrefix(arg, "--") {
+			if strings.HasPrefix(arg, "-") {
+				return "", "", fmt.Errorf("short flag %s is not allowed", safe(arg))
+			}
+			continue
+		}
+		name, val, hasEq := strings.Cut(arg[2:], "=")
+		if !allowed[name] {
+			return "", "", fmt.Errorf("flag --%s is not allowed on ssm start-session", safe(name))
+		}
+		readOne := func() (string, error) {
+			if hasEq {
+				return val, nil
+			}
+			if i+1 >= len(args) {
+				return "", fmt.Errorf("--%s requires a value", name)
+			}
+			i++
+			if err := rejectControlOrFileURI(args[i]); err != nil {
+				return "", err
+			}
+			return args[i], nil
+		}
+		switch name {
+		case "target":
+			v, err := readOne()
+			if err != nil {
+				return "", "", err
+			}
+			if !ec2InstanceIDRE.MatchString(v) {
+				return "", "", fmt.Errorf("--target requires an EC2 instance ID (`i-...`)")
+			}
+			targetID = v
+		case "document-name":
+			v, err := readOne()
+			if err != nil {
+				return "", "", err
+			}
+			if !allowedSSMStartSessionDocs[v] {
+				return "", "", fmt.Errorf("--document-name %q is not allowed on ssm start-session (only AWS-StartSSHSession and AWS-StartPortForwardingSession are allowed)", safe(v))
+			}
+			docName = v
+		case "parameters", "reason":
+			if _, err := readOne(); err != nil {
+				return "", "", err
+			}
+		}
+	}
+	if targetID == "" {
+		return "", "", fmt.Errorf("--target is required (EC2 instance ID `i-...`)")
+	}
+	return targetID, docName, nil
 }
 
 func parseRequiredIDListFlag(args []string, flagName string, re *regexp.Regexp, desc string) ([]string, error) {

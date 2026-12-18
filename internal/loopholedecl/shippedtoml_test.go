@@ -195,6 +195,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 					loopholedecl.CallBrokerCell{Name: "ssm_read", Kind: "read"},
 					loopholedecl.CallBrokerCell{Name: "ec2_mutate", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
 					loopholedecl.CallBrokerCell{Name: "ssm_send_command", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
+					loopholedecl.CallBrokerCell{Name: "ssm_start_session", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
 				)
 			}
 			if !reflect.DeepEqual(want, got) {

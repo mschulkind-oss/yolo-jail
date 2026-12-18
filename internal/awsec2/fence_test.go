@@ -129,16 +129,26 @@ func TestEnforceOwnershipTagFenceOnMutationsAndSSM(t *testing.T) {
 	if _, err := Enforce(context.Background(), fence, []string{"ssm", "send-command", "--instance-ids", "i-11111111", "--document-name", "AWS-RunShellScript"}, runner, time.Now()); err != nil {
 		t.Fatalf("expected owned ssm send-command to pass, got %v", err)
 	}
+	if _, err := Enforce(context.Background(), fence, []string{"ssm", "start-session", "--target", "i-11111111", "--document-name", "AWS-StartSSHSession", "--parameters", "portNumber=22"}, runner, time.Now()); err != nil {
+		t.Fatalf("expected owned ssm start-session to pass, got %v", err)
+	}
 	if _, err := Enforce(context.Background(), fence, []string{"ec2", "modify-instance-attribute", "--instance-id", "i-11111111", "--instance-type", "Value=r7i.4xlarge"}, runner, time.Now()); err != nil {
 		t.Fatalf("expected stopped owned modify-instance-attribute to pass, got %v", err)
 	}
 
-	// Unowned instance is REFUSED on terminate-instances and ssm send-command.
+	// Unowned instance is REFUSED on terminate-instances, ssm send-command, and ssm start-session.
 	if _, err := Enforce(context.Background(), fence, []string{"ec2", "terminate-instances", "--instance-ids", "i-99999999"}, runner, time.Now()); err == nil || !strings.Contains(err.Error(), "ownership tag") {
 		t.Fatalf("expected ownership tag refusal for unowned instance, got %v", err)
 	}
 	if _, err := Enforce(context.Background(), fence, []string{"ssm", "send-command", "--instance-ids", "i-99999999", "--document-name", "AWS-RunShellScript"}, runner, time.Now()); err == nil || !strings.Contains(err.Error(), "ownership tag") {
 		t.Fatalf("expected ownership tag refusal for unowned ssm target, got %v", err)
+	}
+	if _, err := Enforce(context.Background(), fence, []string{"ssm", "start-session", "--target", "i-99999999", "--document-name", "AWS-StartSSHSession"}, runner, time.Now()); err == nil || !strings.Contains(err.Error(), "ownership tag") {
+		t.Fatalf("expected ownership tag refusal for unowned ssm start-session target, got %v", err)
+	}
+	// Disallowed lateral-pivot document is REFUSED on the host even for an owned instance.
+	if _, err := Enforce(context.Background(), fence, []string{"ssm", "start-session", "--target", "i-11111111", "--document-name", "AWS-StartPortForwardingSessionToRemoteHost"}, runner, time.Now()); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("expected document refusal for AWS-StartPortForwardingSessionToRemoteHost, got %v", err)
 	}
 
 	// create-tags refuses modifying ownership tag keys or ExpiresAt.

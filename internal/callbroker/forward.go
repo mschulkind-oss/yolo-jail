@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
 // dialForward and forwardNow are the forwarder's dial and clock; tests observe the deadline it sets.
@@ -82,16 +83,25 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 		return refuse()
 	}
 	body := map[string]any{"op": op}
+	negotiateStdin := false
 	if op != "status" {
 		body["argv"] = argv
-		// The handler caps base64 stdin at 4 MiB. Never silently truncate canonical bytes.
 		if stdin != nil {
-			data, err := io.ReadAll(io.LimitReader(stdin, 3<<20+1))
-			if err != nil || len(data) > 3<<20 {
-				fmt.Fprintln(stderr, "The input to this command is larger than 3 MiB, so nothing ran. Send less input.")
-				return 64
+			if op == "act" {
+				// Defer reading stdin until the host classifier decides whether this
+				// command needs upfront buffered stdin (for stdin_sha256 binding) or
+				// live full-duplex bidirectional streaming (e.g. ProxyCommand tunnels).
+				body["stdin_mode"] = "negotiate"
+				negotiateStdin = true
+			} else {
+				// The handler caps base64 stdin at 4 MiB. Never silently truncate canonical bytes.
+				data, err := readBufferedStdin(stdin)
+				if err != nil {
+					fmt.Fprintln(stderr, "The input to this command is larger than 3 MiB, so nothing ran. Send less input.")
+					return 64
+				}
+				body["stdin"] = base64.StdEncoding.EncodeToString(data)
 			}
-			body["stdin"] = base64.StdEncoding.EncodeToString(data)
 		}
 	}
 	payload, err := json.Marshal(body)
@@ -114,29 +124,64 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 		}
 	}()
 	sawStdout := false
+	stdinHandled := !negotiateStdin
+	streamingStdin := false
 	for {
 		f, err := frameproto.ReadFrame(conn)
 		if err != nil {
 			return refuse()
 		}
-		_ = conn.SetDeadline(connectionDeadline(forwardNow()))
+		if !streamingStdin {
+			_ = conn.SetDeadline(connectionDeadline(forwardNow()))
+		}
 		switch f.StreamID {
 		case frameproto.StreamControl:
-			if op != "act" || sink != nil || sawStdout {
+			if op != "act" || sawStdout {
 				return refuse()
 			}
 			var ctrl cliControlFrame
 			dec := json.NewDecoder(bytes.NewReader(f.Payload))
 			dec.DisallowUnknownFields()
-			if err := dec.Decode(&ctrl); err != nil || ctrl.OutputFile == "" || ctrl.OutputFile == "-" || strings.ContainsAny(ctrl.OutputFile, "\x00\r\n") {
+			if err := dec.Decode(&ctrl); err != nil {
 				return refuse()
 			}
-			opened, err := openLocalOutputSink(ctrl.OutputFile)
-			if err != nil {
-				fmt.Fprintf(stderr, "Could not open output file %q: %v. Check that the parent directory exists and is writable, then run the command again.\n", ctrl.OutputFile, err)
-				return 1
+			switch {
+			case ctrl.BufferStdin:
+				if stdinHandled || ctrl.StreamStdin || ctrl.OutputFile != "" {
+					return refuse()
+				}
+				stdinHandled = true
+				data, err := readBufferedStdin(stdin)
+				if err != nil {
+					fmt.Fprintln(stderr, "The input to this command is larger than 3 MiB, so nothing ran. Send less input.")
+					return 64
+				}
+				if err := frameproto.WriteRequest(conn, data); err != nil {
+					return refuse()
+				}
+			case ctrl.StreamStdin:
+				if streamingStdin || ctrl.BufferStdin || ctrl.OutputFile != "" {
+					return refuse()
+				}
+				stdinHandled = true
+				streamingStdin = true
+				// Bidirectional sessions (SSH / rsync / port forwarding) can outlive the
+				// short non-streaming command budget and remain idle between frames.
+				_ = conn.SetDeadline(time.Time{})
+				go pumpStdinFrames(conn, stdin)
+			case ctrl.OutputFile != "":
+				if sink != nil || ctrl.OutputFile == "-" || strings.ContainsAny(ctrl.OutputFile, "\x00\r\n") {
+					return refuse()
+				}
+				opened, err := openLocalOutputSink(ctrl.OutputFile)
+				if err != nil {
+					fmt.Fprintf(stderr, "Could not open output file %q: %v. Check that the parent directory exists and is writable, then run the command again.\n", ctrl.OutputFile, err)
+					return 1
+				}
+				sink = opened
+			default:
+				return refuse()
 			}
-			sink = opened
 		case frameproto.StreamStdout:
 			sawStdout = true
 			if sink != nil {
@@ -167,6 +212,42 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 				}
 			}
 			return rc
+		}
+	}
+}
+
+func readBufferedStdin(stdin io.Reader) ([]byte, error) {
+	if stdin == nil {
+		return nil, nil
+	}
+	if f, ok := stdin.(*os.File); ok && tty.IsTerminalFile(f) {
+		return nil, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(stdin, 3<<20+1))
+	if err != nil || len(data) > 3<<20 {
+		return nil, fmt.Errorf("stdin exceeds 3 MiB")
+	}
+	return data, nil
+}
+
+func pumpStdinFrames(w io.Writer, stdin io.Reader) {
+	if stdin == nil {
+		_, _ = frameproto.WriteFrame(w, frameproto.StreamStdin, nil)
+		return
+	}
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := stdin.Read(buf)
+		if n > 0 {
+			if _, werr := frameproto.WriteFrame(w, frameproto.StreamStdin, buf[:n]); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			if err == io.EOF {
+				_, _ = frameproto.WriteFrame(w, frameproto.StreamStdin, nil)
+			}
+			return
 		}
 	}
 }

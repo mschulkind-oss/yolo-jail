@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
+	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
@@ -294,23 +295,35 @@ func (p pinnedCLI) run(ctx context.Context, canonical Classification, originalSt
 	if hint := awsNoCredentialsHint(p.bin, rc, canonical, result.Stderr, lastByte, int64(len(result.Stderr))); len(hint) > 0 {
 		result.Stderr = append(result.Stderr, hint...)
 	}
+	if hint := awsSessionManagerPluginHint(p.bin, result.Stderr, lastByte, int64(len(result.Stderr))); len(hint) > 0 {
+		result.Stderr = append(result.Stderr, hint...)
+	}
 	return result, nil
 }
 
 func (p pinnedCLI) runStreaming(se *streamExecution, rc *routedContext, canonical Classification, cmd *exec.Cmd) (CLIResult, error) {
 	runCtx, cancelRun := context.WithCancel(se.execCtx)
 	defer cancelRun()
-	gone, stopWatch := watchDisconnect(se.conn)
-	defer stopWatch()
-	watchDone := make(chan struct{})
-	defer close(watchDone)
-	go func() {
-		select {
-		case <-gone:
-			cancelRun()
-		case <-watchDone:
-		}
-	}()
+	var stdinW *io.PipeWriter
+	if canonical.StreamStdin {
+		var stdinR *io.PipeReader
+		stdinR, stdinW = io.Pipe()
+		cmd.Stdin = stdinR
+		defer stdinR.Close()
+		defer stdinW.Close()
+	} else {
+		gone, stopWatch := watchDisconnect(se.conn)
+		defer stopWatch()
+		watchDone := make(chan struct{})
+		defer close(watchDone)
+		go func() {
+			select {
+			case <-gone:
+				cancelRun()
+			case <-watchDone:
+			}
+		}()
+	}
 	stdoutW := &teeStreamWriter{sink: se.stdout, onErr: cancelRun, limit: streamCaptureLimit}
 	stderrW := &teeStreamWriter{sink: se.stderr, onErr: cancelRun, limit: streamCaptureLimit}
 	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
@@ -324,7 +337,43 @@ func (p pinnedCLI) runStreaming(se *streamExecution, rc *routedContext, canonica
 			return CLIResult{}, fmt.Errorf("the host program output stream closed (%w)", err)
 		}
 	}
+	if canonical.StreamStdin && se.control != nil {
+		ctrl, err := json.Marshal(cliControlFrame{StreamStdin: true})
+		if err != nil {
+			return CLIResult{}, fmt.Errorf("cannot encode stream stdin control frame: %w", err)
+		}
+		if err := se.control(ctrl); err != nil {
+			return CLIResult{}, fmt.Errorf("the host program input stream closed (%w)", err)
+		}
+		// Pump client StreamStdin frames into cmd.Stdin. This goroutine owns reading
+		// se.conn so no second reader (such as watchDisconnect) races with frame boundaries;
+		// a client disconnect closes stdinW and cancels runCtx to reap the host process group.
+		go func(w *io.PipeWriter) {
+			defer w.Close()
+			for {
+				f, err := frameproto.ReadFrameBounded(se.conn, 1<<20)
+				if err != nil {
+					cancelRun()
+					return
+				}
+				if f.StreamID != frameproto.StreamStdin {
+					cancelRun()
+					return
+				}
+				if len(f.Payload) == 0 {
+					_ = w.Close()
+					continue
+				}
+				if _, err := w.Write(f.Payload); err != nil {
+					return
+				}
+			}
+		}(stdinW)
+	}
 	err := runOwnedGroup(runCtx, cmd)
+	if stdinW != nil {
+		_ = stdinW.Close()
+	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		return CLIResult{}, fmt.Errorf("the host program failed (%w), so the command did not finish. Check that the program works on the host, then run the command again", err)
@@ -347,7 +396,31 @@ func (p pinnedCLI) runStreaming(se *streamExecution, rc *routedContext, canonica
 		_ = se.stderr(hint)
 		result.Stderr = append(result.Stderr, hint...)
 	}
+	if hint := awsSessionManagerPluginHint(p.bin, result.Stderr, stderrW.lastByte, stderrW.total); len(hint) > 0 {
+		_ = se.stderr(hint)
+		result.Stderr = append(result.Stderr, hint...)
+	}
 	return result, nil
+}
+
+// awsSessionManagerPluginHint appends a Happy Path hint when host `aws ssm start-session`
+// fails because `session-manager-plugin` is not installed on the host.
+func awsSessionManagerPluginHint(bin string, stderr []byte, lastByte byte, total int64) []byte {
+	if bin != "aws" {
+		return nil
+	}
+	if !bytes.Contains(stderr, []byte("SessionManagerPlugin is not found")) {
+		return nil
+	}
+	prefix := ""
+	if total > 0 && lastByte != '\n' {
+		prefix = "\n"
+	}
+	return []byte(fmt.Sprintf(
+		"%syolo: `session-manager-plugin` is not installed on the host (SSM sessions run on the host, not inside the jail).\n"+
+			"Ask the human to install AWS Session Manager Plugin on the host, then run the command again.\n",
+		prefix,
+	))
 }
 
 // awsNoCredentialsHint appends a plain-English Happy Path hint when the host `aws` CLI fails
@@ -406,7 +479,9 @@ func awsBucketHintTarget(canonical Classification) string {
 }
 
 type cliControlFrame struct {
-	OutputFile string `json:"output_file,omitempty"`
+	OutputFile  string `json:"output_file,omitempty"`
+	BufferStdin bool   `json:"buffer_stdin,omitempty"`
+	StreamStdin bool   `json:"stream_stdin,omitempty"`
 }
 
 type streamExecution struct {

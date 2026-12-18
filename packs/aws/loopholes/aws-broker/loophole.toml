@@ -147,3 +147,12 @@ max_for = "1h"
 name = "ssm_send_command"
 tables = ["working_set", "all"]
 max_for = "1h"
+
+# Fenced SSM Session Manager (`aws ssm start-session --target i-...`, e.g. OpenSSH
+# ProxyCommand with `--document-name AWS-StartSSHSession --parameters portNumber=%p`
+# or `AWS-StartPortForwardingSession`). Streams stdin/stdout bidirectionally over
+# loopback-TLS; `session-manager-plugin` must be installed on the HOST (not in the jail).
+[[call_broker.cell]]
+name = "ssm_start_session"
+tables = ["working_set", "all"]
+max_for = "1h"

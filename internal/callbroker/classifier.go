@@ -113,7 +113,12 @@ type Classification struct {
 	// classifier when the host command streams its payload to stdout. Core streams
 	// stdout frames to the jail-side forwarder, which writes them directly to
 	// OutputFile inside the jail without buffering in memory or touching host paths.
-	OutputFile      string                   `json:"output_file,omitempty"`
+	OutputFile string `json:"output_file,omitempty"`
+	// StreamStdin requests full-duplex bidirectional stdin streaming between the
+	// jail forwarder and the host command (for interactive or ProxyCommand tunnels
+	// such as `aws ssm start-session`), bypassing upfront stdin buffering and the
+	// short client connection deadline.
+	StreamStdin     bool                     `json:"stream_stdin,omitempty"`
 	ReadDescriptors []Read                   `json:"-"`
 	Operations      []brokerpolicy.Operation `json:"-"`
 	// Withheld are the lookups core did not send because read policy withheld them, in the
@@ -435,6 +440,9 @@ func (c Classifier) validateMode(a Answer, input CLIInput, provisional bool) err
 	if call.OutputFile != "" {
 		if call.OutputFile == "-" || len(call.OutputFile) > 4096 || strings.ContainsAny(call.OutputFile, "\x00\r\n") {
 			return errors.New("canonical output_file is invalid")
+		}
+		if call.StreamStdin {
+			return errors.New("canonical call cannot combine output_file with stream_stdin")
 		}
 	}
 	withheldFact := slices.ContainsFunc(input.Facts, func(f LookupFact) bool { return f.Status == withheldFactStatus })

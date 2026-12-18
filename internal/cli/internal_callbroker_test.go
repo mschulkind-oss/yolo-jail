@@ -93,13 +93,13 @@ func TestCallBrokerForwardIncludesNonTerminalDevNullStdin(t *testing.T) {
 		if got.err != nil {
 			t.Fatalf("fake call-broker endpoint: %v", got.err)
 		}
-		raw, ok := got.request["stdin"]
+		raw, ok := got.request["stdin_mode"]
 		if !ok {
-			t.Fatalf("non-terminal /dev/null stdin was omitted from the forwarded request: keys=%v", got.request)
+			t.Fatalf("non-terminal /dev/null stdin negotiation was omitted from the forwarded request: keys=%v", got.request)
 		}
-		var stdinBase64 string
-		if err := json.Unmarshal(raw, &stdinBase64); err != nil || stdinBase64 != "" {
-			t.Fatalf("forwarded /dev/null stdin = %q, err=%v; want empty base64", stdinBase64, err)
+		var stdinMode string
+		if err := json.Unmarshal(raw, &stdinMode); err != nil || stdinMode != "negotiate" {
+			t.Fatalf("forwarded /dev/null stdin_mode = %q, err=%v; want negotiate", stdinMode, err)
 		}
 	case <-time.After(eventGuard):
 		t.Fatal("call-broker-forward did not reach the fake endpoint")

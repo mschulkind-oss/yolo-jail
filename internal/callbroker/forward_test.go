@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -512,5 +513,129 @@ esac
 	}
 	if len(entries) != 1 || entries[0].Name() != "artifact.bin" {
 		t.Fatalf("unexpected files left in output dir: %v", entries)
+	}
+}
+
+// End-to-end YOLO-JAIL-120 bidirectional StreamStdin test through CLIHandler + ForwardCLI:
+// simulates OpenSSH ProxyCommand where stdin stays open waiting for a server banner first,
+// then exchanges >4 MiB full-duplex binary traffic (exceeding the 3 MiB buffered stdin cap)
+// before closing stdin cleanly.
+func TestForwardCLIBidirectionalStreamStdinProxyCommand(t *testing.T) {
+	tmpDir := shortCallBrokerTempDir(t)
+
+	// Host program emits a server banner immediately (before reading stdin), then
+	// echoes all binary stdin back to stdout byte-for-byte until stdin EOF.
+	onceFixtureProgram = func(home, marker string) string {
+		return "#!/bin/sh\nset -eu\nprintf 'SSH-2.0-SSM-READY\\n'\nexec cat\n"
+	}
+	t.Cleanup(func() { onceFixtureProgram = nil })
+	f := selectedOnceFixture(t)
+
+	emptySHA := fmt.Sprintf("%x", sha256.Sum256(nil))
+	classifierScript := fmt.Sprintf(`
+cat >/dev/null
+printf '%%s' '{"version":"yolo.call-broker-classifier/1","classification":{"argv":["tunnel"],"stdin_sha256":%q,"stream_stdin":true,"reads":[[{"type":"task","id":"a1"},{"type":"project","id":"team:alpha"}]]}}'
+`, emptySHA)
+	f.h.classifier.Identities = fixtureClassifier(t, classifierScript).Identities
+
+	socket := filepath.Join(tmpDir, "upstream.sock")
+	endpointDir := filepath.Join(tmpDir, f.h.input.FrontJailID)
+	if err := os.Mkdir(endpointDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := filepath.Join(endpointDir, "tasks.endpoint")
+	stop := make(chan struct{})
+	server := make(chan error, 1)
+	front := make(chan error, 1)
+	go func() { server <- hostservice.ServeFrontedUnix(f.h.Handle, socket, stop) }()
+	t.Cleanup(func() {
+		close(stop)
+		select {
+		case <-server:
+		case <-time.After(5 * time.Second):
+			t.Error("upstream server did not stop")
+		}
+		select {
+		case <-front:
+		case <-time.After(5 * time.Second):
+			t.Error("front server did not stop")
+		}
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(socket); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("upstream socket not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { front <- svcendpoint.ServeFront(endpoint, "127.0.0.1", socket, stop) }()
+	for !svcendpoint.Probe(endpoint) {
+		if time.Now().After(deadline) {
+			t.Fatal("front not ready")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	key := paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug("tasks") + paths.ServiceEnvVarSuffix
+	getenv := func(k string) string {
+		if k == key {
+			return endpoint
+		}
+		return ""
+	}
+
+	// Open pipes on both sides (just like OpenSSH ProxyCommand): stdin stays open
+	// until the client receives the server's SSH-2.0-SSM-READY banner on stdout.
+	stdinR, stdinW := io.Pipe()
+	stdoutR, stdoutW := io.Pipe()
+	var errOut bytes.Buffer
+
+	rcCh := make(chan int, 1)
+	go func() {
+		rcCh <- ForwardCLI("tasks", "act", []string{"tunnel"}, stdinR, stdoutW, &errOut, getenv)
+		_ = stdoutW.Close()
+	}()
+
+	// 1. Wait for server banner BEFORE writing a single byte to stdin (proves no upfront ReadAll deadlock).
+	const banner = "SSH-2.0-SSM-READY\n"
+	gotBanner := make([]byte, len(banner))
+	if _, err := io.ReadFull(stdoutR, gotBanner); err != nil {
+		t.Fatalf("reading server banner failed (possible stdin deadlock): %v stderr=%q", err, errOut.String())
+	}
+	if string(gotBanner) != banner {
+		t.Fatalf("banner=%q, want %q", string(gotBanner), banner)
+	}
+
+	// 2. Stream 4 MiB of binary data (>3 MiB buffered stdin limit) concurrently in both directions.
+	const payloadSize = 4 << 20
+	want := make([]byte, payloadSize)
+	for i := range want {
+		want[i] = byte((i*31 + 17) & 0xff)
+	}
+	writeErrCh := make(chan error, 1)
+	go func() {
+		_, err := stdinW.Write(want)
+		closeErr := stdinW.Close()
+		if err == nil {
+			err = closeErr
+		}
+		writeErrCh <- err
+	}()
+
+	got, readErr := io.ReadAll(stdoutR)
+	if readErr != nil {
+		t.Fatalf("reading echoed stream: %v", readErr)
+	}
+	if err := <-writeErrCh; err != nil {
+		t.Fatalf("writing streaming stdin: %v", err)
+	}
+	if rc := <-rcCh; rc != 0 {
+		t.Fatalf("ForwardCLI bidirectional stream rc=%d stderr=%q", rc, errOut.String())
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("streamed binary mismatch: got %d bytes, want %d bytes", len(got), len(want))
 	}
 }

@@ -35,6 +35,7 @@ const (
 	StreamStderr  = 1
 	StreamExit    = 2
 	StreamControl = 3
+	StreamStdin   = 4
 )
 
 // ErrClosedBeforeRequest is returned by ReadRequest on a clean EOF before any

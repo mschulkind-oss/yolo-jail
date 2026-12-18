@@ -111,6 +111,8 @@ func Enforce(ctx context.Context, fence config.AWSEC2Fence, argv []string, runne
 			return Result{Argv: append([]string(nil), argv...)}, nil
 		case "send-command":
 			return enforceSSMSendCommand(ctx, fence, args, runner)
+		case "start-session":
+			return enforceSSMStartSession(ctx, fence, args, runner)
 		default:
 			return Result{}, fmt.Errorf("ssm %s is not permitted under fence %q", sub, fence.Name)
 		}
@@ -522,6 +524,22 @@ func enforceSSMSendCommand(ctx context.Context, fence config.AWSEC2Fence, args [
 		return Result{}, err
 	}
 	return Result{Argv: append([]string{"ssm", "send-command"}, args...)}, nil
+}
+
+func enforceSSMStartSession(ctx context.Context, fence config.AWSEC2Fence, args []string, runner Runner) (Result, error) {
+	targetID := extractSingleFlagValue(args, "--target")
+	if targetID == "" {
+		return Result{}, errors.New("ssm start-session requires --target")
+	}
+	if doc := extractSingleFlagValue(args, "--document-name"); doc != "" {
+		if doc != "AWS-StartSSHSession" && doc != "AWS-StartPortForwardingSession" {
+			return Result{}, fmt.Errorf("ssm start-session document %q is not allowed under fence %q (only AWS-StartSSHSession and AWS-StartPortForwardingSession are allowed)", doc, fence.Name)
+		}
+	}
+	if _, err := verifyInstancesOwned(ctx, fence, []string{targetID}, runner); err != nil {
+		return Result{}, err
+	}
+	return Result{Argv: append([]string{"ssm", "start-session"}, args...)}, nil
 }
 
 // --- AWS describe pre-flight helpers ---
