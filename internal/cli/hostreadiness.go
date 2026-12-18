@@ -343,10 +343,18 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 			// This launch does not run p, so it must not wait on p's fork rebuild (YOLO-JAIL-58):
 			// the check reads the series' standing failure, and the advance is the fork's own launch's.
 			quiet.NoAdvance = "this launch does not run " + p.Bin() + ", so it does not rebuild it"
+			// The bypass that serves an old copy of p continues past its patch failure: this launch
+			// says that one line too, not the block the held output would carry (YOLO-JAIL-58).
+			var continuing *packsrc.PatchFailure
+			quiet.ContinuingPatchFailure = func(_ hostfloor.Program, pf *packsrc.PatchFailure) { continuing = pf }
 			_, _, err := quiet.Ensure(ctx, p)
 			r.settled[p.Bin()] = true
 			if err != nil && errors.Is(err, hostfloor.ErrNoEntry) && strings.Contains(err.Error(), quiet.NoAdvance) {
 				// No copy of p yet, and this launch builds none: it is p's own launch that builds it.
+				continue
+			}
+			if err == nil && continuing != nil {
+				fmt.Fprintf(errw, "yolo host: ⚠ %s\n", hostUnrelatedPatchWarning(p, continuing))
 				continue
 			}
 			var pf *packsrc.PatchFailure

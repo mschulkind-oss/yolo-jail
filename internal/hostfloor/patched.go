@@ -361,6 +361,10 @@ func (f *Floor) writeContinuingPatchFailureOnce(p Program, state PatchedState) {
 	if state.PatchFailureSaid {
 		return
 	}
+	if f.ContinuingPatchFailure != nil {
+		f.ContinuingPatchFailure(p, state.PatchFailure)
+		return
+	}
 	out := f.out()
 	_, _ = io.WriteString(out, state.PatchFailure.Render("fork "+p.Install.ForkedBy+"/"+p.Bin(), state.Rebase,
 		packsrc.PatchBypass{Key: p.Install.ForkedBy + "/" + p.Bin()}, colorFor(out)))

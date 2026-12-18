@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 )
 
@@ -408,5 +409,78 @@ func TestHostUnrelatedLaunchDoesNotAdvanceAnotherForksFloor(t *testing.T) {
 	defer mu.Unlock()
 	if advances != 0 {
 		t.Fatalf("an unrelated launch advanced another fork's floor %d time(s); it must not wait on a rebuild", advances)
+	}
+}
+
+// bypassedOldCopyFixture records a patch failure of the broken fork while its old copy is installed,
+// then sets the patch-failure bypass for the fork's tool, so the bypass serves that old copy.
+func bypassedOldCopyFixture(t *testing.T) (*patchedAdvanceFixture, []*packload.Pack) {
+	t.Helper()
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "1")
+	fx := patchedFloorFixture(t)
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	selection := selectConfiguredHostPacks()
+	if selection.loadErr != nil {
+		t.Fatal(selection.loadErr)
+	}
+	programs := floorPrograms(selection.packs)
+	var floorOut strings.Builder
+	floor := newHostFloor(&floorOut, programs)
+	var tool hostfloor.Program
+	for _, p := range programs {
+		if p.Bin() == "tool" {
+			tool = p
+		}
+	}
+	if tool.Bin() != "tool" {
+		t.Fatal("fixture selection has no patched tool program")
+	}
+	if _, _, err := floor.Ensure(context.Background(), tool); err != nil {
+		t.Fatalf("install compatible floor copy: %v", err)
+	}
+	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
+	fx.later(2 * time.Hour)
+	if _, _, err := floor.Ensure(context.Background(), tool); err == nil {
+		t.Fatalf("the actual foreground floor advance did not retain its patch failure:\n%s", floorOut.String())
+	}
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "forkpack/tool")
+	return fx, selection.packs
+}
+
+// YOLO-JAIL-58: the bypass serving an old copy of the broken fork is, for an unrelated launch, the
+// same one warning line as the typed refusal path, not the continuing full block. Red with the
+// ContinuingPatchFailure hook in hostReadinessAct deleted (the held block is printed).
+func TestHostBypassedOldCopyIsOneWarningLineForAnUnrelatedLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	_, packs := bypassedOldCopyFixture(t)
+	var errw strings.Builder
+	_, rc := hostReadinessAct(packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+	if rc != 0 {
+		t.Fatalf("the bypassed old copy refused an unrelated launch (rc %d):\n%s", rc, errw.String())
+	}
+	if got := strings.TrimSpace(errw.String()); strings.Count(got, "\n") != 0 ||
+		!strings.Contains(got, "fork forkpack/tool:") || !strings.Contains(got, "yolo pack update") {
+		t.Fatalf("an unrelated launch did not get exactly the one-line warning naming the fork and its repair:\n%s", errw.String())
+	}
+}
+
+// YOLO-JAIL-58: a launch of the broken fork's own program still prints the full block under the bypass.
+// Red with the ContinuingPatchFailure hook wired to every launch rather than the unrelated one.
+func TestHostBypassedOldCopyKeepsTheFullBlockForTheForksOwnLaunch(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx, _ := bypassedOldCopyFixture(t)
+	// The fork's own launch is target resolution's (hostExec), not the readiness act's, which skips
+	// the launched program (HNR-D3).
+	rc, _, out := fx.hostLaunch(t)
+	if rc != 0 {
+		t.Fatalf("the bypass refused the fork's own launch (rc %d):\n%s", rc, out)
+	}
+	if !strings.Contains(out, "0001-ten.patch") || !strings.Contains(out, "Continuing with") {
+		t.Fatalf("the fork's own launch did not print the full patch-failure block under the bypass:\n%s", out)
 	}
 }

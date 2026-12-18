@@ -304,6 +304,10 @@ type Floor struct {
 	// the operation this floor serves (`yolo host apply --assert`, `yolo host -- <cmd>`); "" names
 	// `yolo host -- <bin>` of the program itself.
 	PatchBypassCommand string
+	// ContinuingPatchFailure, when set, receives a patch failure the bypass continues past (an old
+	// copy is served), in place of the continuing block (YOLO-JAIL-58: a launch that does not run the
+	// broken fork says one line instead). nil => the block is written.
+	ContinuingPatchFailure func(p Program, pf *packsrc.PatchFailure)
 	// UseInstalled reports whether the user's patchrecovery.UseInstalledEnv hatch covers p, letting
 	// the installed version run past a failed update (PD-NF1, nofallback.go). nil => that variable
 	// in this process's environment.
