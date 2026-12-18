@@ -5,7 +5,7 @@ status: accepted
 tags: [research, macos, seatbelt, macos-user, packs, threat-model, comparison]
 summary: "Agent Safehouse confines an agent that runs AS YOU, by enumerating what it may touch; yolo-jail gives the agent a different machine and a different identity, so there is nothing of yours to enumerate. On the one axis where they build the same artifact — the macos-user Seatbelt profile — theirs is decisively tighter and ours is barely tested, and that is the adoption surface. Their per-agent prose is the better human artifact and the worse machine one: measured on their own repo, the enforced half moved 106 commits to the documented half's 3, and their opencode investigation documents a program three major versions and one whole reimplementation behind the profile that ships beside it."
 stage: BUILT
-next: "Run TestMacosUserSeatbeltDisclosure under YOLO_TEST_MACOS_USER=1 on a Mac runner (Task t2 in the companion plan). Every open question is ruled by the owner and every accepted adoption is built and witnessed on macOS."
+next: "None. All decided adoptions are built and verified; the automated macOS disclosure witness passed on 2026-12-18."
 vantage:
   status-chip: true
 ---
@@ -785,10 +785,14 @@ body appears only under `--verbose`. `44158028b` added the live-launch integrati
 disclosure to both stdout and `<workspace>/.yolo/logs/launch.log`, and under `--verbose` ended
 with `follows:` and printed the full profile from `(version 1)` with bracketed section comments
 unmangled (also observed under `seatbelt-yolo-account` on 2026-12-16 at `cd75d09d9` in
-[`w-uh10-c.txt`](../lab-reports/2026-12-16-mac-v023-witnesses/w-uh10-c.txt)). Running the
-automated `TestMacosUserSeatbeltDisclosure` test itself on a Mac runner under
-`YOLO_TEST_MACOS_USER=1` remains tracked as Task `t2` in
-[`agent-safehouse-plan.md`](agent-safehouse-plan.md#task-t2-run-macos-seatbelt-profile-disclosure-witness-and-record-verification).
+[`w-uh10-c.txt`](../lab-reports/2026-12-16-mac-v023-witnesses/w-uh10-c.txt)).
+
+**Automated witness passed on macOS on 2026-12-18.** In the native Darwin job of
+[macos-user workflow run 50292438519](https://github.com/mschulkind-oss/yolo-jail/actions/runs/50292438519),
+`YOLO_TEST_MACOS_USER=1 go test -count=1 -timeout 0 -v -run '^TestMacosUser' ./integration`
+executed `TestMacosUserSeatbeltDisclosure`. Both `default` and `verbose` passed, and the
+launch coverage summary marked the test as `ran`, not skipped. The overall job failed
+other tests; this verifies only the disclosure witness.
 
 ### 8.4 Pin the agent launch argv — **tiny cost, real bug class**
 

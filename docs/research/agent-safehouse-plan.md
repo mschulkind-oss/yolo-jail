@@ -2,19 +2,19 @@
 title: "Plan: Agent Safehouse adoptions"
 date: 2026-12-16
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Run Task t2 (execute TestMacosUserSeatbeltDisclosure under YOLO_TEST_MACOS_USER=1 on a real Mac or macOS CI runner and record the automated run). Task t1 landed in 44158028b, and manual Mac hardware verification of the live-launch disclosure passed on 2026-12-11 (38c45034d)."
+next: "None. All decided adoptions are built and verified; Task t2 passed on macOS on 2026-12-18."
 depends-on:
   - agent-safehouse.md
 tags: [plan, research, macos, seatbelt, macos-user]
-summary: "Companion plan for the Agent Safehouse research document, audited at c75d05520. All three open questions are ruled by the owner, all accepted code adoptions are built on main, the live-launch disclosure integration test landed in 44158028b, and manual Mac verification passed on 2026-12-11 (38c45034d); only running the automated Mac integration test remains."
+summary: "Companion plan for the Agent Safehouse research document, audited at c75d05520. All three open questions are ruled by the owner, all accepted code adoptions are built on main, the live-launch disclosure integration test landed in 44158028b, and manual Mac verification passed on 2026-12-11 (38c45034d); the automated disclosure witness passed on macOS CI on 2026-12-18."
 ---
 
 # Plan: Agent Safehouse adoptions
 
 **Status:** 2026-12-16 — audited against `c75d05520` by the designer; all code adoptions and
-integration tests are built, with one automated macOS test run remaining. All three open questions in
+integration tests are built. All three open questions in
 [`agent-safehouse.md`](agent-safehouse.md) were ruled by the owner on 2026-10-29
 ([OQ-AS1](agent-safehouse.md#OQ-AS1), whose allow-default account-mode ruling was superseded by
 the owner on 2026-11-03 in [SU-R4](../reference/named-setups.md#SU-R4);
@@ -25,9 +25,7 @@ code adoption has landed on `main`. Task `t1` (`TestMacosUserSeatbeltDisclosure`
 passed on 2026-12-11 (`38c45034d`,
 [`2026-12-11-mac-witnesses.md`](../lab-reports/2026-12-11-mac-witnesses.md)) and was observed
 again under `seatbelt-yolo-account` on 2026-12-16
-([`w-uh10-c.txt`](../lab-reports/2026-12-16-mac-v023-witnesses/w-uh10-c.txt)). The sole
-remaining item is executing `TestMacosUserSeatbeltDisclosure` on a real Mac or macOS runner
-under `YOLO_TEST_MACOS_USER=1` (Task `t2`).
+([`w-uh10-c.txt`](../lab-reports/2026-12-16-mac-v023-witnesses/w-uh10-c.txt)). On 2026-12-18, Task `t2` passed on macOS CI; [§8.3](agent-safehouse.md#83-disclose-the-profile-on-a-real-launch--small-cost-clear-ruling-behind-it) records the run and its result.
 
 **Precedence:** [`agent-safehouse.md`](agent-safehouse.md) wins on behavior and rulings; the
 current tree wins on facts; this plan is implementation advice.
