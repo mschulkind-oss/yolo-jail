@@ -76,6 +76,10 @@ type = "ec2_resource"
 parent = "location"
 
 [[call_broker.resource]]
+type = "ec2_instance"
+parent = "location"
+
+[[call_broker.resource]]
 type = "ssm_command"
 parent = "location"
 
@@ -156,3 +160,11 @@ max_for = "1h"
 name = "ssm_start_session"
 tables = ["working_set", "all"]
 max_for = "1h"
+
+# Instances created by `aws ec2 run-instances` join the workspace working set so
+# subsequent `working_set.ec2_mutate`, `working_set.ssm_send_command`, and
+# `working_set.ssm_start_session` calls against those instances select `working_set`
+# instead of `all`.
+[[call_broker.joins_working_set]]
+cell = "ec2_mutate"
+resource = "ec2_instance"

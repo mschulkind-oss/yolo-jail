@@ -147,3 +147,53 @@ func TestClassifyEC2AndSSMKeepTypedProtocolVersionOnV1Probe(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyEC2RunInstancesJoinsWorkingSetAndMatchesSSMStartSession(t *testing.T) {
+	roots := []string{"ec2://wharf-ci-test"}
+	runIn := ec2Input(roots, "ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "m7i.4xlarge", "--count", "1")
+	runIn.Execution = &callbroker.ExecutionOutput{
+		ExitCode: 0,
+		Stdout:   `{"Instances":[{"InstanceId":"i-0b1ad98747b18b350"}]}`,
+	}
+	joinedAns := Classify(runIn)
+	if joinedAns.Refused != nil || len(joinedAns.Joined) != 1 {
+		t.Fatalf("expected 1 joined ec2_instance from JSON run-instances, got %+v", joinedAns)
+	}
+	wantID := "ec2://wharf-ci-test/instance/i-0b1ad98747b18b350"
+	if joinedAns.Joined[0].Cell != "ec2_mutate" || len(joinedAns.Joined[0].Chain) != 2 ||
+		joinedAns.Joined[0].Chain[0].Type != "ec2_instance" || joinedAns.Joined[0].Chain[0].ID != wantID {
+		t.Fatalf("unexpected joined resource: %+v", joinedAns.Joined[0])
+	}
+
+	// Text/query output fallback also extracts the launched instance ID.
+	runTextIn := ec2Input(roots, "ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "m7i.4xlarge", "--output", "text")
+	runTextIn.Execution = &callbroker.ExecutionOutput{
+		ExitCode: 0,
+		Stdout:   "i-0b1ad98747b18b350\n",
+	}
+	joinedTextAns := Classify(runTextIn)
+	if len(joinedTextAns.Joined) != 1 || joinedTextAns.Joined[0].Chain[0].ID != wantID {
+		t.Fatalf("expected text fallback to join %q, got %+v", wantID, joinedTextAns)
+	}
+
+	// Subsequent ssm start-session and ssm send-command emit matching ec2_instance chains.
+	ssmAns := Classify(ec2Input(roots, "ssm", "start-session", "--target", "i-0b1ad98747b18b350", "--document-name", "AWS-StartSSHSession", "--parameters", "portNumber=22"))
+	if ssmAns.Refused != nil || ssmAns.Classification == nil || len(ssmAns.Classification.Writes) != 1 {
+		t.Fatalf("expected ssm_start_session classification, got %+v", ssmAns)
+	}
+	w := ssmAns.Classification.Writes[0]
+	if w.Chain[0].Type != "ec2_instance" || w.Chain[0].ID != wantID {
+		t.Fatalf("ssm start-session leaf = %+v, want ec2_instance %q", w.Chain[0], wantID)
+	}
+
+	// Multi-instance terminate-instances emits one write per instance so an unowned
+	// instance cannot piggyback on a working-set instance.
+	termAns := Classify(ec2Input(roots, "ec2", "terminate-instances", "--instance-ids", "i-0b1ad98747b18b350", "i-deadbeef000000001"))
+	if termAns.Refused != nil || termAns.Classification == nil || len(termAns.Classification.Writes) != 2 {
+		t.Fatalf("expected 2 per-instance writes, got %+v", termAns)
+	}
+	if termAns.Classification.Writes[0].Chain[0].ID != wantID ||
+		termAns.Classification.Writes[1].Chain[0].ID != "ec2://wharf-ci-test/instance/i-deadbeef000000001" {
+		t.Fatalf("unexpected terminate-instances chains: %+v", termAns.Classification.Writes)
+	}
+}

@@ -1,6 +1,7 @@
 package awsclassify
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -149,8 +150,8 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			return unsupported(answer, fmt.Sprintf("ec2 %s: %s", sub, err.Error()))
 		}
 		canon := append([]string{"ec2", sub, "--instance-ids"}, ids...)
-		return ec2Write(answer, input, canon, "ec2_mutate", fenceRoot+"/"+sub+"/"+strings.Join(ids, ","),
-			fmt.Sprintf("%s %s under host fence %s", sub, strings.Join(ids, ", "), fenceName), fenceRoot)
+		return ec2InstanceWrites(answer, input, canon, "ec2_mutate", ids,
+			func(id string) string { return fmt.Sprintf("%s %s under host fence %s", sub, id, fenceName) }, fenceRoot)
 
 	case "modify-instance-attribute":
 		id, err := validateEC2ModifyInstanceAttributeArgs(args)
@@ -158,8 +159,10 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			return unsupported(answer, "ec2 modify-instance-attribute: "+err.Error())
 		}
 		canon := append([]string{"ec2", sub}, args...)
-		return ec2Write(answer, input, canon, "ec2_mutate", fenceRoot+"/modify-instance-attribute/"+id,
-			fmt.Sprintf("modify stopped instance %s under host fence %s", id, fenceName), fenceRoot)
+		return ec2InstanceWrites(answer, input, canon, "ec2_mutate", []string{id},
+			func(id string) string {
+				return fmt.Sprintf("modify stopped instance %s under host fence %s", id, fenceName)
+			}, fenceRoot)
 
 	case "create-tags":
 		ids, err := validateEC2CreateTagsArgs(args)
@@ -167,8 +170,7 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			return unsupported(answer, "ec2 create-tags: "+err.Error())
 		}
 		canon := append([]string{"ec2", sub}, args...)
-		return ec2Write(answer, input, canon, "ec2_mutate", fenceRoot+"/create-tags/"+strings.Join(ids, ","),
-			fmt.Sprintf("tag EC2 resource(s) %s under host fence %s", strings.Join(ids, ", "), fenceName), fenceRoot)
+		return ec2CreateTagsWrites(answer, input, canon, ids, fenceName, fenceRoot)
 
 	case "create-image":
 		id, name, err := validateEC2CreateImageArgs(args)
@@ -176,8 +178,10 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			return unsupported(answer, "ec2 create-image: "+err.Error())
 		}
 		canon := append([]string{"ec2", sub}, args...)
-		return ec2Write(answer, input, canon, "ec2_mutate", fenceRoot+"/create-image/"+id,
-			fmt.Sprintf("create AMI %s from instance %s under host fence %s", name, id, fenceName), fenceRoot)
+		return ec2InstanceWrites(answer, input, canon, "ec2_mutate", []string{id},
+			func(id string) string {
+				return fmt.Sprintf("create AMI %s from instance %s under host fence %s", name, id, fenceName)
+			}, fenceRoot)
 
 	case "deregister-image":
 		id, err := parseSingleRequiredIDFlag(args, "--image-id", ec2ImageIDRE, "AMI ID (`ami-...`)")
@@ -228,8 +232,10 @@ func classifySSM(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			return unsupported(answer, "ssm send-command: "+err.Error())
 		}
 		canon := append([]string{"ssm", sub}, args...)
-		return ec2Write(answer, input, canon, "ssm_send_command", fenceRoot+"/ssm-send-command/"+strings.Join(ids, ","),
-			fmt.Sprintf("run SSM document %q on %s under host fence %s", docName, strings.Join(ids, ", "), fenceName), fenceRoot)
+		return ec2InstanceWrites(answer, input, canon, "ssm_send_command", ids,
+			func(id string) string {
+				return fmt.Sprintf("run SSM document %q on %s under host fence %s", docName, id, fenceName)
+			}, fenceRoot)
 
 	case "start-session":
 		targetID, docName, err := validateSSMStartSessionArgs(args)
@@ -241,7 +247,8 @@ func classifySSM(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 		if docName != "" {
 			summary = fmt.Sprintf("start SSM session (%s) on %s under host fence %s", docName, targetID, fenceName)
 		}
-		ans := ec2Write(answer, input, canon, "ssm_start_session", fenceRoot+"/ssm-start-session/"+targetID, summary, fenceRoot)
+		ans := ec2InstanceWrites(answer, input, canon, "ssm_start_session", []string{targetID},
+			func(string) string { return summary }, fenceRoot)
 		if ans.Classification != nil {
 			ans.Classification.StreamStdin = true
 		}
@@ -338,6 +345,109 @@ func ec2RunInstancesSummary(args []string, fenceName string) string {
 		return fmt.Sprintf("ec2 run-instances (%s) under host fence %s", strings.Join(parts, ", "), fenceName)
 	}
 	return fmt.Sprintf("ec2 run-instances under host fence %s", fenceName)
+}
+
+func ec2InstanceResourceID(fenceRoot, instanceID string) string {
+	return fenceRoot + "/instance/" + instanceID
+}
+
+func ec2InstanceWrites(answer callbroker.Answer, input callbroker.CLIInput, canon []string, capability string, ids []string, summary func(string) string, fenceRoot string) callbroker.Answer {
+	writes := make([]callbroker.Write, 0, len(ids))
+	for _, id := range ids {
+		writes = append(writes, callbroker.Write{
+			Cell: capability,
+			Chain: []callbroker.Resource{
+				{Type: "ec2_instance", ID: ec2InstanceResourceID(fenceRoot, id)},
+				{Type: "location", ID: fenceRoot},
+			},
+			Description: summary(id),
+		})
+	}
+	answer.Classification = &callbroker.Classification{
+		Argv:        canon,
+		StdinSHA256: input.StdinSHA256,
+		Writes:      writes,
+	}
+	return answer
+}
+
+func ec2CreateTagsWrites(answer callbroker.Answer, input callbroker.CLIInput, canon, ids []string, fenceName, fenceRoot string) callbroker.Answer {
+	writes := make([]callbroker.Write, 0, len(ids))
+	for _, id := range ids {
+		resType, resID := "ec2_resource", fenceRoot+"/create-tags/"+id
+		if ec2InstanceIDRE.MatchString(id) {
+			resType, resID = "ec2_instance", ec2InstanceResourceID(fenceRoot, id)
+		}
+		writes = append(writes, callbroker.Write{
+			Cell: "ec2_mutate",
+			Chain: []callbroker.Resource{
+				{Type: resType, ID: resID},
+				{Type: "location", ID: fenceRoot},
+			},
+			Description: fmt.Sprintf("tag EC2 resource %s under host fence %s", id, fenceName),
+		})
+	}
+	answer.Classification = &callbroker.Classification{
+		Argv:        canon,
+		StdinSHA256: input.StdinSHA256,
+		Writes:      writes,
+	}
+	return answer
+}
+
+var ec2InstanceIDInOutputRE = regexp.MustCompile(`\bi-[0-9a-f]{8,17}\b`)
+
+// extractEC2Joined parses post-execution `aws ec2 run-instances` stdout so instances
+// created by this workspace join its broker working set as `ec2_instance` resources.
+func extractEC2Joined(answer callbroker.Answer, input callbroker.CLIInput) callbroker.Answer {
+	if input.Execution == nil || input.Execution.ExitCode != 0 {
+		return answer
+	}
+	if len(input.Argv) < 2 || input.Argv[0] != "ec2" || input.Argv[1] != "run-instances" {
+		return answer
+	}
+	_, fenceRoot, errMsg := parseEC2FenceRoot(input.Roots)
+	if errMsg != "" {
+		return answer
+	}
+	ids := extractRunInstancesIDs(input.Execution.Stdout)
+	for _, id := range ids {
+		answer.Joined = append(answer.Joined, callbroker.JoinedResource{
+			Cell: "ec2_mutate",
+			Chain: []callbroker.Resource{
+				{Type: "ec2_instance", ID: ec2InstanceResourceID(fenceRoot, id)},
+				{Type: "location", ID: fenceRoot},
+			},
+		})
+	}
+	return answer
+}
+
+func extractRunInstancesIDs(stdout string) []string {
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) {
+		if !ec2InstanceIDRE.MatchString(id) || seen[id] {
+			return
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	var parsed struct {
+		Instances []struct {
+			InstanceID string `json:"InstanceId"`
+		} `json:"Instances"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &parsed); err == nil && len(parsed.Instances) > 0 {
+		for _, inst := range parsed.Instances {
+			add(inst.InstanceID)
+		}
+		return ids
+	}
+	for _, match := range ec2InstanceIDInOutputRE.FindAllString(stdout, -1) {
+		add(match)
+	}
+	return ids
 }
 
 func ec2Write(answer callbroker.Answer, input callbroker.CLIInput, canon []string, capability, resourceID, summary, fenceRoot string) callbroker.Answer {

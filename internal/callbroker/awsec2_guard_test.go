@@ -167,3 +167,35 @@ func TestCallRequestPopulatesAboutHeadlineForAWSEC2Write(t *testing.T) {
 		t.Fatalf("expected target ec2://wharf-ci-test/run-instances, got %q", q.About.Target)
 	}
 }
+
+func TestSelectedWriteTableMatchesJoinedEC2InstanceForSSMStartSession(t *testing.T) {
+	ws := t.TempDir()
+	now := time.Now()
+	entries := []brokerstore.WorkingEntry{{
+		Workspace: ws,
+		Repo:      "aws",
+		Kind:      brokerstore.WorkingResourcePrefix + "ec2_instance",
+		Resource:  "ec2://wharf-ci-test/instance/i-0b1ad98747b18b350",
+		By:        "cell:ec2_mutate",
+	}}
+	owned := Write{
+		Cell: "ssm_start_session",
+		Chain: []Resource{
+			{Type: "ec2_instance", ID: "ec2://wharf-ci-test/instance/i-0b1ad98747b18b350"},
+			{Type: "location", ID: "ec2://wharf-ci-test"},
+		},
+	}
+	if got := selectedWriteTable(owned, entries, ws, "aws", now); got != "working_set" {
+		t.Fatalf("owned instance selectedWriteTable = %q, want working_set", got)
+	}
+	foreign := Write{
+		Cell: "ssm_start_session",
+		Chain: []Resource{
+			{Type: "ec2_instance", ID: "ec2://wharf-ci-test/instance/i-deadbeef000000001"},
+			{Type: "location", ID: "ec2://wharf-ci-test"},
+		},
+	}
+	if got := selectedWriteTable(foreign, entries, ws, "aws", now); got != "all" {
+		t.Fatalf("non-working-set instance selectedWriteTable = %q, want all", got)
+	}
+}

@@ -80,6 +80,9 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	if input.Version != protocolVersion && input.Version != typedProtocolVersion || input.Front != "cli" || len(input.Argv) == 0 {
 		return refused(answer, "unsupported", "unsupported AWS classifier input", "Use a selected yolo build and retry the aws command")
 	}
+	if input.Execution != nil {
+		return extractEC2Joined(answer, input)
+	}
 	argv := input.Argv
 	if len(argv) == 1 && argv[0] == "--version" {
 		// Never Local: core's CLI front turns a local answer into a refusal and the pack

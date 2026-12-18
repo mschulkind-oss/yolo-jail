@@ -188,6 +188,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.CallBroker.Scope.Anchors = append(want.CallBroker.Scope.Anchors, "ec2://", "cloudwatch://")
 				want.CallBroker.Resources = append(want.CallBroker.Resources,
 					loopholedecl.CallBrokerResource{Type: "ec2_resource", Parent: "location"},
+					loopholedecl.CallBrokerResource{Type: "ec2_instance", Parent: "location"},
 					loopholedecl.CallBrokerResource{Type: "ssm_command", Parent: "location"},
 				)
 				want.CallBroker.Cells = append(want.CallBroker.Cells,
@@ -196,6 +197,9 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 					loopholedecl.CallBrokerCell{Name: "ec2_mutate", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
 					loopholedecl.CallBrokerCell{Name: "ssm_send_command", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
 					loopholedecl.CallBrokerCell{Name: "ssm_start_session", Tables: []string{"working_set", "all"}, Default: map[string]bool{}, MaxFor: "1h"},
+				)
+				want.CallBroker.Joins = append(want.CallBroker.Joins,
+					loopholedecl.CallBrokerJoin{Cell: "ec2_mutate", Resource: "ec2_instance"},
 				)
 			}
 			if !reflect.DeepEqual(want, got) {
