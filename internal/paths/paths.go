@@ -1013,7 +1013,7 @@ func LaunchCacheDir() string { return filepath.Join(GlobalStorage(), "launch-cac
 
 // SealedBuildCacheLeaf is the state-dir child holding the dedicated,
 // credential-free persistent build cache for sealed container build jails
-// (docs/design/sealed-build-cache.md SBC-D1).
+// (docs/reference/sealed-build-cache.md SBC-D1).
 const SealedBuildCacheLeaf = "build-cache"
 
 // SealedBuildCacheDir returns $HOME/.local/share/yolo-jail/build-cache — the

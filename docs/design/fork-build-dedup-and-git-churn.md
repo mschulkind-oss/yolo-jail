@@ -26,7 +26,7 @@ vantage:
 
 **Needs your ruling:** None. `FBD-D1`–`FBD-D5` are designer decisions grounded in the saved request ([`item-idea-3e38957ea6.txt`](../intake/item-idea-3e38957ea6.txt)) and standing repository invariants; the owner may overturn any of them.
 
-**Reads with:** [`fork-build-dedup-and-git-churn-plan.md`](fork-build-dedup-and-git-churn-plan.md) (companion implementation seed), [`host-launch-coalescing.md`](host-launch-coalescing.md) (sibling startup-perf slice for `preparation.check` and `launch.auto_load_image`), [`sealed-build-cache.md`](sealed-build-cache.md) and [`circleci-style-build-caches.md`](circleci-style-build-caches.md) (in-build download and keyed directory caches), [`patched-forks.md`](../reference/patched-forks.md) (`PF-D7`, `PF-D17`, `PF-D79`), [`pi-extension-store-builds.md`](../reference/pi-extension-store-builds.md) (`XB-D10`, `XB-D56`), and [`report-tiers.md`](../reference/report-tiers.md) ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
+**Reads with:** [`fork-build-dedup-and-git-churn-plan.md`](fork-build-dedup-and-git-churn-plan.md) (companion implementation seed), [`host-launch-coalescing.md`](host-launch-coalescing.md) (sibling startup-perf slice for `preparation.check` and `launch.auto_load_image`), [`sealed-build-cache.md`](../reference/sealed-build-cache.md) and [`circleci-style-build-caches.md`](circleci-style-build-caches.md) (in-build download and keyed directory caches), [`patched-forks.md`](../reference/patched-forks.md) (`PF-D7`, `PF-D17`, `PF-D79`), [`pi-extension-store-builds.md`](../reference/pi-extension-store-builds.md) (`XB-D10`, `XB-D56`), and [`report-tiers.md`](../reference/report-tiers.md) ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
 
 ---
 

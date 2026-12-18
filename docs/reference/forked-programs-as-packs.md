@@ -89,7 +89,9 @@ Agent-shaped contributions (launch flags, autonomy posture, profiles, briefing, 
 separate contributions keyed on `bin` and attach to a forked program identically to an npm one.
 
 **Reads with:** [`patched-forks.md`](patched-forks.md) (the second mode, for forks that declare
-`patches` or `patch_branch` against an upstream), [`install-capture.md`](install-capture.md) (the
+`patches` or `patch_branch` against an upstream), [`sealed-build-cache.md`](sealed-build-cache.md)
+(the dedicated persistent Go/npm/pnpm/uv/Cargo tool cache mounted outside `$HOME` for sealed
+builds), [`install-capture.md`](install-capture.md) (the
 capture store, manifest, and relocating materialize), [`pack-system.md`](pack-system.md) (pack
 selection, posture overlays, and footprints), [`host-agent-environment.md`](host-agent-environment.md)
 (the host agent floor), and [`program-delivery.md`](program-delivery/README.md) (the `via`
@@ -214,10 +216,13 @@ never receives host credentials ([FP-D9](#FP-D9), [FP-D11](#FP-D11), [FP-D13](#F
   and the in-jail store-prune grant. `<workspace>/.yolo/config-assembled.json` is written as `{}`
   ([FP-D20](#FP-D20)), and the build jail's briefing describes only what actually crosses
   ([FP-D23](#FP-D23)).
-- **No writes outside the build workspace and home:** `~/.cache` and `/mise` are private
-  workspace directories deleted when the build ends, and neither pack machine-scope directories,
-  host-cache aliases, nor the nix daemon socket are bound. The host `/nix/store` stays read-only
-  when store-delivered `packages` need it, and git identity (name/email) is kept ([FP-D11](#FP-D11)).
+- **No writes outside the build workspace, home, and dedicated build cache:** `~/.cache` and `/mise`
+  are private workspace directories deleted when the build ends, and neither pack machine-scope
+  directories, host-cache aliases, nor the nix daemon socket are bound. The one persistent writable
+  store a sealed build mounts (outside `$HOME` on containers, or via `CacheAliases` on
+  `seatbelt-self`) is the credential-free sealed build cache
+  ([`sealed-build-cache.md`](sealed-build-cache.md)). The host `/nix/store` stays read-only when
+  store-delivered `packages` need it, and git identity (name/email) is kept ([FP-D11](#FP-D11)).
 - **Isolated toolchain (`mise_tools` excluded):** user-config `mise_tools` reach no sealed build
   and no capture jail ([FP-D19](#FP-D19), [OQ-FP10](#OQ-FP10)). The image, `packages`, and the
   resolved program's `node_floor` (installed into the build's private `/mise`) remain available.
@@ -363,7 +368,8 @@ not part of the cache key:
   loopholes.
 - **Never serve a near-miss.** An entry whose `revision` or `recipe` does not match the lock and
   manifest is rebuilt, never substituted ([FP-D8](#FP-D8), [FP-D17](#FP-D17)).
-- **Never write outside the build's own workspace and home.**
+- **Never write outside the build's own workspace, home, and dedicated sealed build cache**
+  ([`sealed-build-cache.md`](sealed-build-cache.md)).
 - **Not a general install hook.** The build produces an artifact under a key; it does not
   configure the machine.
 

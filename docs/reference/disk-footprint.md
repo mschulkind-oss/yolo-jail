@@ -69,11 +69,13 @@ slot and the inventory), and from the lifecycle-sweep half of the plan `storage-
 | Lifecycle sweeps | `internal/prune` (`staleoutlinks.go`, `agentstaging.go`, `agentlogs.go`) |
 | Build-state links and embedded pack trees in the slot | `internal/prune` (`buildstate.go`, `embeddedtrees.go`), `internal/cli/run` (`buildstatehousekeeping.go`) |
 | The macos-user staged `home-overlay/` and `ctx/` reclaimers, and APFS `clonefile(2)` home-overlay staging | `internal/macosuser` (`stagedreap.go`, `copytree.go`, `copytree_darwin.go`, `copytree_other.go`), wired by `internal/prune` (`prunecmd.go`) and `internal/cli/stores` (`inventory.go`) |
+| The sealed build cache age purge and housekeeping reap | `internal/prune` (`PurgeSealedBuildCache`, `prunecmd.go`), `internal/cli/run` (`reapSealedBuildCache`), `internal/cli/stores` (`stateReclaimers`) |
 
 **Reads with:** [`image-retention.md`](image-retention.md) (what the image and GC-root reapers
 may delete, and on what evidence), [`image-staging-vs-baking.md`](image-staging-vs-baking.md)
 (how an image is built and delivered), [`storage-and-config.md`](storage-and-config.md) (where
-these stores live), [`in-jail-nix-roots.md`](in-jail-nix-roots.md) (roots a jail makes).
+these stores live), [`sealed-build-cache.md`](sealed-build-cache.md) (the dedicated persistent
+build cache for sealed build jails), [`in-jail-nix-roots.md`](in-jail-nix-roots.md) (roots a jail makes).
 
 ---
 

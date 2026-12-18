@@ -136,7 +136,7 @@ var sealedBuildCacheSubdirs = []string{
 // EnsureSealedBuildCache creates the dedicated, credential-free persistent build-cache root
 // (paths.SealedBuildCacheDir), its tool cache subdirectories (0o755), and the shared Cargo
 // package-cache lock file (cargo-registry/.package-cache, 0o644) for a sealed build
-// (docs/design/sealed-build-cache.md SBC-D1/SBC-D4, docs/design/circleci-style-build-caches.md CBC-D1).
+// (docs/reference/sealed-build-cache.md SBC-D1/SBC-D4, docs/design/circleci-style-build-caches.md CBC-D1).
 func EnsureSealedBuildCache() (string, error) {
 	return ensureSealedBuildCache()
 }

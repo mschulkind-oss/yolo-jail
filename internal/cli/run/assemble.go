@@ -138,7 +138,7 @@ type assembleInput struct {
 	sealed bool
 	// sealedBuildCache is the host side of /var/cache/yolo-build (paths.SealedBuildCacheDir):
 	// the persistent, credential-free Go/npm build cache mounted only into sealed container
-	// builds (seal.go, docs/design/sealed-build-cache.md SBC-D2). Empty on unsealed launches
+	// builds (seal.go, docs/reference/sealed-build-cache.md SBC-D2). Empty on unsealed launches
 	// and on hand-built test inputs that do not opt in.
 	sealedBuildCache string
 	// selectionNarrowed is Options.selectionNarrowed(): when true alongside sealed, the launch

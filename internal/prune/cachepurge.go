@@ -661,7 +661,7 @@ func relaxWritableTree(r *os.Root, root string) {
 
 // PurgeSealedBuildCache purges stale files older than olderThanDays in the dedicated
 // sealed build cache (go-build, go-mod, npm, pnpm-store, uv, cargo-registry, cargo-git;
-// SBC-D5, CBC-D1). Absent buildCacheRoot is a quiet no-op.
+// docs/reference/sealed-build-cache.md SBC-D5, CBC-D1). Absent buildCacheRoot is a quiet no-op.
 //
 // go-build, npm, pnpm-store, uv, cargo-registry, and cargo-git are delegated to
 // PurgeCacheByAgeFrom (holding .package-cache via cacheHeld). go-mod is purged in two parts:

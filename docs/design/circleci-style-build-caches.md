@@ -26,13 +26,13 @@ vantage:
 
 **Needs your ruling:** None. Every decision is settled in [§6 Decision Ledger](#6-decision-ledger); [CBC-D1](#CBC-D1)–[CBC-D7](#CBC-D7) are designer decisions that the owner may overturn.
 
-**Reads with:** [`sealed-build-cache.md`](sealed-build-cache.md) (Part 1 unkeyed Go/npm store, `SBC-D1`–`SBC-D6`), [`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md) (THE SEAL, `FP-D9`–`FP-D26`), [`disk-footprint.md`](../reference/disk-footprint.md) (`yolo stores` and `yolo prune` rules), and [`item-idea-c9da6e3a03.txt`](../intake/item-idea-c9da6e3a03.txt) (the verbatim saved idea).
+**Reads with:** [`sealed-build-cache.md`](../reference/sealed-build-cache.md) (Part 1 unkeyed Go/npm store, `SBC-D1`–`SBC-D6`), [`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md) (THE SEAL, `FP-D9`–`FP-D26`), [`disk-footprint.md`](../reference/disk-footprint.md) (`yolo stores` and `yolo prune` rules), and [`item-idea-c9da6e3a03.txt`](../intake/item-idea-c9da6e3a03.txt) (the verbatim saved idea).
 
 ---
 
 ## 1. Problem and current state
 
-Part 1 ([`sealed-build-cache.md`](sealed-build-cache.md), `SBC-D1`–`SBC-D6`) introduced a dedicated, credential-free persistent cache store at `~/.local/share/yolo-jail/build-cache/` (`paths.SealedBuildCacheDir()`), mounted into sealed container builds at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache` pointed at it, along with `yolo stores` inventory and `yolo prune` age reclamation (Tasks `t1` and `t3` are landed at `7c7f2923e`; `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/prune/cachepurge.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`).
+Part 1 ([`sealed-build-cache.md`](../reference/sealed-build-cache.md), `SBC-D1`–`SBC-D6`) introduced a dedicated, credential-free persistent cache store at `~/.local/share/yolo-jail/build-cache/` (`paths.SealedBuildCacheDir()`), mounted into sealed container builds at `/var/cache/yolo-build` with `GOCACHE`, `GOMODCACHE`, `NPM_CONFIG_CACHE`, and `npm_config_cache` pointed at it, along with `yolo stores` inventory and `yolo prune` age reclamation (Tasks `t1` and `t3` are landed at `7c7f2923e`; `internal/cli/run/seal.go`, `internal/cli/run/assemble.go`, `internal/prune/cachepurge.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`).
 
 Two gaps motivated this follow-on to keep real fork rebuilds fast:
 
@@ -43,7 +43,7 @@ All sealed source builds — plain forks, patched forks, patched extensions (`[[
 
 ## 2. Design decisions
 
-Every decision below is a **designer decision (2026-12-10, reversible by the owner)** applying standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](sealed-build-cache.md#SBC-D1)–[`SBC-D6`](sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), [TCB Principles 1–5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles) — the five development operating principles for yolo-jail's Trusted Computing Base, convention over configuration, and no silent fallbacks).
+Every decision below is a **designer decision (2026-12-10, reversible by the owner)** applying standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](../reference/sealed-build-cache.md#SBC-D1)–[`SBC-D6`](../reference/sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), [TCB Principles 1–5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles) — the five development operating principles for yolo-jail's Trusted Computing Base, convention over configuration, and no silent fallbacks).
 
 ### 2.1 Extra unkeyed tool caches under `build-cache/` (`CBC-D1`)
 
@@ -193,15 +193,15 @@ All keyed cache operations run **on the host** inside `buildFork` (`internal/cli
 
 *Designer decision (2026-12-10, reversible by the owner).*
 
-- **Phase 1 (this design):** Container sealed builds on `podman` (Linux and macOS) and Apple `container` (macOS), matching [`SBC-D6`](sealed-build-cache.md#SBC-D6).
-- **Deferred follow-on:** Native darwin `macos-user` sealed builds (`macosuser.RunForkBuildAct`, [`FP-D24`](../reference/forked-programs-as-packs.md#FP-D24)). Because `RunForkBuildAct` copies `staging/src` into `/Users/Shared/yolo-captures/fork-<id>/src` for `_yolojail` and sweeps that tree on exit without copying `src` back, `macos-user` keyed-cache save and unkeyed tool caches belong in the macOS follow-on slice alongside [`SBC-D6`](sealed-build-cache.md#SBC-D6) (with Mac CI proof). On `macos-user` builds today, `build_caches` declarations are accepted at validation time and skipped with a clear build-log note until that slice lands.
+- **Phase 1 (this design):** Container sealed builds on `podman` (Linux and macOS) and Apple `container` (macOS), matching [`SBC-D6`](../reference/sealed-build-cache.md#SBC-D6).
+- **Deferred follow-on:** Native darwin `macos-user` sealed builds (`macosuser.RunForkBuildAct`, [`FP-D24`](../reference/forked-programs-as-packs.md#FP-D24)). Because `RunForkBuildAct` copies `staging/src` into `/Users/Shared/yolo-captures/fork-<id>/src` for `_yolojail` and sweeps that tree on exit without copying `src` back, `macos-user` keyed-cache save and unkeyed tool caches belong in the macOS follow-on slice alongside [`SBC-D6`](../reference/sealed-build-cache.md#SBC-D6) (with Mac CI proof). On `macos-user` builds today, `build_caches` declarations are accepted at validation time and skipped with a clear build-log note until that slice lands.
 
 ## 3. Threat model, invariants, and honest non-claims
 
 - **Host↔build boundary preserved ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)):** Zero host credentials, zero host tool config, and zero `GlobalCache()`/`GlobalHome()`/`GlobalMise()` paths enter either `build-cache/` or `build-cache-keyed/`. `build-cache-keyed/` is never mounted into any jail.
 - **No host file disclosure via templates or symlinks:** `{{ checksum "..." }}` and snapshot save/restore use `os.Root` + `O_NOFOLLOW` confinement strictly inside `staging/src`. A malicious pack cannot read host files via `{{ checksum "../../.ssh/id_rsa" }}` or exfiltrate host files via symlinks planted during a build.
 - **Honest non-claim ([TCB Principle 5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)):**
-  - Unkeyed tool caches (`build-cache/`) are shared across sealed builds on the same machine (same trade-off documented in [`sealed-build-cache.md` §3](sealed-build-cache.md#3-threat-model-invariants-and-honest-non-claims)).
+  - Unkeyed tool caches (`build-cache/`) are shared across sealed builds on the same machine (same trade-off documented in [`sealed-build-cache.md`](../reference/sealed-build-cache.md#invariants-and-boundaries)).
   - Keyed caches (`build-cache-keyed/`) are isolated per `(pack, contribution, platform)`, so one pack cannot poison another pack's keyed snapshots. Within a *single* pack's fork, a malicious earlier build of that same fork could leave crafted files in a declared cached path that a later build of the same fork restores (without overwriting checked-out source files). Operators wanting a completely cold rebuild can run `yolo prune --apply --cache-age 0` or remove `~/.local/share/yolo-jail/build-cache-keyed/`.
 - **Forbidden behavior:**
   - Never mount `build-cache-keyed/` into any sealed or unsealed jail.
@@ -220,7 +220,7 @@ All keyed cache operations run **on the host** inside `buildFork` (`internal/cli
 
 ## 5. Open Questions
 
-None. All decisions follow from standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](sealed-build-cache.md#SBC-D1)–[`SBC-D6`](sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), and [TCB Principles 1–5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)) and are recorded below as reversible designer decisions.
+None. All decisions follow from standing rulings ([`FP-D9`](../reference/forked-programs-as-packs.md#FP-D9)–[`FP-D26`](../reference/forked-programs-as-packs.md#FP-D26), [`SBC-D1`](../reference/sealed-build-cache.md#SBC-D1)–[`SBC-D6`](../reference/sealed-build-cache.md#SBC-D6), [`disk-footprint.md`](../reference/disk-footprint.md), and [TCB Principles 1–5](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)) and are recorded below as reversible designer decisions.
 
 ## 6. Decision Ledger
 
