@@ -523,6 +523,7 @@ Packs in this jail: claude.
 To add or remove a pack, the human runs `yolo pack add <pack>` or `yolo pack remove <pack>` on the host, then starts the jail again from `/home/test/project`. `yolo config apply` does not apply pack changes.
 A loophole runs whenever its pack is in use. To ask for something a loophole may do, run `yolo request <pack> <kind>` here; the human then runs `yolo config apply` on the host.
 To let gh or git reach another repository, run `yolo request repos <alias> <host>/OWNER/REPO`.
+`yolo pack upgrade <pack>` refuses on this setup (Apple Container copies home state at launch and has no live binary bind). To pick up updated binaries, the human runs `yolo stop && yolo` from the workspace on the host: these are host commands, not ones to run inside the jail.
 
 ===== jail-mechanics/recipes/restart.md =====
 # restart

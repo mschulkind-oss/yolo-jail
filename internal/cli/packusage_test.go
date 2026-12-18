@@ -98,3 +98,24 @@ func TestUsageMentionsPacksAsTheAgentRoute(t *testing.T) {
 	}
 	t.Error("no `pack` entry in commandHelp")
 }
+
+// TestPackUsageListsUpgradeInTheCommandReference pins `upgrade <pack>...` in the main command
+// reference (the verb list, after Examples and before the --help line), not only in Examples.
+func TestPackUsageListsUpgradeInTheCommandReference(t *testing.T) {
+	var out, errw bytes.Buffer
+	if rc := packMain([]string{"--help"}, &out, &errw, false); rc != 0 {
+		t.Fatalf("pack --help rc = %d: %s", rc, errw.String())
+	}
+	got := out.String()
+	const entry = "  yolo pack upgrade <pack>... [--force]\n"
+	ref := strings.Index(got, entry)
+	if ref < 0 {
+		t.Fatalf("pack help command reference lacks %q:\n%s", entry, got)
+	}
+	if help := strings.Index(got, "  yolo pack --help, -h"); help < 0 || ref > help {
+		t.Errorf("upgrade entry sits outside the command reference (before --help line):\n%s", got)
+	}
+	if ex := strings.Index(got, "Examples:"); ex < 0 || ref < ex {
+		t.Errorf("upgrade entry is not in the command reference after Examples:\n%s", got)
+	}
+}

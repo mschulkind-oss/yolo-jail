@@ -524,6 +524,7 @@ Packs in this jail: claude.
 To add or remove a pack, the human runs `yolo pack add <pack>` or `yolo pack remove <pack>` on the host, then starts the jail again from `/home/test/project`. `yolo config apply` does not apply pack changes.
 A loophole runs whenever its pack is in use. To ask for something a loophole may do, run `yolo request <pack> <kind>` here; the human then runs `yolo config apply` on the host.
 To let gh or git reach another repository, run `yolo request repos <alias> <host>/OWNER/REPO`.
+To upgrade a pack's binaries in this running jail, run `yolo pack upgrade <pack>`: a binary swap needs no relaunch, but non-binary surfaces (skills, config, briefing, hooks, mounts, loopholes, environment) still need a relaunch.
 
 ===== jail-mechanics/recipes/restart.md =====
 # restart

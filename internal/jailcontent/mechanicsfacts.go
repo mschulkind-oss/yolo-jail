@@ -39,6 +39,12 @@ type FactSheet struct {
 	Timing                 []changetiming.Row
 	Packs                  []string
 	CooperativeCPUDefaults []string
+	// LivePackUpgrade is true when this launch's backend carries the live pack-upgrade doorway;
+	// Apple Container does not, whatever the setup is named.
+	LivePackUpgrade bool
+	// PackUpgradeSealed is true when the launch is sealed: the live doorway is withheld for the seal,
+	// not for the backend, so a relaunch under the same seal does not bring it back.
+	PackUpgradeSealed bool
 }
 
 // PathFact records a delivered jail path and its host source, mode, lifetime

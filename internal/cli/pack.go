@@ -272,6 +272,11 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               pack's npm-declared program, and the act that MOVES a fork's pin
                               to what its ref names now. Run the npm half inside the jail —
                               that is where an agent CLI is installed
+  yolo pack upgrade <pack>... [--force]
+                              install or upgrade a pack's [[program]] binaries live in a running
+                              jail, without a relaunch; --force rebuilds when already current.
+                              Non-binary surfaces (skills, config, briefing, and the rest) still
+                              need a relaunch
   yolo pack build [<pack>...] [--force] [--setup <name>]
                               run the build a launch would run for each program a selected
                               pack builds from its own tree ("via":"pack"), outside a launch:

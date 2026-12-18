@@ -171,7 +171,7 @@ func TestRendererRepairsAppliedFactGuidance(t *testing.T) {
 		ConfigPath: "/Users/test/project/local.yolo.json", UserConfigPath: "/Users/test/.config/yolo-jail/config.jsonc",
 		WorkspaceConfigPresent: true, LocalConfigPath: "/Users/test/project/local.yolo.local.json", LocalConfigPresent: true,
 		RestartCommand: "yolo", LogPath: "/Users/test/project/.yolo/startup.log",
-		PackageDelivery: "native tools", SkillsDelivery: "live filesystem",
+		PackageDelivery: "native tools", SkillsDelivery: "live filesystem", LivePackUpgrade: true,
 		Briefing: BriefingInput{Mechanism: "macos-user", IsMacOS: true, Home: "/Users/_yolojail", ConfigName: "local.yolo.json", ConfigLocked: true, AppliedNetMode: "shared", Loopholes: []Loophole{{Name: "audio"}}},
 		Switches: []SwitchFact{{Name: "audio", Available: true}},
 		Timing: []changetiming.Row{
@@ -550,7 +550,7 @@ func TestPrepareSkillsRenderFailurePreservesPreviousSuite(t *testing.T) {
 
 func TestRenderBuiltinSkillsGoldenFixtures(t *testing.T) {
 	fixtures := map[string]FactSheet{
-		"rootless-container": {HostWorkspace: "/home/test/project", WorkspacePath: "/workspace", ConfigPath: "/workspace/yolo-jail.jsonc", WorkspaceConfigPresent: true, UserConfigPath: "/home/test/.config/yolo-jail/config.jsonc", RestartCommand: "yolo stop", LogPath: "/home/test/project/.yolo/startup.log", PackageDelivery: "baked image", SkillsDelivery: "live read-only bind", Packs: []string{"claude"}, Briefing: BriefingInput{Workspace: "/home/test/project", Mechanism: "podman", Loopholes: []Loophole{{Name: "audio"}}}, Paths: []PathFact{{Path: "/workspace", HostSource: "/home/test/project", Mode: "read-write", Lifetime: "kept", Delivery: "live bind"}}, Timing: []changetiming.Row{{Key: "mounts", Outcome: changetiming.AppliedNow, Reason: "live bind is applied now"}}},
+		"rootless-container": {HostWorkspace: "/home/test/project", WorkspacePath: "/workspace", ConfigPath: "/workspace/yolo-jail.jsonc", WorkspaceConfigPresent: true, UserConfigPath: "/home/test/.config/yolo-jail/config.jsonc", RestartCommand: "yolo stop", LogPath: "/home/test/project/.yolo/startup.log", PackageDelivery: "baked image", SkillsDelivery: "live read-only bind", LivePackUpgrade: true, Packs: []string{"claude"}, Briefing: BriefingInput{Workspace: "/home/test/project", Mechanism: "podman", Loopholes: []Loophole{{Name: "audio"}}}, Paths: []PathFact{{Path: "/workspace", HostSource: "/home/test/project", Mode: "read-write", Lifetime: "kept", Delivery: "live bind"}}, Timing: []changetiming.Row{{Key: "mounts", Outcome: changetiming.AppliedNow, Reason: "live bind is applied now"}}},
 		"copy-container":     {HostWorkspace: "/home/test/project", WorkspacePath: "/workspace", ConfigPath: "/workspace/yolo-jail.jsonc", WorkspaceConfigPresent: true, UserConfigPath: "/home/test/.config/yolo-jail/config.jsonc", RestartCommand: "yolo stop", LogPath: "/home/test/project/.yolo/startup.log", PackageDelivery: "baked image", SkillsDelivery: "read-only copy at next launch", Packs: []string{"claude"}, Briefing: BriefingInput{Workspace: "/home/test/project", Mechanism: "container"}, Paths: []PathFact{{Path: "/workspace/ctx", HostSource: "/home/test/shared", Mode: "read-only", Lifetime: "kept", Delivery: "copy at launch"}}, Timing: []changetiming.Row{{Key: "mounts", Outcome: changetiming.AtNextRestart, Reason: "copy delivery is fixed at launch"}}},
 		"native-session":     {HostWorkspace: "/Users/test/project", WorkspacePath: "/Users/test/project", ConfigPath: "/Users/test/project/yolo-jail.jsonc", WorkspaceConfigPresent: true, UserConfigPath: "/Users/test/.config/yolo-jail/config.jsonc", RestartCommand: "yolo", LogPath: "/Users/test/project/.yolo/startup.log", PackageDelivery: "native tools", SkillsDelivery: "live filesystem", Briefing: BriefingInput{Workspace: "/Users/test/project", Home: "/Users/test/project/.yolo/setups/seatbelt-self/home", Mechanism: "macos-user"}, Paths: []PathFact{{Path: "/Users/test/project", HostSource: "/Users/test/project", Mode: "read-write", Lifetime: "kept", Delivery: "native"}}, Timing: []changetiming.Row{{Key: "mounts", Outcome: changetiming.NextSession, Reason: "takes effect in the next session"}}},
 		"host":               {Host: true, HostWorkspace: "/home/test/project", UserConfigPath: "/home/test/.config/yolo-jail/config.jsonc", LogPath: "/home/test/.local/share/yolo-jail/host-apply.log", PackageDelivery: "host package manager", Paths: []PathFact{{Path: "/home/test/project", HostSource: "/home/test/project", Mode: "read-write", Lifetime: "kept", Delivery: "native"}}},
@@ -699,5 +699,70 @@ func TestRenderedJailConfiguringSkillKeepsHostApplyDecisionList(t *testing.T) {
 		if strings.Contains(text, "You already know the loop") || strings.Contains(text, "The always-on briefing states the loop") {
 			t.Errorf("%s: stripped section text leaked into the rendered skill", mech)
 		}
+	}
+}
+
+// TestJailMechanicsNamesLivePackUpgrade pins the in-jail pack-upgrade recipe: an agent inside a
+// running jail learns that `yolo pack upgrade <pack>` swaps binaries live and that non-binary
+// surfaces still need a relaunch. On Apple Container, where the command refuses, the recipe says
+// to relaunch instead of promising the swap.
+func TestJailMechanicsNamesLivePackUpgrade(t *testing.T) {
+	facts := FactSheet{
+		HostWorkspace: "/home/u/project", WorkspacePath: "/workspace", ConfigPath: "/workspace/yolo-jail.jsonc", WorkspaceConfigPresent: true,
+		UserConfigPath: "/home/u/.config/yolo-jail/config.jsonc", RestartCommand: "yolo stop",
+		LogPath: "/home/u/project/.yolo/startup.log", PackageDelivery: "baked image", SkillsDelivery: "live bind",
+		Packs: []string{"claude"}, Setup: "podman-self", LivePackUpgrade: true,
+	}
+	got, err := RenderBuiltinSkills(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := string(got["jail-mechanics/recipes/packs-and-loopholes.md"])
+	for _, want := range []string{"`yolo pack upgrade <pack>`", "binary swap needs no relaunch", "non-binary surfaces", "still need a relaunch"} {
+		if !strings.Contains(recipe, want) {
+			t.Errorf("jail-mechanics packs recipe lacks %q:\n%s", want, recipe)
+		}
+	}
+	// A custom-named Apple Container setup is judged by its backend, not its name.
+	facts.Setup = "lab"
+	facts.LivePackUpgrade = false
+	got, err = RenderBuiltinSkills(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe = string(got["jail-mechanics/recipes/packs-and-loopholes.md"])
+	if !strings.Contains(recipe, "`yolo pack upgrade <pack>` refuses on this setup") || strings.Contains(recipe, "binary swap needs no relaunch") {
+		t.Errorf("Apple Container recipe promises a live upgrade it cannot do:\n%s", recipe)
+	}
+	// A sealed launch withholds the doorway for the seal, whatever its backend: it must not promise the swap,
+	// and it must not say a relaunch brings the command back.
+	facts.Setup = "podman-self"
+	facts.LivePackUpgrade = false
+	facts.PackUpgradeSealed = true
+	got, err = RenderBuiltinSkills(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe = string(got["jail-mechanics/recipes/packs-and-loopholes.md"])
+	if !strings.Contains(recipe, "withheld on this sealed launch") || strings.Contains(recipe, "binary swap needs no relaunch") || strings.Contains(recipe, "refuses on this setup") {
+		t.Errorf("sealed recipe gives the wrong live-upgrade guidance:\n%s", recipe)
+	}
+	// The Apple Container recipe names the commands as host commands, so the in-jail reader does not run them.
+	facts.PackUpgradeSealed = false
+	got, err = RenderBuiltinSkills(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe = string(got["jail-mechanics/recipes/packs-and-loopholes.md"])
+	if !strings.Contains(recipe, "the human runs `yolo stop && yolo` from the workspace on the host") {
+		t.Errorf("Apple Container recipe does not say to run the relaunch on the host:\n%s", recipe)
+	}
+	// The host rendering never carries the jail recipe, so the in-jail upgrade instruction is jail-only.
+	host, err := RenderBuiltinSkills(FactSheet{Host: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(host["jail-mechanics/SKILL.md"]), "yolo pack upgrade") {
+		t.Errorf("host jail-mechanics rendering mentions the in-jail upgrade")
 	}
 }

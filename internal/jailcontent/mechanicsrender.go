@@ -394,6 +394,21 @@ func renderPathMap(facts FactSheet) string {
 	return b.String()
 }
 
+// packUpgradeRecipeLine is the in-jail live pack-upgrade sentence of the packs recipe. It names
+// `yolo pack upgrade <pack>` as live only where the launch carries the doorway (facts.LivePackUpgrade).
+// Elsewhere the command refuses, and the sentence says why: a sealed launch withholds the doorway, and
+// Apple Container copies home state at launch and has no live binary bind. Those commands run on the host.
+func packUpgradeRecipeLine(facts FactSheet) string {
+	switch {
+	case facts.LivePackUpgrade:
+		return "To upgrade a pack's binaries in this running jail, run `yolo pack upgrade <pack>`: a binary swap needs no relaunch, but non-binary surfaces (skills, config, briefing, hooks, mounts, loopholes, environment) still need a relaunch.\n"
+	case facts.PackUpgradeSealed:
+		return "`yolo pack upgrade <pack>` is withheld on this sealed launch, and a relaunch under the same seal does not bring it back. To change pack binaries, ask the human to do it on the host.\n"
+	default:
+		return "`yolo pack upgrade <pack>` refuses on this setup (Apple Container copies home state at launch and has no live binary bind). To pick up updated binaries, the human runs `yolo stop && yolo` from the workspace on the host: these are host commands, not ones to run inside the jail.\n"
+	}
+}
+
 func renderRecipe(file string, facts FactSheet) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", strings.TrimSuffix(strings.ReplaceAll(file, "-", " "), ".md"))
@@ -502,7 +517,7 @@ func renderRecipe(file string, facts FactSheet) string {
 			fmt.Fprintf(&b, "3. Restart the jail from `%s` so the new user-scope settings are loaded; the restart runs the approval gate, so do not also run `yolo config apply`.\n", facts.HostWorkspace)
 		}
 	case "packs-and-loopholes.md":
-		fmt.Fprintf(&b, "Packs in this jail: %s.\nTo add or remove a pack, the human runs `yolo pack add <pack>` or `yolo pack remove <pack>` on the host, then starts the jail again from `%s`. `yolo config apply` does not apply pack changes.\nA loophole runs whenever its pack is in use. To ask for something a loophole may do, run `yolo request <pack> <kind>` here; the human then runs `yolo config apply` on the host.\nTo let gh or git reach another repository, run `yolo request repos <alias> <host>/OWNER/REPO`.\n", strings.Join(facts.Packs, ", "), facts.HostWorkspace)
+		fmt.Fprintf(&b, "Packs in this jail: %s.\nTo add or remove a pack, the human runs `yolo pack add <pack>` or `yolo pack remove <pack>` on the host, then starts the jail again from `%s`. `yolo config apply` does not apply pack changes.\nA loophole runs whenever its pack is in use. To ask for something a loophole may do, run `yolo request <pack> <kind>` here; the human then runs `yolo config apply` on the host.\nTo let gh or git reach another repository, run `yolo request repos <alias> <host>/OWNER/REPO`.\n%s", strings.Join(facts.Packs, ", "), facts.HostWorkspace, packUpgradeRecipeLine(facts))
 	case "skills-and-briefing.md":
 		fmt.Fprintf(&b, "1. Edit the skill or briefing source, not its staged copy.\n2. These files arrive by %s; `host-map.md` lists each path.\n", facts.SkillsDelivery)
 		if facts.Host {

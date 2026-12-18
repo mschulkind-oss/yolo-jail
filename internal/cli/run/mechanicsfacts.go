@@ -34,6 +34,8 @@ func (o *Options) mechanicsFactSheet(cname string, cfg *jsonx.OrderedMap, rt str
 		SetupDescription:   setup.LaunchDescription(o.Setup, appliedNetworkMode),
 		UserConfigPath:     paths.UserConfigPath(),
 		PackageDelivery:    string(packageDelivery),
+		LivePackUpgrade:    (rt == "podman" || rt == "macos-user") && !o.Sealed, // parity: HonoredBy — the pack-upgrade doorway (loopholesruntime.go startPackUpgradeDoorway) runs on podman and macos-user only, never sealed (LPU-D5)
+		PackUpgradeSealed:  o.Sealed,
 		Packs:              mechanicsPackNames(staged.packs),
 		ScopeRestrictions:  mechanicsScopeRestrictions(),
 		AppliedNetworkMode: appliedNetworkMode, NixDelivery: nixDelivery(rt, mechanicsHostNixMounted(o, rt)),

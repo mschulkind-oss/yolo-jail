@@ -495,3 +495,30 @@ func TestMechanicsFactSheetUsesActualImagePackageDecision(t *testing.T) {
 		})
 	}
 }
+
+// TestMechanicsLivePackUpgradeFollowsTheBackendNotTheSetupName pins the live pack-upgrade fact to
+// the applied backend: a custom-named Apple Container setup gets the relaunch recipe, and a podman
+// launch keeps the live upgrade (the doorway assemble.go withholds only on the container backend).
+func TestMechanicsLivePackUpgradeFollowsTheBackendNotTheSetupName(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	custom := setup.MustBuiltIn("apple-container-self")
+	custom.Name = "lab"
+	o := goldenOptions(t.TempDir(), t.TempDir())
+	o.Setup = custom
+	apple := o.mechanicsFactSheet("yolo-ws-mechanics-lab", mapOf(t, `{}`), "container", stagedPacks{}, storePackagesPlan{}, nil)
+	if apple.LivePackUpgrade {
+		t.Errorf("custom-named Apple Container setup %q claims a live pack upgrade", custom.Name)
+	}
+	o.Setup = setup.MustBuiltIn("podman-self")
+	podman := o.mechanicsFactSheet("yolo-ws-mechanics-podman", mapOf(t, `{}`), "podman", stagedPacks{}, storePackagesPlan{}, nil)
+	if !podman.LivePackUpgrade {
+		t.Errorf("podman launch lost the live pack upgrade")
+	}
+	// The seal withholds the doorway (loopholesruntime.go startPackUpgradeDoorway), so a sealed podman launch
+	// must not claim the live upgrade, and the fact says the seal is why.
+	o.Sealed = true
+	sealed := o.mechanicsFactSheet("yolo-ws-mechanics-podman", mapOf(t, `{}`), "podman", stagedPacks{}, storePackagesPlan{}, nil)
+	if sealed.LivePackUpgrade || !sealed.PackUpgradeSealed {
+		t.Errorf("sealed podman launch claims a live pack upgrade: live=%v sealed=%v", sealed.LivePackUpgrade, sealed.PackUpgradeSealed)
+	}
+}
