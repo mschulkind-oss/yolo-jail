@@ -113,7 +113,27 @@ def package_patterns(root=ROOT, env=None):
 
 def run(args):
     if not args:
-        raise ValueError("usage: go_packages.py run <command> [args ...] [-- <selected package> ...]")
+        raise ValueError("usage: go_packages.py run [--batch-size N] <command> [args ...] [-- <selected package> ...]")
+    batch_size = 0
+    if args[0] == "--batch-size":
+        if len(args) < 2:
+            raise ValueError("--batch-size requires a positive integer")
+        try:
+            batch_size = int(args[1])
+        except ValueError as exc:
+            raise ValueError(f"invalid --batch-size: {args[1]!r}") from exc
+        if batch_size < 1:
+            raise ValueError(f"--batch-size must be >= 1, got {batch_size}")
+        args = args[2:]
+    elif args[0].startswith("--batch-size="):
+        raw = args[0].split("=", 1)[1]
+        try:
+            batch_size = int(raw)
+        except ValueError as exc:
+            raise ValueError(f"invalid --batch-size: {raw!r}") from exc
+        if batch_size < 1:
+            raise ValueError(f"--batch-size must be >= 1, got {batch_size}")
+        args = args[1:]
     if "--" in args:
         split = args.index("--")
         command, requested = args[:split], args[split + 1:]
@@ -133,7 +153,14 @@ def run(args):
         packages = requested
     if not packages:
         raise ValueError("no Go packages selected from Git-visible Go files")
-    return subprocess.call(command + packages, cwd=ROOT)
+    if batch_size <= 0 or len(packages) <= batch_size:
+        return subprocess.call(command + packages, cwd=ROOT)
+    exit_code = 0
+    for i in range(0, len(packages), batch_size):
+        rc = subprocess.call(command + packages[i:i + batch_size], cwd=ROOT)
+        if rc != 0 and exit_code == 0:
+            exit_code = rc
+    return exit_code
 
 
 def main(argv=None):

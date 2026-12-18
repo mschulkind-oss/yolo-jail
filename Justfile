@@ -276,8 +276,10 @@ test-integration-sharded shards="4" *args:
 # THE TMPDIR LEAK GATE wraps it: the suite runs under a private TMPDIR, and anything left there
 # afterward fails the recipe, named (scripts/tmp-leak-gate.py says how to find and fix one).
 # No switch turns it off; a leak is fixed in the test that made it.
+# Batched via --batch-size 40 so Go deletes each batch's TMPDIR/go-build* test-binary tree
+# before linking the next, keeping peak /tmp usage ~4-5x smaller across 200+ packages.
 test-fast:
-    python3 scripts/tmp-leak-gate.py python3 scripts/go_packages.py run go test -short -trimpath -timeout=3h
+    python3 scripts/tmp-leak-gate.py python3 scripts/go_packages.py run --batch-size 40 go test -short -trimpath -timeout=3h
 
 # Mutation-fuzz every Fuzz* target for `fuzztime` each (scripts/run-fuzz.py). Deliberately NOT part
 # of check-ci or test-fast, which only replay the checked-in testdata/fuzz/ seeds. `just fuzz 2s`

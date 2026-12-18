@@ -325,6 +325,44 @@ class GoPackageSelection(unittest.TestCase):
         self.assertIn(["test", "-count=1", "-timeout", "0", "./integration"], tests)
         self.assertEqual((REPO / "Justfile").read_text().count("python3 scripts/go_packages.py run"), 3)
         self.assertEqual((REPO / "Justfile").read_text().count("python3 scripts/go_packages.py"), 4)
+        self.assertIn("go_packages.py run --batch-size ", (REPO / "Justfile").read_text())
+
+    def test_run_batch_size_splits_packages_and_preserves_failure(self):
+        for name in ("a", "b", "c", "d", "e"):
+            self.write(f"p_{name}/p.go", f"package p_{name}\nfunc V() int {{ return 1 }}\n")
+        self.commit("add five packages")
+        bindir = self.tmp / "batch-bin"
+        bindir.mkdir()
+        log = self.tmp / "batch-calls.jsonl"
+        fake = bindir / "fake-runner"
+        fake.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "argv = sys.argv[1:]\n"
+            "open(os.environ['BATCH_LOG'], 'a').write(json.dumps(argv) + '\\n')\n"
+            "sys.exit(7 if './p_c' in argv else 0)\n"
+        )
+        fake.chmod(0o755)
+        env = dict(self.env, PATH=str(bindir) + os.pathsep + os.environ["PATH"], BATCH_LOG=str(log))
+        res = subprocess.run(
+            [sys.executable, str(self.root / "scripts" / "go_packages.py"),
+             "run", "--batch-size", "2", "fake-runner", "-flag"],
+            cwd=self.root, env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(res.returncode, 7, res.stderr)
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        # 6 packages (./p_a..e + ./pkg) split into 3 batches of 2; all 3 batches run even when batch 2 fails.
+        self.assertEqual(calls, [
+            ["-flag", "./p_a", "./p_b"],
+            ["-flag", "./p_c", "./p_d"],
+            ["-flag", "./p_e", "./pkg"],
+        ])
+        bad = subprocess.run(
+            [sys.executable, str(self.root / "scripts" / "go_packages.py"),
+             "run", "--batch-size", "0", "fake-runner"],
+            cwd=self.root, env=env, text=True, capture_output=True,
+        )
+        self.assertNotEqual(bad.returncode, 0)
 
     @unittest.skipIf(JUST is None, "just is not on PATH")
     def test_production_just_lint_runs_concurrently_with_non_interleaved_exit_propagation(self):

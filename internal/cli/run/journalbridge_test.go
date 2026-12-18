@@ -27,6 +27,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
+	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 // TestMain lets a self-exec'd `yolo internal daemon <name>` spawn resolve to THIS test
@@ -141,6 +142,9 @@ func TestMain(m *testing.M) {
 	// the pinned host yolo and never from os.Executable(), so a fixture that execs one is given a
 	// pin whose file is this test binary.
 	releasePin := installSharedTestPin()
+	// ONE LINK OF yolo FOR THE PACKAGE (testutil.ShareYoloBinary): avoids relinking a ~35 MiB
+	// yolo binary into t.TempDir() for every test that calls testutil.YoloBinaryDir.
+	releaseBin := testutil.ShareYoloBinary()
 	// A WAIT FOR A CONTAINER TO BE GONE POLLS THE RUNTIME, NOT THE CLOCK: restartPollAttempts x
 	// restartPollInterval is 15 s in production, and every fixture that leaves a container listed
 	// (or answers "gone" only after N polls) waited the whole bound. The attempt count, which is
@@ -165,10 +169,19 @@ func TestMain(m *testing.M) {
 		}
 	}
 	releasePodman()
+	releaseBin()
 	releasePin()
 	releaseHome()
 	release()
 	os.Exit(releaseTmp(code))
+}
+
+// TestMainSharesYoloBinary pins TestMain's testutil.ShareYoloBinary opt-in so tests calling
+// testutil.YoloBinaryDir reuse one linked yolo binary across the package.
+func TestMainSharesYoloBinary(t *testing.T) {
+	if !testutil.YoloBinarySharing() {
+		t.Fatal("TestMain must call testutil.ShareYoloBinary, or each YoloBinaryDir test links yolo itself")
+	}
 }
 
 // TestThisPackageStartsInAHomeOfItsOwn fails if TestMain stops isolating HOME, which would put
