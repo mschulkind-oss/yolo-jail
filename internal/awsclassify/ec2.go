@@ -142,7 +142,7 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 		}
 		canon := append([]string{"ec2", sub}, args...)
 		return ec2Write(answer, input, canon, "ec2_mutate", fenceRoot+"/run-instances",
-			fmt.Sprintf("launch EC2 instance(s) under host fence %s", fenceName), fenceRoot)
+			ec2RunInstancesSummary(args, fenceName), fenceRoot)
 
 	case "start-instances", "stop-instances", "terminate-instances":
 		ids, err := parseRequiredIDListFlag(args, "--instance-ids", ec2InstanceIDRE, "instance ID (`i-...`)")
@@ -178,7 +178,7 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 		}
 		canon := append([]string{"ec2", sub}, args...)
 		return ec2Write(answer, input, canon, "ec2_mutate", fenceRoot+"/create-image/"+id,
-			fmt.Sprintf("create AMI %q from instance %s under host fence %s", name, id, fenceName), fenceRoot)
+			fmt.Sprintf("create AMI %s from instance %s under host fence %s", name, id, fenceName), fenceRoot)
 
 	case "deregister-image":
 		id, err := parseSingleRequiredIDFlag(args, "--image-id", ec2ImageIDRE, "AMI ID (`ami-...`)")
@@ -268,6 +268,61 @@ func ssmRead(answer callbroker.Answer, input callbroker.CLIInput, canon []string
 		}
 	}
 	return answer
+}
+
+func ec2RunInstancesSummary(args []string, fenceName string) string {
+	var parts []string
+	var instanceType, count, imageID, volGB string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		name, val, hasEq := strings.Cut(arg, "=")
+		nextVal := func() string {
+			if hasEq {
+				return val
+			}
+			if i+1 < len(args) {
+				i++
+				return args[i]
+			}
+			return ""
+		}
+		switch name {
+		case "--instance-type":
+			instanceType = nextVal()
+		case "--count":
+			count = nextVal()
+		case "--image-id":
+			imageID = nextVal()
+		case "--block-device-mappings":
+			raw := nextVal()
+			if idx := strings.Index(raw, "VolumeSize="); idx >= 0 {
+				rest := raw[idx+len("VolumeSize="):]
+				end := strings.IndexAny(rest, ",} ]")
+				if end >= 0 {
+					rest = rest[:end]
+				}
+				if rest != "" {
+					volGB = rest + "GB"
+				}
+			}
+		}
+	}
+	if instanceType != "" {
+		parts = append(parts, instanceType)
+	}
+	if count != "" {
+		parts = append(parts, "count "+count)
+	}
+	if imageID != "" {
+		parts = append(parts, imageID)
+	}
+	if volGB != "" {
+		parts = append(parts, volGB)
+	}
+	if len(parts) > 0 {
+		return fmt.Sprintf("ec2 run-instances (%s) under host fence %s", strings.Join(parts, ", "), fenceName)
+	}
+	return fmt.Sprintf("ec2 run-instances under host fence %s", fenceName)
 }
 
 func ec2Write(answer callbroker.Answer, input callbroker.CLIInput, canon []string, capability, resourceID, summary, fenceRoot string) callbroker.Answer {

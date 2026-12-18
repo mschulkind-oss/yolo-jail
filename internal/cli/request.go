@@ -141,7 +141,7 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 				fmt.Fprintln(errw, requestUsage)
 				return 2
 			}
-			return requestCallBrokerCell(workspace, source, table, cell, ask, local, dryRun, out, errw)
+			return requestCallBrokerCell(workspace, cbDecl.CallBroker, source, table, cell, ask, local, dryRun, out, errw)
 		}
 	}
 	if ask {

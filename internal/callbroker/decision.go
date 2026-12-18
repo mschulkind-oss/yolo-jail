@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
@@ -34,8 +35,75 @@ func callRequest(source, workspace, jail, start, launch string, c Classification
 		}
 		q.CallWrites = append(q.CallWrites, item)
 	}
+	q.About = callRequestAbout(source, c)
 	q.Digest = brokerstore.CommandDigest(q)
 	return q
+}
+
+// callRequestAbout builds the human-readable approval prompt summary from the
+// classifier's write descriptions and resource chains. About is shown to the
+// human and is never part of Digest.
+func callRequestAbout(source string, c Classification) brokerstore.About {
+	if len(c.Writes) == 0 {
+		return brokerstore.About{}
+	}
+	safeTarget := func(chain []Resource) string {
+		for _, r := range chain {
+			if r.ID != "" && brokerstore.SafeLabel(r.ID) {
+				return r.ID
+			}
+		}
+		return ""
+	}
+	trimHeadline := func(s string) string {
+		const maxLen = 140
+		s = strings.TrimSpace(s)
+		if len(s) > maxLen {
+			s = strings.TrimSpace(s[:maxLen-3]) + "..."
+		}
+		if !brokerstore.SafeLabel(s) {
+			return ""
+		}
+		return s
+	}
+	if len(c.Writes) == 1 {
+		w := c.Writes[0]
+		target := safeTarget(w.Chain)
+		about := brokerstore.About{Target: target}
+		desc := strings.TrimSpace(w.Description)
+		if desc != "" {
+			if h := trimHeadline(source + ": " + desc); h != "" {
+				about.Headline = h
+				return about
+			}
+			about.Title = desc
+		}
+		cell := w.Cell
+		if cell == "" && len(w.Candidates) > 0 {
+			cell = w.Candidates[0]
+		}
+		switch {
+		case cell != "" && target != "":
+			about.Headline = trimHeadline(fmt.Sprintf("%s %s on %s", source, cell, target))
+		case cell != "":
+			about.Headline = trimHeadline(fmt.Sprintf("%s %s", source, cell))
+		}
+		return about
+	}
+	var descs []string
+	for _, w := range c.Writes {
+		if d := strings.TrimSpace(w.Description); d != "" {
+			descs = append(descs, d)
+		}
+	}
+	about := brokerstore.About{
+		Target:   safeTarget(c.Writes[0].Chain),
+		Headline: trimHeadline(fmt.Sprintf("%s: %d writes (%s)", source, len(c.Writes), c.Writes[0].Cell)),
+	}
+	if len(descs) > 0 {
+		about.Title = strings.Join(descs, "; ")
+	}
+	return about
 }
 
 // decideCall is pure. Every classified write must run; one refused write

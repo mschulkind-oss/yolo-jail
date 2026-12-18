@@ -72,4 +72,21 @@ func TestAllowAndRequestCallBrokerWriteCells(t *testing.T) {
 	if !strings.Contains(errOut.String(), "all.ec2_mutate") {
 		t.Fatalf("expected refusal to name all.ec2_mutate, got: %q", errOut.String())
 	}
+
+	// 5. yolo request aws all.ec2_mutate --local (live write) auto-elevates working_set.ec2_mutate
+	// so validation never rejects "working_set.ec2_mutate is less permissive than all.ec2_mutate".
+	out.Reset()
+	errOut.Reset()
+	rc = requestRunIn(ws, []string{"aws", "all.ec2_mutate", "--local"}, &out, &errOut)
+	if rc != 0 {
+		t.Fatalf("request all.ec2_mutate --local failed rc=%d out=%q err=%q", rc, out.String(), errOut.String())
+	}
+	localBytes, err := os.ReadFile(filepath.Join(ws, "yolo-jail.local.toml"))
+	if err != nil {
+		t.Fatalf("read yolo-jail.local.toml: %v", err)
+	}
+	got := string(localBytes)
+	if !strings.Contains(got, "[requests.aws.working_set]") || !strings.Contains(got, "[requests.aws.all]") || !strings.Contains(got, "ec2_mutate = true") {
+		t.Fatalf("expected both working_set and all ec2_mutate = true in yolo-jail.local.toml, got:\n%s", got)
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
@@ -141,5 +142,28 @@ func TestBoundWriteNamesMissingCellCeilingInsteadOfGenericCheck(t *testing.T) {
 	}
 	if !strings.Contains(v.Next, "yolo allow") || !strings.Contains(v.Next, "all.change") {
 		t.Fatalf("expected actionable yolo allow all.change message, got: %+v", v)
+	}
+}
+
+func TestCallRequestPopulatesAboutHeadlineForAWSEC2Write(t *testing.T) {
+	c := Classification{
+		Argv: []string{"ec2", "run-instances", "--instance-type", "c7i.4xlarge", "--count", "1", "--image-id", "ami-0123456789abcdef0"},
+		Writes: []Write{{
+			Cell: "ec2_mutate",
+			Chain: []Resource{
+				{Type: "ec2_resource", ID: "ec2://wharf-ci-test/run-instances"},
+				{Type: "location", ID: "ec2://wharf-ci-test"},
+			},
+			Description: "ec2 run-instances (c7i.4xlarge, count 1, ami-0123456789abcdef0, 100GB) under host fence wharf-ci-test",
+		}},
+	}
+	q := callRequest("aws", "/ws", "jail1", "start1", "launch1", c, nil)
+	s := &brokerstore.Store{Source: "aws"}
+	headline := s.Headline(q)
+	if headline == "a aws request" || !strings.Contains(headline, "c7i.4xlarge") || !strings.Contains(headline, "wharf-ci-test") {
+		t.Fatalf("expected descriptive approval headline, got %q (about=%+v)", headline, q.About)
+	}
+	if q.About.Target != "ec2://wharf-ci-test/run-instances" {
+		t.Fatalf("expected target ec2://wharf-ci-test/run-instances, got %q", q.About.Target)
 	}
 }
