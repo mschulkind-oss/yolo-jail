@@ -80,7 +80,7 @@ type legacyBreak struct {
 var ruledLegacyRefusals = []legacyBreak{
 	{"toplevel/env_sources/workspace", "*", "is in the workspace config, outside the workspace",
 		"ruled: OQ-LC3 (the 2026-10-29 security refusal stands)"},
-	{"toplevel/mcp_presets/*", "load", "config.mcp_presets: REMOVED", "ruled: OQ-LC1 (OQ-MP6's retirement stands)"},
+	{"toplevel/mcp_presets/*", "load", "config.mcp_presets: yolo no longer reads this key", "ruled: OQ-LC1 (OQ-MP6's retirement stands)"},
 	{"toplevel/mcp_presets/*", "migrate-*", "mcp_presets - [", "ruled: OQ-LC1 (OQ-MP6's retirement stands)"},
 	{"loophole/openai-auth-broker/*", "load", "openai-auth-broker", "ruled: OQ-LC1 (OQ-PE3's rename stands)"},
 	// The same rename, met at the user config's pack source once the workspace converts.
@@ -92,8 +92,8 @@ var ruledLegacyRefusals = []legacyBreak{
 	// `yolo config migrate` writes the setup (SUP-D15), so its TOML cells launch. A project's
 	// never converts, as a project cannot choose where its agent runs, and its refusal names the
 	// unset that removes it.
-	{"toplevel/runtime/*", "load", "config.runtime: REMOVED", "ruled: OQ-LC1 (MT-R3's removal stands: named setups replace the key)"},
-	{"toplevel/confinement/*", "load", "config.confinement: REMOVED", "ruled: OQ-LC1 (MT-R3's removal stands: named setups replace the key)"},
+	{"toplevel/runtime/*", "load", "`runtime` is now a setup", "ruled: OQ-LC1 (MT-R3's removal stands: named setups replace the key)"},
+	{"toplevel/confinement/*", "load", "`confinement` now lives in a setup", "ruled: OQ-LC1 (MT-R3's removal stands: named setups replace the key)"},
 	{"toplevel/runtime/workspace", "migrate-*", "yolo config unset runtime --project",
 		"ruled: OQ-LC1 (MT-R3's removal stands: a project cannot choose a setup, named-setups.md §8)"},
 	{"toplevel/confinement/workspace", "migrate-*", "yolo config unset confinement --project",
