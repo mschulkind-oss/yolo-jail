@@ -1412,7 +1412,7 @@ func (a *advance) run() advanceResult {
 			}
 			var throttle time.Duration
 			if a.o.launch && !a.o.force && !a.o.freshCheck {
-				throttle = packsrc.LaunchCheckThrottle
+				throttle = packsrc.LaunchCheckPolicy().Throttle
 			}
 			res = a.packs.CheckPatched(f.CheckWant(a.series), packsrc.CheckOptions{Force: a.o.force, Throttle: throttle, Check: deadline,
 				Coalescer:  a.o.coalescer,

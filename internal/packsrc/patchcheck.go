@@ -306,15 +306,10 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 	return res
 }
 
-// LaunchCheckThrottle is the minimum interval between launch-time upstream checks for a single
-// source when no error or patch failure is recorded and neither --update nor force is requested
-// (YOLO-JAIL-50).
-const LaunchCheckThrottle = 15 * time.Minute
-
 // launchCheckDue reports whether a launch's check of w is due and why. A settled fixed ref is never
-// due again; a clean check within LaunchCheckThrottle is skipped so repeated launches do not hit
-// the network on every start; a missing check, changed inputs, or a recorded failure/error is due
-// immediately.
+// due again; when throttle > 0, a clean check within throttle is skipped; when throttle <= 0 (the
+// unified LaunchCheckPolicy default), every fresh launch probes the upstream. A missing check,
+// changed inputs, or a recorded failure/error is due immediately.
 func launchCheckDue(r *CheckRecord, in CheckInputs, now time.Time, throttle time.Duration) (bool, string) {
 	if r.Settled(in) {
 		return false, ""

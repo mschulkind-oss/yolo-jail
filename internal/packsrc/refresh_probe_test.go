@@ -193,7 +193,8 @@ func TestRefreshThrottleSkipsProbeWithinWindowAndProbesAfterExpiry(t *testing.T)
 	f.store.Git = git
 	c1 := f.head(t)
 	pack := RefreshPack{Name: "p", Source: f.source("main")}
-	opts := RefreshOptions{Now: func() time.Time { return f.now }, Throttle: LaunchCheckThrottle}
+	const throttle = 15 * time.Minute
+	opts := RefreshOptions{Now: func() time.Time { return f.now }, Throttle: throttle}
 	if _, err := f.store.Refresh([]RefreshPack{pack}, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestRefreshThrottleSkipsProbeWithinWindowAndProbesAfterExpiry(t *testing.T)
 	}
 
 	reset()
-	f.now = f.now.Add(LaunchCheckThrottle)
+	f.now = f.now.Add(throttle)
 	o = func() Outcome {
 		outs, err := f.store.Refresh([]RefreshPack{pack}, opts)
 		if err != nil {

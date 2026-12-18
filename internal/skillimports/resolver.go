@@ -297,7 +297,7 @@ func (s *Store) launchCheck(ctx context.Context, entry config.SkillImport, autho
 	fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error)) (Resolution, error) {
 	deadline := s.refreshDeadline
 	if deadline <= 0 {
-		deadline = packsrc.PackCheckDeadline
+		deadline = packsrc.LaunchCheckPolicy().Deadline
 	}
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
