@@ -125,8 +125,7 @@ Two terms are coined here:
 ## 2. Settled constraints
 
 These boundaries come from standing owner rulings, accepted sibling designs, and designer
-decisions recorded in [§7](#7-decision-ledger). Every open question in [§6](#6-open-questions)
-operates inside them.
+decisions recorded in [§6](#6-decision-ledger).
 
 - **Default-off service grants stay default-off**
   ([`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2), owner ruling, 2026-12-09). External service
