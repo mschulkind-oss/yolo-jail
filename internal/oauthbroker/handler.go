@@ -100,9 +100,14 @@ const PresentedRefreshTokenKey = oauthterminator.PresentedRefreshTokenKey
 //	refresh (default) -> DoRefresh
 //	cached -> CachedTokens or {error: no_cached_token}
 //	proxy -> DoProxy + maybe-propagate + response
+//	usage -> {status, headers, body_b64} (machine-wide cached subscription usage)
 //	ping -> {pong: true, pid}
 //	<unknown> -> stderr "unknown action: <a>\n" + exit(2)
 func BuildHandler(credsPath string) hostservice.Handler {
+	return buildHandlerWithUsage(credsPath, newUsageCache(BrokerDir()))
+}
+
+func buildHandlerWithUsage(credsPath string, usage *usageCache) hostservice.Handler {
 	return func(s *hostservice.Session) {
 		action := "refresh"
 		if v, ok := s.Get("action"); ok {
@@ -131,6 +136,8 @@ func BuildHandler(credsPath string) hostservice.Handler {
 			logWarn("action=refresh from a terminator that presents no refresh token (older than " +
 				"caller authentication): served unauthenticated until that jail restarts")
 			_ = s.JSON(DoRefresh(credsPath))
+		case "usage":
+			_ = s.JSON(usage.get(credsPath))
 		case "cached":
 			cached := CachedTokens(credsPath)
 			if cached == nil {
