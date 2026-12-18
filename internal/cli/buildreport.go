@@ -262,7 +262,9 @@ type buildRun struct {
 	booted bool
 	// store is the admitted entry, as the result line names it.
 	store string
-	ended bool
+	// reused is a hit under the build lock, without running this launch's build jail.
+	reused bool
+	ended  bool
 }
 
 // tailLine is one of a build's last lines, and whether it is repeated among the nested launch's
@@ -446,18 +448,42 @@ func (b *buildRun) phase(detail string) {
 	if b == nil {
 		return
 	}
-	b.it.setNote(detail, strings.HasPrefix(detail, "waiting"))
+	waiting := strings.HasPrefix(detail, "waiting")
+	b.it.setNote(detail, waiting)
 	b.mu.Lock()
+	if waiting {
+		b.booted = false
+	}
 	booted := b.booted
 	if b.logf != nil {
 		fmt.Fprintf(b.logf, "--- %s\n", detail)
 	}
 	b.mu.Unlock()
-	if !booted && detail != "" {
+	if waiting {
+		b.it.setPanelWaiting(detail)
+	} else if !booted && detail != "" {
 		b.it.setPanelStatus(detail)
 	} else if strings.Contains(detail, "captur") || strings.Contains(detail, "admit") {
 		b.it.setPanelStage("capturing")
 	}
+}
+
+// startingJail restores the active panel after the lock's hit checks found nothing to reuse.
+func (b *buildRun) startingJail() {
+	if b == nil {
+		return
+	}
+	b.it.setNote("", false)
+	b.it.beginPanelBuild("")
+}
+
+func (b *buildRun) markReused() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.reused = true
+	b.mu.Unlock()
 }
 
 // admitted records the admitted entry, which the result line names.
@@ -483,7 +509,7 @@ func (b *buildRun) done(markup string) {
 		return
 	}
 	b.ended = true
-	store, warn := b.store, b.warn
+	store, warn, reused := b.store, b.warn, b.reused
 	b.mu.Unlock()
 	if store != "" {
 		markup += "[dim] — " + richtext.Escape(store) + "[/dim]"
@@ -491,7 +517,11 @@ func (b *buildRun) done(markup string) {
 	pr := richtext.Printer{W: b.it.stream(), Color: b.r.color}
 	pr.Print(markup + "[dim] (" + progress.Elapsed(time.Since(b.started)) + ")[/dim]")
 	printWarnings(pr, warn)
-	b.it.completePanel(progress.StateBuilt, "built")
+	if reused {
+		b.it.completePanel(progress.StateReused, "reused")
+	} else {
+		b.it.completePanel(progress.StateBuilt, "built")
+	}
 }
 
 // printWarnings repeats the nested launch's warnings and refusals under a build's result line

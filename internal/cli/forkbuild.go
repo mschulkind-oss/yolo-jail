@@ -950,10 +950,14 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	switch {
 	case mode.afterLock != nil:
 		if entry, err, done := mode.afterLock(); done {
+			if entry != nil && err == nil {
+				mode.run.markReused()
+			}
 			return entry, err
 		}
 	case !mode.force:
 		if entry, _, err := resolveForkBuild(store, f.Bin, b.Platform, b.selectSource(), b.Commit, b.recipe()); err == nil {
+			mode.run.markReused()
 			return entry, nil
 		}
 	}
@@ -965,6 +969,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		// NO BUILD LINE, NO JAIL (BG-D5): the host lays out and admits the copy, under this lock.
 		return admitPackTreeCopyUnderLock(b, mode, store, pr)
 	}
+	mode.run.startingJail()
 	admitCtx := mode.admitCtx
 	if admitCtx == nil {
 		admitCtx = context.Background()

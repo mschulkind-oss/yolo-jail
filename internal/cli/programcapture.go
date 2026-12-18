@@ -60,6 +60,9 @@ func prepareProgramCapture(ctx context.Context, store *capture.Store, inputs cap
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// This admission adapter has no launch stream or reporter: its producer owns output and
+	// runs only after this lock. Keep waits silent here rather than write to process stderr,
+	// which would bypass the caller's output routing (including detached preparation).
 	lock, err := pidlock.Acquire(filepath.Join(store.Dir, "locks", "program-"+identity+".lock"), pidlock.Mode{Wait: true, Bound: 20 * time.Minute, Cancel: ctx.Done()}, nil)
 	if err != nil {
 		if ctx.Err() != nil {

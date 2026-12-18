@@ -725,7 +725,11 @@ func (it *PanelItem) headerMarkup(now time.Time) string {
 	name := richtext.Escape(it.name)
 	switch it.state {
 	case StateWaiting:
-		return fmt.Sprintf("  [dim]○[/dim] [bold]%s[/bold]  [dim]waiting[/dim]", name)
+		notePart := ""
+		if it.note != "" {
+			notePart = fmt.Sprintf(" (%s)", richtext.Escape(it.note))
+		}
+		return fmt.Sprintf("  [dim]○[/dim] [bold]%s[/bold]  [dim]waiting%s[/dim]", name, notePart)
 	case StateChecking:
 		elapsed := formatElapsed(now.Sub(it.workStart), false)
 		notePart := ""

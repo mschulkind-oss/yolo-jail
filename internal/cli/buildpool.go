@@ -390,6 +390,21 @@ func (it *poolItem) beginPanelBuild(reason string) {
 	pi.SetState(progress.StateActive, "booting build jail")
 }
 
+func (it *poolItem) setPanelWaiting(status string) {
+	if it == nil || it.pool == nil {
+		return
+	}
+	p := it.pool
+	p.mu.Lock()
+	pi := it.panelItem
+	done := it.panelCompleted
+	p.mu.Unlock()
+	if pi != nil && !done {
+		pi.SetStatus(status)
+		pi.SetState(progress.StateWaiting, "waiting")
+	}
+}
+
 func (it *poolItem) setPanelStage(stage string) {
 	if it == nil || it.pool == nil {
 		return
