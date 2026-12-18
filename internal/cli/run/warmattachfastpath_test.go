@@ -277,3 +277,46 @@ func TestWarmAttachFastPathFallsBackWhenLiveTreeMissingOrUnreadable(t *testing.T
 		}
 	})
 }
+
+// TestWarmAttachFastPathDeclinesForNonJailSetup pins the guard on the non-jail side: a macos-user
+// (setup.KindGuest) launch with a pack-trees/.live tree already present must decline the warm-attach
+// fast path and still run launch.stage_packs. Removing the setup-kind guard makes the fast path
+// take this tree, so the span is missing and this test fails.
+func TestWarmAttachFastPathDeclinesForNonJailSetup(t *testing.T) {
+	home := packHome(t)
+	writeUserPacks(t, home, `["claude"]`)
+	ws := t.TempDir()
+	cname := yoloruntime.JailName(ws, testSetupForRuntime("macos-user"))
+
+	var seedOut, seedErr bytes.Buffer
+	seed := dispatchOptions(t, ws, "macos-user", &seedOut, &seedErr, nil)
+	tree, _, _, err := seed.stagePacks(cname)
+	if err != nil {
+		t.Fatalf("stagePacks: %v\n%s", err, seedErr.String())
+	}
+	if err := writeLivePackTree(cname, tree); err != nil {
+		t.Fatalf("writeLivePackTree: %v", err)
+	}
+	if liveDir, _ := runningJailPackTree(cname, "macos-user"); liveDir == "" {
+		t.Fatalf("precondition: no live pack tree for %s", cname)
+	}
+
+	var stdout, stderr bytes.Buffer
+	o := dispatchOptions(t, ws, "macos-user", &stdout, &stderr, nil)
+	recordingOn(o)
+	o.MacosUserRun = fakeMacosUserRun(func(macosUserCall) int { return 0 })
+	if rc := Run(*o); rc != 0 {
+		t.Fatalf("Run() = %d\nstdout:\n%s\nstderr:\n%s", rc, stdout.String(), stderr.String())
+	}
+
+	tt := readLaunchTrace(t)
+	starts := 0
+	for _, m := range tt.lane {
+		if m["name"] == "launch.stage_packs" && m["k"] == "start" {
+			starts++
+		}
+	}
+	if starts != 1 {
+		t.Errorf("macos-user launch with a live tree: launch.stage_packs starts=%d, want 1 (fast path must decline)", starts)
+	}
+}

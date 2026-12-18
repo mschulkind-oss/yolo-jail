@@ -61,6 +61,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // packTreeTimeLayout prefixes each tree's directory name, so a human listing the root can tell
@@ -896,7 +897,7 @@ type attachPackSkew struct {
 // discards. Returns ok=false whenever the jail is not running or its live tree cannot be used,
 // so the caller falls back to full refresh and staging.
 func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSetDiff, bool) {
-	if rt == "macos-user" || o.NeverAttach || o.FreshHome || o.Update || o.DryRun || // parity: NotApplicable — macos-user runs no container and has no pack-trees/.live tree to fast-attach from
+	if o.Setup.Kind() != setup.KindJail || o.NeverAttach || o.FreshHome || o.Update || o.DryRun ||
 		o.TrialLayer != nil || o.cachedGoodOwner != "" {
 		return stagedPacks{}, packSetDiff{}, false
 	}
