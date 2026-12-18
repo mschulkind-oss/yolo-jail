@@ -154,7 +154,7 @@ class TmpLeakGateTest(unittest.TestCase):
         m = re.search(r"^test-fast:\n((?:    .*\n)+)", text, re.M)
         self.assertIsNotNone(m, "no test-fast recipe")
         body = m.group(1)
-        self.assertRegex(body, r"python3 scripts/tmp-leak-gate\.py python3 scripts/go_packages\.py run go test -short",
+        self.assertRegex(body, r"python3 scripts/tmp-leak-gate\.py python3 scripts/go_packages\.py run (?:--batch-size \d+ )?go test -short",
                          "test-fast must run the short suite under scripts/tmp-leak-gate.py")
 
     def test_lint_ci_runs_this_test(self):

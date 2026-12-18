@@ -446,7 +446,7 @@ func TestS3ShippedPackThroughRealMediation(t *testing.T) {
 		{"listing outside the root", "", []string{"s3", "ls", "s3://bkt/"}, []string{"pack aws", "no approved S3 root covers that bucket and key", "call_roots.aws"}},
 		{"jail endpoint", "", []string{"--endpoint-url", "http://127.0.0.1:1", "s3", "ls", "s3://bkt/team/"}, []string{"pack aws", "--endpoint-url", "host's AWS configuration"}},
 		{"sync", "", []string{"s3", "sync", ".", "s3://bkt/team/"}, []string{"pack aws", "this s3 command is not enabled by the aws pack", "aws s3 ls s3://<bucket>"}},
-		{"other service", "", []string{"ec2", "describe-instances"}, []string{"pack aws", "this AWS service is not enabled by the aws pack", "supported s3, s3api or ce operation"}},
+		{"other service", "", []string{"iam", "list-users"}, []string{"pack aws", "this AWS service is not enabled by the aws pack", "supported s3, s3api, ce, cloudwatch, ec2 or ssm operation"}},
 		{"version", "", []string{"--version"}, []string{"pack aws", "aws --version is not run through the AWS broker", "on the host"}},
 	} {
 		n := f.requests()

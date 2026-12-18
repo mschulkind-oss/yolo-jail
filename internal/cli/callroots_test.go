@@ -54,7 +54,7 @@ func TestConfigCheckAndAddTOMLCallRoots(t *testing.T) {
 	}
 }
 func TestRunInternalUnknownAWSServiceAdvice(t *testing.T) {
-	for _, argv := range [][]string{{"ec2", "describe-instances"}, {"--version"}} {
+	for _, argv := range [][]string{{"iam", "list-users"}, {"--version"}} {
 		input := callbroker.CLIInput{Version: "yolo.call-broker-classifier/1", Front: "cli", Argv: argv, StdinSHA256: strings.Repeat("a", 64), Roots: []string{"ce://host-login"}}
 		data, err := json.Marshal(input)
 		if err != nil {

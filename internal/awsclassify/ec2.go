@@ -16,10 +16,7 @@ var (
 	ec2SnapshotIDRE   = regexp.MustCompile(`^snap-[0-9a-f]{8,17}$`)
 	ec2VolumeIDRE     = regexp.MustCompile(`^vol-[0-9a-f]{8,17}$`)
 	ec2SubnetIDRE     = regexp.MustCompile(`^subnet-[0-9a-f]{8,17}$`)
-	ec2SGIDRE         = regexp.MustCompile(`^sg-[0-9a-f]{8,17}$`)
 	ec2InstanceTypeRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,15}\.[a-z0-9]{1,16}$`)
-	ec2SafeValueRE    = regexp.MustCompile(`^[A-Za-z0-9._:/@+=,-]{1,256}$`)
-	ssmCommandIDRE    = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 	ssmDocumentNameRE = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,128}$`)
 )
 

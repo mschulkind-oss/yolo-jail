@@ -147,7 +147,7 @@ func TestACheckoutPatchBranchBuildsTheNewestCopyAndEveryActSaysWhich(t *testing.
 	if err := os.Rename(c.origin, c.origin+".gone"); err != nil {
 		t.Fatal(err)
 	}
-	c.later(packsrc.LaunchCheckThrottle + time.Minute)
+	c.later(16 * time.Minute)
 	r, out, _ := c.launch(t, "podman")
 	if r.delivery.Key == "" {
 		t.Fatalf("a failed fetch handed nothing:\n%s", out)

@@ -65,7 +65,7 @@ func TestSelectedCLIReadStillRunsWhenOnlyWriteCeilingIsWithdrawn(t *testing.T) {
 		t.Fatalf("read lost its own standing: %+v %v", v, err)
 	}
 	v, _, err = f.call(t, "evaluate", "update", "a1")
-	if err == nil || v.Verdict != "refused" || f.effects(t) != 0 {
+	if err != nil || v.Verdict != "refused" || !strings.Contains(v.Rule, "withdrew approval") || f.effects(t) != 0 {
 		t.Fatalf("withdrawn write ceiling authorized: %+v %v", v, err)
 	}
 }
