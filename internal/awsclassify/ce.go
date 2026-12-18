@@ -91,13 +91,14 @@ func classifyCE(answer callbroker.Answer, input callbroker.CLIInput) callbroker.
 			values["context"] = []string{"COST_AND_USAGE"}
 		}
 	}
+	hourly := argv[1] == "get-cost-and-usage" && len(values["granularity"]) == 1 && values["granularity"][0] == "HOURLY"
 	canon := []string{"ce", argv[1]}
 	for _, name := range append(append([]string{}, row.required...), row.optional...) {
 		raw, present := values[name]
 		if !present {
 			continue
 		}
-		parsed, ok := ceValue(name, raw)
+		parsed, ok := ceValue(argv[1], name, raw, hourly)
 		if !ok {
 			return ceUnsupported(answer)
 		}

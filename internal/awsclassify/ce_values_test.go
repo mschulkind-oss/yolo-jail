@@ -64,7 +64,7 @@ func TestCEValueGrammarsThroughClassify(t *testing.T) {
 		{"metrics unknown", "get-cost-and-usage", ceUsageArgs("metrics", "UnblendedCosts"), false},
 		{"metrics empty", "get-cost-and-usage", ceUsageArgs("metrics"), false},
 		{"metrics JSON", "get-cost-and-usage", ceUsageArgs("metrics", `["UnblendedCost"]`), false},
-		{"hourly", "get-cost-and-usage", []string{"--time-period", period, "--granularity", "HOURLY", "--metrics", "UnblendedCost"}, false},
+		{"hourly", "get-cost-and-usage", []string{"--time-period", period, "--granularity", "HOURLY", "--metrics", "UnblendedCost"}, true},
 		{"dimension first", "get-dimension-values", []string{"--time-period", period, "--dimension", "A"}, true},
 		{"dimension limit", "get-dimension-values", []string{"--time-period", period, "--dimension", strings.Repeat("A", 64)}, true},
 		{"dimension too long", "get-dimension-values", []string{"--time-period", period, "--dimension", strings.Repeat("A", 65)}, false},

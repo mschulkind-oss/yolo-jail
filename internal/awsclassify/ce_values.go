@@ -17,6 +17,7 @@ var (
 	ceDimension = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
 	ceLabel     = regexp.MustCompile(`^[A-Za-z0-9 _.:/=+@-]{1,256}$`)
 	ceDate      = regexp.MustCompile(`^20[0-9]{2}-[0-9]{2}-[0-9]{2}$`)
+	ceTimestamp = regexp.MustCompile(`^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 	ceDecimal   = regexp.MustCompile(`^[1-9][0-9]*$`)
 )
 var ceMetrics = []string{"AmortizedCost", "BlendedCost", "NetAmortizedCost", "NetUnblendedCost", "NormalizedUsageAmount", "UnblendedCost", "UsageQuantity"}
@@ -24,7 +25,7 @@ var ceForecastMetrics = []string{"AMORTIZED_COST", "BLENDED_COST", "NET_AMORTIZE
 
 func ceBoundary(s string) bool { return !strings.HasPrefix(s, "-") && !ceScheme.MatchString(s) }
 
-func ceValue(name string, raw []string) ([]string, bool) {
+func ceValue(op, name string, raw []string, hourly bool) ([]string, bool) {
 	if name == "metrics" {
 		return ceEnumList(raw, ceMetrics, 7)
 	}
@@ -39,9 +40,9 @@ func ceValue(name string, raw []string) ([]string, bool) {
 	ok := false
 	switch name {
 	case "time-period":
-		s, ok = cePeriod(s)
+		s, ok = cePeriod(s, hourly)
 	case "granularity":
-		ok = s == "DAILY" || s == "MONTHLY"
+		ok = s == "DAILY" || s == "MONTHLY" || (op == "get-cost-and-usage" && s == "HOURLY")
 	case "metric":
 		for _, v := range ceForecastMetrics {
 			ok = ok || s == v
@@ -96,7 +97,7 @@ func ceEnumList(raw, order []string, max int) ([]string, bool) {
 	return out, len(seen) == 0
 }
 
-func cePeriod(s string) (string, bool) {
+func cePeriod(s string, allowTimestamp bool) (string, bool) {
 	fields := map[string]string{}
 	if strings.HasPrefix(strings.TrimSpace(s), "{") {
 		v, err := ceJSON(s)
@@ -131,14 +132,27 @@ func cePeriod(s string) (string, bool) {
 		}
 	}
 	start, end := fields["Start"], fields["End"]
-	if len(fields) != 2 || !ceDate.MatchString(start) || !ceDate.MatchString(end) {
+	if len(fields) != 2 {
 		return "", false
 	}
-	a, err := time.Parse("2006-01-02", start)
-	if err != nil {
+	var a, b time.Time
+	var err error
+	switch {
+	case ceDate.MatchString(start) && ceDate.MatchString(end):
+		a, err = time.Parse("2006-01-02", start)
+		if err != nil {
+			return "", false
+		}
+		b, err = time.Parse("2006-01-02", end)
+	case allowTimestamp && ceTimestamp.MatchString(start) && ceTimestamp.MatchString(end):
+		a, err = time.Parse(time.RFC3339, start)
+		if err != nil {
+			return "", false
+		}
+		b, err = time.Parse(time.RFC3339, end)
+	default:
 		return "", false
 	}
-	b, err := time.Parse("2006-01-02", end)
 	if err != nil || !a.Before(b) {
 		return "", false
 	}

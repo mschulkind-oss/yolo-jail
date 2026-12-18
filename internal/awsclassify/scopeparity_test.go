@@ -17,7 +17,7 @@ func TestAWSRunAndShippedScopeMatcherAgreeWithoutWideningAdmission(t *testing.T)
 		t.Fatal(err)
 	}
 	scope := declaration.CallBroker.Scope
-	if scope.Nesting != "segment" || scope.Separator != "/" || len(scope.Anchors) != 3 {
+	if scope.Nesting != "segment" || scope.Separator != "/" || len(scope.Anchors) != 4 {
 		t.Fatalf("shipped matching metadata missing: %+v", scope)
 	}
 	matcher, err := brokerpolicy.NewScopeMatcher(scope.Nesting, scope.Separator, scope.Anchors)

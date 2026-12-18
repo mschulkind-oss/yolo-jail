@@ -116,7 +116,10 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.Grants[0].Text = "read S3 objects/listings and sensitive Cost Explorer financial data under declared service roots; AWS requests may be billable"
 				want.CallBroker.Source = "aws"
 				want.CallBroker.Classifier = []string{"yolo", "internal", "call-broker-classify", "aws"}
-				want.CallBroker.Resources = append(want.CallBroker.Resources, loopholedecl.CallBrokerResource{Type: "cost_query", Parent: "location"})
+				want.CallBroker.Resources = append(want.CallBroker.Resources,
+					loopholedecl.CallBrokerResource{Type: "cost_query", Parent: "location"},
+					loopholedecl.CallBrokerResource{Type: "cloudwatch_query", Parent: "location"},
+				)
 			}
 			// U3 adds only these exact matching fields and read cells; historical
 			// fixtures and program, credential, resource and write fields stay frozen.
@@ -124,7 +127,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.CallBroker.Scope.Nesting = "segment"
 				want.CallBroker.Scope.Separator = "/"
 				want.CallBroker.Scope.Anchors = []string{"s3://", "ce://"}
-				for _, name := range []string{"list_objects", "get_objects", "head_objects", "get_cost_and_usage", "get_cost_forecast", "get_dimension_values", "get_tags"} {
+				for _, name := range []string{"list_objects", "get_objects", "head_objects", "get_cost_and_usage", "get_cost_forecast", "get_dimension_values", "get_tags", "get_metric_statistics", "get_metric_data", "list_metrics"} {
 					want.CallBroker.Cells = append(want.CallBroker.Cells, loopholedecl.CallBrokerCell{Name: name, Kind: "read"})
 				}
 			}
@@ -138,7 +141,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.CallBroker.Context = &loopholedecl.CallBrokerContext{
 					Fields:       map[string]string{"profile": "AWS_PROFILE"},
 					Unset:        []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"},
-					RouteAnchors: []string{"s3://", "ce://"},
+					RouteAnchors: []string{"s3://", "ce://", "cloudwatch://"},
 				}
 			}
 			// The other intended delta is that module's description (GW-D75): the frozen fixture
@@ -178,11 +181,11 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 			if bin, ok := clientBins[key]; ok {
 				want.ClientBin = bin
 			}
-			// Shipped aws-broker gained host-fenced EC2/SSM operations after the legacy JSON snapshot (YOLO-JAIL-102).
+			// Shipped aws-broker gained host-fenced EC2/SSM operations (YOLO-JAIL-102) and read-only CloudWatch metrics (YOLO-JAIL-118).
 			if key == "aws-s3__aws-s3-broker" && want.CallBroker != nil {
-				want.Description = "Run scoped S3 commands, read-only Cost Explorer queries, and host-fenced EC2/SSM operations with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
-				want.Access = "read S3, sensitive Cost Explorer data, and fenced EC2/SSM state under declared service roots; AWS requests may be billable; S3/EC2/SSM writes ask first"
-				want.CallBroker.Scope.Anchors = append(want.CallBroker.Scope.Anchors, "ec2://")
+				want.Description = "Run scoped S3 commands, read-only Cost Explorer and CloudWatch metric queries, and host-fenced EC2/SSM operations with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
+				want.Access = "read S3, sensitive Cost Explorer data, CloudWatch metrics, and fenced EC2/SSM state under declared service roots; AWS requests may be billable; S3/EC2/SSM writes ask first"
+				want.CallBroker.Scope.Anchors = append(want.CallBroker.Scope.Anchors, "ec2://", "cloudwatch://")
 				want.CallBroker.Resources = append(want.CallBroker.Resources,
 					loopholedecl.CallBrokerResource{Type: "ec2_resource", Parent: "location"},
 					loopholedecl.CallBrokerResource{Type: "ssm_command", Parent: "location"},

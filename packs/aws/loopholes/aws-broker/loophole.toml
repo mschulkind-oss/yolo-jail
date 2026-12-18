@@ -5,9 +5,9 @@
 # bypasses this broker, which is the user's narrowing to control.
 name = "aws-broker"
 client_bin = "aws"
-description = "Run scoped S3 commands, read-only Cost Explorer queries, and host-fenced EC2/SSM operations with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
+description = "Run scoped S3 commands, read-only Cost Explorer and CloudWatch metric queries, and host-fenced EC2/SSM operations with the host AWS login; financial data is sensitive and AWS requests may be billable. Declared host env values are redacted from output, which can alter returned data."
 version = 1
-access = "read S3, sensitive Cost Explorer data, and fenced EC2/SSM state under declared service roots; AWS requests may be billable; S3/EC2/SSM writes ask first"
+access = "read S3, sensitive Cost Explorer data, CloudWatch metrics, and fenced EC2/SSM state under declared service roots; AWS requests may be billable; S3/EC2/SSM writes ask first"
 transport = "loopback-tls"
 lifecycle = "spawned"
 
@@ -30,22 +30,24 @@ env_from_host = [
 ]
 
 # Roots are declared per workspace (`call_roots.aws` in TOML, `brokered.aws.roots` in JSONC): `s3://<bucket>`,
-# `s3://<bucket>/`, or `s3://<bucket>/<prefix>/`, `ce://host-login` for Cost Explorer, or `ec2://<fence>`
-# paired with host user-scope `[aws_ec2_fences.<fence>]` for tag-fenced EC2 + SSM operations.
+# `s3://<bucket>/`, or `s3://<bucket>/<prefix>/`, `ce://host-login` for Cost Explorer,
+# `cloudwatch://host-login` or `cloudwatch://<Namespace>` (e.g. `cloudwatch://AWS/Bedrock`) for
+# read-only CloudWatch metrics, or `ec2://<fence>` paired with host user-scope `[aws_ec2_fences.<fence>]`
+# for tag-fenced EC2 + SSM operations.
 [call_broker.scope]
 roots = "declared"
 nesting = "segment"
 separator = "/"
-anchors = ["s3://", "ce://", "ec2://"]
+anchors = ["s3://", "ce://", "ec2://", "cloudwatch://"]
 
 # A route in user config (`[scopes.<alias>] context = "<name>"`) runs a call in a context:
 # `profile` sets AWS_PROFILE, and the three static credential names are unset on that call
 # only, because they would otherwise win over the profile and pick the wrong identity
-# silently. Only S3 scopes are routable; Cost Explorer is not. The profile name is a
-# selector into the host's own AWS configuration, never a verified account binding.
+# silently. The profile name is a selector into the host's own AWS configuration, never a
+# verified account binding.
 [call_broker.context]
 unset = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"]
-route_anchors = ["s3://", "ce://"]
+route_anchors = ["s3://", "ce://", "cloudwatch://"]
 
 [call_broker.context.fields]
 profile = "AWS_PROFILE"
@@ -63,6 +65,10 @@ parent = "location"
 
 [[call_broker.resource]]
 type = "cost_query"
+parent = "location"
+
+[[call_broker.resource]]
+type = "cloudwatch_query"
 parent = "location"
 
 [[call_broker.resource]]
@@ -110,6 +116,18 @@ kind = "read"
 
 [[call_broker.cell]]
 name = "get_tags"
+kind = "read"
+
+[[call_broker.cell]]
+name = "get_metric_statistics"
+kind = "read"
+
+[[call_broker.cell]]
+name = "get_metric_data"
+kind = "read"
+
+[[call_broker.cell]]
+name = "list_metrics"
 kind = "read"
 
 [[call_broker.cell]]

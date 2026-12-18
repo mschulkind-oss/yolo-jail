@@ -55,6 +55,36 @@ context = "team"
 	}
 }
 
+func TestCloudWatchBedrockRouteSelectsProfileContext(t *testing.T) {
+	scopedPolicyFixture(t, `packs = ["aws"]
+[contexts.bedrock]
+source = "aws"
+profile = "bedrock-ro"
+[scopes.bedrock_cw]
+source = "aws"
+resource = "cloudwatch://AWS/Bedrock"
+context = "bedrock"
+`, `[call_roots]
+aws = ["cloudwatch://AWS/Bedrock"]
+`)
+	routing, err := CurrentBrokerRouting("aws")
+	if err != nil {
+		t.Fatalf("cloudwatch route rejected: %v", err)
+	}
+	op := brokerpolicy.Operation{
+		Source: "aws",
+		Kind:   brokerpolicy.Read,
+		Cell:   "get_metric_statistics",
+		Chain: []brokerpolicy.Resource{
+			{Type: "cloudwatch_query", ID: "cloudwatch://AWS/Bedrock/get-metric-statistics"},
+			{Type: "location", ID: "cloudwatch://AWS/Bedrock"},
+		},
+	}
+	if route, ok := routing.Policy.RouteFor(op); !ok || route.Context != "bedrock" {
+		t.Fatalf("cloudwatch://AWS/Bedrock route did not select bedrock context: %+v %v", route, ok)
+	}
+}
+
 func TestCurrentBrokerRoutingRefusesWhatCheckRefuses(t *testing.T) {
 	for _, tc := range []struct{ name, user, want string }{
 		{"F10-ec2-route", `packs = ["aws"]

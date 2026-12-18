@@ -91,6 +91,8 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	switch argv[0] {
 	case "ce":
 		flags = ceFlags
+	case "cloudwatch":
+		flags = cwFlags
 	case "ec2":
 		flags = ec2Flags
 	case "ssm":
@@ -111,6 +113,8 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	switch argv[0] {
 	case "ce":
 		return classifyCE(answer, input)
+	case "cloudwatch":
+		return classifyCloudWatch(answer, input)
 	case "ec2":
 		return classifyEC2(answer, input)
 	case "ssm":
@@ -121,7 +125,7 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 		return classifyS3API(answer, input, roots)
 	}
 	return refused(answer, "unsupported", "this AWS service is not enabled by the aws pack",
-		"Use a supported s3, s3api, ce, ec2 or ssm operation, or run the command on the host")
+		"Use a supported s3, s3api, ce, cloudwatch, ec2 or ssm operation, or run the command on the host")
 }
 
 func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []root) callbroker.Answer {
@@ -391,7 +395,7 @@ func read(answer callbroker.Answer, input callbroker.CLIInput, argv []string, ty
 	if input.Version == typedProtocolVersion {
 		cell := "list_objects"
 		switch input.Argv[0] {
-		case "ce":
+		case "ce", "cloudwatch":
 			cell = strings.ReplaceAll(input.Argv[1], "-", "_")
 		case "s3api":
 			cell = "head_objects"
