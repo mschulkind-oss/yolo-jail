@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 // capturehost_test.go drives the WHOLE `yolo capture` host act with the run pipeline
@@ -59,6 +60,24 @@ func captureFixtureHome(t *testing.T, contributes string) string {
 	if err := os.WriteFile(filepath.Join(cfgDir, "config.jsonc"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Isolate discretionary prewarm admission from whatever free space the host's
+	// TMPDIR happens to have during parallel test runs (e.g. a small /tmp tmpfs
+	// dipping below storegc's 2 GiB prewarm floor). Tests that specifically verify
+	// admission refusals install their own snapshot afterwards via admissionSnapshot.
+	oldSnap := captureAdmissionSnapshot
+	captureAdmissionSnapshot = func(store *capture.Store) (storegc.Snapshot, error) {
+		snap, err := measureCaptureStore(store)
+		if err != nil {
+			return snap, err
+		}
+		snap.Free = storegc.FreeSpace{
+			Known:     true,
+			Capacity:  500 * storegc.GiB,
+			Available: 300 * storegc.GiB,
+		}
+		return snap, nil
+	}
+	t.Cleanup(func() { captureAdmissionSnapshot = oldSnap })
 	return home
 }
 
