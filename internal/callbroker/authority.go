@@ -189,6 +189,16 @@ func (h *CLIHandler) currentAuthority() (brokerscope.File, *jsonx.OrderedMap, er
 	return sf, user, nil
 }
 
+// policyRefusalError carries an actionable policy refusal from revalidate so
+// boundWriteDecided surfaces the real missing/withdrawn cell instead of the
+// generic "Ask the human to run yolo check" fallback.
+type policyRefusalError struct {
+	rule string
+	next string
+}
+
+func (e policyRefusalError) Error() string { return e.next }
+
 // revalidate runs under the store's transaction, including from yolo approve.
 // The classifier sees only the recorded hash, never retained stdin or facts.
 func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, error) {
@@ -255,9 +265,22 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 		table := selectedWriteTable(w, working, q.Workspace, h.input.Source, now)
 		frozen, exists := cells[w.Cell].Tables[table]
 		current := config.CallBrokerCurrentCeiling(user, h.input.Source, table, w.Cell)
-		if !h.policyIsLive() && (!exists || frozen.Decision == "refuse" || frozen.Request == "false" || frozen.Ceiling == "off" ||
-			current == "off" || frozen.Ceiling == "always" && current != "always") {
-			return brokerstore.Policy{}, errors.New("the human withdrew approval for one of this command's writes, so nothing ran. Ask the human to run yolo allow and yolo config apply on the host, then run the command again")
+		if !h.policyIsLive() {
+			if exists && frozen.Decision != "refuse" && frozen.Request != "false" && frozen.Ceiling == "off" {
+				return brokerstore.Policy{}, policyRefusalError{
+					rule: fmt.Sprintf("%s.%s is not allowed by host user config", table, w.Cell),
+					next: fmt.Sprintf("Ask the human to allow %s.%s for %s on the host (`yolo allow %s on_request %s.%s`), then run `yolo config apply` and relaunch.",
+						table, w.Cell, h.input.Source, h.input.Source, table, w.Cell),
+				}
+			}
+			if !exists || frozen.Decision == "refuse" || frozen.Request == "false" ||
+				current == "off" || frozen.Ceiling == "always" && current != "always" {
+				return brokerstore.Policy{}, policyRefusalError{
+					rule: "the human withdrew approval for one of this command's writes",
+					next: fmt.Sprintf("the human withdrew approval for one of this command's writes, so nothing ran. Ask the human to run `yolo allow %s on_request %s.%s` and `yolo config apply` on the host, then run the command again.",
+						h.input.Source, table, w.Cell),
+				}
+			}
 		}
 	}
 	return oncePolicy, nil

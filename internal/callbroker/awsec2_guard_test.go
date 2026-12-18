@@ -120,3 +120,26 @@ echo '{"Instances":[{"InstanceId":"i-new12345"}]}'
 		t.Fatalf("expected missing fence refusal, got err=%v", err)
 	}
 }
+
+func TestBoundWriteNamesMissingCellCeilingInsteadOfGenericCheck(t *testing.T) {
+	f := selectedOnceFixtureWithStanding(t, true)
+	p := f.h.input.EffectiveCells["change"]
+	p.Tables["all"] = config.CallBrokerTablePolicy{Request: "absent", Ceiling: "off", Decision: "ask"}
+	p.Tables["working_set"] = config.CallBrokerTablePolicy{Request: "absent", Ceiling: "off", Decision: "ask"}
+	f.h.input.EffectiveCells["change"] = p
+	republishScopedApprovalInput(t, f)
+
+	v, _, err := f.h.serveCLI(context.Background(), "evaluate", "launch", []string{"update", "a1"}, nil)
+	if err != nil {
+		t.Fatalf("expected policy refusal without internal error, got err=%v verdict=%+v", err, v)
+	}
+	if v.Verdict != "refused" {
+		t.Fatalf("expected refused, got %+v", v)
+	}
+	if strings.Contains(v.Next, "yolo check") {
+		t.Fatalf("must not return generic yolo check message, got: %+v", v)
+	}
+	if !strings.Contains(v.Next, "yolo allow") || !strings.Contains(v.Next, "all.change") {
+		t.Fatalf("expected actionable yolo allow all.change message, got: %+v", v)
+	}
+}

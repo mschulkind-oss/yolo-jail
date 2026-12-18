@@ -133,17 +133,32 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 			break
 		}
 	}
+	// A call-broker write cell path: `<table>.<cell>`, e.g. `all.ec2_mutate`.
+	cbDecl, hasCallBroker := findSelectedCallBroker(source, packSettings)
+	if hasCallBroker {
+		if table, cell, ok := callBrokerWriteCellPath(cbDecl.CallBroker, capability); ok {
+			if len(positionals) != 2 {
+				fmt.Fprintln(errw, requestUsage)
+				return 2
+			}
+			return requestCallBrokerCell(workspace, source, table, cell, ask, local, dryRun, out, errw)
+		}
+	}
 	if ask {
 		fmt.Fprintf(errw, "yolo request: --ask applies to a GitHub cell only, such as working_set.merge_prs.\n\n%s\n", requestUsage)
 		return 2
 	}
 	if len(positionals) == 3 {
-		if cbDecl, ok := findSelectedCallBroker(source, packSettings); ok {
+		if hasCallBroker {
 			return requestCallBrokerRoot(workspace, cbDecl, source, capability, positionals[2], local, dryRun, out, errw)
 		}
 	}
 	if grants, ok := findGrantDeclaringPack(source, packSettings); ok {
-		return requestLoopholeKind(workspace, grants, capability, positionals[2:], local, dryRun, out, errw)
+		var cells []string
+		if hasCallBroker {
+			cells = callBrokerWriteCellTokens(cbDecl.CallBroker)
+		}
+		return requestLoopholeKind(workspace, grants, cells, capability, positionals[2:], local, dryRun, out, errw)
 	}
 	if len(positionals) > 3 {
 		fmt.Fprintln(errw, requestUsage)
@@ -334,7 +349,7 @@ func reportRequestSkipped(out io.Writer, source, capability, description string)
 // §4.2) in the shape config.ResolveLoopholeGrants reads: `<kind> = true` for a plain kind, the
 // values appended to `<kind> = [...]` for a valued one. Then, as for a broker, it reports a request
 // outside the ceiling and names the host step.
-func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration, kind string, values []string,
+func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration, callBrokerCells []string, kind string, values []string,
 	local, dryRun bool, out, errw io.Writer) int {
 	g, ok := loopholeGrantKind(decl, kind)
 	if !ok {
@@ -343,8 +358,12 @@ func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration,
 		if example.Valued {
 			exampleArgs += " <" + loopholeValueNoun(example) + ">"
 		}
-		fmt.Fprintf(errw, "yolo request: %s declares no grant kind %q. Declared: %s.\n  For example:  yolo request %s %s\n",
-			decl.Pack, kind, strings.Join(loopholeGrantKindNames(decl), ", "), decl.Pack, exampleArgs)
+		note := ""
+		if len(callBrokerCells) > 0 {
+			note = "; call-broker cells: " + strings.Join(callBrokerCells, ", ")
+		}
+		fmt.Fprintf(errw, "yolo request: %s declares no grant kind %q. Declared: %s%s.\n  For example:  yolo request %s %s\n",
+			decl.Pack, kind, strings.Join(loopholeGrantKindNames(decl), ", "), note, decl.Pack, exampleArgs)
 		return 1
 	}
 	if !g.Valued && len(values) > 0 {

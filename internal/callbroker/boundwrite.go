@@ -36,6 +36,10 @@ func (h *CLIHandler) boundWriteDecided(ctx context.Context, op string, q brokers
 		if reason, ok := isAWSEC2FenceRefusal(err); ok {
 			return Verdict{Verdict: "refused", Rule: "refused by host EC2/SSM fence", Next: reason, Digest: q.Digest}, CLIResult{}, nil
 		}
+		var policyRefusal policyRefusalError
+		if errors.As(err, &policyRefusal) {
+			return Verdict{Verdict: "refused", Rule: policyRefusal.rule, Next: policyRefusal.next, Digest: q.Digest}, CLIResult{}, nil
+		}
 		next := "Ask the human to run yolo check on the host, then run the command again."
 		if _, lapsed := brokerstore.IsLapsedAllow(err); lapsed {
 			next = "The human's one-time approval ran out before it was used. Run the same command again to file a new request."

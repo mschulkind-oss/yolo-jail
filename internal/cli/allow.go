@@ -174,14 +174,22 @@ func allowRunW(args []string, out, errw io.Writer) int {
 	// list replaces the requestable-by-default ceiling (config.ResolveLoopholeGrants), so a list
 	// created without those kinds would withdraw them from a user who asked to add one.
 	var seed []string
+	cbDecl, hasCallBroker := findSelectedCallBroker(source, packSettings)
+	var cb *loopholedecl.CallBroker
+	if hasCallBroker {
+		cb = cbDecl.CallBroker
+	}
+	isCallBrokerCell := hasCallBroker && callBrokerCellToken(cb, capability)
 	if grants, ok := findGrantDeclaringPack(source, packSettings); ok {
-		if rc := allowLoopholeKindRefusal(grants, list, capability, errw); rc != 0 {
-			return rc
+		if !isCallBrokerCell {
+			if rc := allowLoopholeKindRefusal(grants, cb, list, capability, errw); rc != 0 {
+				return rc
+			}
 		}
 		if list == "on_request" {
 			seed = requestableByDefaultKinds(grants, capability)
 		}
-	} else {
+	} else if !isCallBrokerCell {
 		decl, rc := findDeclaredBroker("allow", source, brokers, packSettings, errw)
 		if rc != 0 {
 			return rc
@@ -335,15 +343,19 @@ func loopholeGrantKindNames(decl config.LoopholeGrantDeclaration) []string {
 // and a valued kind under always, whose value only a project can give: the ceiling the grant
 // reader refuses (config.ValuedKindUnderAlwaysError), turned into the command that works. 0 when
 // the kind may be written to list.
-func allowLoopholeKindRefusal(decl config.LoopholeGrantDeclaration, list, kind string, errw io.Writer) int {
+func allowLoopholeKindRefusal(decl config.LoopholeGrantDeclaration, cb *loopholedecl.CallBroker, list, kind string, errw io.Writer) int {
 	g, ok := loopholeGrantKind(decl, kind)
 	if !ok {
 		example, exampleList := decl.Grants[0], list
 		if example.Valued {
 			exampleList = "on_request"
 		}
-		fmt.Fprintf(errw, "yolo allow: %s declares no grant kind %q. Declared: %s.\n  For example:  yolo allow %s %s %s\n",
-			decl.Pack, kind, strings.Join(loopholeGrantKindNames(decl), ", "), decl.Pack, exampleList, example.Kind)
+		note := ""
+		if cells := callBrokerWriteCellTokens(cb); len(cells) > 0 {
+			note = "; call-broker cells: " + strings.Join(cells, ", ")
+		}
+		fmt.Fprintf(errw, "yolo allow: %s declares no grant kind %q. Declared: %s%s.\n  For example:  yolo allow %s %s %s\n",
+			decl.Pack, kind, strings.Join(loopholeGrantKindNames(decl), ", "), note, decl.Pack, exampleList, example.Kind)
 		return 1
 	}
 	if g.Valued && list == "always" {
