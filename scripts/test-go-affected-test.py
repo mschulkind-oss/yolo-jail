@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -123,8 +124,13 @@ class Select(unittest.TestCase):
 
     def test_global_inputs_invalidate(self):
         for p in ("go.mod", "go.sum", "vendor/x/y.go", "scripts/go_packages.py",
-                  "scripts/tmp-leak-gate.py", "scripts/go-affected-test.py"):
+                  "scripts/tmp-leak-gate.py"):
             self.assertEqual(self.sel(p), ("all", None), p)
+
+    def test_selector_script_alone_does_not_select_every_package(self):
+        # Its own unit tests cover it; editing it must not run the whole module (a full run exceeds
+        # the gate's budget), so it is not a global input.
+        self.assertEqual(self.sel("scripts/go-affected-test.py"), ("skip", None))
 
 
 class Diff(unittest.TestCase):
@@ -193,6 +199,46 @@ class Run(unittest.TestCase):
         commit(self.repo)
         r = self.run_script("HEAD~1", "HEAD")
         self.assertNotEqual(r.returncode, 0)
+
+
+class Batches(unittest.TestCase):
+    """The call site: many selected packages run as batches under the gate, not one process."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = make_repo(self.tmp.name)
+        cwd = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, cwd)
+
+    def run_main(self, count, codes):
+        calls = []
+
+        def fake_call(argv, cwd=None):
+            calls.append(argv)
+            return codes[len(calls) - 1]
+
+        names = [f"./internal/p{i}" for i in range(count)]
+        with unittest.mock.patch.object(ga, "changed_paths", return_value=["internal/a/a.go"]), \
+                unittest.mock.patch.object(ga, "select", return_value=("some", names)), \
+                unittest.mock.patch.object(ga.subprocess, "call", side_effect=fake_call):
+            rc = ga.main(["HEAD~1", "HEAD"])
+        return rc, calls
+
+    def test_selection_runs_in_batches_under_the_gate(self):
+        rc, calls = self.run_main(85, [0, 0, 0])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(calls), 3)
+        for argv in calls:
+            self.assertIn("tmp-leak-gate.py", argv[1])
+        sizes = [len([a for a in argv if a.startswith("./")]) for argv in calls]
+        self.assertEqual(sizes, [40, 40, 5])
+
+    def test_failing_batch_does_not_stop_the_rest_and_fails_the_run(self):
+        rc, calls = self.run_main(85, [0, 3, 0])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(rc, 3)
 
 
 class Declaration(unittest.TestCase):

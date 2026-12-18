@@ -27,9 +27,11 @@ sys.path.insert(0, str(HERE))
 
 from go_packages import SHORT_TEST_TIMEOUT, package_patterns  # noqa: E402
 
-GLOBAL_FILES = {"go.mod", "go.sum", "scripts/go_packages.py", "scripts/tmp-leak-gate.py",
-                "scripts/go-affected-test.py"}
+GLOBAL_FILES = {"go.mod", "go.sum", "scripts/go_packages.py", "scripts/tmp-leak-gate.py"}
 GLOBAL_PREFIXES = ("vendor/",)
+# Packages per `go test` process, the same size `just test-fast` uses (go_packages.py run
+# --batch-size 40).
+TEST_BATCH_SIZE = 40
 
 
 def _completion_check():
@@ -125,8 +127,17 @@ def main(argv=None):
         print(f"go-affected: {exc}", file=sys.stderr)
         return 1
     print(f"go-affected: testing {len(pkgs)} package(s) ({mode})")
-    return subprocess.call(["python3", str(HERE / "tmp-leak-gate.py"), "go", "test", "-short",
-                            "-trimpath", f"-timeout={SHORT_TEST_TIMEOUT}", *pkgs], cwd=root)
+    # Batched as `just test-fast` batches (--batch-size 40): Go deletes each batch's test-binary tree
+    # when the batch ends, so one run over every affected package does not fill TMPDIR (the shared
+    # /tmp) with them all at once. Every batch runs; the first failing exit code is returned.
+    rc = 0
+    for i in range(0, len(pkgs), TEST_BATCH_SIZE):
+        batch = pkgs[i:i + TEST_BATCH_SIZE]
+        code = subprocess.call(["python3", str(HERE / "tmp-leak-gate.py"), "go", "test", "-short",
+                                "-trimpath", f"-timeout={SHORT_TEST_TIMEOUT}", *batch], cwd=root)
+        if code and not rc:
+            rc = code
+    return rc
 
 
 if __name__ == "__main__":
