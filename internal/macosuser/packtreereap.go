@@ -39,6 +39,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -59,8 +60,9 @@ const packTreeReapClaimFD = 3
 // `yolo prune --apply`; packTreeReapPoll how often it re-reads the process table meanwhile.
 // Variables so tests can shorten them.
 var (
-	packTreeReapBound = 30 * time.Minute
-	packTreeReapPoll  = 2 * time.Second
+	packTreeReapBound   = 30 * time.Minute
+	packTreeReapPoll    = 2 * time.Second
+	packTreeReapPollMax = 30 * time.Second
 )
 
 // PackTreeReapLog is where every reaper appends what it did: <global storage>/logs.
@@ -281,6 +283,10 @@ func reapHandedPackTree(r packTreeReaper) int {
 		_, _ = claim.lock.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
 	}
 	deadline := r.now().Add(packTreeReapBound)
+	wait := packTreeReapPoll
+	if packTreeReapPollMax > 0 && wait > packTreeReapPollMax {
+		wait = packTreeReapPollMax
+	}
 	for {
 		if _, err := os.Lstat(r.root); errors.Is(err, os.ErrNotExist) {
 			say("already gone")
@@ -294,6 +300,8 @@ func reapHandedPackTree(r packTreeReaper) int {
 		others := readPackTreeClaims(r.claimDir).pids
 		delete(others, os.Getpid())
 		holders := packTreeHolders(procs, 0, others, r.anchor)
+		// A reaper never counts itself as a holder of its own tree (PTR-D1).
+		holders = slices.DeleteFunc(holders, func(p GuestProc) bool { return p.PID == os.Getpid() })
 		if len(holders) == 0 {
 			if removeSealedTree(r.run, r.root) {
 				say("removed")
@@ -303,13 +311,24 @@ func reapHandedPackTree(r packTreeReaper) int {
 				chmodBin, shquote.QuoteDisplay(r.root), rmBin, shquote.QuoteDisplay(r.root))
 			return 0
 		}
-		if !r.now().Before(deadline) {
+		now := r.now()
+		if !now.Before(deadline) {
 			say("kept: %s still may read it after %s; `yolo prune --apply` removes it once %s exited",
 				describeHolders(holders), packTreeReapBound,
 				map[bool]string{true: "it has", false: "they have"}[len(holders) == 1])
 			return 0
 		}
-		r.sleep(packTreeReapPoll)
+		// Back off (PTR-D2): each requested sleep is clamped so none is scheduled past the deadline.
+		sleep := wait
+		if rem := deadline.Sub(now); sleep > rem {
+			sleep = rem
+		}
+		r.sleep(sleep)
+		if packTreeReapPollMax > 0 && wait*2 > packTreeReapPollMax {
+			wait = packTreeReapPollMax
+		} else {
+			wait *= 2
+		}
 	}
 }
 

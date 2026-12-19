@@ -609,7 +609,10 @@ for that proof:
   and Seatbelt refusing a setuid exec. Every process's pid, parent, uids and start time are public
   on macOS (the `kern.proc.all` sysctl). A sandbox-account process is a **holder** unless it is
   provably another launch's: its ancestors include another launch that holds a claim (below), or
-  it started before this tree was reserved. So a daemon that double-forked onto launchd and
+  it started before this tree was reserved. A process that is itself a claim holder (another
+  launch's pid, this launch's own, or the reaper's own) is never a holder, since each reads only its
+  own tree ([PTR-D1](../design/pack-tree-reaper-pileup.md#PTR-D1)). A process descended from this launch
+  or reaper is still a holder of its tree; only the claim holder's own pid is excluded. So a daemon that double-forked onto launchd and
   started after the reservation still holds the tree.
 
 Before deciding, the launch waits up to a few seconds for its guest to exit, which covers a
@@ -622,7 +625,8 @@ the account. Ending the session's process group would not reach them, and the ac
 workspace's, so none is the launch's to kill. The launch instead hands the tree and its claim to
 the **pack-tree reaper**, a term coined here for a detached host-user process,
 `yolo internal pack-tree-reap`. The reaper inherits the claim's lock, so `yolo prune` still sees the
-tree claimed, and applies the same proof, anchored where the launch's was, every two seconds. It
+tree claimed, and applies the same proof, anchored where the launch's was, backing off from two
+seconds to a 30-second cap, never sleeping past the deadline ([PTR-D2](../design/pack-tree-reaper-pileup.md#PTR-D2)). It
 removes the tree once no holder remains, and gives up after 30 minutes, letting the claim go and
 leaving the tree to `yolo prune --apply`. The launch says the hand-off in one dim line naming the
 holders and the reaper's log, `<global storage>/logs/macos-user-pack-tree-reap.log`, where every
@@ -883,6 +887,8 @@ Rulings a future change would otherwise undo, kept with the IDs source comments 
 | <a id="JD-10"></a>`JD-10` — **each launch's `{jail_loophole_dir}` resolves into its own sealed guest pack tree**, keyed by the host pack tree's leaf, exclusively reserved and never replaced. *Implementation decision under the maintainer's 2026-10-04 delegation; reversible.* | A reusable workspace tree let a later launch change or drop the module an earlier launch's daemon restarts from. When the tree is removed is [JD-12](#JD-12). The keeper, privileges, keychain behavior and the decline rules are unchanged. Native behavior is [partly measured](#the-guest-pack-tree-is-unmeasured-natively). |
 | <a id="JD-12"></a>`JD-12` — **a guest pack tree is removed once no sandbox-account process may still hold it**, proven from the public process table with no root, and claimed while its launch runs so `yolo prune --apply` can reap one a launch had to keep. *Implementation decision, 2026-10-16, under the same delegation; reversible.* | JD-10 first kept every tree after any dispatch, because no artifact proved the guest ended, so every launch leaked one and printed a paragraph. Process ancestry plus start time is that proof: every guest process is the sandbox account's, and none can start before its launch reserves the tree. Unknown still keeps the bytes. |
 | <a id="JD-13"></a>`JD-13` — **a guest pack tree whose holders outlive the launch's wait is handed, with its claim, to a detached host-user reaper that removes it once they exit**, giving up after 30 minutes. *Implementation decision, 2026-10-17, under the same delegation; reversible.* | Found on the maintainer's Mac: `yolo -- pi --version` exited cleanly and kept its tree because two sandbox-account processes were still running. Processes in sessions of their own escape the session's process group, so the build act's group ending ([PPX-D49](pi-extensions.md#PPX-D49)) cannot reach them, and the shared account's processes are not the launch's to kill. |
+| <a id="PTR-D1"></a>`PTR-D1` — **a process that is itself a claim holder is never a holder of another tree**, and a reaper never counts its own pid; the rule is shared by the launch, the reaper and prune. *Designer's decision, 2026-12-18, reversible by owner* ([design](../design/pack-tree-reaper-pileup.md#21-a-claim-holder-never-holds-another-tree-ptr-d1)). | Each launch and reaper reads only its own tree, so a claim holder that looked like a sandbox process kept an unrelated tree alive. |
+| <a id="PTR-D2"></a>`PTR-D2` — **the reaper's poll backs off from 2 seconds to a 30-second cap, and no requested sleep is scheduled past its 30-minute bound**; the detached one-process-per-hand-off model of `JD-13` is kept. *Designer's decision, 2026-12-18, reversible by owner* ([design](../design/pack-tree-reaper-pileup.md#22-the-reapers-poll-backs-off-and-never-schedules-a-sleep-past-its-bound-ptr-d2)). | Fourteen reapers polling every two seconds cost CPU on a Mac where each sandbox read is expensive; a shared reaper was rejected as needing descriptor passing and an election. |
 | **P1** — a backend either provides a mechanism or **refuses it out loud** | Rendering the config for a mechanism that does nothing is the failure this whole mechanism exists to end, and it has produced an instance per imperative key on this backend. |
 | **P2** — the declarative path is the one that composes | `packages:` works here precisely because nix needs nothing pre-installed. Every imperative installer assumes a runtime something else put there — which is why the floor has to exist before the stage can. |
 | **P3** — convergence beats a second dialect | Two ways to say "install neovim" depending on backend is a tax on every user and every doc. One mechanism on every backend; only the primitive enforcing the boundary may differ. |

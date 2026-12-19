@@ -92,7 +92,8 @@ var (
 // packTreeHolders returns every sandbox-account process that may hold a tree reserved at anchor:
 // one whose ancestors include self (this launch, still running), or one that no running launch
 // in others is an ancestor of and that started at or after anchor. self is 0 when the caller
-// launched nothing (prune).
+// launched nothing (prune). A process that is itself a claim holder (its pid in others, or self)
+// is never a holder: a launch or reaper reads only its own tree (PTR-D1).
 func packTreeHolders(procs []GuestProc, self int, others map[int]bool, anchor time.Time) []GuestProc {
 	byPID := make(map[int]GuestProc, len(procs))
 	for _, p := range procs {
@@ -100,7 +101,7 @@ func packTreeHolders(procs []GuestProc, self int, others map[int]bool, anchor ti
 	}
 	var holders []GuestProc
 	for _, p := range procs {
-		if !p.Sandbox {
+		if !p.Sandbox || others[p.PID] || (self > 0 && p.PID == self) {
 			continue
 		}
 		ours, elsewhere := false, false

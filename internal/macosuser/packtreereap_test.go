@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -391,6 +392,108 @@ func TestReaperAvailableHandsOffUnheldTreeSilentlyWithoutSynchronousRm(t *testin
 	}
 	if _, err := os.Lstat(tree); !os.IsNotExist(err) {
 		t.Errorf("reaper left tree behind (%v):\n%s", err, log.String())
+	}
+	assertNoClaims(t, claims)
+}
+
+// PTR-D1: a process that is itself a claim holder (its pid in others, or the launch's own) is not
+// a holder of the tree, while a descendant of the launch still is and a stray that no claim owns is.
+func TestPackTreeHoldersNeverCountsAClaimHolderItself(t *testing.T) {
+	anchor := time.Now().Add(-time.Second)
+	after := time.Now()
+	procs := []GuestProc{
+		{PID: 5001, PPID: 1, Sandbox: true, Start: after},    // another launch's claim holder
+		{PID: 5002, PPID: 1, Sandbox: true, Start: after},    // this launch's own pid (self)
+		{PID: 5003, PPID: 5002, Sandbox: true, Start: after}, // a descendant of self: still ours
+		{PID: 5004, PPID: 1, Sandbox: true, Start: after},    // a stray no claim owns: a holder
+	}
+	got := packTreeHolders(procs, 5002, map[int]bool{5001: true}, anchor)
+	var pids []int
+	for _, p := range got {
+		pids = append(pids, p.PID)
+	}
+	if !slices.Equal(pids, []int{5003, 5004}) {
+		t.Errorf("holders = %v, want [5003 5004]: a claim holder must never hold another tree", pids)
+	}
+}
+
+// PTR-D1 through the reaper: another launch's claim holder and the reaper's own pid, both sandbox
+// processes started after the anchor, do not keep the tree; it is removed on the first check with
+// no sleep at all.
+func TestTheReaperIgnoresAnotherClaimHolderAndItsOwnPid(t *testing.T) {
+	tree, claims, claim := reaperFixture(t)
+	other, err := openPackTreeClaim(claims, filepath.Join(filepath.Dir(tree), "yolo-ws-5678abcd.20261017T222944Z-2"), 4242)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.close()
+	start := time.Now()
+	procs := append(hostTable(),
+		GuestProc{PID: 4242, PPID: 1, Sandbox: true, Start: start},
+		GuestProc{PID: os.Getpid(), PPID: 1, Sandbox: true, Start: start})
+	var log bytes.Buffer
+	slept := 0
+	rc := reapHandedPackTree(packTreeReaper{
+		root: tree, anchor: start.Add(-time.Second), claim: claim,
+		packsDir: filepath.Dir(tree), claimDir: claims,
+		procs: func() ([]GuestProc, error) { return procs, nil },
+		run:   execRun, out: &log, now: time.Now, sleep: func(time.Duration) { slept++ },
+	})
+	if rc != 0 || slept != 0 {
+		t.Fatalf("reaper = %d after %d sleep(s), want an immediate removal:\n%s", rc, slept, log.String())
+	}
+	if _, err := os.Lstat(tree); !os.IsNotExist(err) {
+		t.Errorf("a claim holder or the reaper's own pid kept the tree (%v):\n%s", err, log.String())
+	}
+}
+
+// PTR-D2: a lasting holder makes the reaper back off 2s, 4s, 8s, 16s, then 30s, and no requested
+// sleep is scheduled past the deadline: inspections take time here, so the last sleep is clamped
+// to land exactly on it, and the reaper gives up there.
+func TestTheReaperBacksOffAndClampsItsLastSleepToTheDeadline(t *testing.T) {
+	tree, claims, claim := reaperFixture(t)
+	start := time.Now()
+	clock := start
+	deadline := start.Add(packTreeReapBound)
+	var sleeps []time.Duration
+	clampedToDeadline := false
+	var log bytes.Buffer
+	rc := reapHandedPackTree(packTreeReaper{
+		root: tree, anchor: start.Add(-time.Second), claim: claim,
+		packsDir: filepath.Dir(tree), claimDir: claims,
+		procs: func() ([]GuestProc, error) {
+			clock = clock.Add(3 * time.Second) // one inspection's wall time
+			return append(hostTable(), GuestProc{PID: 812, PPID: 1, Sandbox: true, Start: start}), nil
+		},
+		run: execRun, out: &log, now: func() time.Time { return clock },
+		sleep: func(d time.Duration) {
+			if clock.Add(d).After(deadline) {
+				t.Errorf("a sleep of %s at %s is scheduled past the deadline %s", d, clock.Sub(start), deadline.Sub(start))
+			}
+			sleeps = append(sleeps, d)
+			clock = clock.Add(d)
+			if clock.Equal(deadline) {
+				clampedToDeadline = true
+			}
+		},
+	})
+	if rc != 0 || !strings.Contains(log.String(), "kept") {
+		t.Fatalf("reaper = %d, want a give-up at its bound:\n%s", rc, log.String())
+	}
+	want := []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}
+	if len(sleeps) < len(want) || !slices.Equal(sleeps[:len(want)], want) {
+		t.Fatalf("requested sleeps = %v, want the doubling prefix %v", sleeps, want)
+	}
+	for _, d := range sleeps {
+		if d > packTreeReapPollMax {
+			t.Errorf("a sleep of %s exceeds the cap %s", d, packTreeReapPollMax)
+		}
+	}
+	if !clampedToDeadline {
+		t.Errorf("no sleep was clamped to end on the deadline; sleeps = %v", sleeps)
+	}
+	if clock.Sub(start) < packTreeReapBound {
+		t.Errorf("the reaper gave up after %s, before its bound %s", clock.Sub(start), packTreeReapBound)
 	}
 	assertNoClaims(t, claims)
 }
