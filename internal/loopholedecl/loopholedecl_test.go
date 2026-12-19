@@ -735,6 +735,7 @@ func TestShippedLoopholesDeclareExpectedClientBin(t *testing.T) {
 		"copilot-auth-broker": "",
 		"hello-daemon":        "",
 		"mcp-auth-broker":     "",
+		"podman-workloads":    "",
 	}
 	root := filepath.Join("..", "..", "packs")
 	entries, err := os.ReadDir(root)

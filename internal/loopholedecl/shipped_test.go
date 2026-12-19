@@ -51,6 +51,8 @@ var shippedManifestHome = map[string]string{
 	// pins — and the experiment is worth MORE covered, since what it measures is a delivery
 	// gap that the manifest half must not also have.
 	"hello-daemon": "hello-daemon",
+	// The opt-in darwin-only loophole for a zero-host-mount Podman machine (PMW-D1..D5).
+	"podman-workloads": "podman-workloads",
 }
 
 // TestShippedManifestHomeIsTotal is the forcing function the table above needs to be
@@ -815,5 +817,51 @@ func TestShippedCopilotAuthBrokerFields(t *testing.T) {
 	wantDoctor := []string{"yolo", "internal", "daemon", "copilot-auth-broker", "--self-check", "--state-file", "{state}/credentials.json"}
 	if !reflect.DeepEqual(m.DoctorCmd, wantDoctor) {
 		t.Errorf("doctor_cmd = %v, want %v", m.DoctorCmd, wantDoctor)
+	}
+}
+
+// TestShippedPodmanWorkloadsFields pins the ruling-bearing fields of the opt-in
+// `podman-workloads` loophole (docs/design/seatbelt-podman-workloads.md, PMW-D1..D5): darwin
+// only, no daemon, no binary, transport none, lifecycle external, and ONE `use` grant that is
+// NOT requestable by default, so access is strictly gated behind `yolo allow` / `yolo request`
+// (docs/reference/loophole-system.md#oq-a10). Each assertion is a decision, not a port.
+func TestShippedPodmanWorkloadsFields(t *testing.T) {
+	m, err := loopholedecl.Decode(shippedManifest(t, "podman-workloads"), "/loopholes/podman-workloads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != 1 || !m.VersionSet {
+		t.Errorf("Version = %d (set=%v), want 1", m.Version, m.VersionSet)
+	}
+	if m.Transport != loopholedecl.TransportNone {
+		t.Errorf("Transport = %q, want %q", m.Transport, loopholedecl.TransportNone)
+	}
+	if m.Lifecycle != "external" {
+		t.Errorf("Lifecycle = %q, want external", m.Lifecycle)
+	}
+	if m.ClientBin != "" {
+		t.Errorf("client_bin = %q, want none", m.ClientBin)
+	}
+	if m.HostDaemon != nil || m.JailDaemon != nil {
+		t.Errorf("podman-workloads declares no daemon; got host=%+v jail=%+v", m.HostDaemon, m.JailDaemon)
+	}
+	if !m.PlatformsSet || !reflect.DeepEqual(m.Platforms, []string{"darwin"}) {
+		t.Errorf("platforms = %v (set=%v), want [darwin]", m.Platforms, m.PlatformsSet)
+	}
+	if m.Access == "" {
+		t.Error("access is empty; the refusal and disclosure need one line")
+	}
+	if len(m.HostBindMounts) != 0 || len(m.HostDevices) != 0 {
+		t.Errorf("host binds=%+v devices=%v; the zero-mount VM is reached by socket, not by a bind",
+			m.HostBindMounts, m.HostDevices)
+	}
+	if len(m.Grants) != 1 || m.Grants[0].Kind != "use" {
+		t.Fatalf("grants = %+v, want exactly one `use` grant", m.Grants)
+	}
+	if m.Grants[0].RequestableByDefault {
+		t.Error("use grant is requestable_by_default; access must be gated behind yolo allow / yolo request")
+	}
+	if m.Grants[0].LegacyEnable {
+		t.Error("use grant has a legacy_enable; podman-workloads is new and has no legacy spelling")
 	}
 }

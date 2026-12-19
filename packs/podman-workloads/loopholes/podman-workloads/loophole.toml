@@ -1,0 +1,23 @@
+# The `podman-workloads` loophole, shipped by the opt-in `podman-workloads` pack: the jail may
+# reach a dedicated, zero-host-mount Podman machine (`yolo-workloads`) on a Mac. The machine's
+# verification and lifecycle are the macOS side's (internal/macosuser); this manifest only
+# declares the access and its gate. Opt-in: no `selected_by_default`, so nothing is active
+# until a project selects the pack.
+name = "podman-workloads"
+description = "Run containers on a dedicated zero-host-mount Podman machine (yolo-workloads) from inside the jail. Every container shares that one VM with every other jail granted this loophole."
+version = 1
+access = "run containers on the shared yolo-workloads Podman machine"
+# A Podman machine on a Mac under Seatbelt, so darwin only. Declared, not probed: on Linux the
+# jail talks to the host's own podman and this loophole is inert there.
+platforms = ["darwin"]
+# No daemon and no client binary: the jail uses the host `podman` client through a verified
+# socket (PMW-D2). Nothing crosses a TLS or framed transport of yolo's own.
+transport = "none"
+lifecycle = "external"
+
+# One unvalued kind, `use`, admitting the whole crossing. Not requestable by default: a
+# workload VM shared across jails is a trust decision the user makes with `yolo allow` (or
+# approves per request with `yolo request`), never a default.
+[[grants]]
+kind = "use"
+text = "run containers on the shared yolo-workloads Podman machine"

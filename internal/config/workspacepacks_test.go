@@ -284,7 +284,7 @@ func TestWorkspacePacksShippedPartitionMatchesDesign(t *testing.T) {
 	unadmittableExpected := []string{
 		"claude", "claude-auth", "pi", "codex", "codex-auth", "copilot", "copilot-auth",
 		"wire-bridge", "github", "git", "journal", "aws", "aws-auth", "bedrock",
-		"host-processes", "cgroup-delegate", "serial", "macos-log",
+		"host-processes", "cgroup-delegate", "serial", "macos-log", "podman-workloads",
 		"cerebras", "kilo", "zai",
 	}
 	for _, name := range unadmittableExpected {

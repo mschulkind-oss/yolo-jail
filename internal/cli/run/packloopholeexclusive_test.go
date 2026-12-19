@@ -364,12 +364,13 @@ func loopholePackDir(t *testing.T, name, from string) string {
 func TestEveryShippedLoopholePackSurvivesThePreflight(t *testing.T) {
 	// pack name -> the loophole it contributes. `claude-auth` is the one where they differ.
 	shipped := map[string]string{
-		"host-processes":  "host-processes",
-		"audio":           "audio",
-		"journal":         "journal",
-		"cgroup-delegate": "cgroup-delegate",
-		"serial":          "serial",
-		"claude-auth":     broker.BrokerLoopholeName,
+		"host-processes":   "host-processes",
+		"audio":            "audio",
+		"journal":          "journal",
+		"cgroup-delegate":  "cgroup-delegate",
+		"serial":           "serial",
+		"podman-workloads": "podman-workloads",
+		"claude-auth":      broker.BrokerLoopholeName,
 	}
 	var all []PackLoopholeDecl
 	for name, loophole := range shipped {

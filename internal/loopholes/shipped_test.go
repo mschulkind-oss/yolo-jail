@@ -58,6 +58,7 @@ var shippedLoopholes = []struct{ name, pack string }{
 	// path half-broken: an embedded pack cannot carry an exec bit at all, so this row is
 	// here to keep the experiment wired up, not to bless a shipping feature.
 	{"hello-daemon", "hello-daemon"},
+	{"podman-workloads", "podman-workloads"},
 }
 
 // shippedLoopholeModule resolves one shipped loophole's on-disk module directory.
