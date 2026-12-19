@@ -1,7 +1,7 @@
 {
   "id": "vantage-docs",
   "label": "Vantage documentation checks pass",
-  "command": ["python3", "scripts/vantage-docs-check.py"],
+  "command": ["sh", "scripts/vantage-docs-check.sh"],
   "scope": "change",
   "tier": "fast",
   "budget_ms": 3000,
@@ -13,6 +13,6 @@
     "CHANGELOG.md",
     ".vantage.toml",
     "scripts/vantage-check.sh",
-    "scripts/vantage-docs-check.py"
+    "scripts/vantage-docs-check.sh"
   ]
 }

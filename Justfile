@@ -408,17 +408,7 @@ lint-ci: lint
     # CHANGELOG.md's links become the release body's, and a release is never edited after its
     # tag, so a dead link or anchor there has to fail here, before it can ship.
     scripts/vantage-check.sh CHANGELOG.md
-    python3 scripts/test-check-userguide-closed-tree.py
-    python3 scripts/check-userguide-closed-tree.py userguide
-    python3 scripts/test-check-site-output-dir.py
-    python3 scripts/check-site-output-dir.py
-    python3 scripts/test-site-base-href.py
-    # vantage-check runs through a wrapper that keeps it off the output pipe it would share with
-    # test-fast under check-ci's [parallel]; the script says why.
-    python3 scripts/test-vantage-check.py
-    python3 scripts/test-gofmt-check.py
-    python3 scripts/test-go-affected-test.py
-    python3 scripts/test-go-build-check.py
+    go test -short ./tools/repo-checks
     scripts/vantage-check.sh userguide/
     # The Git-aware Go package boundary and `just done`'s front door are regression-tested,
     # including their production call sites.
@@ -433,7 +423,6 @@ lint-ci: lint
     python3 scripts/test_matched_bundle.py
     # The launcher slot `just deploy` and `just deploy-dev` share: what they replace and refuse.
     python3 scripts/test_launcher_slot.py
-    python3 scripts/test-mac-ac-linux-builder.py
     # The macOS nightly's duration-balanced shard partition, and the workflow step that calls it.
     python3 scripts/test_nightly_shard.py
     # The opt-in local integration-sharding runner and its Justfile wiring.
@@ -442,14 +431,10 @@ lint-ci: lint
     python3 scripts/test_ci_rerun_unacquired.py
     # An answered question left in question form still reads as a decision to make, and only
     # `vantage-check index` lists it, so check the index (the design-doc skill's compaction rule).
-    python3 scripts/test-check-answered-questions.py
-    python3 scripts/check-answered-questions.py
+    scripts/vantage-check.sh index --format json | jq -e '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'
     # The TCB-Audit trailer check's offline self-test; the check itself runs only in ci.yml (no hook).
     python3 scripts/test-check-tcb-audit.py
-    # The workflow action-pin lint and the govulncheck judge: offline self-tests, and the pin
-    # check itself. govulncheck RUNS only in ci.yml's `vulncheck` job and `just vulncheck`.
-    python3 scripts/test-check-action-pins.py
-    python3 scripts/check-action-pins.py
+    # The govulncheck judge's offline self-test. govulncheck RUNS only in ci.yml's `vulncheck` job and `just vulncheck`.
     python3 scripts/test-check-govulncheck.py
     # The capture bridge's regressions need jq and GNU realpath; they run on Linux only, and say so
     # on darwin rather than passing there.

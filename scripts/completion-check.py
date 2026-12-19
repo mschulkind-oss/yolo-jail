@@ -325,8 +325,8 @@ def plan_selective(root, base, entries):
         plan.add("changelog section extraction tests", ["sh", "scripts/test-changelog-section.sh"],
                  "CHANGELOG.md changed")
     if guide:
-        plan.add("user guide closed tree", ["python3", "scripts/check-userguide-closed-tree.py",
-                                            "userguide"], "the user guide changed")
+        plan.add("user guide closed tree", ["go", "test", "-short", "-run", "^TestUserguideClosedTree$",
+                                            "./tools/repo-checks"], "the user guide changed")
         plan.add("vantage-check userguide/", ["scripts/vantage-check.sh", "userguide/"],
                  "the user guide changed")
     if docs:

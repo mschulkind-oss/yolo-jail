@@ -83,7 +83,6 @@ class FrontDoor(unittest.TestCase):
         shutil.copy(HERE / "go_packages.py", r / "scripts" / "go_packages.py")
         for script in ("vantage-check.sh", "test-changelog-section.sh"):
             self.fake_script(r / "scripts" / script)
-        self.fake_script(r / "scripts" / "check-userguide-closed-tree.py")
         (r / "go.mod").write_text("module example.com/m\n\ngo 1.21\n")
         for path, text in GO_FILES.items():
             self.write(path, text)
