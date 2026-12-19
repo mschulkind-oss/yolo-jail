@@ -340,6 +340,45 @@ func TestPreparationAdmissionGuardRejectsChangedGeneration(t *testing.T) {
 	}
 }
 
+// TestPreparationSchedulerAcceptsTOMLAWSEC2Fences pins the production call site: a user config
+// holding an [aws_ec2_fences] fragment must not refuse the scheduler's pack selection, which
+// is read through currentPreparationTrees -> preparationTreesWithResolver -> UserScopeSelection.
+func TestPreparationSchedulerAcceptsTOMLAWSEC2Fences(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	pf := newPoolFixture(t)
+	userDir := filepath.Join(pf.home, ".config", "yolo-jail")
+	if err := os.Remove(filepath.Join(userDir, "config.jsonc")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userDir, "config.toml"), []byte("packs = []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(userDir, "config.d"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fragment := "[aws_ec2_fences.bench]\nmax_instances = 1\nregion = \"us-east-1\"\n" +
+		"[aws_ec2_fences.bench.tags]\nManagedBy = \"yolo-jail\"\n"
+	if err := os.WriteFile(filepath.Join(userDir, "config.d", "work.toml"), []byte(fragment), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := currentPreparationTrees(nil); err != nil {
+		t.Fatalf("scheduler refused a user config holding aws_ec2_fences: %v", err)
+	}
+
+	// Negative control: the same entry point must still reject a fragment with a key no
+	// rule declares, so the accepting case above can only pass because the scheduler reads
+	// the fragment and accepts the valid fence.
+	bad := "[aws_ec2_fences.bench]\nmax_instances = 1\nregion = \"us-east-1\"\nnot_a_real_key = 1\n"
+	if err := os.WriteFile(filepath.Join(userDir, "config.d", "work.toml"), []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := currentPreparationTrees(nil); err == nil {
+		t.Fatal("scheduler accepted a user config with an unknown TOML key; the negative control must refuse it")
+	}
+}
+
 func TestPreparationAdmissionGuardRechecksCurrentPackSelection(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
