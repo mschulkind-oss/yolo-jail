@@ -113,7 +113,13 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 		return refuse()
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(connectionDeadline(forwardNow()))
+	deadline := func() time.Time {
+		if name == "aws-broker" && op == "act" && isEBSUploadArgv(argv) {
+			return forwardNow().Add(ebsUploadBudget + connectionBudget)
+		}
+		return connectionDeadline(forwardNow())
+	}
+	_ = conn.SetDeadline(deadline())
 	if err := frameproto.WriteRequest(conn, payload); err != nil {
 		return refuse()
 	}
@@ -132,7 +138,7 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 			return refuse()
 		}
 		if !streamingStdin {
-			_ = conn.SetDeadline(connectionDeadline(forwardNow()))
+			_ = conn.SetDeadline(deadline())
 		}
 		switch f.StreamID {
 		case frameproto.StreamControl:

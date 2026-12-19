@@ -3,6 +3,7 @@ package awsebs
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -35,13 +36,13 @@ func TestSignRequestCanonicalHeaders(t *testing.T) {
 	req.Header.Set("X-Amz-Checksum", "abc=")
 	req.Header.Set("X-Amz-Checksum-Algorithm", "SHA256")
 	req.Header.Set("X-Amz-Data-Length", "524288")
-	req.Header.Set("X-Amz-Changedblocks-Count", "2")
+	req.Header.Set("X-Amz-ChangedBlocksCount", "2")
 	req.Header["X-Amz-Meta-Test"] = []string{"  one \t two  ", "three"}
 	now := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
 	if err := SignRequest(req, []byte("payload"), "us-east-1", testCredentials, now); err != nil {
 		t.Fatal(err)
 	}
-	want := "AWS4-HMAC-SHA256 Credential=access/20240102/us-east-1/ebs/aws4_request, SignedHeaders=host;x-amz-changedblocks-count;x-amz-checksum;x-amz-checksum-algorithm;x-amz-content-sha256;x-amz-data-length;x-amz-date;x-amz-meta-test;x-amz-security-token, Signature=ee95d8ee469d6341df4705d6c1f33acb244eb319b420b185d47aa3a9a3dfed71"
+	want := "AWS4-HMAC-SHA256 Credential=access/20240102/us-east-1/ebs/aws4_request, SignedHeaders=host;x-amz-changedblockscount;x-amz-checksum;x-amz-checksum-algorithm;x-amz-content-sha256;x-amz-data-length;x-amz-date;x-amz-meta-test;x-amz-security-token, Signature=a55564fe517452aa1ff627c057bdd7a812b06c5784bb03545c6c51c295971ea5"
 	// Fixed vector computed independently from an explicit canonical request.
 	if got := req.Header.Get("Authorization"); got != want {
 		t.Fatalf("Authorization:\n%s\nwant:\n%s", got, want)
@@ -172,10 +173,20 @@ func (f *uploadFixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		f.blocks[index] = body
 		fmt.Fprint(w, `{}`)
 	case r.Method == http.MethodPost && r.URL.Path == "/snapshots/completion/snap-new":
-		f.completedCount = r.Header.Get("X-Amz-Changedblocks-Count")
-		if !strings.Contains(r.Header.Get("Authorization"), "x-amz-changedblocks-count;") {
-			f.t.Error("unsigned changed block count")
+		f.completedCount = r.Header.Get("X-Amz-ChangedBlocksCount")
+		if f.completedCount != strconv.Itoa(len(f.blocks)) {
+			f.t.Errorf("completion count %q does not match %d written blocks", f.completedCount, len(f.blocks))
 		}
+		if len(body) != 0 || r.ContentLength != 0 {
+			f.t.Error("CompleteSnapshot must have no body")
+		}
+		for _, key := range []string{"X-Amz-Changedblocks-Count", "X-Amz-Checksum", "X-Amz-Checksum-Algorithm", "X-Amz-Checksum-Aggregation-Method"} {
+			if r.Header.Get(key) != "" {
+				f.t.Errorf("unexpected completion header %s", key)
+			}
+		}
+		verifyCompleteSnapshotSignature(f.t, r)
+		w.WriteHeader(http.StatusAccepted)
 		fmt.Fprint(w, `{"Status":"completed"}`)
 	default:
 		f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
@@ -597,5 +608,100 @@ func TestUploadRetriesTransientResponseRead(t *testing.T) {
 	}
 	if puts.Load() != 2 || f.completedCount != "1" {
 		t.Fatalf("attempts %d, completion %q", puts.Load(), f.completedCount)
+	}
+}
+
+// Verify the actual wire request against an explicit AWS canonical request,
+// independently of SignRequest's header selection and canonicalization code.
+func verifyCompleteSnapshotSignature(t *testing.T, r *http.Request) {
+	t.Helper()
+	const signed = "host;x-amz-changedblockscount;x-amz-content-sha256;x-amz-date;x-amz-security-token"
+	emptyHash := fmt.Sprintf("%x", sha256.Sum256(nil))
+	stamp := r.Header.Get("X-Amz-Date")
+	if len(stamp) != 16 {
+		t.Errorf("invalid signing date %q", stamp)
+		return
+	}
+	canonical := "POST\n" + r.URL.EscapedPath() + "\n\nhost:" + r.Host +
+		"\nx-amz-changedblockscount:" + r.Header.Get("X-Amz-ChangedBlocksCount") +
+		"\nx-amz-content-sha256:" + emptyHash + "\nx-amz-date:" + stamp +
+		"\nx-amz-security-token:session\n\n" + signed + "\n" + emptyHash
+	scope := stamp[:8] + "/us-east-1/ebs/aws4_request"
+	toSign := "AWS4-HMAC-SHA256\n" + stamp + "\n" + scope + "\n" + fmt.Sprintf("%x", sha256.Sum256([]byte(canonical)))
+	mac := func(key []byte, value string) []byte {
+		h := hmac.New(sha256.New, key)
+		_, _ = io.WriteString(h, value)
+		return h.Sum(nil)
+	}
+	key := []byte("AWS4secret")
+	for _, value := range []string{stamp[:8], "us-east-1", "ebs", "aws4_request"} {
+		key = mac(key, value)
+	}
+	want := "AWS4-HMAC-SHA256 Credential=access/" + scope + ", SignedHeaders=" + signed + ", Signature=" + hex.EncodeToString(mac(key, toSign))
+	if r.Header.Get("Authorization") != want {
+		t.Errorf("CompleteSnapshot signature mismatch: got %q, want %q", r.Header.Get("Authorization"), want)
+	}
+}
+
+func TestUploadSurfacesSanitizedAWSJSONErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+		absent     []string
+	}{
+		{"validation", `{"Message":"Missing required ChangedBlocksCount","Reason":"INVALID_PARAMETER_VALUE","Other":"untrusted-other-field"}`, []string{`Message="Missing required ChangedBlocksCount"`, `Reason="INVALID_PARAMETER_VALUE"`}, []string{"untrusted-other-field"}},
+		{"sanitized", `{"message":"access secret session\n\u001b[31m\u202e","reason":"BAD\rVALUE"}`, []string{`Message="[REDACTED] [REDACTED] [REDACTED]\n\x1b[31m\u202e"`, `Reason="BAD\rVALUE"`}, []string{"secret", "session", "\n", "\r", "\x1b", "\u202e"}},
+		{"invalid-json", `not-json SECRET-BODY`, nil, []string{"SECRET-BODY"}},
+		{"oversized", `{"Message":"` + strings.Repeat("x", 64<<10) + `"}`, nil, []string{"xxx"}},
+		{"bounded-field", `{"Message":"` + strings.Repeat("x", 2000) + `"}`, []string{"..."}, []string{strings.Repeat("x", 513)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newUploadFixture(t)
+			in := imageRequest(t, f, []byte{1})
+			base := in.HTTPClient.Transport
+			in.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/snapshots/completion/snap-new" {
+					return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(tc.body)), Header: make(http.Header)}, nil
+				}
+				return base.RoundTrip(r)
+			})}
+			_, err := Upload(context.Background(), in)
+			if err == nil || !strings.Contains(err.Error(), "EBS POST /snapshots/completion/snap-new returned HTTP 400") {
+				t.Fatalf("missing operation/status: %v", err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q missing %q", err, want)
+				}
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(err.Error(), absent) {
+					t.Errorf("error %q contains unsafe/unwanted %q", err, absent)
+				}
+			}
+		})
+	}
+}
+
+func TestUploadDefaultHTTPClientBoundsEachRequest(t *testing.T) {
+	f := newUploadFixture(t)
+	in := imageRequest(t, f, []byte{1})
+	in.HTTPClient = nil
+	base := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = base })
+	var requests atomic.Int64
+	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		deadline, ok := r.Context().Deadline()
+		if !ok || time.Until(deadline) > time.Minute {
+			t.Errorf("EBS request has no per-request 60s timeout: %v %v", deadline, ok)
+		}
+		requests.Add(1)
+		return base.RoundTrip(r)
+	})
+	if _, err := Upload(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 3 {
+		t.Fatalf("want start, put, complete, got %d requests", requests.Load())
 	}
 }

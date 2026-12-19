@@ -146,11 +146,14 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 
 func defaultEBSUpload(ctx context.Context, workspace string, fence config.AWSEC2Fence, spec awsec2.EBSUploadSpec, tags []awsec2.Tag) (CLIResult, error) {
 	baseEnv := os.Environ()
-	creds, err := awsebs.LoadCredentials(ctx, baseEnv, fence)
+	// Host credential helpers remain short even though the image upload is long.
+	credentialCtx, cancelCredentials := context.WithTimeout(ctx, cliHandlerCallBudget)
+	defer cancelCredentials()
+	creds, err := awsebs.LoadCredentials(credentialCtx, baseEnv, fence)
 	if err != nil {
 		return CLIResult{Stderr: []byte(err.Error() + "\n"), ExitCode: 1}, nil
 	}
-	region, err := awsebs.ResolveRegion(ctx, baseEnv, fence)
+	region, err := awsebs.ResolveRegion(credentialCtx, baseEnv, fence)
 	if err != nil {
 		return CLIResult{Stderr: []byte(err.Error() + "\n"), ExitCode: 1}, nil
 	}

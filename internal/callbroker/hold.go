@@ -14,7 +14,8 @@ import (
 // and the front connection outlives all of them.
 const (
 	// decideBudget is classifying, facts, lookups and filing; it is also the whole budget of a
-	// call that never asks. cliHandlerCallBudget is the same number under its older name.
+	// call that never asks, except the upload-only budget below. cliHandlerCallBudget
+	// is the same number under its older name.
 	decideBudget = cliHandlerCallBudget
 	// holdBudget is how long an asking act waits in place for its request's answer.
 	holdBudget = 30 * time.Second
@@ -30,6 +31,21 @@ const (
 	// holdPollInterval is how often a held call reads its request's state.
 	holdPollInterval = 20 * time.Millisecond
 )
+
+// ebsUploadBudget bounds a whole image upload, rather than each EBS HTTP call.
+const ebsUploadBudget = 4 * time.Hour
+
+func isEBSUploadArgv(argv []string) bool {
+	return len(argv) >= 2 && argv[0] == "ebs" && argv[1] == "upload-snapshot"
+}
+
+// cliPhaseBudget leaves ordinary calls and approval-only operations short.
+func cliPhaseBudget(source, op string, argv []string, ordinary time.Duration) time.Duration {
+	if source == "aws" && op == "act" && isEBSUploadArgv(argv) {
+		return ebsUploadBudget
+	}
+	return ordinary
+}
 
 // connectionDeadline is when a front connection opened at now must be done.
 func connectionDeadline(now time.Time) time.Time { return now.Add(connectionBudget) }

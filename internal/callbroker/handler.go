@@ -606,7 +606,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		se = newStreamExecution(h.shutdown, s)
 		defer se.close()
 	}
-	ctx, cancel := h.budget(h.shutdown, decideBudget)
+	ctx, cancel := h.budget(h.shutdown, cliPhaseBudget(h.input.Source, mode, argv, decideBudget))
 	defer cancel()
 	verdict, result, err := h.serveCLI(withStreamExecution(ctx, se), mode, s.JailID, argv, stdin)
 	if err == nil && mode == "act" && verdict.Verdict == "asks" && verdict.RequestID != "" {
@@ -616,7 +616,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		stopWatch()
 		verdict = held.Verdict
 		if held.Run {
-			exec, cancelExec := h.budget(withResume(h.shutdown, held.Resume), executeBudget)
+			exec, cancelExec := h.budget(withResume(h.shutdown, held.Resume), cliPhaseBudget(h.input.Source, mode, argv, executeBudget))
 			verdict, result, err = h.serveCLI(withStreamExecution(exec, se), mode, s.JailID, argv, stdin)
 			cancelExec()
 		}

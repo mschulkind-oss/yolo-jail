@@ -152,7 +152,7 @@ func Upload(ctx context.Context, in UploadRequest) (UploadResult, error) {
 	}
 	client := in.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 2 * time.Minute}
+		client = &http.Client{Timeout: 60 * time.Second}
 	}
 	api := ebsClient{endpoint: strings.TrimRight(in.EndpointURL, "/"), region: in.Region, creds: in.Credentials, http: client}
 	// Collect parent allocation before creating a snapshot so a list failure does
@@ -262,7 +262,9 @@ produce:
 		return result, err
 	}
 	headers := http.Header{}
-	headers.Set("X-Amz-Changedblocks-Count", strconv.FormatInt(result.BlocksUploaded, 10))
+	// CompleteSnapshot requires ChangedBlocksCount in a header, with no hyphen
+	// between Blocks and Count. The aggregate checksum headers are optional.
+	headers.Set("X-Amz-ChangedBlocksCount", strconv.FormatInt(result.BlocksUploaded, 10))
 	var completed struct{ Status string }
 	if err := api.request(ctx, http.MethodPost, "/snapshots/completion/"+result.SnapshotID, nil, headers, &completed, false); err != nil {
 		return result, err
@@ -378,9 +380,9 @@ func (api *ebsClient) request(ctx context.Context, method, path string, body []b
 				shouldRetry = transientTransportError(err)
 				err = fmt.Errorf("read EBS %s response: %w", method, err)
 			} else {
-				_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
+				detail := api.errorDetail(response.Body)
 				response.Body.Close()
-				err = fmt.Errorf("EBS %s %s returned HTTP %d", method, req.URL.Path, response.StatusCode)
+				err = fmt.Errorf("EBS %s %s returned HTTP %d%s", method, req.URL.Path, response.StatusCode, detail)
 			}
 		}
 		if !retry || !shouldRetry || attempt >= 5 {
@@ -400,4 +402,38 @@ func transientTransportError(err error) bool {
 	var netErr net.Error
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) ||
 		(errors.As(err, &netErr) && netErr.Timeout())
+}
+
+// errorDetail exposes only the API's diagnostic fields, never the raw body or
+// headers. Bound the body and fields, redact signing credentials, and quote
+// non-ASCII/control bytes so a remote error cannot inject terminal commands.
+func (api *ebsClient) errorDetail(body io.Reader) string {
+	data, err := io.ReadAll(io.LimitReader(body, (64<<10)+1))
+	if err != nil || len(data) > 64<<10 {
+		return ""
+	}
+	var response struct{ Message, Reason string }
+	if json.Unmarshal(data, &response) != nil {
+		return ""
+	}
+	var fields []string
+	for _, field := range []struct{ name, value string }{{"Message", response.Message}, {"Reason", response.Reason}} {
+		value := field.value
+		for _, credential := range []string{api.creds.AccessKeyID, api.creds.SecretAccessKey, api.creds.SessionToken} {
+			if credential != "" {
+				value = strings.ReplaceAll(value, credential, "[REDACTED]")
+			}
+		}
+		if value == "" {
+			continue
+		}
+		if len(value) > 512 {
+			value = value[:512] + "..."
+		}
+		fields = append(fields, field.name+"="+strconv.QuoteToASCII(value))
+	}
+	if len(fields) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(fields, ", ")
 }
