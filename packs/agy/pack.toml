@@ -68,9 +68,3 @@ scope = "machine"
 at = ".gemini-shared-credentials"
 from = ".gemini/antigravity-cli/antigravity-oauth-token"
 hook = "shared_credentials"
-
-[isolated_home]
-dir = ".gemini/antigravity-cli"
-local_dirs = ["annotations", "bin", "brain", "cache", "conversations", "log"]
-shared = ["antigravity-oauth-token", "mcp_config.json", "settings.json"]
-shared_home = [".gemini/config"]

@@ -597,9 +597,6 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.17.1", pack: "claude", problem: `unknown field "warns_above_chars"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("warns_above_chars")},
-	{release: "v0.22.0", pack: "agy", problem: `unknown field "isolated_home"`,
-		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
-		repair: dropKey("isolated_home")},
 }
 
 // asLegacyJSON is a repair that changes nothing itself: repairManifest first replaces a

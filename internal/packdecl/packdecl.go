@@ -208,12 +208,6 @@ type Manifest struct {
 	// contribution. Read it through SessionHomes().
 	SessionHomeDecls []SessionHome `json:"session_homes,omitempty"`
 
-	// IsolatedHomeDecl is the pack's opt-in named bucket isolation declaration, spelled
-	// `isolated_home` (isolatedhome.go): the home-relative directory to isolate when
-	// YOLO_AGENT_HOME=<bucket> is set, plus shared and local entries. Top-level so an older
-	// reader ignores the unknown key. Read it through IsolatedHome().
-	IsolatedHomeDecl *IsolatedHome `json:"isolated_home,omitempty"`
-
 	// PerSetupStateDecls are the pack's carve-outs from the unified workspace home, spelled
 	// `per_setup_state` (persetupstate.go; docs/design/unified-workspace-home.md §6.3): the paths
 	// in a workspace state directory that each setup keeps in its own home. Top-level for the
@@ -451,8 +445,6 @@ type Install struct {
 	// SandboxTmpdirEnv names the program's environment variables that follow the final native
 	// sandbox TMPDIR. The Contribution field of the same name carries the reasoning.
 	SandboxTmpdirEnv []string `json:"sandbox_tmpdir_env,omitempty"`
-	// IsolatedHome is projected from the pack-wide `isolated_home` (Manifest.IsolatedHomeDecl).
-	IsolatedHome *IsolatedHome `json:"-"`
 	// VersionsDir is the home-relative directory the program's installer keeps one entry per
 	// installed version in, "" meaning the default `.local/share/<bin>/versions`. The
 	// Contribution field of the same name carries the reasoning; read it through
@@ -1156,7 +1148,6 @@ func (m *Manifest) Validate() []string {
 	problems = append(problems, m.validateProviderKeys()...)
 	problems = append(problems, m.validateProviderEnv()...)
 	problems = append(problems, m.validateSessionHomes()...)
-	problems = append(problems, m.validateIsolatedHome()...)
 	problems = append(problems, m.validatePerSetupState()...)
 	problems = append(problems, m.validateSessionPaths()...)
 	problems = append(problems, m.validateHostKeychainEnv()...)
