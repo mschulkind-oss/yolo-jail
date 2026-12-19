@@ -626,15 +626,17 @@ func awaitSupervisor(deps Deps, bg Background, logPath string, offset int) (supe
 	}
 }
 
-// jailDaemonDisclosure is the line saying which pack-declared daemons run in the sandbox, and
-// how. A DISCLOSURE, not progress: that code runs for the whole session, so it is said on every
-// launch whose supervisor did not exit (report-tiers.md, OQ-RO3: no quiet mode), confirmed
-// ("Started") or not ("Starting"); only a confirmed start is said to have started (JD-8).
-func jailDaemonDisclosure(verb, names, logPath string) string {
+// jailDaemonDisclosure is the line saying which pack-declared daemons run in the sandbox, which
+// account they run as (account: the plan's RunAs.user, the invoking user under seatbelt-self and
+// SandboxUser under seatbelt-yolo-account), and how. A DISCLOSURE, not progress: that code runs
+// for the whole session, so it is said on every launch whose supervisor did not exit
+// (report-tiers.md, OQ-RO3: no quiet mode), confirmed ("Started") or not ("Starting"); only a
+// confirmed start is said to have started (JD-8).
+func jailDaemonDisclosure(verb, names, account, logPath string) string {
 	return fmt.Sprintf("%s %s inside the sandbox (confined by its Seatbelt profile, as %s) "+
 		"under %s supervise, until the command exits. Logs: %s "+
 		"(~/.local/state/yolo-jail-daemons in the sandbox).",
-		verb, names, SandboxUser, JaildName, pathParent(logPath))
+		verb, names, account, JaildName, pathParent(logPath))
 }
 
 // freshSupervisorLog is the log's content past offset: what THIS start wrote. A file shorter
@@ -696,6 +698,7 @@ func startJailDaemons(deps Deps, out printer, plan RunPlan, teardown *sessionTea
 		return nil, false
 	}
 	names := strings.Join(plan.JailDaemonNames, ", ")
+	account := plan.RunAs.user(SandboxUser)
 	logPath := plan.SupervisorLog
 	// The size before the start, so the wait reads only what this start adds. Exact because the
 	// per-workspace launch lock is held across this call: no other launch of this workspace is
@@ -737,12 +740,12 @@ func startJailDaemons(deps Deps, out printer, plan RunPlan, teardown *sessionTea
 	case supervisorUnconfirmed:
 		// The DISCLOSURE first, as on the confirmed path: the supervisor is running, so the
 		// pack-declared code is too, and a slow start is no reason to leave that unsaid.
-		out.printf("%s", jailDaemonDisclosure("Starting", names, logPath))
+		out.printf("%s", jailDaemonDisclosure("Starting", names, account, logPath))
 		out.printf("[yellow]Its supervisor is running but has not said it is supervising after "+
 			"%s.[/yellow] The launch continues without that confirmation; if a daemon's client "+
 			"fails, read %s and the daemons' logs beside it.", supervisorReadyBound, logPath)
 	default:
-		out.printf("%s", jailDaemonDisclosure("Started", names, logPath))
+		out.printf("%s", jailDaemonDisclosure("Started", names, account, logPath))
 	}
 	return func() {
 		bg.Stop()
