@@ -36,6 +36,9 @@ build/
 /yolo-telemetry
 /broker-fixture
 /build-wheels
+/ci
+/deploy
+/devgate
 /tap-install-check
 /ghgrammar
 /release-gate
