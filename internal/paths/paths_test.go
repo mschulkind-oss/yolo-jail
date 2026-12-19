@@ -473,3 +473,14 @@ func TestSharedArtifactsDir(t *testing.T) {
 		t.Errorf("SharedArtifactsDir() with empty HOME = %q, want empty", empty)
 	}
 }
+
+func TestLocksDir(t *testing.T) {
+	t.Setenv("HOME", "/home/someone")
+	want := filepath.Join("/home/someone", ".local", "share", "yolo-jail", "locks")
+	if got := LocksDir(); got != want {
+		t.Errorf("LocksDir() = %q, want %q", got, want)
+	}
+	if got := LocksDir(); got != filepath.Join(GlobalStorage(), "locks") {
+		t.Errorf("LocksDir() = %q, not GlobalStorage()/locks", got)
+	}
+}

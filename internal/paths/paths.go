@@ -652,6 +652,9 @@ const (
 // GlobalStorage returns $HOME/.local/share/yolo-jail.
 func GlobalStorage() string { return GlobalStorageUnder(home()) }
 
+// LocksDir returns the shared host lock directory under global storage.
+func LocksDir() string { return filepath.Join(GlobalStorage(), "locks") }
+
 // GlobalStorageRel is the state dir as a HOME-RELATIVE, slash-separated path
 // (".local/share/yolo-jail") — the same string GlobalStorageUnder joins onto a home.
 //

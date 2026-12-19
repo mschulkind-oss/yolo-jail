@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("[{\"Name\":\"yolo-workloads\",\"State\":\"running\",\"Mounts\":[],\"ConnectionInfo\":{\"PodmanSocket\":{\"Path\":\"/private/var/run/yolo-workloads.sock\"}}}]")
