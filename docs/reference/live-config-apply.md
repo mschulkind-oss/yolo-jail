@@ -191,8 +191,9 @@ sequenceDiagram
 4. **Record** on `y`, exactly as a launch does (unlocked last-writer-wins on the approval record,
    as `yolo check --accept-config-changes` already does). An `N` records nothing, applies nothing,
    and exits 1 with the gate's decline lines without taking the launch lock. `--record-only`, or an
-   initial probe that saw no running jail or could not ask the runtime, stops here so no live step
-   runs without having been shown in the preview plan ([LA-P3](#LA-P3)).
+   initial probe that could not ask the runtime, stops here so no live step runs without having
+   been shown in the preview plan ([LA-P3](#LA-P3)). An initial probe that saw no running jail does
+   not stop here: step 5 takes the lock and re-probes before anything runs.
 5. **Lock, re-probe, and apply.** Acquire `locks/<cname>.lock` (`holdLaunchLock`, released on
    return; [LA-D3](#LA-D3)) so a concurrent launch, attach, or apply never interleaves with live
    mutations. Under the lock, re-probe the running jail and re-verify TOCTOU on the workspace
@@ -202,6 +203,20 @@ sequenceDiagram
    and advise re-running `yolo config apply`. Otherwise re-plan from the live state under the lock
    and run each idempotent, independent live step in order
    ([Failure, concurrency and recovery](#failure-concurrency-and-recovery)).
+   **When the initial probe saw no running jail** (and did not fail to ask), the lock is taken the
+   same way after the `y`, with the holder phase set to `applying config changes`, and the probe
+   under it decides what happens next, because a jail or keeper may have started during the
+   question ([LA-D3](#LA-D3)):
+   - A jail or keeper for this workspace is up: nothing runs live (the preview was for no jail,
+     [LA-P3](#LA-P3)). The approval is kept ([LA-P2](#LA-P2)), the command does not say the
+     changes apply "at your next `yolo` launch", and it names the running jail and the next step,
+     `yolo config apply` again to preview against it. Exit 3.
+   - The runtime cannot be asked: record only, keeping the approval, naming the runtime error and
+     the runtime's list command. Exit 3.
+   - Still no jail: the workspace config is re-read under the lock (`gateReadIsLoaded`), and a
+     change since the approval applies nothing and exits 1. Otherwise the result is the not-running
+     result as before, with its exit.
+   A decline, `--record-only`, and an initial probe that could not ask take no lock at all.
 6. **No briefing re-render here** ([LA-D7](#LA-D7)). A running agent read its briefing when it
    started, so rewriting it mid-session tells that agent nothing; every later session's attach
    re-renders briefings and skills right after its own apply. (Settled effective live applies do
@@ -597,7 +612,7 @@ implementation decisions, reversible by the owner.
 | <a id="OQ-LA6"></a>[OQ-LA6](#OQ-LA6) | The agent cannot request an apply: it asks the human in its own words, and no channel is added. A broker-store request is iced | 2026-10-18 | [Surface](#surface), [Slices and iced work](#slices-and-iced-work) | ✅ |
 | <a id="LA-D1"></a>LA-D1 | The verb is `yolo config apply`, host-only, cwd-scoped | 2026-10-18 | [Surface](#surface) | ✅ |
 | <a id="LA-D2"></a>LA-D2 | `--record-only` is the explicit accept-without-applying. `check --accept-config-changes` never touches a running jail | 2026-10-18 | [Surface](#surface) | ✅ |
-| <a id="LA-D3"></a>LA-D3 | *(Revised 2026-12-17, designer decision from operator request; reversible by the owner.)* `yolo config apply` does not hold `locks/<cname>.lock` across its interactive `y/N` approval prompt: initial probe, preview plan, and gate run unlocked, and `locks/<cname>.lock` is taken only after approval to serialize re-probe, TOCTOU re-check, live-apply steps, and effective-config fold. An apply is not a session | 2026-12-17 *(orig. 2026-10-18)* | [The sequence](#the-sequence), [Failure, concurrency and recovery](#failure-concurrency-and-recovery) | partial: apply built; prompt lock release pending build |
+| <a id="LA-D3"></a>LA-D3 | *(Revised 2026-12-17, designer decision from operator request; reversible by the owner.)* `yolo config apply` does not hold `locks/<cname>.lock` across its interactive `y/N` approval prompt: initial probe, preview plan, and gate run unlocked, and `locks/<cname>.lock` is taken only after approval to serialize re-probe, TOCTOU re-check, live-apply steps, and effective-config fold. This holds when the initial probe saw no running jail too: after an approval the lock is taken and the jail is probed again under it, so a jail that started during the question is detected before any live step (a decline, `--record-only`, and an initial "could not ask" take no lock). An apply is not a session | 2026-12-17 *(orig. 2026-10-18)* | [The sequence](#the-sequence), [Failure, concurrency and recovery](#failure-concurrency-and-recovery) | partial: apply built; prompt lock release pending build |
 | <a id="LA-D4"></a>LA-D4 | Every change has one of four outcomes. Restart-only changes are recorded and reported | 2026-10-18 | [Which changes can reach a running jail](#which-changes-can-reach-a-running-jail) | ✅ |
 | <a id="LA-D5"></a>LA-D5 | Launches mount `/ctx` as a jail-read-only tmpfs. Mountpoints are made through a private writable clone | 2026-10-18 | [The mechanism](#the-mechanism) | ✅ |
 | <a id="LA-D6"></a>LA-D6 | A `live-ctx-mounts` contract tag. Without it, a mount change waits for restart, and there is no shim | 2026-10-18 | [Old jails and contract tags](#old-jails-and-contract-tags) | ✅ |

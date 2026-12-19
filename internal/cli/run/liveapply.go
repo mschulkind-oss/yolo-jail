@@ -260,10 +260,13 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		}
 		return 1
 	}
-	if mode.running && !mode.unknown && mode.recordOnly == "" {
+	if !mode.unknown && mode.recordOnly == "" {
 		// THE LOCK, after the answer (LA-D3, LA-D9): the post-approval probe, the TOCTOU re-check and
 		// the re-plan run under it, and so do the live steps and the fold. An attach keeps the hold its
-		// caller releases; a configApply takes it here and releases it on return.
+		// caller releases; a configApply takes it here and releases it on return. This holds whether
+		// the initial probe saw a running jail or none: a jail may have started while the question was
+		// up, and only the probe under the lock can see it (a decline, --record-only and an initial
+		// "could not ask" never get here).
 		if !mode.attach {
 			o.holdLaunchLock(cname)
 			defer o.releaseLaunchLock()
@@ -274,7 +277,7 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		switch stop {
 		case applyStopMoved:
 			moved = true
-		case applyStopNotRunning, applyStopUnknown:
+		case applyStopNotRunning, applyStopUnknown, applyStopStarted:
 			if mode.attach {
 				return 0
 			}
@@ -812,6 +815,7 @@ const (
 	applyStopMoved                // the workspace config changed between the approval's read and the lock
 	applyStopNotRunning           // the jail stopped during the prompt: the approval is kept, applies at next launch
 	applyStopUnknown              // the runtime could not say whether the jail runs: record only
+	applyStopStarted              // the initial probe saw no jail, and one started during the prompt: the approval is kept, nothing runs live
 )
 
 // liveReady is the post-approval half of a live apply (LA-D3, LA-D9), run under the launch lock:
@@ -830,7 +834,16 @@ func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []app
 			out.printf("[dim]Recording the approval only. Run `%s` to see why, then run "+
 				"`yolo config apply` again to apply what the jail can take.[/dim]", runningListCommand(rt))
 			return nil, applyStopUnknown
-		case cid == "":
+		case !run.mode.running && (cid != "" || probeKeeper(cname) != keeperGone):
+			// The initial probe saw no jail, so the prompt was unlocked and nothing was previewed as
+			// live. A jail that started during the question is not applied to here (LA-P3): the
+			// approval stands, and the next command previews the changes against the running jail.
+			out := o.pr(o.Stderr)
+			out.printf("[bold yellow]A jail for this workspace (%s) started while yolo was waiting for approval.[/bold yellow]", cname)
+			out.print("[dim]Nothing was applied, and the approval is kept. Run `yolo config apply` again to " +
+				"preview these changes against the running jail and apply what it can take.[/dim]")
+			return nil, applyStopStarted
+		case run.mode.running && cid == "":
 			o.pr(o.Stderr).print("[cyan]jail stopped; applies at next launch. The approval is kept.[/cyan]")
 			return nil, applyStopNotRunning
 		}
