@@ -20,6 +20,10 @@ Flags:
   --workspace <dir>   Workspace directory on the host (required; repeatable)
   --json              Emit machine-readable JSON instead of one path per line
   -h, --help          Show this help
+
+Examples:
+  yolo resolve-home-path --workspace . .pi/agent/sessions
+  yolo resolve-home-path --workspace ~/code/app --json .claude/projects
 `
 
 func runResolveHomePath(args []string) int {
