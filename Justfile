@@ -427,15 +427,11 @@ lint-ci: lint
     python3 scripts/test_nightly_shard.py
     # The opt-in local integration-sharding runner and its Justfile wiring.
     python3 scripts/test_run_integration_shards.py
-    # The re-run of a job no hosted runner took: when it re-runs, and what it watches.
-    python3 scripts/test_ci_rerun_unacquired.py
     # An answered question left in question form still reads as a decision to make, and only
     # `vantage-check index` lists it, so check the index (the design-doc skill's compaction rule).
     scripts/vantage-check.sh index --format json | jq -e '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'
-    # The TCB-Audit trailer check's offline self-test; the check itself runs only in ci.yml (no hook).
-    python3 scripts/test-check-tcb-audit.py
-    # The govulncheck judge's offline self-test. govulncheck RUNS only in ci.yml's `vulncheck` job and `just vulncheck`.
-    python3 scripts/test-check-govulncheck.py
+    # Offline self-tests for TCB-Audit, govulncheck waivers, and unacquired-job rerun logic.
+    go test -short ./tools/ci
     # The capture bridge's regressions need jq and GNU realpath; they run on Linux only, and say so
     # on darwin rather than passing there.
     if [ "$(uname -s)" = Linux ]; then bash scripts/approval-gallery/test-capture-bridge.sh; else echo "skip: scripts/approval-gallery/test-capture-bridge.sh is Linux-only (uname: $(uname -s))"; fi
@@ -447,7 +443,7 @@ vulncheck:
     set -euo pipefail
     out="$(mktemp)"; trap 'rm -f "$out"' EXIT
     go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode=source -format=json ./... > "$out"
-    python3 scripts/check-govulncheck.py "$out"
+    go run ./tools/ci govulncheck "$out"
 
 # Format code (Go: gofmt on tracked files; vendor/ is upstream code and never reformatted)
 format:

@@ -77,15 +77,15 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.txt"
-            python3 scripts/check-tcb-audit.py --base "$PR_BASE" --head "$PR_HEAD" --pr-body-file "$RUNNER_TEMP/pr-body.txt"
+            go run ./tools/ci tcb-audit --base "$PR_BASE" --head "$PR_HEAD" --pr-body-file "$RUNNER_TEMP/pr-body.txt"
           elif [ "$EVENT" = workflow_dispatch ]; then
             if git rev-parse --verify "${TARGET_SHA}^" >/dev/null 2>&1; then
-              python3 scripts/check-tcb-audit.py --base "${TARGET_SHA}^" --head "$TARGET_SHA"
+              go run ./tools/ci tcb-audit --base "${TARGET_SHA}^" --head "$TARGET_SHA"
             else
               echo "check-tcb-audit: root commit $TARGET_SHA has no parent; skipping"
             fi
           else
-            python3 scripts/check-tcb-audit.py --base "$PUSH_BEFORE" --head "$PUSH_AFTER"
+            go run ./tools/ci tcb-audit --base "$PUSH_BEFORE" --head "$PUSH_AFTER"
           fi
 
   # Reachable vulnerabilities in the Go dependencies fail this job unless an unexpired waiver in
@@ -129,7 +129,7 @@ jobs:
         run: |
           set -o pipefail
           go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -mode=source -format=json ./... > "$RUNNER_TEMP/govulncheck.json"
-          python3 scripts/check-govulncheck.py "$RUNNER_TEMP/govulncheck.json"
+          go run ./tools/ci govulncheck "$RUNNER_TEMP/govulncheck.json"
 
   secrets-scan:
     runs-on: ubuntu-latest
