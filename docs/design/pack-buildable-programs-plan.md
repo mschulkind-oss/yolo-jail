@@ -9,14 +9,16 @@ summary: "Build hand-off for the pack-buildable-programs design: via \"pack\" de
 
 # Plan: buildable pack programs
 
-**Status:** 2026-10-23, audited at `64a6e2144`. Written against `c0a14f4e4`. The tasks carry the
-three rulings of 2026-10-23 ([OQ-BG1 to OQ-BG3](pack-buildable-programs.md#decision-ledger)).
+**Status:** 2026-12-19 (originally audited 2026-10-23 at `64a6e2144`). Written against `c0a14f4e4`. The tasks carry the
+three rulings of 2026-10-23 ([OQ-BG1 to OQ-BG3](pack-buildable-programs.md#decision-ledger)) and the
+2026-12-19 designer revision to [BG-D13](pack-buildable-programs.md#BG-D13).
 Tasks 1 to 9 are built. The design's ledger names the code and tests for each decision. Task 10's
 Linux half is built: the darwin act's placement and the Mac floor have unit tests, and
 `integration/macosuserprograms_test.go` holds the Mac tests. Its native evidence is still owed. On
 a real Mac on 2026-10-23, account mode passed all four tests and run-as-you mode failed two of them at the capture
 bootstrap; `71df3f2af` fixed that, and run-as-you mode awaits a Mac re-run at main `71df3f2af` or later.
-Apple Container has not run yet.
+Apple Container has not run yet. Tasks 11 and 12 (two independent slices for the 2026-12-19 revision to
+[BG-D13](pack-buildable-programs.md#BG-D13)) are designed and not yet built.
 
 **Design:** [`pack-buildable-programs.md`](pack-buildable-programs.md).
 
@@ -477,6 +479,145 @@ Rewritten to [OQ-BG3](pack-buildable-programs.md#decision-ledger)'s ruling (2026
 
 Apple Container needs no task of its own: Tasks 4–8 run there unchanged. Its verification is a
 real-Mac run of the integration tests under `YOLO_RUNTIME=container`, which is owed with Task 10.
+
+### Task 11: Skip negative-build cooldown record for pre-build host/runtime infrastructure failures
+
+- **Seat:** build
+- **After:** none
+- **Criteria:**
+  - **c1:** `packTreePlacementScriptFrom` writes `capture.BuildStartedLeaf` immediately after `cd "$d" &&` and before `{ <build> }` (moved on `macos-user` via `BuildStartedDest` / `BuildStartedFile` in `RunForkBuildAct`), and `buildForkUnderLock` records its presence on `forkBuildLineFailed.started` and wraps pre-jail `store.Stage(stagingID)` / `os.Remove(forkBuildRunReturnedPath(staging))` failures in a typed staging error.
+  - **c2:** `recordPackTreeOutcome` writes no `<lockPath>.failed` record (and leaves any pre-existing record untouched) for host/runtime infrastructure failures and non-verdicts (`errForkBuildNotStarted`, `*appleBuildPending`, `appleBuildDeferred`, `mode.preRunErr`, `forkSourceError`, pre-jail staging errors, `forkBuildLineFailed` with `!started` or `line <= 0`, and `errForkBuildWorkspaceRetained`), while genuine in-build failures (`forkBuildLineFailed` with `started == true` and `line > 0`, including post-build `test -f "$d"/<run>` failure) and post-build host validation / no-build copy / prebuilt failures still write and honor `<lockPath>.failed`.
+  - **c3:** Regression tests cover pre-build/pre-invocation/interrupted/retained failures writing no record and retrying immediately when `resolveForkBuild` misses and no pre-existing record is eligible, pre-existing eligible records remaining honored when a non-cached failure occurs, genuine in-build failures still writing and honoring the cooldown, and `GOOS=darwin go build ./internal/capture/... ./internal/cli/... ./internal/macosuser/...` plus `just check-ci` passing.
+- **Settled ([BG-D13](pack-buildable-programs.md#BG-D13), 2026-12-19 designer revision from a filed request; owner may overturn):**
+  - Add a build-started witness (`capture.BuildStartedLeaf` in `internal/capture`, beside
+    `capture.InstallerStatusLeaf`, so `internal/cli` and `internal/macosuser` share one leaf name
+    without an import cycle; written beside `forkToolchainLeaf` and `capture.InstallerStatusLeaf`
+    in the build workspace — outside `$HOME`, so never captured in the entry manifest; `b.recipe()`
+    hashes `b.Fork.PackTreeRecipe()`, not the placement script, so store keys do not change):
+    - `packTreePlacementScriptFrom` (`internal/cli/packtreebuild.go`) writes
+      `: > <startedWitness>` immediately after `cd "$d" &&` and right before `{ <build> }` (at
+      `/workspace/<capture.BuildStartedLeaf>` in container build jails, and at
+      `filepath.Join(macosuser.ForkBuildStagingRoot("", id), capture.BuildStartedLeaf)` on
+      `macos-user` — both writable under container `/workspace` and macOS Seatbelt
+      `(subpath <stagingRoot>)`, and derivable as `path.Join(path.Dir(src), capture.BuildStartedLeaf)`
+      or passed explicitly).
+    - On `macos-user` (`internal/macosuser/capture.go` and `internal/cli/capturehost.go`), add
+      `BuildStartedDest` beside `LineStatusDest` on `macosuser.ForkBuildOptions` (and
+      `BuildStartedFile` beside `LineStatusFile` on `macosuser.ForkBuildPlan`) and move the
+      witness from the staging root to `filepath.Join(workspace, capture.BuildStartedLeaf)` in
+      `RunForkBuildAct` just like `LineStatusFile`.
+    - In `buildForkUnderLock` (`internal/cli/forkbuild.go`), record
+      `started: fileExists(filepath.Join(staging, capture.BuildStartedLeaf))` on
+      `forkBuildLineFailed`, and wrap pre-jail `store.Stage(stagingID)` /
+      `os.Remove(forkBuildRunReturnedPath(staging))` errors in a typed pre-build staging error so
+      `recordPackTreeOutcome` — called by `buildFork` with `buildForkUnderLock`'s returned error —
+      distinguishes them from post-build output validation errors.
+  - `recordPackTreeOutcome` (`internal/cli/packtreebuild.go`) writes **no** `<lockPath>.failed`
+    record for host/runtime infrastructure failures and non-verdicts:
+    - pre-build host/jail-startup failures: `errForkBuildNotStarted` (`forkBuildNotStarted`:
+      build jail exited before writing `forkToolchainLeaf`), `*appleBuildPending`,
+      `appleBuildDeferred`, `mode.preRunErr` (when `mode.preRunErr != nil && *mode.preRunErr != nil && errors.Is(err, *mode.preRunErr)`),
+      `forkSourceError`, and pre-jail host staging errors (`store.Stage(stagingID)` /
+      `os.Remove(forkBuildRunReturnedPath(staging))` before `runJail` in `buildForkUnderLock`);
+    - pre-invocation placement/setup failures, interrupted build jails, and post-script driver
+      failures: `forkBuildLineFailed` with `!started` (placement `mkdir`/`cp -a`/`cd` I/O failure
+      or `macos-user` `node_floor` failure before `{ <build> }` ran) or `line <= 0` (`line == -1`
+      where `capture.InstallerStatusLeaf` was not recorded, and `line == 0` where the script exited
+      `0` and the capture driver or post-run confirmation failed afterwards);
+    - workspace/jail ownership non-verdicts: `errForkBuildWorkspaceRetained` (`forkBuildRetained`,
+      returned both before `runJail` when a retained staging workspace cannot be reclaimed and
+      after `runJail` when the build ran but jail exit could not be verified — no verdict on the
+      source tree).
+    Ships with the existing `packTreeFailure` record format and readers.
+  - Every other pack-tree failure — specifically `forkBuildLineFailed` with **both**
+    `started == true` and `line > 0` (including when `{ <build> }` exited `0` without producing a
+    regular file at `<run>` and `packTreePlacementScriptFrom`'s post-build `test -f "$d"/<run>` or
+    subsequent `chmod`/`mkdir`/`ln` exited non-zero; for `via: "pack"`, `buildForkUnderLock`
+    launches a build jail only when `strings.TrimSpace(f.Build) != ""`, since an empty or
+    whitespace-only `f.Build` takes `admitPackTreeCopyUnderLock` without a jail), post-build
+    capture/output/admit validation failures (`captureStagedWithAdmission` / `packTreeAdmitProblem`),
+    and host-only no-build copy / prebuilt paths (`admitPackTreeCopyUnderLock` /
+    `admitPackTreePrebuiltUnderLock`, unchanged) — still writes `<lockPath>.failed`, so waiters
+    (`waitedPackTreeFailure`) and subsequent launches within 5 minutes (`backedOffPackTreeFailure`)
+    still adopt them.
+  - The failing launch still refuses normally under [OQ-BG1](pack-buildable-programs.md#decision-ledger)
+    with no silent fallback ([P5](pack-buildable-programs.md#P5),
+    [`PD-NF1`](../reference/program-delivery/no-fallback.md)).
+  - An excluded failure does **not** remove an already-existing `<lockPath>.failed` record
+    (`recordPackTreeOutcome` removes an existing record on `err == nil` — a successful build,
+    copy/prebuilt admission, or an under-lock cache hit — and leaves it intact when skipping a
+    write). In `packTreeAfterLock`, `resolveForkBuild` runs first and returns any already-admitted
+    store entry (reusing it instead of rebuilding, e.g. after a forced rebuild failed without
+    replacing it); when `resolveForkBuild` misses, a non-waiting launch retries immediately if no
+    pre-existing record is eligible under `backedOffPackTreeFailure`, and a waiter
+    (`waited == true`) retries immediately only if no pre-existing record is eligible under
+    **either** `waitedPackTreeFailure` (`rec.Time >= since`, which does not check the 5-minute TTL)
+    **or** `backedOffPackTreeFailure` (within `packTreeBackoffTTL` and not more than 1 minute in
+    the future). If an already-existing record satisfies either check (for example, an explicit
+    `yolo pack build` bypassed backoff and hit a non-cached failure while a post-`since` or
+    still-fresh record was already on disk), omitting the write leaves that record intact and
+    `packTreeAfterLock` continues to honor it until it is no longer eligible or a nil-error outcome
+    removes it.
+  - **Scope boundary:** leave `internal/cli/patchedadvance.go` ([`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1)/[`PD-NF7`](../reference/program-delivery/rulings.md#PD-NF7)/[`OQ-PPX3`](../reference/pi-extensions.md#OQ-PPX3)),
+    `internal/packsrc/patchcheck.go`, and `internal/cli/autocapture.go` ([`OQ-PD26`](../reference/program-delivery/rulings.md#OQ-PD26)) untouched.
+- **Tests first (`internal/cli/packtreefailure_test.go`, `internal/cli/packtreebuild_test.go`, `internal/cli/packtreemac_test.go`, `internal/macosuser/buildactshell_test.go`):**
+  - update pinned placement-script tests (`TestThePackTreePlacementScriptBuildsInPlaceAndLinks`,
+    `TestTheDarwinBuildScriptRunsThePlacement`) and `failingPackTreeJail` for the
+    `capture.BuildStartedLeaf` witness (verifying that a `mkdir`/`cp -a`/`cd` failure leaves the
+    witness absent and running `{ <build> }` creates it), plus `RunForkBuildAct` moving
+    `BuildStartedDest`;
+  - pre-build host/jail-startup failures (`forkBuildNotStarted`, Apple Container deferral/pending,
+    pre-run error, source error, pre-jail staging error), placement/setup failures before
+    `{ <build> }` (`forkBuildLineFailed{started: false, line: >0}`), interrupted/post-script driver
+    failures (`forkBuildLineFailed` with `line == -1` and `line == 0`), and retained-workspace
+    ownership errors (`forkBuildRetained`) write no `<lockPath>.failed`, and when no admitted store
+    entry already exists (`resolveForkBuild` misses) and no pre-existing record is eligible under
+    `waitedPackTreeFailure` or `backedOffPackTreeFailure`, both a waiter on the lock and the next
+    launch retry immediately;
+  - if an already-existing `<lockPath>.failed` record is eligible under `waitedPackTreeFailure`
+    (`rec.Time >= since`, even after the 5-minute TTL) or under `backedOffPackTreeFailure` (within
+    the 5-minute TTL), a subsequent non-cached failure does not delete it and `packTreeAfterLock`
+    still honors it (when `resolveForkBuild` misses);
+  - a build failure with `forkBuildLineFailed{started: true, line: >0}` (including post-build
+    `test -f "$d"/<run>` failure) or a post-build host validation failure still writes
+    `<lockPath>.failed` and honors the 5-minute cooldown and waiter adoption.
+- **Gates:** `go test ./internal/capture/... ./internal/cli/... ./internal/macosuser/...`, `GOOS=darwin go build ./internal/capture/... ./internal/cli/... ./internal/macosuser/...`, and `just check-ci`.
+
+### Task 12: Invalidate negative-build cooldown entries across host reboots
+
+- **Seat:** build
+- **After:** none
+- **Criteria:**
+  - **c1:** `packTreeFailure` adds `BootID string` (`json:"boot_id,omitempty"`), stamped in `recordPackTreeOutcome` via an injectable `packTreeBootID` seam reading trimmed `/proc/sys/kernel/random/boot_id` on Linux, `kern.boottime` via `unix.SysctlTimeval` formatted as `<sec>:<usec>` (`sec > 0`) on macOS, and `""` on unreadable/unsupported hosts.
+  - **c2:** When `packTreeBootID()` returns a non-empty boot ID, both `backedOffPackTreeFailure` and `waitedPackTreeFailure` ignore any record with `rec.BootID != curBoot` (including legacy records with empty `boot_id`), and when `packTreeBootID()` returns `""`, each reader preserves its existing timestamp check (`packTreeBackoffTTL` and >1-minute future-clock checks for `backedOffPackTreeFailure`; `rec.Time.Before(since)` for `waitedPackTreeFailure`).
+  - **c3:** Regression tests cover same-boot honoring, different-boot and legacy-empty-`boot_id` immediate invalidation for both readers, empty-current-`boot_id` fallback for both readers, and `GOOS=darwin go build ./internal/cli/...` plus `just check-ci` passing.
+- **Settled ([BG-D13](pack-buildable-programs.md#BG-D13), 2026-12-19 designer revision from a filed request; owner may overturn):**
+  - `packTreeFailure` (`internal/cli/packtreebuild.go`) gains `BootID string`
+    (`json:"boot_id,omitempty"`), stamped in `recordPackTreeOutcome` via an injectable
+    `packTreeBootID` seam (mirroring `packTreeNow`): Linux reads trimmed
+    `/proc/sys/kernel/random/boot_id`, macOS reads `kern.boottime` via `unix.SysctlTimeval` as
+    `<sec>:<usec>` (`sec > 0`), and other/unreadable environments return `""` (graceful fallback).
+    Ships independently of writer eligibility (Task 11).
+  - When `curBoot := packTreeBootID()` is non-empty, `backedOffPackTreeFailure` and
+    `waitedPackTreeFailure` ignore any record with `rec.BootID != curBoot` (invalidating both
+    pre-reboot entries and legacy entries with empty `boot_id`, so any launch — waiting or
+    non-waiting — retries immediately after reboot when `resolveForkBuild` misses). When
+    `curBoot == ""`, each reader preserves its own existing timestamp check
+    (`backedOffPackTreeFailure` keeps its 5-minute `packTreeBackoffTTL` and >1-minute future-clock
+    checks; `waitedPackTreeFailure` keeps its `rec.Time.Before(since)` wait-start check, which does
+    not check the 5-minute TTL), so in that degraded fallback a pre-reboot record that still passes
+    the reader's timestamp check remains honored until that check rejects it.
+  - **Scope boundary:** leave `internal/cli/patchedadvance.go` ([`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1)/[`PD-NF7`](../reference/program-delivery/rulings.md#PD-NF7)/[`OQ-PPX3`](../reference/pi-extensions.md#OQ-PPX3)),
+    `internal/packsrc/patchcheck.go`, and `internal/cli/autocapture.go` ([`OQ-PD26`](../reference/program-delivery/rulings.md#OQ-PD26)) untouched.
+- **Tests first (`internal/cli/packtreefailure_test.go`):**
+  - a persisted `<lockPath>.failed` entry stamped with the current `boot_id` is honored within the
+    5-minute TTL (and by `waitedPackTreeFailure` after `since`) in the same boot;
+  - a persisted `<lockPath>.failed` entry from a different `boot_id` (and a legacy record with empty
+    `boot_id`) is ignored immediately by both readers when `packTreeBootID()` returns a non-empty
+    boot ID;
+  - when `packTreeBootID()` returns `""`, `backedOffPackTreeFailure` falls back to its 5-minute TTL
+    and future-clock checks and `waitedPackTreeFailure` falls back to its `since` wait-start check.
+- **Gates:** `go test ./internal/cli/...` (including `-run 'PackTree'`), `GOOS=darwin go build ./internal/cli/...`, and `just check-ci`.
 
 ## Ships with
 
