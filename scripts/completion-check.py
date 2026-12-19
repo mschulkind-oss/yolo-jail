@@ -11,10 +11,8 @@ Design: docs/reference/change-aware-completion.md. In short:
   `just check-ci`.
 * Otherwise it runs only what the change can reach: `go vet` and staticcheck (both GOOS
   values) for the changed packages and every package that imports them, `go test -short` for
-  the changed packages alone, the individual tests recorded as READING a changed file
-  (scripts/completion-readers.json, written by scripts/completion-census.py), gofmt on the
-  changed Go files, and the Markdown, guide and changelog checks for the documents that
-  changed. The importer closure's
+  the changed packages alone, gofmt on the changed Go files, and the Markdown, guide and changelog
+  checks for the documents that changed. The importer closure's
   TESTS are CI's: Go's test cache invalidates for every package a change reaches, so running
   them here cost the closure's whole suite on every core edit. Its lint still covers the
   closure, so a compile-level break in an importer stays local at 14 s; CI is the backstop that
@@ -41,7 +39,6 @@ SCHEMA = 1
 # `just test-fast`'s go test, timeout included: without it go test's default of 10 minutes per
 # package applies, which internal/cli overruns on a Mac (go_packages.SHORT_TEST_TIMEOUT).
 SHORT_TEST = ["go", "test", "-short", "-trimpath", f"-timeout={SHORT_TEST_TIMEOUT}"]
-READERS_FILE = "scripts/completion-readers.json"
 
 # Changes to these are inputs to every check, or to the gate itself: full `just check-ci`.
 GLOBAL_FILES = {
@@ -235,84 +232,6 @@ def owner(path, pkg_dirs):
     return "." if "." in pkg_dirs else None
 
 
-# ---------------------------------------------------------------- readers
-
-
-def load_readers(root):
-    """{package dir: {test: {"read": [...], "listed": [...]}}}, or None when unusable."""
-    try:
-        doc = json.loads((Path(root) / READERS_FILE).read_text())
-        sets = doc["sets"]
-        return {pkg: {name: sets[i] for name, i in tests.items()}
-                for pkg, tests in doc["readers"].items()}
-    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
-        return None
-
-
-def _read(entries, path):
-    """Whether a recorded read set covers path: by name, as `D/*`, or as `D/*<extension>`."""
-    d = os.path.dirname(path)
-    star = (d + "/*") if d else "*"
-    return (path in entries or star in entries
-            or star + os.path.splitext(path)[1] in entries)
-
-
-def listings_touched(root, base, entries):
-    """Directories whose listing differs between the baseline and HEAD: the parent of every
-    added or deleted path, and the parent of every directory that appeared or went with it."""
-    dirs = {}
-    for rev in (base, "HEAD"):
-        dirs[rev] = set(git(root, "ls-tree", "-r", "-d", "-z", "--name-only", rev).split("\0")) - {""}
-    out = set()
-    for status, path, _, _ in entries:
-        if status not in "AD":
-            continue
-        out.add(os.path.dirname(path) or ".")
-        d = os.path.dirname(path)
-        while d and ((d in dirs[base]) != (d in dirs["HEAD"])):
-            out.add(os.path.dirname(d) or ".")
-            d = os.path.dirname(d)
-    return out
-
-
-def _listed(entries, d):
-    """Whether a recorded listing set covers directory d: by name, or under a `D/**`."""
-    if d in entries:
-        return True
-    while d and d != ".":
-        if d + "/**" in entries:
-            return True
-        d = os.path.dirname(d)
-    return False
-
-
-def scanning(rec):
-    """A test that reads every file of a kind in some directory, or lists a whole tree.
-
-    What such a test reads moves with ordinary edits — a doc citation added to Go source makes
-    the citation test read that doc — so its recorded set cannot be trusted to select it. It runs
-    on every change instead; Go's own test cache, which tracks the files it actually opened,
-    keeps that cheap when nothing it reads has changed."""
-    return any("*" in x for x in rec["read"]) or any(x.endswith("/**") for x in rec["listed"])
-
-
-def reader_tests(readers, entries, listings):
-    """{package dir: {test}} for every scanning test, and every recorded test that read a
-    changed path or listed a directory whose entries changed."""
-    out = {}
-    paths = [p for _, p, _, _ in entries]
-    for pkg, tests in readers.items():
-        for name, rec in tests.items():
-            if (scanning(rec) or any(_read(rec["read"], p) for p in paths)
-                    or any(_listed(rec["listed"], d) for d in listings)):
-                out.setdefault(pkg, set()).add(name)
-    return out
-
-
-def _read_by_any(readers, path):
-    return any(_read(rec["read"], path) for tests in readers.values() for rec in tests.values())
-
-
 # ---------------------------------------------------------------- the plan
 
 
@@ -331,20 +250,13 @@ def is_markdown(path):
     return path.endswith(".md")
 
 
-def plan_selective(root, base, entries, readers):
+def plan_selective(root, base, entries):
     plan = Plan()
-    if readers is None:
-        plan.full.append(f"{READERS_FILE} is missing or unreadable")
-        return plan
     for status, path, old, new in entries:
         types = {m[:2] for m in (old, new) if m != "000000"}
         if types - {"10"}:
             plan.full.append(f"{path}: not a regular file (mode {old} -> {new})")
-        elif path != READERS_FILE and (path in GLOBAL_FILES
-                                       or path.startswith(GLOBAL_PREFIXES)):
-            # The census (READERS_FILE) is exempt: it is this run's own selection input, read
-            # fresh from the working tree, so refreshing it feeds check selection rather than
-            # demanding a check. Every other scripts/ path is still a gate input.
+        elif path in GLOBAL_FILES or path.startswith(GLOBAL_PREFIXES):
             plan.full.append(f"{path}: a gate or build input for the whole tree")
     if plan.full:
         return plan
@@ -363,7 +275,6 @@ def plan_selective(root, base, entries, readers):
     pkg_dirs = {p["rel"]: ip for g in graphs.values() for ip, p in g.items()}
 
     changed_pkgs, gofmt, docs, guide, changelog = set(), [], [], False, False
-    reads = reader_tests(readers, entries, listings_touched(root, base, entries))
     for status, path, _, _ in entries:
         o = owner(path, pkg_dirs) if pkg_dirs else None
         if o is not None:
@@ -383,16 +294,7 @@ def plan_selective(root, base, entries, readers):
             if status != "D":
                 docs.append(path)
             continue
-        if path == READERS_FILE:
-            # The census selects which tests run; it needs no check of its own, and a change to
-            # it is consumed by this very run. (In the real tree a scanning test also records a
-            # read of it, but selection must not depend on that.)
-            plan.notes.append(f"{path}: this run's selection input, read fresh; "
-                              "no check of its own")
-            continue
-        if _read_by_any(readers, path):
-            continue
-        plan.full.append(f"{path}: no check or recorded reader covers it")
+        plan.full.append(f"{path}: no selective check covers it")
     if plan.full:
         return plan
 
@@ -417,18 +319,6 @@ def plan_selective(root, base, entries, readers):
     if gofmt:
         plan.add(f"gofmt -l ({len(gofmt)} file{'s' if len(gofmt) != 1 else ''})",
                  ["gofmt", "-l"] + sorted(gofmt), "changed Go files", kind="gofmt")
-
-    # Tests recorded as reading a changed path, in packages not already tested whole.
-    linux = graphs.get("linux")
-    tested_dirs = {linux[ip]["rel"] for ip in tested} if linux else set()
-    for pkg in sorted(reads):
-        if pkg in tested_dirs or not (Path(root) / pkg).is_dir():
-            continue
-        names = sorted(reads[pkg])
-        rx = "^(" + "|".join(names) + ")$"
-        plan.add(f"go test -short -run <{len(names)} reader test{'s' if len(names) != 1 else ''}> "
-                 f"./{pkg}", SHORT_TEST + ["-run", rx, "./" + pkg],
-                 "tests that read a changed file, and every scanning test")
 
     # Documents.
     if changelog:
@@ -560,7 +450,7 @@ def main():
             print(f"just done: HEAD's tree is the tree verified at {short(base['commit'])}; "
                   "nothing to check.")
         else:
-            plan = plan_selective(root, base["commit"], entries, load_readers(root))
+            plan = plan_selective(root, base["commit"], entries)
 
     with open(store.private / "last.log", "w") as log:
         if base is None or plan.full:

@@ -7,6 +7,8 @@ package jailcontent
 import (
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -199,4 +201,27 @@ func skillDescription(skill string) string {
 		}
 	}
 	return ""
+}
+
+// TestRepoAgentsMDBudget caps the root AGENTS.md file so it stays well below harness truncation
+// ceilings (YOLO-JAIL-149 / managing-briefings skill).
+func TestRepoAgentsMDBudget(t *testing.T) {
+	const maxBytes = 12288 // 12 KiB
+	const maxLines = 150
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("read AGENTS.md: %v", err)
+	}
+	if len(data) > maxBytes {
+		t.Errorf("AGENTS.md is %d bytes, %d over its %d-byte budget (YOLO-JAIL-149). "+
+			"Trim per the managing-briefings skill and move subsystem details to docs/reference/.",
+			len(data), len(data)-maxBytes, maxBytes)
+	}
+	lines := strings.Count(string(data), "\n")
+	if lines > maxLines {
+		t.Errorf("AGENTS.md is %d lines, %d over its %d-line budget (YOLO-JAIL-149). "+
+			"Trim per the managing-briefings skill.",
+			lines, lines-maxLines, maxLines)
+	}
 }

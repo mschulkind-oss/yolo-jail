@@ -225,10 +225,6 @@ class GoPackageSelection(unittest.TestCase):
 
         check = load_module("completion_check_broken", HERE / "completion-check.py")
         self.assertIsNone(check.go_graph(self.root, "linux"))
-        shutil.copy(HERE / "completion-census.py", self.root / "scripts" / "completion-census.py")
-        census = load_module("completion_census_broken", self.root / "scripts" / "completion-census.py")
-        with self.assertRaises(RuntimeError):
-            census.go_packages()
 
         self.git("rm", "broken/broken.go")
         self.commit("remove tracked malformed build constraint")
@@ -263,18 +259,12 @@ class GoPackageSelection(unittest.TestCase):
         self.assertEqual(self.selected(dict(self.env, GOOS="linux")), ["./pkg"])
         self.assertEqual(self.selected(dict(self.env, GOOS="darwin")), ["./darwinonly", "./pkg"])
 
-    def test_completion_graph_and_census_use_the_shared_selector(self):
+    def test_completion_graph_uses_the_shared_selector(self):
         self.write("scratch/bad.go", 'package scratch\nimport _ "github.com/gorilla/websocket"\n')
         check = load_module("completion_check", HERE / "completion-check.py")
         graph = check.go_graph(self.root, "linux")
         self.assertIsNotNone(graph)
         self.assertEqual({p["rel"] for p in graph.values()}, {"pkg"})
-
-        shutil.copy(HERE / "completion-census.py", self.root / "scripts" / "completion-census.py")
-        census = load_module("completion_census", self.root / "scripts" / "completion-census.py")
-        pkgs, dirs = census.go_packages()
-        self.assertEqual({ip for ip, _ in pkgs}, {"example.test/project/pkg"})
-        self.assertEqual(dirs, {"pkg"})
 
     def test_completion_graph_names_package_dirs_through_a_symlinked_root(self):
         # macOS's TMPDIR is under /var -> /private/var, and go list reports each Dir resolved;
