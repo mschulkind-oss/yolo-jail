@@ -54,9 +54,10 @@ foreign() {
 }
 
 # run_script [args...] — YOLO_VERSION / YOLO_REPO_ROOT cleared, real yolo off PATH.
+go_dir=$(dirname "$(command -v go)")
 run_script() {
     env -u YOLO_VERSION -u YOLO_REPO_ROOT HOME="$home" GOBIN="$gobin" \
-        PATH=/usr/bin:/bin sh "$script" "$@" >"$tmp/out" 2>"$tmp/err"
+        PATH="$go_dir:/usr/bin:/bin" sh "$script" "$@" >"$tmp/out" 2>"$tmp/err"
 }
 
 bundle="flake-bundle"
@@ -112,7 +113,7 @@ check "e: says nothing to undeploy" "$(grep -q 'Nothing to undeploy' "$tmp/out" 
 # (f) the obsolete selector is disclosed without its value
 fixture
 rc=0
-env -u YOLO_VERSION YOLO_REPO_ROOT=/private/checkout HOME="$home" GOBIN="$gobin" PATH=/usr/bin:/bin sh "$script" \
+env -u YOLO_VERSION YOLO_REPO_ROOT=/private/checkout HOME="$home" GOBIN="$gobin" PATH="$go_dir:/usr/bin:/bin" sh "$script" \
     >"$tmp/out" 2>"$tmp/err" || rc=$?
 check "f: exits 0" "$rc"
 check "f: names obsolete selector" "$(grep -q 'YOLO_REPO_ROOT is obsolete' "$tmp/err" && echo 0 || echo 1)"

@@ -54,18 +54,18 @@ install name="yolo":
         exit 1
     fi
 
-    python3 scripts/launcher-slot.py deploy --repo "$(pwd -P)" --home "$HOME" --name "$1"
+    go run ./tools/deploy slot deploy --repo "$(pwd -P)" --home "$HOME" --name "$1"
 
     # A launcher upgrade is a managed host opportunity: the new binary rewrites the user-level
     # store-maintenance scheduler (launchd agent / systemd user timer) for itself, installing it
     # when absent and honoring a `store_maintenance = false` opt-out. Best effort; the next
     # yolo run on this host repairs it.
-    installed="$(python3 scripts/launcher-slot.py path --name "$1")"
+    installed="$(go run ./tools/deploy slot path --name "$1")"
     "$installed" internal store-gc --reconcile || echo "  ⚠ could not register the store-maintenance scheduler; yolo retries on its next run" >&2
 
 # Build and print a matched development launcher without activating/installing it.
 build-dev-bundle:
-    python3 scripts/matched-bundle.py build-dev --repo "$(pwd -P)" --home "$HOME"
+    go run ./tools/deploy bundle build-dev --repo "$(pwd -P)" --home "$HOME"
 
 # Reuse/build the current matched artifact, then exec it with exactly these args.
 dev *args:
@@ -79,7 +79,7 @@ dev-storybook port="8765":
     dir="$PWD/docs/design/approval-experience/gallery"
     echo "gallery: $dir/index.html"
     echo "open:    http://127.0.0.1:{{port}}/index.html"
-    exec python3 -m http.server --bind 127.0.0.1 --directory "$dir" "{{port}}"
+    exec go run ./tools/deploy serve --dir "$dir" --addr "127.0.0.1:{{port}}"
 
 # Start the experimental read-only approval queue web UI from this checkout. Run it on the host, in a terminal: it needs a terminal for its one-time link. Flags pass through, e.g. `just dev-approvals --no-open`.
 dev-approvals *args:
@@ -100,13 +100,13 @@ _install-dev name:
         echo "  In a jail, test Go changes with: just dev -- <args>" >&2
         exit 1
     fi
-    python3 scripts/launcher-slot.py deploy-dev --repo "$(pwd -P)" --name "$1"
+    go run ./tools/deploy slot deploy-dev --repo "$(pwd -P)" --name "$1"
 
 # The host state both deploy recipes keep current, whichever launcher is in the slot.
 _host-state name:
     #!/usr/bin/env bash
     set -euo pipefail
-    launcher="$(python3 scripts/launcher-slot.py path --name "$1")"
+    launcher="$(go run ./tools/deploy slot path --name "$1")"
 
     # --- Retire pre-broker Claude token refresher install ---
     if command -v systemctl >/dev/null 2>&1; then
@@ -412,11 +412,9 @@ lint-ci: lint
     scripts/vantage-check.sh userguide/
     # Offline self-tests for devgate (package selection, leak gate, fuzz runner, completion-check, sharding).
     go test -short ./tools/devgate
-    # The matched launcher snapshot, install-publication and wrapper regressions are permanent
+    # The matched launcher snapshot, install-publication and launcher-slot regressions are permanent
     # lint-ci coverage, and therefore run under check-ci too.
-    python3 scripts/test_matched_bundle.py
-    # The launcher slot `just deploy` and `just deploy-dev` share: what they replace and refuse.
-    python3 scripts/test_launcher_slot.py
+    go test -short ./tools/deploy
     # An answered question left in question form still reads as a decision to make, and only
     # `vantage-check index` lists it, so check the index (the design-doc skill's compaction rule).
     scripts/vantage-check.sh index --format json | jq -e '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'

@@ -148,13 +148,13 @@ func TestDevBundleReapIsWiredFromInternalAndTheBuildScript(t *testing.T) {
 		!strings.Contains(string(src), "runDevBundleReap(args[1:], os.Stderr, defaultDevBundleReapDeps())") {
 		t.Error("`yolo internal` no longer dispatches " + devBundleReapVerb)
 	}
-	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "matched-bundle.py"))
+	script, err := os.ReadFile(filepath.Join("..", "..", "tools", "deploy", "bundle.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"internal", "` + devBundleReapVerb + `", "--dir"`, `reaper(published / "bin/yolo", root)`} {
+	for _, want := range []string{`"internal", "` + devBundleReapVerb + `", "--dir"`, `reapDevBundles(`} {
 		if !strings.Contains(string(script), want) {
-			t.Errorf("scripts/matched-bundle.py no longer has %s — a published bundle no longer "+
+			t.Errorf("tools/deploy/bundle.go no longer has %s — a published bundle no longer "+
 				"collects the ones nothing uses", want)
 		}
 	}

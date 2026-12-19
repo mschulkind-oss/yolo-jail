@@ -79,12 +79,13 @@ fi
 bin="$gobin/${name:-yolo}"
 
 # The slot helper identifies yolo's launchers without running anything that is not one.
-helper="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/launcher-slot.py"
+scripts_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+repo_root="$(dirname -- "$scripts_dir")"
 have_helper=0
-if command -v python3 >/dev/null 2>&1 && [ -f "$helper" ]; then
+if command -v go >/dev/null 2>&1 && [ -d "$repo_root/tools/deploy" ]; then
     have_helper=1
 fi
-slot() { python3 "$helper" "$@" --gobin "$gobin"; }
+slot() { (cd "$repo_root" && go run ./tools/deploy slot "$@" --gobin "$gobin"); }
 
 # Identify what holds the slot before anything runs: only an identified yolo build is ever
 # executed (for its bundle path and to stop its host daemons). A dev link, a legacy Python
@@ -103,11 +104,11 @@ if [ "$have_helper" = 1 ]; then
             exit 1 ;;
     esac
 elif [ -n "$name" ] && { [ -e "$bin" ] || [ -L "$bin" ]; }; then
-    echo "✗ undeploying a named launcher needs python3 to identify $bin first; nothing was changed." >&2
-    echo "  Install python3 and re-run, or remove it by hand once you have checked it: ls -l '$bin'" >&2
+    echo "✗ undeploying a named launcher needs go to identify $bin first; nothing was changed." >&2
+    echo "  Install go and re-run, or remove it by hand once you have checked it: ls -l '$bin'" >&2
     exit 1
 elif [ -L "$bin" ]; then
-    # No python3: the one thing recognizable from the shell is a dev link.
+    # No go: the one thing recognizable from the shell is a dev link.
     case "$(readlink "$bin")" in */scripts/dev-wrapper.sh) kind=dev ;; esac
 fi
 runnable=0
