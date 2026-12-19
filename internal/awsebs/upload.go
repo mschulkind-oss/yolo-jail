@@ -399,5 +399,5 @@ func (api *ebsClient) request(ctx context.Context, method, path string, body []b
 func transientTransportError(err error) bool {
 	var netErr net.Error
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) ||
-		(errors.As(err, &netErr) && (netErr.Timeout() || netErr.Temporary()))
+		(errors.As(err, &netErr) && netErr.Timeout())
 }
