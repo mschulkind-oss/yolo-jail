@@ -292,8 +292,9 @@ func readyLanes(progs []readyProgram) [][]int {
 // parallelReadinessChecks renders each lane as a shell function and runs the functions as
 // background jobs, at most maxReadyLanes at a time, in bash 3.2 terms: no `wait -n`, no
 // associative arrays. A lane's calls are QUIET (slot argument): the parent replays their output
-// and failure summaries in declaration order after every lane has finished. When no staging
-// directory can be made the lanes run one after another, in the foreground, with live output.
+// and failure summaries in declaration order after every lane has finished. A completion FIFO
+// frees a slot as soon as any lane finishes, rather than waiting for the oldest lane. If the
+// staging directory or FIFO cannot be made, the lanes run serially with live output.
 func parallelReadinessChecks(calls []string, lanes [][]int) string {
 	var b strings.Builder
 	b.WriteString("_yolo_ready_dir=$(mktemp -d \"${TMPDIR:-/tmp}/yolo-ready.XXXXXX\" 2>/dev/null) || _yolo_ready_dir=\"\"\n")
@@ -304,19 +305,29 @@ func parallelReadinessChecks(calls []string, lanes [][]int) string {
 		}
 		b.WriteString("}\n")
 	}
-	b.WriteString("if [ -n \"$_yolo_ready_dir\" ]; then\n")
+	b.WriteString(`if [ -n "$_yolo_ready_dir" ] &&
+    mkfifo "$_yolo_ready_dir/completed" 2>/dev/null &&
+    { exec 9<>"$_yolo_ready_dir/completed"; } 2>/dev/null; then
+    # Keep both ends open so reads wait for a completion, not EOF between writers.
+    # Launchers do not inherit this descriptor; only the lane wrapper reports completion.
+    _yolo_ready_pids=()
+    _yolo_ready_wait() {
+        local _completed
+        IFS= read -r _completed <&9
+        wait "${_yolo_ready_pids[$_completed]}" || true
+    }
+`)
 	for li := range lanes {
 		if li >= maxReadyLanes {
-			fmt.Fprintf(&b, "    wait \"$_yolo_ready_pid%d\" || true\n", li-maxReadyLanes)
+			b.WriteString("    _yolo_ready_wait\n")
 		}
-		fmt.Fprintf(&b, "    _yolo_ready_lane%d & _yolo_ready_pid%d=$!\n", li, li)
+		fmt.Fprintf(&b, "    { _yolo_ready_lane%d 9>&-; printf '%%s\\n' %d >&9; } & _yolo_ready_pids[%d]=$!\n", li, li, li)
 	}
-	for li := range lanes {
-		if li >= len(lanes)-maxReadyLanes {
-			fmt.Fprintf(&b, "    wait \"$_yolo_ready_pid%d\" || true\n", li)
-		}
+	for li := 0; li < min(len(lanes), maxReadyLanes); li++ {
+		b.WriteString("    _yolo_ready_wait\n")
 	}
-	fmt.Fprintf(&b, "    _yolo_ready_replay \"$_yolo_ready_dir\" %d\nelse\n", len(calls))
+	fmt.Fprintf(&b, "    exec 9>&-\n    _yolo_ready_replay \"$_yolo_ready_dir\" %d\nelse\n", len(calls))
+	b.WriteString("    if [ -n \"$_yolo_ready_dir\" ]; then rm -rf \"$_yolo_ready_dir\"; fi\n    _yolo_ready_dir=\"\"\n")
 	for li := range lanes {
 		fmt.Fprintf(&b, "    _yolo_ready_lane%d\n", li)
 	}

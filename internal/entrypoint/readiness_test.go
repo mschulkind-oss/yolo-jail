@@ -749,9 +749,9 @@ func TestParallelReadinessAggregatesFailuresInDeclarationOrder(t *testing.T) {
 	}
 }
 
-// YOLO_SERIAL_PROVISION=1 renders the plain sequential calls, and so does a single lane; more
-// than four lanes wait for the oldest before starting the next.
-func TestReadinessLanesHonorTheSerialSwitchAndTheCap(t *testing.T) {
+// YOLO_SERIAL_PROVISION=1 renders the plain sequential calls, and so does a single lane.
+// readiness_scheduler_test.go exercises the cap and completion-driven scheduling through BootstrapScript.
+func TestReadinessLanesHonorTheSerialSwitch(t *testing.T) {
 	serial := newReadyHome(t, map[string]string{"lanes": twoLaneManifest}, map[string]string{SerialProvisionEnv: "1"})
 	if got := readinessChecks(serial.e); strings.Contains(got, "_lane") || strings.Count(got, "\n_yolo_ready ")+1 != 3 {
 		t.Errorf("%s=1 did not render plain sequential calls:\n%s", SerialProvisionEnv, got)
@@ -759,16 +759,6 @@ func TestReadinessLanesHonorTheSerialSwitchAndTheCap(t *testing.T) {
 	one := newReadyHome(t, map[string]string{readyPack: readyManifest}, nil)
 	if got := readinessChecks(one.e); strings.Contains(got, "_lane") {
 		t.Errorf("a single lane must have no subshell overhead:\n%s", got)
-	}
-	got := parallelReadinessChecks(make([]string, 6), [][]int{{0}, {1}, {2}, {3}, {4}, {5}})
-	for _, want := range []string{
-		"_yolo_ready_lane3 & _yolo_ready_pid3=$!\n    wait \"$_yolo_ready_pid0\" || true\n    _yolo_ready_lane4 &",
-		"wait \"$_yolo_ready_pid1\" || true\n    _yolo_ready_lane5 &",
-		"wait \"$_yolo_ready_pid5\" || true\n    _yolo_ready_replay",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("cap of %d lanes not rendered (%q missing):\n%s", maxReadyLanes, want, got)
-		}
 	}
 }
 
