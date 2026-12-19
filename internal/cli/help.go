@@ -91,6 +91,7 @@ var commandHelp = []struct{ name, blurb string }{
 	{"active-provider", "Choose which provider an agent uses, in your user config"},
 	{"surface", "See and manage the agent config files yolo writes: 'surface ls', 'render', 'diff', 'reset'"},
 	{"describe", "Print the resolved environment description (--json, --hash)"},
+	{"resolve-home-path", "Translate home-relative paths into their host paths for one or more workspaces"},
 	// At the jail notch the verb IS the launch `yolo -- true` performs (JR-D1, apply.go), which
 	// installs every program a selected pack declares before it exits (OQ-JR1).
 	{"apply", "Make the environment match its config, installing what it declares but starting no agent (--setup <name>)"},
@@ -132,7 +133,7 @@ var commandSections = []struct {
 	{"Launch", []string{"run", "host", "env", "try", "stop", "ps"}},
 	{"Setup & Check", []string{"setup", "check", "update", "trace", "prune", "stores", "artifacts", "nix-roots",
 		"init", "init-user-config", "apply", "check-deps", "programs", "capture", "yolo-account", "host-daemon"}},
-	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "surface", "pack",
+	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "resolve-home-path", "surface", "pack",
 		"catalog", "skills", "active-provider", "import"}},
 	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
 		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "auth", "mcp-auth", "gh", "access",

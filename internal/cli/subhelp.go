@@ -78,11 +78,12 @@ var subcommandUsage = map[string]subUsage{
 	// `host` answers inside hostMain, like pack/config/apply. valueFlags carries the
 	// exec half's -p/--profile so `yolo host -p bedrock --help` is read as help rather
 	// than as a profile named "--help".
-	"host":       {text: hostUsage, valueFlags: []string{"-p", "--profile", "--format", "--agent"}},
-	"capture":    {text: captureUsage},
-	"programs":   {text: programsUsage},
-	"describe":   {text: describeUsage},
-	"check-deps": {text: checkDepsUsage},
+	"host":              {text: hostUsage, valueFlags: []string{"-p", "--profile", "--format", "--agent"}},
+	"capture":           {text: captureUsage},
+	"programs":          {text: programsUsage},
+	"describe":          {text: describeUsage},
+	"resolve-home-path": {text: resolveHomePathUsage, valueFlags: []string{"--workspace"}},
+	"check-deps":        {text: checkDepsUsage},
 	// Answered via answerHelp, at the top of each handler.
 	// --format's value is consumed for every command that takes it, so
 	// `yolo check --format --help` asks for a format called "--help" (and is
