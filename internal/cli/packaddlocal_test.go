@@ -158,7 +158,7 @@ func TestPackAddGitExplicitLocalAndDirty(t *testing.T) {
 	}
 }
 
-func TestPackAddLocalRefusalsNameNextStep(t *testing.T) {
+func TestPackAddRemoteLessLocalPacks(t *testing.T) {
 	project := testconfig.Workspace(t, "")
 	user := testconfig.User(t, packAddUserTOML)
 	t.Setenv("HOME", user.Root)
@@ -168,16 +168,36 @@ func TestPackAddLocalRefusalsNameNextStep(t *testing.T) {
 	if err := os.MkdirAll(plainDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rc, _, errw := runPackCapture(t, project.Root, []string{"add", plainDir})
-	if rc != 1 || !strings.Contains(errw, "pack_sources.") {
-		t.Fatalf("plain dir: rc=%d errw=%q, want pack_sources hint", rc, errw)
+	rc, out, errw := runPackCapture(t, project.Root, []string{"add", plainDir})
+	if rc != 0 || errw != "" {
+		t.Fatalf("plain dir user config: rc=%d out=%q errw=%q", rc, out, errw)
+	}
+	rawUser, err := os.ReadFile(user.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawUser), `local = "~/code/plain-pack"`) {
+		t.Fatalf("user config missing local entry:\n%s", rawUser)
 	}
 
 	noRemoteDir := filepath.Join(user.Root, "code", "local-only-git")
 	initLocalGitPackRepo(t, noRemoteDir, "", "main")
-	rc, _, errw = runPackCapture(t, project.Root, []string{"add", noRemoteDir})
-	if rc != 1 || !strings.Contains(errw, "remote add origin") || !strings.Contains(errw, "pack_sources.") {
-		t.Fatalf("no-remote git dir: rc=%d errw=%q, want remote add + pack_sources hints", rc, errw)
+
+	rc, _, errw = runPackCapture(t, project.Root, []string{"add", noRemoteDir, "--project"})
+	if rc != 1 || !strings.Contains(errw, "--project-local") || !strings.Contains(errw, "remote add origin") {
+		t.Fatalf("no-remote git dir --project: rc=%d errw=%q, want --project-local + remote add hints", rc, errw)
+	}
+
+	rc, out, errw = runPackCapture(t, project.Root, []string{"add", noRemoteDir, "--project-local"})
+	if rc != 0 || errw != "" {
+		t.Fatalf("no-remote git dir --project-local: rc=%d out=%q errw=%q", rc, out, errw)
+	}
+	rawLocal, err := os.ReadFile(filepath.Join(project.Root, "yolo-jail.local.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawLocal), `local = "~/code/local-only-git"`) || strings.Contains(string(rawLocal), `git =`) {
+		t.Fatalf("yolo-jail.local.toml want remote-less local entry, got:\n%s", rawLocal)
 	}
 }
 

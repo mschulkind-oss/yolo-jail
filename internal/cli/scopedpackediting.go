@@ -39,9 +39,27 @@ func packEditReference(workspace string, value any) (config.PackEntry, error) {
 			return config.PackEntry{}, err
 		}
 	}
-	rest, local, dirty, localErr := config.SplitPackLocalKeys(value, 0)
+	rest, local, standaloneLocal, dirty, localErr := config.SplitPackLocalKeys(value, 0)
 	if localErr != nil {
 		return config.PackEntry{}, localErr
+	}
+	if standaloneLocal != "" {
+		ref, err := packsrc.ParseStandaloneLocalPackReference(rest, standaloneLocal, "pack add")
+		if err != nil {
+			return config.PackEntry{}, err
+		}
+		return config.PackEntry{
+			Name:           ref.Name,
+			Source:         ref.Source,
+			SourceID:       ref.SourceID,
+			LocalPath:      ref.LocalPath,
+			Subdir:         ref.Subdir,
+			Skills:         ref.Skills,
+			Namespace:      ref.Namespace,
+			NamespaceOwner: ref.NamespaceOwner,
+			Landing:        ref.Landing,
+			ConfigOrigin:   "pack add",
+		}, nil
 	}
 	// A bare name remains checked against the captured shipped set by the edit
 	// transaction; the parser here only computes its authored identity.

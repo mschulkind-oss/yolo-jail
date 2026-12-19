@@ -89,7 +89,9 @@ func packAdd(args []string, out, errw io.Writer) int {
 		}
 	}
 	found := "direct Git repository"
-	if options.Local != "" {
+	if options.Local != "" && options.Git == "" {
+		found = "local directory " + options.Local
+	} else if options.Local != "" {
 		found = "dual git + local clone " + options.Local
 	} else if options.Git == "" {
 		found, err = packHandleSource(workspace, handle)

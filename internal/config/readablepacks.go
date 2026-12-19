@@ -49,12 +49,18 @@ func checkReadablePacksFromEmbeddedNames(raw any, definitions map[string]packsrc
 				}
 			}
 		} else {
-			rest, local, localDirty, localErr := splitLocalKey(rawEntry, i)
+			rest, local, standaloneLocal, localDirty, localErr := splitLocalKey(rawEntry, i)
 			if localErr != nil {
 				problems = append(problems, item+" ("+loc+"): "+localErr.Error())
 				continue
 			}
-			ref, err := packsrc.ParsePackReference(rest, definitions, readableLocalPackRoot(), paths.Home(), item, shipped)
+			var ref packsrc.PackReference
+			var err error
+			if standaloneLocal != "" {
+				ref, err = packsrc.ParseStandaloneLocalPackReference(rest, standaloneLocal, item)
+			} else {
+				ref, err = packsrc.ParsePackReference(rest, definitions, readableLocalPackRoot(), paths.Home(), item, shipped)
+			}
 			if err != nil {
 				problems = append(problems, item+" ("+loc+"): "+err.Error())
 				continue

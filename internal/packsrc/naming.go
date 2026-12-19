@@ -35,26 +35,9 @@ func ParsePackReference(raw any, sources map[string]SourceDefinition, localRoot,
 			return PackReference{}, fmt.Errorf("%s.%s: unknown pack entry field (pack, git, ref, bare, namespace, subdir or skills)", origin, key)
 		}
 	}
-	bare, err := explicitBare(obj, origin)
+	marked, bare, namespace, err := parseBareAndNamespace(obj, origin)
 	if err != nil {
 		return PackReference{}, err
-	}
-	_, hasBare := obj.Get("bare")
-	_, hasNamespace := obj.Get("namespace")
-	marked := hasBare || hasNamespace
-	namespace := ""
-	if rawNS, has := obj.Get("namespace"); has {
-		ns, isString := rawNS.(string)
-		if !isString {
-			return PackReference{}, fmt.Errorf("%s.namespace: expected a string", origin)
-		}
-		if err := packname.Word("namespace", ns); err != nil {
-			return PackReference{}, fmt.Errorf("%s.namespace: %w", origin, err)
-		}
-		if bare {
-			return PackReference{}, fmt.Errorf("%s: an entry is bare or has a namespace, not both; drop one", origin)
-		}
-		namespace = ns
 	}
 	if rawPack, has := obj.Get("pack"); has {
 		if _, both := obj.Get("git"); both {
@@ -102,6 +85,63 @@ func ParsePackReference(raw any, sources map[string]SourceDefinition, localRoot,
 		return PackReference{}, err
 	}
 	return scopedReference(out, obj, origin)
+}
+
+// ParseStandaloneLocalPackReference resolves a remote-less `{ local = PATH, ... }` entry after
+// `local` has been extracted and expanded by the caller.
+func ParseStandaloneLocalPackReference(raw any, expandedPath, origin string) (PackReference, error) {
+	obj, ok := raw.(Object)
+	if !ok {
+		return PackReference{}, fmt.Errorf("%s: expected a { local = PATH } table", origin)
+	}
+	for _, key := range obj.Keys() {
+		if key != "bare" && key != "namespace" && key != "subdir" && key != "skills" {
+			return PackReference{}, fmt.Errorf("%s.%s: unknown pack entry field for local pack (local, bare, namespace, subdir or skills)", origin, key)
+		}
+	}
+	marked, bare, namespace, err := parseBareAndNamespace(obj, origin)
+	if err != nil {
+		return PackReference{}, err
+	}
+	clean := filepath.Clean(expandedPath)
+	base := filepath.Base(clean)
+	source := "file://" + filepath.ToSlash(clean)
+	out := PackReference{
+		Source:    source,
+		Name:      "local/" + base,
+		SourceID:  source,
+		LocalPath: clean,
+		Origin:    origin,
+	}
+	out, err = named(out, handleScope{kind: scopeOwn, owner: "local:" + clean, pack: base}, true, marked, bare, namespace, origin)
+	if err != nil {
+		return PackReference{}, err
+	}
+	return scopedReference(out, obj, origin)
+}
+
+func parseBareAndNamespace(obj Object, origin string) (marked, bare bool, namespace string, err error) {
+	bare, err = explicitBare(obj, origin)
+	if err != nil {
+		return false, false, "", err
+	}
+	_, hasBare := obj.Get("bare")
+	_, hasNamespace := obj.Get("namespace")
+	marked = hasBare || hasNamespace
+	if rawNS, has := obj.Get("namespace"); has {
+		ns, isString := rawNS.(string)
+		if !isString {
+			return false, false, "", fmt.Errorf("%s.namespace: expected a string", origin)
+		}
+		if err := packname.Word("namespace", ns); err != nil {
+			return false, false, "", fmt.Errorf("%s.namespace: %w", origin, err)
+		}
+		if bare {
+			return false, false, "", fmt.Errorf("%s: an entry is bare or has a namespace, not both; drop one", origin)
+		}
+		namespace = ns
+	}
+	return marked, bare, namespace, nil
 }
 
 // scopeKind is where a pack's namespace comes from (docs/reference/pack-system.md#pack-namespace).

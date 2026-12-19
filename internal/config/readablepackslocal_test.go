@@ -39,6 +39,8 @@ func TestLoadPackEntriesLocalKey(t *testing.T) {
 		{"commit ref", `{ ` + localTestRepo + `, ref = "0123456789abcdef0123456789abcdef01234567", local = "/srv/c" }`, "local follows a branch", "", false},
 		{"tag ref", `{ ` + localTestRepo + `, ref = "refs/tags/v1", local = "/srv/c" }`, "local follows a branch", "", false},
 		{"pack handle", `{ pack = "yolo/claude", local = "/srv/c" }`, "only on a { git = … } entry", "", false},
+		{"standalone local with dirty", `{ local = "/srv/c", dirty = true }`, "dirty belongs only on a dual", "", false},
+		{"standalone local with ref", `{ local = "/srv/c", ref = "main" }`, "ref belongs only on a { git = … } entry", "", false},
 		{"skills", `{ ` + localTestRepo + `, ref = "main", local = "/srv/c", skills = { only = ["a"] } }`, "drop skills", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,6 +69,27 @@ func TestLoadPackEntriesLocalKey(t *testing.T) {
 				t.Fatalf("LocalDirty = %v, want %v", entries[0].LocalDirty, tc.wantDirty)
 			}
 		})
+	}
+}
+
+func TestStandaloneLocalPackEntry(t *testing.T) {
+	home := readablePackTestHome(t)
+	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName),
+		"packs = [{ local = \"~/code/my-pack\" }]\n")
+	entries, problems, err := LoadPackEntries()
+	entries = withoutDefaultSelected(entries)
+	if err != nil || len(problems) != 0 || len(entries) != 1 {
+		t.Fatalf("want one accepted entry, got %+v err=%v problems=%v", entries, err, problems)
+	}
+	wantPath := filepath.Join(home, "code", "my-pack")
+	if entries[0].Source != "file://"+filepath.ToSlash(wantPath) {
+		t.Errorf("Source = %q, want file://%s", entries[0].Source, filepath.ToSlash(wantPath))
+	}
+	if entries[0].Local != "" {
+		t.Errorf("Local = %q, want empty for remote-less local pack", entries[0].Local)
+	}
+	if entries[0].LocalPath != wantPath {
+		t.Errorf("LocalPath = %q, want %q", entries[0].LocalPath, wantPath)
 	}
 }
 

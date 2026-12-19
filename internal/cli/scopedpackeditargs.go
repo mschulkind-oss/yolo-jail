@@ -136,14 +136,14 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 	if o.LocalPathInput != "" && o.Local != "" {
 		return fail("--local cannot be combined with a local pack path")
 	}
-	if o.Handle == "" && o.Git == "" && o.LocalPathInput == "" {
+	if o.Handle == "" && o.Git == "" && o.Local == "" && o.LocalPathInput == "" {
 		return fail("name the pack, for example `yolo pack " + verb + " local/matt`")
-	}
-	if o.Local != "" && o.Git == "" {
-		return fail("--local requires --git")
 	}
 	if o.Dirty && o.Local == "" && o.LocalPathInput == "" {
 		return fail("--dirty requires --local or a local pack path")
+	}
+	if o.Dirty && o.Local != "" && o.Git == "" {
+		return fail("--dirty requires --git (remote-less --local packs always read the live directory)")
 	}
 	if o.Ref != "" && o.Git == "" && o.LocalPathInput == "" {
 		return fail("--ref requires --git or a local pack path")
@@ -183,6 +183,8 @@ func (o packEditOptions) value() any {
 		if o.Dirty {
 			table.Set("dirty", true)
 		}
+	} else if o.Local != "" {
+		table.Set("local", o.Local)
 	} else {
 		table.Set("pack", o.Handle)
 	}

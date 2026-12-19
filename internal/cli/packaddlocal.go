@@ -44,22 +44,28 @@ func resolveLocalPackAdd(o *packEditOptions) error {
 		return fmt.Errorf("local pack path %q is not a directory", absPath)
 	}
 
-	parentDir := filepath.Dir(absPath)
-	packDirName := filepath.Base(absPath)
-	sourceKey := filepath.Base(parentDir)
-	if sourceKey == "" || sourceKey == "." || sourceKey == "/" {
-		sourceKey = "local-src"
+	remoteLessFallback := func() error {
+		if o.Project {
+			return fmt.Errorf(
+				"remote-less local pack %q cannot be added to shared yolo-jail.toml; "+
+					"use `--project-local` to add it to yolo-jail.local.toml, or add a git remote (`git -C %s remote add origin <owner/repo-url>`) for a dual local/remote entry",
+				absPath, absPath,
+			)
+		}
+		if o.Ref != "" {
+			return fmt.Errorf("--ref requires a git remote on %q (remote-less local packs always read the live directory)", absPath)
+		}
+		if o.Dirty {
+			return fmt.Errorf("--dirty requires a git remote on %q (remote-less local packs always read the live directory)", absPath)
+		}
+		o.Local = portableHomePath(absPath, home)
+		o.LocalPathInput = ""
+		return nil
 	}
-	packSourcesHint := fmt.Sprintf(
-		"for a plain local directory with no git remote, configure a source:\n"+
-			"  yolo config set pack_sources.%s '%q' --user\n"+
-			"  yolo pack add %s/%s",
-		sourceKey, portableHomePath(parentDir, home), sourceKey, packDirName,
-	)
 
 	topBytes, err := gitOutput(absPath, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return fmt.Errorf("%q is not inside a git repository (%v). %s", absPath, err, packSourcesHint)
+		return remoteLessFallback()
 	}
 	toplevel := strings.TrimSpace(topBytes)
 	if canonTop, err := filepath.EvalSymlinks(toplevel); err == nil {
@@ -76,10 +82,12 @@ func resolveLocalPackAdd(o *packEditOptions) error {
 
 	remoteURL, err := gitPrimaryRemote(toplevel)
 	if err != nil {
-		return fmt.Errorf(
-			"git repository %q has no remote configured; add one (`git -C %s remote add origin <owner/repo-url>`) for a dual local/remote entry, or %s",
-			toplevel, toplevel, packSourcesHint,
-		)
+		// Re-use absPath (without inferred subdir) if the repo has no remote, or toplevel if subdir was inferred.
+		if o.HasSubdir {
+			o.Subdir = ""
+			o.HasSubdir = false
+		}
+		return remoteLessFallback()
 	}
 
 	if o.Ref == "" {

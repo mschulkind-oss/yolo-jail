@@ -531,13 +531,39 @@ func parseWorkspaceGitPackEntryWithError(raw any, index int, file, itemPath stri
 	}
 	rest := any(obj)
 	var local string
+	var standaloneLocal string
 	var dirty bool
 	if !strings.HasSuffix(file, ".jsonc") && !strings.HasSuffix(file, ".json") {
 		var localErr error
-		rest, local, dirty, localErr = splitLocalKey(obj, index)
+		rest, local, standaloneLocal, dirty, localErr = splitLocalKey(obj, index)
 		if localErr != nil {
 			return PackEntry{}, itemPath + " (" + file + "): " + localErr.Error()
 		}
+	}
+	if standaloneLocal != "" {
+		if file != WorkspaceLocalTOMLConfigName {
+			return PackEntry{}, fmt.Sprintf(
+				"%s (%s): remote-less { local = … } packs belong in %s (use `yolo pack add <path> --project-local`), "+
+					"or add a git remote for a dual { git = …, local = … } entry",
+				itemPath, file, WorkspaceLocalTOMLConfigName)
+		}
+		ref, err := packsrc.ParseStandaloneLocalPackReference(rest, standaloneLocal, itemPath)
+		if err != nil {
+			return PackEntry{}, fmt.Sprintf("%s (%s): %v", itemPath, file, err)
+		}
+		return PackEntry{
+			Subdir:         ref.Subdir,
+			Skills:         ref.Skills,
+			Source:         ref.Source,
+			Name:           ref.Name,
+			SourceID:       ref.SourceID,
+			LocalPath:      ref.LocalPath,
+			Namespace:      ref.Namespace,
+			NamespaceOwner: ref.NamespaceOwner,
+			Landing:        ref.Landing,
+			WorkspaceFile:  file,
+			ConfigOrigin:   itemPath + " (" + file + ")",
+		}, ""
 	}
 	shipped := map[string]bool{}
 	for _, n := range embeddedNames {

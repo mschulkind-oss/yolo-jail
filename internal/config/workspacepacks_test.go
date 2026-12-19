@@ -367,3 +367,68 @@ func TestWorkspaceGitPackLocalAdmissionAndRefusal(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkspaceStandaloneLocalPackAdmissionAndRefusal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("YOLO_VERSION", "")
+	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), "")
+
+	t.Run("admits jail-only standalone local pack in yolo-jail.local.toml", func(t *testing.T) {
+		ws := t.TempDir()
+		localPack := t.TempDir()
+		write(t, filepath.Join(localPack, "pack.toml"), "name = \"tillr-charters\"\n")
+		write(t, filepath.Join(ws, WorkspaceLocalTOMLConfigName),
+			"packs = [{ local = "+fmt.Sprintf("%q", localPack)+" }]\n")
+
+		entries, ev, err := LoadEffectivePacks(ws, nil)
+		if err != nil {
+			t.Fatalf("LoadEffectivePacks: %v", err)
+		}
+		if len(ev.StructuralErrors) != 0 {
+			t.Fatalf("unexpected structural errors: %v", ev.StructuralErrors)
+		}
+		admitted := ev.AdmittedEntries()
+		if len(admitted) != 1 || admitted[0].LocalPath != localPack || admitted[0].WorkspaceFile != WorkspaceLocalTOMLConfigName {
+			t.Fatalf("admitted = %+v, want LocalPath=%s WorkspaceFile=%s", admitted, localPack, WorkspaceLocalTOMLConfigName)
+		}
+		if len(entries) == 0 || entries[0].WorkspaceFile != WorkspaceLocalTOMLConfigName {
+			t.Fatalf("expected admitted entry with WorkspaceFile set, got %+v", entries)
+		}
+	})
+
+	t.Run("refuses standalone local pack with machine-scope state in yolo-jail.local.toml", func(t *testing.T) {
+		ws := t.TempDir()
+		localPack := t.TempDir()
+		write(t, filepath.Join(localPack, "pack.toml"),
+			"name = \"bad-local\"\n\n[[state]]\nat = \".bad-shared\"\nbecause = \"shared across workspaces\"\nscope = \"machine\"\n")
+		write(t, filepath.Join(ws, WorkspaceLocalTOMLConfigName),
+			"packs = [{ local = "+fmt.Sprintf("%q", localPack)+" }]\n")
+
+		_, ev, err := LoadEffectivePacks(ws, nil)
+		if err != nil {
+			t.Fatalf("LoadEffectivePacks: %v", err)
+		}
+		refused := outcomesByStatus(ev, WorkspacePackRefused)
+		if len(ev.AdmittedEntries()) != 0 || len(refused) != 1 {
+			t.Fatalf("expected WorkspacePackRefused, got admitted=%+v outcomes=%+v", ev.AdmittedEntries(), ev.Outcomes)
+		}
+	})
+
+	t.Run("rejects standalone local pack in shared yolo-jail.toml", func(t *testing.T) {
+		ws := t.TempDir()
+		localPack := t.TempDir()
+		write(t, filepath.Join(localPack, "pack.toml"), "name = \"tillr-charters\"\n")
+		write(t, filepath.Join(ws, paths.WorkspaceConfigTOMLName),
+			"packs = [{ local = "+fmt.Sprintf("%q", localPack)+" }]\n")
+
+		_, ev, err := LoadEffectivePacks(ws, nil)
+		if err != nil {
+			t.Fatalf("LoadEffectivePacks: %v", err)
+		}
+		if len(ev.AdmittedEntries()) != 0 || len(ev.StructuralErrors) == 0 || !strings.Contains(ev.StructuralErrors[0], "--project-local") {
+			t.Fatalf("expected structural error pointing to --project-local, got admitted=%+v errs=%v", ev.AdmittedEntries(), ev.StructuralErrors)
+		}
+	})
+}
