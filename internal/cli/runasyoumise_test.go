@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -26,13 +27,16 @@ func TestRunAsYouMiseStoreForGatesOnMacRunAsYou(t *testing.T) {
 
 // The front doors must hand the run-as-you store to prune and stores.
 func TestFrontDoorsWireTheRunAsYouMiseStore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	old := runAsYouMiseStore
 	t.Cleanup(func() { runAsYouMiseStore = old })
 	runAsYouMiseStore = func() string { return "/ras/mise" }
 	if got := pruneOptions([]string{"prune"}).MiseStore(); got != "/ras/mise" {
 		t.Errorf("pruneOptions MiseStore = %q", got)
 	}
-	opts, _ := storesOptions([]string{"stores"}, nil)
+	opts, _ := storesOptions([]string{"stores"}, io.Discard)
 	if got := opts.RunAsYouMiseStore(); got != "/ras/mise" {
 		t.Errorf("storesOptions RunAsYouMiseStore = %q", got)
 	}

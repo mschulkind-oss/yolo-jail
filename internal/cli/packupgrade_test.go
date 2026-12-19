@@ -344,6 +344,9 @@ func TestPackUpgradeHostSetupRefusals(t *testing.T) {
 }
 
 func TestPackUpgradeDaemonAndClientRoundTrip(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	shortDir, err := os.MkdirTemp(testtmp.ShortDir(), "pkup-*")
 	if err != nil {
 		t.Fatal(err)
