@@ -20,30 +20,12 @@ const CachedGoodEnv = patchrecovery.UseCachedGoodEnv
 // warning line, never a refusal, as for every hatch: one left in a shell profile must not stop a
 // workspace that does not select the pack it names.
 func (o *Options) selectCachedGood(rt string) bool {
+	if !o.validateCachedGood(rt) {
+		return false
+	}
 	selector := strings.TrimSpace(o.Getenv(CachedGoodEnv))
 	if selector == "" {
 		return true
-	}
-	if o.Update {
-		o.pr(o.Stderr).print("--update cannot combine with historical cached-good recovery — drop --update for this recovery launch, or unset " + CachedGoodEnv + " and retry fresh preparation")
-		return false
-	}
-	refuse := func(why string) bool {
-		o.pr(o.Stderr).printf("[bold red]Refusing cached-good recovery: %s.[/bold red]", richtext.Escape(why))
-		return false
-	}
-	if o.inJail() || config.InJail() {
-		return refuse("it applies only to a fresh host-to-container launch")
-	}
-	// ON macos-user a fork's or an extension's cached good build is its darwin good build, which the
-	// tree act and the fork act each read for the request's platform (TreeBuildRequest.Platform,
-	// ForkBuildRequest.Platform; docs/reference/patched-forks.md PF-D97): selected here exactly as on
-	// a container backend.
-	if o.CapturesDir() == "" {
-		return refuse("this launch has no host capture store to deliver from")
-	}
-	if why := o.roBindsUnsupported(rt); why != "" {
-		return refuse("this runtime cannot mount the capture store read-only: " + why)
 	}
 	scope := patchrecovery.Parse(selector)
 	scope.Env = CachedGoodEnv
@@ -74,6 +56,36 @@ func (o *Options) selectCachedGood(rt string) bool {
 	}
 	o.cachedGoodOwner = strings.Join(append(append([]string(nil), forks...), trees...), ",")
 	o.cachedGoodForks, o.cachedGoodTrees = forks, trees
+	return true
+}
+
+// validateCachedGood is the config/runtime-only refusal half, before any early prompt.
+func (o *Options) validateCachedGood(rt string) bool {
+	selector := strings.TrimSpace(o.Getenv(CachedGoodEnv))
+	if selector == "" {
+		return true
+	}
+	if o.Update {
+		o.pr(o.Stderr).print("--update cannot combine with historical cached-good recovery — drop --update for this recovery launch, or unset " + CachedGoodEnv + " and retry fresh preparation")
+		return false
+	}
+	refuse := func(why string) bool {
+		o.pr(o.Stderr).printf("[bold red]Refusing cached-good recovery: %s.[/bold red]", richtext.Escape(why))
+		return false
+	}
+	if o.inJail() || config.InJail() {
+		return refuse("it applies only to a fresh host-to-container launch")
+	}
+	// ON macos-user a fork's or an extension's cached good build is its darwin good build, which the
+	// tree act and the fork act each read for the request's platform (TreeBuildRequest.Platform,
+	// ForkBuildRequest.Platform; docs/reference/patched-forks.md PF-D97): selected here exactly as on
+	// a container backend.
+	if o.CapturesDir() == "" {
+		return refuse("this launch has no host capture store to deliver from")
+	}
+	if why := o.roBindsUnsupported(rt); why != "" {
+		return refuse("this runtime cannot mount the capture store read-only: " + why)
+	}
 	return true
 }
 

@@ -283,7 +283,7 @@ func TestTheHerdrPaneIsRegisteredOnlyUnderASignalArm(t *testing.T) {
 	releasedBeforeEachDisarm("attachExisting", attach, first(attach, "attachSignalArm"))
 
 	run := callsOf(funcDecl(t, "run.go", "Run"))
-	ordered("Run", run, "checkConfigChanges", "registerHerdrAgent", "MacosUserRun")
+	ordered("Run", run, "recordEarlyConfigApproval", "registerHerdrAgent", "MacosUserRun")
 	slot, deferred := false, false
 	ast.Inspect(funcDecl(t, "run.go", "Run"), func(n ast.Node) bool {
 		switch s := n.(type) {

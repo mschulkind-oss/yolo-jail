@@ -522,6 +522,28 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 			}
 		}
 	}
+	if err := o.validatePackDeclarations(loaded, skillDirs, quiet); err != nil {
+		return nil, nil, nil, err
+	}
+
+	jailcontent.SetPackSkillDirs(skillDirs)
+	// Record the pack-contributed loophole modules for every host-side consumer, with
+	// each one's origin gate already evaluated. THE convergence point
+	// (docs/reference/loophole-system.md#selection-and-discovery): the seven discovery surfaces used to
+	// assemble seven independent DiscoverOptions, and two of them execute host code.
+	// Sequencing is already right — stagePacks runs above the backend dispatch, well
+	// before assembleRunCmd and startLoopholes.
+	loopholes.SetPackModules(packLoopholeModules(loaded))
+	// And the supersession claims, from the same staged set and for the same reason: a
+	// capability a selected pack says needs no doing is a fact about THIS launch, so it
+	// has to come from what actually staged rather than from what config named.
+	loopholes.SetPackSupersessions(packSupersessions(loaded))
+	return loaded, briefings, meta, nil
+}
+
+// validatePackDeclarations is shared by the cached pre-approval view and actual staging.
+// quiet suppresses disclosures, not refusals; validation creates no launch artifacts.
+func (o *Options) validatePackDeclarations(loaded []*packload.Pack, skillDirs []jailcontent.PackSkillSource, quiet bool) error {
 	// THERE USED TO BE A CONSENT PRE-FLIGHT HERE, ahead of the mechanical ones below: every
 	// claim a pack made that yolo understood and declined, folded into one fatal
 	// (refusedLaunchError, OQ-TP6). OQ-TP9 deleted the gate that produced those refusals, so
@@ -539,14 +561,14 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// other's. Silently mounting whichever podman happened to accept is not an option
 	// this file offers anywhere else.
 	if conflicts := packDestConflicts(loaded, packdecl.KindFiles); len(conflicts) > 0 {
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
 	}
 	// The OTHER files conflict, which podman cannot see: a `files` tree mounted :ro over a
 	// directory an agent's config surface must be written into. Not a duplicate destination
 	// (the paths differ), so the check above misses it; it surfaces as an A12 boot refusal
 	// naming the surface rather than the claim that shadowed it.
 	if shadowed := packFilesShadowedSurfaces(loaded); len(shadowed) > 0 {
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(shadowed, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(shadowed, "\npacks: "))
 	}
 	// The same pre-flight for a config surface IDENTITY claimed twice — the one collision in
 	// this cluster that no runtime error would ever announce. `files` at least ends in a
@@ -565,7 +587,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 			msgs = append(msgs, fmt.Sprintf("two packs write the same settings file, %s (%s). %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	// The FOURTH bespoke pre-flight: a loophole NAME claimed twice, or claimed against a
 	// name yolo reserves (docs/reference/loophole-system.md#the-loophole-contribution-kind).
@@ -593,7 +615,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// channel, and internal/loopholes/resolver.go states the invariant every caller relies
 	// on ("Discovery never errors … so ok is always true"). The pre-flight is the home.
 	if conflicts := PackLoopholeNameConflicts(packLoopholeDecls(loaded)); len(conflicts) > 0 {
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
 	}
 
 	// THE FIFTH bespoke pre-flight: a profile selector keyed to a CLI name no pack
@@ -612,7 +634,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// universe is knowable. FATAL, like the four above, for the same reason they are:
 	// a silently inert selector is indistinguishable from a working one.
 	if err := o.checkProfileTargets(); err != nil {
-		return nil, nil, nil, err
+		return err
 	}
 
 	// THE SIXTH bespoke pre-flight: a provider NAME shipped by two declarations
@@ -624,7 +646,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// same collision through packload.Collisions' exclusive loop (the claim target is the
 	// bare name); the loop is not consulted at launch, which is why this is its own pass.
 	if conflicts := packProviderNameConflicts(loaded); len(conflicts) > 0 {
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(conflicts, "\npacks: "))
 	}
 
 	// THE SEVENTH bespoke pre-flight: an AGENT NAME claimed by two packs
@@ -651,7 +673,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 			msgs = append(msgs, fmt.Sprintf("program %s provided by %s — %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	// And the satisfied needs, by name (OQ-PS5): a recipe-less `program` one selected pack
 	// declares and another provides. Said on every launch that has one, so where a program
@@ -665,18 +687,18 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 			msgs = append(msgs, fmt.Sprintf("agent name %s claimed by %s — %s",
 				c.Target, strings.Join(c.Packs, ", "), c.Reason))
 		}
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	if mismatches := packload.CheckSlotTargets(loaded).AcceptsMismatches; len(mismatches) > 0 {
 		var msgs []string
 		for _, m := range mismatches {
 			msgs = append(msgs, m.Message())
 		}
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(msgs, "\npacks: "))
 	}
 	// Two entries given one namespace or one landing (docs/reference/pack-system.md#pack-name-clashes).
 	if cols := packload.NameCollisions(loaded); len(cols) > 0 {
-		return nil, nil, nil, fmt.Errorf("packs: %s", strings.Join(cols, "\npacks: "))
+		return fmt.Errorf("packs: %s", strings.Join(cols, "\npacks: "))
 	}
 	// A converted config whose entries now get a default namespace: say which skills it renames.
 	// A disclosure, so it is printed on every launch it applies to (OQ-RO3).
@@ -688,7 +710,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	}
 	// Beside it, a SKILL name two packs ship to one destination (OQ-NC11, jailskills.go).
 	if err := checkSkillCollisions(skillDirs, loaded); err != nil {
-		return nil, nil, nil, err
+		return err
 	}
 
 	// An `agents` selector naming an agent this jail does not HAVE is SKIPPED, never refused
@@ -718,12 +740,12 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// sentence to stderr, so a later refusal would print the finding twice.
 	if !narrowed {
 		if err := o.refuseUnmatchedSupersessions(loaded); err != nil {
-			return nil, nil, nil, err
+			return err
 		}
 		// THE NINTH: a via profile its service will serve no route for (checkViaRoutes). After
 		// the closure, because the via's service pack is what makes the agent's via URL real.
 		if err := o.checkViaRoutes(loaded); err != nil {
-			return nil, nil, nil, err
+			return err
 		}
 		// And R1 itself, the half that is REPORTED: every name here is now known to be owned by
 		// a selected pack, so an addressed contribution that still reaches no destination of
@@ -734,19 +756,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 		}
 	}
 
-	jailcontent.SetPackSkillDirs(skillDirs)
-	// Record the pack-contributed loophole modules for every host-side consumer, with
-	// each one's origin gate already evaluated. THE convergence point
-	// (docs/reference/loophole-system.md#selection-and-discovery): the seven discovery surfaces used to
-	// assemble seven independent DiscoverOptions, and two of them execute host code.
-	// Sequencing is already right — stagePacks runs above the backend dispatch, well
-	// before assembleRunCmd and startLoopholes.
-	loopholes.SetPackModules(packLoopholeModules(loaded))
-	// And the supersession claims, from the same staged set and for the same reason: a
-	// capability a selected pack says needs no doing is a fact about THIS launch, so it
-	// has to come from what actually staged rather than from what config named.
-	loopholes.SetPackSupersessions(packSupersessions(loaded))
-	return loaded, briefings, meta, nil
+	return nil
 }
 
 // checkProfileTargets refuses an EXPLICIT profile selector — `-p <cli>=<name>` — keyed to

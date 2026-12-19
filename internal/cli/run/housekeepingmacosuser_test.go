@@ -409,7 +409,7 @@ func TestMacosUserOfferSitsBetweenTheApprovalAndTheLaunchLock(t *testing.T) {
 		}
 		return at
 	}
-	approval, offer, lock := pos("checkConfigChanges"), pos("maybeOfferReclaim"), pos("holdLaunchLock")
+	approval, offer, lock := pos("recordEarlyConfigApproval"), pos("maybeOfferReclaim"), pos("holdLaunchLock")
 	if !(approval < offer && offer < lock) {
 		t.Errorf("the macos-user arm offers the cache at %d, want after the approval (%d) and "+
 			"before the launch lock (%d)", offer, approval, lock)

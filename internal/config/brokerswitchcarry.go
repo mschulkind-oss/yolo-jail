@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/pytext"
 )
@@ -109,4 +110,35 @@ func carryStaleBrokerSwitch(name string, broker loopholedecl.Brokered, workspace
 	}
 	carriedBrokerSwitchNotes.Store(memo, note)
 	return note
+}
+
+// AfterBrokerSwitchCarry normalizes a loaded config for a TOCTOU comparison after validation
+// removed a legacy per-workspace broker switch. Only switches this process actually migrated
+// are omitted; all other values, including workspace edits, still participate in the comparison.
+func AfterBrokerSwitchCarry(workspace string, cfg *jsonx.OrderedMap) *jsonx.OrderedMap {
+	out := jsonx.DeepCopyMap(cfg)
+	if out == nil {
+		return nil
+	}
+	block, _ := asMap(getOr(out, "loopholes", nil))
+	if block == nil {
+		return out
+	}
+	for _, name := range block.Keys() {
+		if _, carried := carriedBrokerSwitchNotes.Load(WorkspaceFilePath(workspace) + "\x00" + name); !carried {
+			continue
+		}
+		spec, _ := asMap(getOr(block, name, nil))
+		if spec == nil {
+			continue
+		}
+		spec.Delete("enabled")
+		if spec.Len() == 0 {
+			block.Delete(name)
+		}
+	}
+	if block.Len() == 0 {
+		out.Delete("loopholes")
+	}
+	return out
 }

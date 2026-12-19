@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -48,5 +49,43 @@ func TestComposeWithWorkspaceReadIsLoadConfig(t *testing.T) {
 	}
 	if s, _ := jsonx.DumpsSnapshot(c); s == a {
 		t.Error("a different workspace read composed to the same config")
+	}
+}
+
+func TestComposeWithWorkspaceReadPreservesTrialAndImportedLayers(t *testing.T) {
+	for _, trialMode := range []bool{false, true} {
+		t.Run(map[bool]string{false: "imported", true: "trial"}[trialMode], func(t *testing.T) {
+			ws := t.TempDir()
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("YOLO_USER_LAYER", "")
+			mustWrite(t, filepath.Join(home, ".config", "yolo-jail", "config.toml"), "packs = []\n")
+			mustWrite(t, filepath.Join(ws, "yolo-jail.toml"), "install.nix = ['jq']\n")
+			body := []byte(fmt.Sprintf("workspace = %q\npacks = ['codex']\n[imported]\ntool = 'test'\nversion = '1'\ndate = '2026-12-18'\n", ws))
+			var trial *TrialLayer
+			if trialMode {
+				trial = &TrialLayer{Workspace: ws, TOML: body, Tool: "test"}
+			} else {
+				mustWrite(t, ImportedFilePath(ws), string(body))
+			}
+			loaded, _, err := LoadConfigWithSourcesAndTrial(ws, true, func(string) {}, trial)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := ReadWorkspaceForGate(ws)
+			if err != nil {
+				t.Fatal(err)
+			}
+			composed, err := ComposeWithWorkspaceReadAndTrial(ws, read.Config, trial)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, _ := jsonx.DumpsSnapshot(loaded)
+			b, _ := jsonx.DumpsSnapshot(composed)
+			if a != b {
+				t.Fatalf("recomposed %s want %s", b, a)
+			}
+		})
 	}
 }

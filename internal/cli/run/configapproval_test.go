@@ -222,7 +222,7 @@ func TestAcceptConfigChangesFlagLetsANonInteractiveLaunchThrough(t *testing.T) {
 // leave the jail a copy of exactly the thing the refusal exists to withhold.
 func TestFreshLaunchCallsTheConfigArtifactWriter(t *testing.T) {
 	const (
-		approvalGate = "checkConfigChanges"
+		approvalGate = "recordEarlyConfigApproval"
 		writer       = "writeLaunchConfigArtifacts"
 	)
 	fn := methodDecl(t, "run.go", "runContainer")
@@ -292,7 +292,7 @@ func TestFreshLaunchCallsTheConfigArtifactWriter(t *testing.T) {
 // spelling (any `if` whose condition mentions the call, any body that returns), so a
 // refactor that keeps the gate keeps the test.
 func TestFreshLaunchENFORCESTheApprovalGate(t *testing.T) {
-	const approvalGate = "checkConfigChanges"
+	const approvalGate = "recordEarlyConfigApproval"
 	fn := methodDecl(t, "run.go", "runContainer")
 
 	enforced := false

@@ -111,3 +111,41 @@ func TestAStaleBrokerSwitchIsRemovedAndKeepsItsReadGrant(t *testing.T) {
 		})
 	}
 }
+
+func TestAfterBrokerSwitchCarryNormalizesOnlyTheMigratedWorkspaceSwitch(t *testing.T) {
+	_, _, ws := workspaceFileHome(t, "app")
+	if _, err := SetWorkspaceLoophole(ws, "github-broker", true); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(ws, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := fakeResolver{"github-broker": {Name: "github-broker", HasHostDaemon: true, Brokered: &loopholedecl.Brokered{Source: "github", RemoteHost: "github.com", ReadCapability: "read"}}}
+	if errs, _ := ValidateConfig(cfg, ws, resolver); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	read, err := ReadWorkspaceForGate(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recomposed, err := ComposeWithWorkspaceRead(ws, read.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := SnapshotJSON(recomposed)
+	got, _ := SnapshotJSON(AfterBrokerSwitchCarry(ws, cfg))
+	if got != want {
+		t.Fatalf("normalization: got %s want %s", got, want)
+	}
+	other, _ := SnapshotJSON(AfterBrokerSwitchCarry(t.TempDir(), cfg))
+	original, _ := SnapshotJSON(cfg)
+	if other != original || original == got {
+		t.Fatal("normalization mutated its input or leaked to another workspace")
+	}
+	cfg.Set("packages", []any{"must-not-be-ignored"})
+	changed, _ := SnapshotJSON(AfterBrokerSwitchCarry(ws, cfg))
+	if changed == got {
+		t.Fatal("normalization hid a non-switch config change")
+	}
+}

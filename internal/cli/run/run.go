@@ -516,6 +516,10 @@ func Run(opts Options) (rc int) {
 	if !o.DryRun {
 		o.waitForConcurrentLaunch(cname)
 	}
+	earlyReady, earlyOK := o.beginEarlyConfigApproval(cfg, rt, cname)
+	if !earlyOK {
+		return 1
+	}
 	var staged stagedPacks
 	if fastStaged, diff, ok := o.tryFastWarmAttachPacks(cname, rt); ok {
 		staged = fastStaged
@@ -523,11 +527,16 @@ func Run(opts Options) (rc int) {
 		o.fastAttachDiff = diff
 	} else {
 		o.refreshPacks()
+		if !earlyReady {
+			if _, ok := o.beginEarlyConfigApproval(cfg, rt, cname); !ok {
+				return 1
+			}
+		}
 		stagedOK := o.withPhaseSpan("launch.stage_packs", "Staging packs", func(sp *perf.Span) bool {
 			o.fastPath.reset()
 			defer func() { sp.EndWith(fastpathAttr(o.stageFastPathOutcome())) }()
 			var ok bool
-			if rt == "macos-user" || o.NeverAttach {
+			if rt == "macos-user" || o.NeverAttach || o.earlyApproval != nil {
 				staged, ok = o.stageRunPacks(cname)
 			} else {
 				staged, ok = o.resolveRunPacks(cname)
@@ -538,15 +547,6 @@ func Run(opts Options) (rc int) {
 			return 1
 		}
 	}
-	staged.hostImportExclusions = selectedHostImportExclusions(hostImportExclusions, staged.packs)
-	// THE repo_instructions MODE, resolved once and handed to every staged pack, above the dispatch so
-	// the argv rewrite below and both arms read one selection (repoinstructions.go).
-	pinsSp := o.Perf.Span("launch.prepare_pack_pins")
-	if !o.applyRepoInstructions(cfg, rt, staged.packs) {
-		pinsSp.End()
-		return 1
-	}
-	o.launchMCPSelection = o.snapshotLaunchMCPSelection(cfg, rt)
 	// THE LAUNCH GUARD (launchguard.go, JL-D75), from the moment there is a pack tree to lose: a
 	// signal before the keeper's spawn ends the launch through it, which discards what no container
 	// holds and gives the terminal back, where the default action ran no cleanup at all. The
@@ -556,8 +556,20 @@ func Run(opts Options) (rc int) {
 		o.armLaunchGuard(cname, rt)
 		defer o.endLaunchGuard()
 	}
-	// This launch's pack tree goes at return unless a started container holds it (packtree.go).
+	// Register cleanup before a post-stage refusal or remote-delta question can return.
 	defer o.discardUnheldPackTree(cname)
+	if !o.recheckEarlyConfigApproval(cfg, rt, staged.packs) {
+		return 1
+	}
+	staged.hostImportExclusions = selectedHostImportExclusions(hostImportExclusions, staged.packs)
+	// THE repo_instructions MODE, resolved once and handed to every staged pack, above the dispatch so
+	// the argv rewrite below and both arms read one selection (repoinstructions.go).
+	pinsSp := o.Perf.Span("launch.prepare_pack_pins")
+	if !o.applyRepoInstructions(cfg, rt, staged.packs) {
+		pinsSp.End()
+		return 1
+	}
+	o.launchMCPSelection = o.snapshotLaunchMCPSelection(cfg, rt)
 	// And so does the --with-credentials grant file it staged (jailgrant.go, ES-D37).
 	defer o.discardUnheldJailGrant(cname, rt)
 
@@ -763,6 +775,9 @@ func Run(opts Options) (rc int) {
 		// backend cannot deliver refuses here, before anything else is asked. Read from the USER
 		// config alone (config.LoadCacheRelocations) — never cfg, the merged config, whose
 		// workspace half the agent can write — and none under the seal.
+		if !o.DryRun && !o.recordEarlyConfigApproval(cfg, rt, cname, staged.packs) {
+			return 1
+		}
 		cacheRelocs, ok := o.planMacosUserCacheRelocations(ctxLinks)
 		if !ok {
 			return 1
@@ -779,29 +794,6 @@ func Run(opts Options) (rc int) {
 			agentArgv = []string{"/bin/zsh", "-l"}
 		}
 		var homeOverlay macosuser.HomeOverlay
-		// CONFIG-CHANGE APPROVAL, on this arm too (docs/reference/config-safety.md:
-		// "Every config change requires explicit approval"). The gate used to live
-		// only inside runContainer, several lines below the return above — the same
-		// shape of omission pack staging had before B-0, and with the same signature:
-		// nothing failed, the backend simply launched a config no human had seen. It
-		// is not a container-only concern. macos-user reads `security.blocked_tools`,
-		// `mcp_servers`, `lsp_servers` and `packages` off the very config an agent can
-		// edit in the workspace, and `mcp_servers` in particular is a command line the
-		// agent's own MCP client executes — so the ONE backend with no container around
-		// it was the one accepting those edits unprompted.
-		//
-		// Placed here rather than hoisted above the dispatch because the container arm
-		// gates the FRESH-LAUNCH path only: attaching to a running jail deliberately
-		// skips the check (the container was already started with its config). This
-		// backend has no attach — every macos-user invocation is a fresh sandbox — so
-		// the arm's own call site is where the two backends agree.
-		//
-		// --dry-run is exempt: it prints the plan and launches nothing, so there is no
-		// change to approve, and refusing a plan render would only hide the diff a user
-		// is asking to inspect.
-		if !o.DryRun && !o.checkConfigChanges(cfg, rt) {
-			return 1
-		}
 		if !o.DryRun {
 			// Every native sandbox invocation is a fresh launch: the branch is committed here,
 			// after the config approval and before the payload it approved is prepared.
@@ -2168,6 +2160,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			existingCID = cid
 		}
 
+		if existingCID != "" && o.earlyApproval != nil {
+			o.pr(o.Stderr).print("[bold red]A jail started after the early config approval. Nothing was recorded.[/bold red] Run `yolo` again to attach.")
+			return 1
+		}
 		if existingCID != "" {
 			if o.TrialLayer != nil {
 				out.printf("[bold red]Refusing trial launch: a jail (%s) is already running for this workspace.[/bold red]", cname)
@@ -2242,15 +2238,17 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// THE PROMPT IS UNLOCKED (LA-D3): the launch lock is given up for the y/N and taken back after
 	// it, and the jail and its keeper are probed again under it (freshLaunchAfterPrompt).
 	o.promptGuard = o.freshLaunchPromptGuard(cname)
-	o.approvalAsked = false
-	if !o.checkConfigChanges(cfg, rt) {
+	if o.earlyApproval == nil {
+		o.approvalAsked = false
+	}
+	if !o.recordEarlyConfigApproval(cfg, rt, cname, loadedPacks) {
 		o.promptGuard = nil
 		cfgCheckSp.End()
 		return 1
 	}
 	o.promptGuard = nil
 	// Only a launch that asked has given the lock up: a quiet one re-checks nothing.
-	if o.approvalAsked && !o.freshLaunchAfterPrompt(cfg, rt, cname) {
+	if o.earlyApproval == nil && o.approvalAsked && !o.freshLaunchAfterPrompt(cfg, rt, cname) {
 		cfgCheckSp.End()
 		return 1
 	}

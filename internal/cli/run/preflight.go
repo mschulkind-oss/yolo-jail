@@ -501,7 +501,9 @@ func (o *Options) checkConfigChanges(merged *jsonx.OrderedMap, rt string) bool {
 		return false
 	}
 	// The gate passed, so the ceiling lines the migration offer's conversion wrote stand.
-	o.unapprovedCeiling = nil
+	if o.earlyApproval == nil {
+		o.unapprovedCeiling = nil
+	}
 	return true
 }
 
@@ -590,8 +592,24 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 		}
 	}
 	interactive := o.IsTTYStdin() && (o.IsTTYStderr() || (h != nil && h.apply))
-	ok, approved, approvedMounts, err := config.ApproveWorkspaceRead(o.Workspace, read, scope,
-		interactive, o.AcceptConfigChanges, pr)
+	var ok bool
+	var approved map[string][]config.ScopeRepo
+	var approvedMounts []config.WorkspaceMount
+	if o.earlyApproval != nil {
+		if !o.gateReadIsLoaded(merged, read) {
+			o.printEarlyConfigDrift()
+			return false
+		}
+		var pending *config.WorkspaceApproval
+		ok, approved, approvedMounts, pending, err = config.PrepareWorkspaceApproval(o.Workspace, read, scope,
+			interactive, o.AcceptConfigChanges, pr, o.earlyApproval.pending)
+		if ok && err == nil {
+			o.earlyApproval.pending = pending
+		}
+	} else {
+		ok, approved, approvedMounts, err = config.ApproveWorkspaceRead(o.Workspace, read, scope,
+			interactive, o.AcceptConfigChanges, pr)
+	}
 	o.workspaceMounts = nil
 	if ok && err == nil {
 		if !pr.shown && !o.inContainer() {

@@ -443,11 +443,11 @@ func (o *Options) gateReadIsLoaded(cfg *jsonx.OrderedMap, read *config.Workspace
 	if cfg == nil || read == nil {
 		return false
 	}
-	composed, err := config.ComposeWithWorkspaceRead(o.Workspace, read.Config)
+	composed, err := config.ComposeWithWorkspaceReadAndTrial(o.Workspace, read.Config, o.TrialLayer)
 	if err != nil {
 		return false
 	}
-	a, err1 := jsonx.DumpsSnapshot(cfg)
+	a, err1 := jsonx.DumpsSnapshot(config.AfterBrokerSwitchCarry(o.Workspace, cfg))
 	b, err2 := jsonx.DumpsSnapshot(composed)
 	return err1 == nil && err2 == nil && a == b
 }
@@ -903,7 +903,11 @@ func (o *Options) freshLaunchAfterPrompt(cfg *jsonx.OrderedMap, rt, cname string
 	}
 	if cid != "" || probeKeeper(cname) != keeperGone {
 		o.pr(o.Stderr).print("[bold red]Refusing to launch: a jail for this workspace started while yolo was waiting for approval.[/bold red]")
-		o.pr(o.Stderr).print("[dim]The approval is recorded. Run `yolo` again to attach to that jail with it.[/dim]")
+		if o.earlyApproval != nil {
+			o.pr(o.Stderr).print("[dim]Nothing was recorded. Run `yolo` again to attach and review its pending config.[/dim]")
+		} else {
+			o.pr(o.Stderr).print("[dim]The approval is recorded. Run `yolo` again to attach to that jail with it.[/dim]")
+		}
 		return false
 	}
 	return true

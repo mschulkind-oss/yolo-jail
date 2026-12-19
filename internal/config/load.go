@@ -792,12 +792,31 @@ func LoadConfigWithoutWorkspaceFileWithSources(workspace string, strict bool, wa
 // LoadConfig composes them. A caller that loaded the config once and had the gate read it again
 // compares the two to know the gate approved the config it is about to act on.
 func ComposeWithWorkspaceRead(workspace string, wsCfg *jsonx.OrderedMap) (*jsonx.OrderedMap, error) {
+	return ComposeWithWorkspaceReadAndTrial(workspace, wsCfg, nil)
+}
+
+// ComposeWithWorkspaceReadAndTrial preserves the launch's imported/trial user layer while
+// composing the gate's already-read workspace values. It performs no second workspace read.
+func ComposeWithWorkspaceReadAndTrial(workspace string, wsCfg *jsonx.OrderedMap, trial *TrialLayer) (*jsonx.OrderedMap, error) {
+	workspace = workspaceOrCwd(workspace)
 	if wsCfg == nil {
 		wsCfg = jsonx.NewOrderedMap()
 	}
-	m, _, err := composeAround(workspaceOrCwd(workspace), true, func(string) {}, false, true,
-		func() (*jsonx.OrderedMap, *srcNode, error) { return wsCfg, nil, nil })
-	return m, err
+	user, node, imp, err := loadReadableUserScopeForContextWithInputUse(paths.UserConfigPath(), workspace, trial, true, func(string) {}, false, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	merged, mergedNode := mergeReadableConfigCrossScope(user, wsCfg, node, nil, nil, false)
+	keepUserOffSwitchesOff(merged, mergedNode, user, node)
+	merged, mergedNode, err = lowerReadableCallRoots(merged, mergedNode)
+	if err != nil {
+		return nil, err
+	}
+	merged, mergedNode = applyWorkspaceFile(merged, mergedNode, workspace, false)
+	if imp != nil && len(imp.RequiredLocks) > 0 {
+		merged, _ = applyRequiredSourceLocksNode(merged, mergedNode, imp.RequiredLocks, imp)
+	}
+	return merged, nil
 }
 
 // composeAround assembles the config, with the workspace half from loadWS: the user scope

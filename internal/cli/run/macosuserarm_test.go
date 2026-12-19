@@ -520,7 +520,7 @@ func TestRunInstallsTheMacosUserArmAndAsksItBeforeTheDispatch(t *testing.T) {
 		}
 		return true
 	})
-	order := []string{"checkConfigChanges", "armMacosUser", "emitTimingReport", "startLoopholesDisclosed",
+	order := []string{"recordEarlyConfigApproval", "armMacosUser", "emitTimingReport", "startLoopholesDisclosed",
 		"Ending", "MacosUserRun"}
 	last := token.NoPos
 	for _, name := range order {

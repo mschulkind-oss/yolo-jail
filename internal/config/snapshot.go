@@ -482,6 +482,24 @@ func ApproveConfigAndScope(workspace string, config *jsonx.OrderedMap, scope *Sc
 // in place of resolving them again.
 func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved map[string]string, scope *ScopeCheck,
 	isTTY, acceptNonInteractive bool, prompter ChangePrompter) (bool, map[string][]ScopeRepo, error) {
+	return prepareConfigAndScope(workspace, config, resolved, scope, isTTY, acceptNonInteractive, prompter, nil)
+}
+
+// WorkspaceApproval holds an accepted gate in memory until launch has checked the staged inputs.
+// A second preparation compares against this decision, not the still-unchanged on-disk record.
+type WorkspaceApproval struct {
+	record     func() error
+	configJSON string
+	scope      scopeRecord
+	sources    sourcesRecord
+	grants     loopholeGrantRecord
+}
+
+// Record publishes only a successfully prepared decision. Refused launches never call it.
+func (a *WorkspaceApproval) Record() error { return a.record() }
+
+func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved map[string]string, scope *ScopeCheck,
+	isTTY, acceptNonInteractive bool, prompter ChangePrompter, preparation *approvalPreparation) (bool, map[string][]ScopeRepo, error) {
 	if scope != nil && scope.Fatal != nil {
 		return false, nil, scope.Fatal
 	}
@@ -516,6 +534,11 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 			toLabel = "workspace config"
 		}
 	}
+	if preparation != nil && preparation.previous != nil {
+		oldJSON = preparation.previous.configJSON
+		oldRecordPresent = true
+		configSilent = false
+	}
 	configChanged := oldJSON != currentJSON
 
 	var sc scopeOutcome
@@ -535,11 +558,22 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		priorScope, priorSources = old, oldSources
 		sc = compareScope(scope, old, oldSources)
 	}
+	if preparation != nil && preparation.previous != nil && scope.inPlay() {
+		priorScope, priorSources = preparation.previous.scope, preparation.previous.sources
+		oldScopeJSON, _ = scopeRecordJSON(priorScope)
+		oldSourcesJSON, _ = sourcesRecordJSON(priorSources)
+		sc = compareScope(scope, priorScope, priorSources)
+	}
 	grants, err := readLoopholeGrantsGate(workspace, scope)
 	if err != nil {
 		return false, nil, err
 	}
 
+	if preparation != nil && preparation.previous != nil && scope.grantsInPlay() {
+		grants.out = compareLoopholeGrants(scope, preparation.previous.grants)
+		grants.exists = true
+		grants.oldJSON, _ = loopholeGrantRecordJSON(preparation.previous.grants)
+	}
 	approvalScope := scope
 	if scope.inPlay() && (configChanged || sc.changed || grants.out.changed) {
 		approvalScope = policyApprovalCheck(scope)
@@ -558,10 +592,22 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		if err := writeSnapshot(snapshotPath, currentJSON); err != nil {
 			return err
 		}
+		return nil
+	}
+	if preparation != nil {
+		preparation.next = &WorkspaceApproval{record: recordAll, configJSON: currentJSON,
+			scope: sc.next, sources: sc.nextSources, grants: grants.out.next}
+		recordAll = func() error {
+			if scope.inPlay() {
+				sc.publishPolicyApproval(approvalScope)
+			}
+			return nil
+		}
+	}
+	publish := func() {
 		if scope != nil && approvalScope != nil {
 			scope.Sources = approvalScope.Sources
 		}
-		return nil
 	}
 
 	if !configChanged && !sc.changed && !grants.out.changed {
@@ -569,23 +615,34 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		// which is the only branch that writes without a human: an empty config's part, an
 		// empty scope's, and the sources of a scope whose repositories are unchanged and come
 		// from remotes alone (scopeBlock's upgrade rule).
-		if configSilent {
-			if err := writeSnapshot(snapshotPath, currentJSON); err != nil {
-				return false, nil, err
-			}
-		}
-		if scope.inPlay() {
-			nextJSON, err1 := scopeRecordJSON(sc.next)
-			nextSourcesJSON, err2 := sourcesRecordJSON(sc.nextSources)
-			if err1 == nil && err2 == nil && (nextJSON != oldScopeJSON || nextSourcesJSON != oldSourcesJSON) {
-				if err := writeScopeRecords(workspace, sc); err != nil {
-					return false, nil, err
+		recordSilent := func() error {
+			if configSilent {
+				if err := writeSnapshot(snapshotPath, currentJSON); err != nil {
+					return err
 				}
 			}
+			if scope.inPlay() {
+				nextJSON, err1 := scopeRecordJSON(sc.next)
+				nextSourcesJSON, err2 := sourcesRecordJSON(sc.nextSources)
+				if err1 == nil && err2 == nil && (nextJSON != oldScopeJSON || nextSourcesJSON != oldSourcesJSON) {
+					if err := writeScopeRecords(workspace, sc); err != nil {
+						return err
+					}
+				}
+			}
+			if err := grants.recordSilently(workspace, scope); err != nil {
+				return err
+			}
+			return nil
 		}
-		if err := grants.recordSilently(workspace, scope); err != nil {
+		if preparation != nil {
+			if preparation.previous == nil {
+				preparation.next.record = recordSilent
+			}
+		} else if err := recordSilent(); err != nil {
 			return false, nil, err
 		}
+		publish()
 		return true, sc.approvedOrNil(scope), nil
 	}
 
@@ -676,6 +733,7 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		if err := recordAll(); err != nil {
 			return false, nil, err
 		}
+		publish()
 		return true, sc.approvedOrNil(scope), nil
 	}
 
@@ -698,7 +756,23 @@ func approveConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	if err := recordAll(); err != nil {
 		return false, nil, err
 	}
+	publish()
 	return true, sc.approvedOrNil(scope), nil
+}
+
+type approvalPreparation struct{ previous, next *WorkspaceApproval }
+
+// PrepareWorkspaceApproval asks without writing any approval part. previous is an earlier
+// decision in this launch, used only when a refreshed remote pack changes the gate inputs.
+func PrepareWorkspaceApproval(workspace string, read *WorkspaceRead, scope *ScopeCheck, isTTY, accept bool,
+	prompter ChangePrompter, previous *WorkspaceApproval) (bool, map[string][]ScopeRepo, []WorkspaceMount, *WorkspaceApproval, error) {
+	prep := &approvalPreparation{previous: previous}
+	mounts := read.Mounts()
+	ok, scopes, err := prepareConfigAndScope(workspace, read.Config, resolvedHosts(mounts), scope, isTTY, accept, prompter, prep)
+	if !ok || err != nil {
+		return ok, scopes, nil, nil, err
+	}
+	return true, scopes, mounts, prep.next, nil
 }
 
 // approvedOrNil is the gate's approved scope, nil when no scope was in play.

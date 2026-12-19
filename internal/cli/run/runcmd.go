@@ -493,6 +493,7 @@ type Options struct {
 	// and, where no gate runs (an attach), only the ones the approval record already holds
 	// (config.ApprovedWorkspaceMounts). configCtxMounts binds each at that destination (WW-P2).
 	workspaceMounts []config.WorkspaceMount
+	earlyApproval   *earlyConfigApproval
 	// repoInstr is this launch's repo_instructions, resolved once above the dispatch
 	// (applyRepoInstructions): the mode, and the replacement text the briefing composes. nil before
 	// that, and for a launch that never ran it (a seal), which both read as keep.

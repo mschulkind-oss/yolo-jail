@@ -53,6 +53,10 @@ const macosRelocationACETimeout = 30 * time.Second
 //
 // UNDER THE SEAL there are none (seal.go): a fork build's cache is its own workspace's.
 func (o *Options) planMacosUserCacheRelocations(links []macosuser.ContextLink) ([]macosuser.CacheRelocation, bool) {
+	return o.planMacosUserCacheRelocationsWithMode(links, !o.DryRun)
+}
+
+func (o *Options) planMacosUserCacheRelocationsWithMode(links []macosuser.ContextLink, materialize bool) ([]macosuser.CacheRelocation, bool) {
 	if o.Sealed {
 		return nil, true
 	}
@@ -97,7 +101,7 @@ func (o *Options) planMacosUserCacheRelocations(links []macosuser.ContextLink) (
 			"`yolo --setup podman-self`, which mounts it instead.")
 		return nil, false
 	}
-	if o.DryRun {
+	if !materialize {
 		return relocs, true
 	}
 	toEnsure := make([]config.CacheRelocation, len(relocs))
