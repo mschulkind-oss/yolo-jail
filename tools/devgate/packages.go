@@ -220,31 +220,43 @@ func runPackagesCmd(args []string, outw, errw io.Writer) int {
 
 func runPackagesRun(root string, args []string, errw io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errw, "usage: devgate packages run [--batch-size N] <command> [args ...] [-- <selected package> ...]")
+		fmt.Fprintln(errw, "usage: devgate packages run [--leak-gate] [--batch-size N] <command> [args ...] [-- <selected package> ...]")
 		return 1
 	}
 	batchSize := 0
-	if args[0] == "--batch-size" {
-		if len(args) < 2 {
-			fmt.Fprintln(errw, "go package selection: --batch-size requires a positive integer")
-			return 1
+	leakGate := false
+	for len(args) > 0 {
+		if args[0] == "--leak-gate" {
+			leakGate = true
+			args = args[1:]
+			continue
 		}
-		n, err := strconv.Atoi(args[1])
-		if err != nil || n < 1 {
-			fmt.Fprintf(errw, "go package selection: invalid --batch-size: %q\n", args[1])
-			return 1
+		var raw string
+		if args[0] == "--batch-size" {
+			if len(args) < 2 {
+				fmt.Fprintln(errw, "go package selection: --batch-size requires a positive integer")
+				return 1
+			}
+			raw = args[1]
+			args = args[2:]
+		} else if strings.HasPrefix(args[0], "--batch-size=") {
+			raw = strings.TrimPrefix(args[0], "--batch-size=")
+			args = args[1:]
+		} else {
+			break
 		}
-		batchSize = n
-		args = args[2:]
-	} else if strings.HasPrefix(args[0], "--batch-size=") {
-		raw := strings.TrimPrefix(args[0], "--batch-size=")
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
 			fmt.Fprintf(errw, "go package selection: invalid --batch-size: %q\n", raw)
 			return 1
 		}
 		batchSize = n
-		args = args[1:]
+	}
+	run := func(argv []string) int {
+		if leakGate {
+			return runLeakGateInDir(root, argv, os.Stdout, errw)
+		}
+		return execPassthrough(root, argv)
 	}
 	var command, requested []string
 	splitIdx := -1
@@ -265,7 +277,7 @@ func runPackagesRun(root string, args []string, errw io.Writer) int {
 		return 1
 	}
 	if !hasGitMetadata(root) && requested == nil {
-		return execPassthrough(root, append(append([]string(nil), command...), "./..."))
+		return run(append(append([]string(nil), command...), "./..."))
 	}
 	packages, err := packagePatterns(root, nil)
 	if err != nil {
@@ -295,7 +307,7 @@ func runPackagesRun(root string, args []string, errw io.Writer) int {
 		return 1
 	}
 	if batchSize <= 0 || len(packages) <= batchSize {
-		return execPassthrough(root, append(append([]string(nil), command...), packages...))
+		return run(append(append([]string(nil), command...), packages...))
 	}
 	exitCode := 0
 	for i := 0; i < len(packages); i += batchSize {
@@ -303,7 +315,7 @@ func runPackagesRun(root string, args []string, errw io.Writer) int {
 		if end > len(packages) {
 			end = len(packages)
 		}
-		rc := execPassthrough(root, append(append([]string(nil), command...), packages[i:end]...))
+		rc := run(append(append([]string(nil), command...), packages[i:end]...))
 		if rc != 0 && exitCode == 0 {
 			exitCode = rc
 		}

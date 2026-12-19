@@ -1,7 +1,7 @@
 {
   "id": "go-affected",
   "label": "Short Go tests for the packages a change can affect",
-  "command": ["go", "run", "./tools/devgate", "affected"],
+  "command": ["go", "run", "-mod=vendor", "./tools/devgate", "affected"],
   "scope": "change",
   "tier": "fast",
   "budget_ms": 600000,

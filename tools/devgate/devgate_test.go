@@ -2,8 +2,12 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -73,12 +77,205 @@ func TestSelectAffected(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "pkg", "pkg.go"), []byte("package pkg\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mode, _ := selectAffected(root, []string{"docs/readme.md"})
+	mode, _, _ := selectAffected(root, []string{"docs/readme.md"})
 	if mode != "skip" {
 		t.Errorf("docs-only change mode = %q, want skip", mode)
 	}
-	mode, _ = selectAffected(root, []string{"go.mod"})
+	mode, _, _ = selectAffected(root, []string{"go.mod"})
 	if mode != "all" {
 		t.Errorf("go.mod change mode = %q, want all", mode)
+	}
+}
+
+func writeDevgateFixture(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestSelectAffectedTestOnlyAndProduction(t *testing.T) {
+	root := writeDevgateFixture(t, map[string]string{
+		"go.mod":          "module example.com/fixture\n\ngo 1.22\n",
+		"pkg/pkg.go":      "package pkg\n",
+		"pkg/pkg_test.go": "package pkg\n",
+		"app/app.go":      "package app\nimport _ \"example.com/fixture/pkg\"\n",
+		"top/top.go":      "package top\nimport _ \"example.com/fixture/app\"\n",
+	})
+	for _, tc := range []struct {
+		name  string
+		paths []string
+		want  []string
+	}{
+		{"test-only", []string{"pkg/pkg_test.go"}, []string{"./pkg"}},
+		{"production", []string{"pkg/pkg.go"}, []string{"./app", "./pkg", "./top"}},
+		{"mixed", []string{"pkg/pkg.go", "pkg/pkg_test.go"}, []string{"./app", "./pkg", "./top"}},
+		{"mixed-reversed", []string{"pkg/pkg_test.go", "pkg/pkg.go"}, []string{"./app", "./pkg", "./top"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mode, pkgs, note := selectAffected(root, tc.paths)
+			if mode != "some" || !reflect.DeepEqual(pkgs, tc.want) || note != "" {
+				t.Fatalf("selectAffected = (%q, %v, %q), want (some, %v, empty)", mode, pkgs, note, tc.want)
+			}
+		})
+	}
+	graph := goGraph(root, "linux")
+	if !reflect.DeepEqual(graph["example.com/fixture/app"].Imports, []string{"example.com/fixture/pkg"}) {
+		t.Fatalf("goGraph omitted direct Imports: %v", graph)
+	}
+}
+
+func TestSelectAffectedHubFanoutCap(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		directImporters int
+		extraChanged    int
+	}{
+		{"only-one-hop", 1, 0},
+		{"up-to-limit", 30, 0},
+		{"preserve-all-direct-changes", 30, affectedMaxPackages},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			graph := map[string]graphPkg{
+				"hub":      {Rel: "hub"},
+				"testonly": {Rel: "testonly"},
+				"testdep":  {Rel: "testdep", Imports: []string{"testonly"}, Deps: []string{"testonly"}},
+				"a-test":   {Rel: "a-test", TestImports: []string{"hub"}},
+				"b-xtest":  {Rel: "b-xtest", XTestImports: []string{"hub"}},
+			}
+			paths := []string{"hub/hub.go", "testonly/only_test.go"}
+			want := []string{"./hub", "./testonly"}
+			for i := 0; i < tc.extraChanged; i++ {
+				ip := fmt.Sprintf("z-changed-%02d", i)
+				graph[ip] = graphPkg{Rel: ip}
+				paths = append(paths, ip+"/file.go")
+				want = append(want, "./"+ip)
+			}
+			importers := []string{"./a-test", "./b-xtest"}
+			for i := 0; i < tc.directImporters; i++ {
+				ip := fmt.Sprintf("importer-%02d", i)
+				graph[ip] = graphPkg{Rel: ip, Imports: []string{"hub"}, Deps: []string{"hub"}}
+				importers = append(importers, "./"+ip)
+			}
+			for i := 0; i < 30; i++ {
+				ip := fmt.Sprintf("indirect-%02d", i)
+				graph[ip] = graphPkg{Rel: ip, Imports: []string{"importer-00"}, Deps: []string{"hub", "importer-00"}}
+			}
+			for _, ip := range importers {
+				if len(want) >= affectedMaxPackages {
+					break
+				}
+				want = append(want, ip)
+			}
+			sort.Strings(want)
+			wantNote := fmt.Sprintf("go-affected: hub fanout capped (%d transitive -> %d direct+1-hop; full suite runs in heavy test-fast)", len(graph)-1, len(want))
+			for i := 0; i < 10; i++ {
+				mode, pkgs, note := selectAffectedFromGraph(graph, paths)
+				if mode != "some" || !reflect.DeepEqual(pkgs, want) || note != wantNote {
+					t.Fatalf("selectAffectedFromGraph = (%q, %v, %q), want (some, %v, %q)", mode, pkgs, note, want, wantNote)
+				}
+			}
+		})
+	}
+}
+
+func TestPackagesRunLeakGate(t *testing.T) {
+	root := writeDevgateFixture(t, map[string]string{
+		"go.mod":   "module example.com/fixture\n\ngo 1.22\n",
+		"a/a.go":   "package a\n",
+		"b/b.go":   "package b\n",
+		"c/c.go":   "package c\n",
+		"sentinel": "fixture root\n",
+	})
+	// Exercise selected batches, rather than the source-bundle ./... fallback.
+	if out, err := exec.Command("git", "-C", root, "init").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	for _, flags := range [][]string{
+		{"--leak-gate", "--batch-size", "1"},
+		{"--batch-size", "1", "--leak-gate"},
+		{"--batch-size=1", "--leak-gate"},
+		{"--leak-gate", "--batch-size=1"},
+		{"--leak-gate"},
+	} {
+		for _, leak := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/leak=%v", strings.Join(flags, "_"), leak), func(t *testing.T) {
+				// Each batch records its private TMPDIR outside the gate for comparison.
+				// Checking sentinel also pins execution to the selected repository root.
+				script := `test -f sentinel || exit 2; printf '%s\n' "$TMPDIR" >> tmpdirs; `
+				if leak {
+					script += `mkdir "$TMPDIR/leaked_dir"`
+				} else {
+					script += `mkdir "$TMPDIR/cleaned_dir" && rmdir "$TMPDIR/cleaned_dir"`
+				}
+				args := append(append([]string(nil), flags...), "sh", "-c", script, "batch")
+				var errb bytes.Buffer
+				rc := runPackagesRun(root, args, &errb)
+				if (rc != 0) != leak || strings.Contains(errb.String(), "TMPDIR LEAK") != leak {
+					t.Fatalf("runPackagesRun exit %d, leak=%v: %s", rc, leak, errb.String())
+				}
+				if leak && strings.Count(errb.String(), "leaked_dir") != 3 && len(flags) > 1 {
+					t.Fatalf("not all three batches reported their leak: %s", errb.String())
+				}
+				data, err := os.ReadFile(filepath.Join(root, "tmpdirs"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Join(root, "tmpdirs")); err != nil {
+					t.Fatal(err)
+				}
+				seen := map[string]bool{}
+				dirs := strings.Fields(string(data))
+				wantBatches := 3
+				if len(flags) == 1 {
+					wantBatches = 1
+				}
+				if len(dirs) != wantBatches {
+					t.Fatalf("ran %d batches, want %d", len(dirs), wantBatches)
+				}
+				for _, dir := range dirs {
+					if seen[dir] {
+						t.Fatalf("batches reused private TMPDIR %s", dir)
+					}
+					seen[dir] = true
+					if _, err := os.Stat(dir); !os.IsNotExist(err) {
+						t.Fatalf("gate did not remove private TMPDIR %s: %v", dir, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestSelectAffectedHubFanoutFromGoGraph(t *testing.T) {
+	files := map[string]string{
+		"go.mod":                  "module example.com/fixture\n\ngo 1.22\n",
+		"hub/hub.go":              "package hub\n",
+		"direct/direct.go":        "package direct\nimport _ \"example.com/fixture/hub\"\n",
+		"testimport/pkg.go":       "package testimport\n",
+		"testimport/pkg_test.go":  "package testimport\nimport _ \"example.com/fixture/hub\"\n",
+		"xtestimport/pkg.go":      "package xtestimport\n",
+		"xtestimport/pkg_test.go": "package xtestimport_test\nimport _ \"example.com/fixture/hub\"\n",
+	}
+	for i := 0; i < 30; i++ {
+		files[fmt.Sprintf("indirect%02d/pkg.go", i)] = "package indirect\nimport _ \"example.com/fixture/direct\"\n"
+	}
+	root := writeDevgateFixture(t, files)
+	mode, pkgs, note := selectAffected(root, []string{"hub/hub.go"})
+	want := []string{"./direct", "./hub", "./testimport", "./xtestimport"}
+	wantNote := "go-affected: hub fanout capped (34 transitive -> 4 direct+1-hop; full suite runs in heavy test-fast)"
+	if mode != "some" || !reflect.DeepEqual(pkgs, want) || note != wantNote {
+		t.Fatalf("selectAffected = (%q, %v, %q), want (some, %v, %q)", mode, pkgs, note, want, wantNote)
 	}
 }

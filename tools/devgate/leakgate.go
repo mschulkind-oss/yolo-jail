@@ -194,7 +194,11 @@ func reapLinuxSurvivors(private string, session int) []survivorProc {
 	return killed
 }
 
-func runLeakGateCmd(args []string, _ io.Writer, errw io.Writer) int {
+func runLeakGateCmd(args []string, outw, errw io.Writer) int {
+	return runLeakGateInDir("", args, outw, errw)
+}
+
+func runLeakGateInDir(dir string, args []string, _ io.Writer, errw io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(errw, "usage: devgate leak-gate <command> [args...]")
 		return 2
@@ -211,6 +215,7 @@ func runLeakGateCmd(args []string, _ io.Writer, errw io.Writer) int {
 	}()
 
 	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

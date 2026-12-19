@@ -1,7 +1,7 @@
 {
   "id": "go-build",
   "label": "Go binaries build cleanly",
-  "command": ["go", "build", "-trimpath", "./cmd/..."],
+  "command": ["go", "build", "-mod=vendor", "-trimpath", "./cmd/..."],
   "scope": "tree",
   "tier": "fast",
   "budget_ms": 80000,

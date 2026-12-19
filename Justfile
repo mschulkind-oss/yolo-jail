@@ -279,7 +279,7 @@ test-integration-sharded shards="4" *args:
 # Batched via --batch-size 40 so Go deletes each batch's TMPDIR/go-build* test-binary tree
 # before linking the next, keeping peak /tmp usage ~4-5x smaller across 200+ packages.
 test-fast:
-    go run ./tools/devgate leak-gate go run ./tools/devgate packages run --batch-size 40 go test -short -trimpath -timeout=3h
+    go run -mod=vendor ./tools/devgate packages run --leak-gate --batch-size 40 go test -mod=vendor -short -trimpath -timeout=3h
 
 # Mutation-fuzz every Fuzz* target for `fuzztime` each (tools/devgate/fuzz.go). Deliberately NOT part
 # of check-ci or test-fast, which only replay the checked-in testdata/fuzz/ seeds. `just fuzz 2s`
@@ -349,7 +349,7 @@ lint:
     set -euo pipefail
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
-    pkg_list="$(go run ./tools/devgate packages)"
+    pkg_list="$(go run -mod=vendor ./tools/devgate packages)"
     pkgs=()
     while IFS= read -r pkg; do
         [ -n "$pkg" ] && pkgs+=("$pkg")
@@ -358,11 +358,11 @@ lint:
         echo "go package selection: no Go packages selected" >&2
         exit 1
     fi
-    GOOS=linux go vet "${pkgs[@]}" >"$tmp/linux-vet.log" 2>&1 &
+    GOOS=linux go vet -mod=vendor "${pkgs[@]}" >"$tmp/linux-vet.log" 2>&1 &
     p_lv=$!
     GOOS=linux staticcheck "${pkgs[@]}" >"$tmp/linux-sc.log" 2>&1 &
     p_ls=$!
-    GOOS=darwin go vet "${pkgs[@]}" >"$tmp/darwin-vet.log" 2>&1 &
+    GOOS=darwin go vet -mod=vendor "${pkgs[@]}" >"$tmp/darwin-vet.log" 2>&1 &
     p_dv=$!
     GOOS=darwin staticcheck -checks=inherit,-SA4023 "${pkgs[@]}" >"$tmp/darwin-sc.log" 2>&1 &
     p_ds=$!
@@ -408,13 +408,11 @@ lint-ci: lint
     # CHANGELOG.md's links become the release body's, and a release is never edited after its
     # tag, so a dead link or anchor there has to fail here, before it can ship.
     scripts/vantage-check.sh CHANGELOG.md
-    go test -short ./tools/repo-checks
+    go test -mod=vendor -short ./tools/repo-checks ./tools/devgate ./tools/deploy
     scripts/vantage-check.sh userguide/
     # Offline self-tests for devgate (package selection, leak gate, fuzz runner, completion-check, sharding).
-    go test -short ./tools/devgate
     # The matched launcher snapshot, install-publication and launcher-slot regressions are permanent
     # lint-ci coverage, and therefore run under check-ci too.
-    go test -short ./tools/deploy
     # An answered question left in question form still reads as a decision to make, and only
     # `vantage-check index` lists it, so check the index (the design-doc skill's compaction rule).
     scripts/vantage-check.sh index --format json | jq -e '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'

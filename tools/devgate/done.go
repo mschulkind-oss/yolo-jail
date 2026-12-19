@@ -72,6 +72,7 @@ type graphPkg struct {
 	ImportPath   string   `json:"ImportPath"`
 	Dir          string   `json:"Dir"`
 	Deps         []string `json:"Deps"`
+	Imports      []string `json:"Imports"`
 	TestImports  []string `json:"TestImports"`
 	XTestImports []string `json:"XTestImports"`
 	DepsErrors   []any    `json:"DepsErrors"`
@@ -89,7 +90,7 @@ func goGraph(root, goos string) map[string]graphPkg {
 		}
 		return map[string]graphPkg{}
 	}
-	args := append([]string{"list", "-e", "-json=ImportPath,Dir,Deps,TestImports,XTestImports,DepsErrors,Error"}, patterns...)
+	args := append([]string{"list", "-e", "-json=ImportPath,Dir,Deps,Imports,TestImports,XTestImports,DepsErrors,Error"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOOS="+goos)

@@ -12,6 +12,7 @@ import (
 )
 
 const affectedBatchSize = 40
+const affectedMaxPackages = 25
 
 var affectedGlobalFiles = map[string]bool{
 	"go.mod": true,
@@ -57,10 +58,10 @@ func changedPathNames(root, base, head string) ([]string, error) {
 	return paths, nil
 }
 
-func selectAffected(root string, paths []string) (string, []string) {
+func selectAffected(root string, paths []string) (string, []string, string) {
 	for _, p := range paths {
 		if isAffectedGlobal(p) {
-			return "all", nil
+			return "all", nil, ""
 		}
 	}
 	var relevant []string
@@ -70,7 +71,7 @@ func selectAffected(root string, paths []string) (string, []string) {
 		}
 	}
 	if len(relevant) == 0 {
-		return "skip", nil
+		return "skip", nil, ""
 	}
 	goos := os.Getenv("GOOS")
 	if goos == "" {
@@ -83,22 +84,70 @@ func selectAffected(root string, paths []string) (string, []string) {
 	}
 	graph := goGraph(root, goos)
 	if graph == nil {
-		return "all", nil
+		return "all", nil, ""
 	}
+	return selectAffectedFromGraph(graph, relevant)
+}
+
+func selectAffectedFromGraph(graph map[string]graphPkg, paths []string) (string, []string, string) {
 	dirs := map[string]string{}
 	for ip, p := range graph {
 		dirs[p.Rel] = ip
 	}
-	changed := map[string]bool{}
-	for _, p := range relevant {
+	changedProd := map[string]bool{}
+	changedTestOnly := map[string]bool{}
+	for _, p := range paths {
 		if d := ownerDir(p, dirs); d != "" {
-			changed[dirs[d]] = true
+			ip := dirs[d]
+			if strings.HasSuffix(p, "_test.go") {
+				changedTestOnly[ip] = true
+			} else {
+				changedProd[ip] = true
+			}
 		}
 	}
-	if len(changed) == 0 {
-		return "skip", nil
+	for ip := range changedProd {
+		delete(changedTestOnly, ip)
 	}
-	hit := affectedPackages(graph, changed)
+	if len(changedProd)+len(changedTestOnly) == 0 {
+		return "skip", nil, ""
+	}
+	hit := affectedPackages(graph, changedProd)
+	for ip := range changedTestOnly {
+		hit[ip] = true
+	}
+	note := ""
+	if len(hit) > affectedMaxPackages {
+		transitiveCount := len(hit)
+		hit = map[string]bool{}
+		for ip := range changedProd {
+			hit[ip] = true
+		}
+		for ip := range changedTestOnly {
+			hit[ip] = true
+		}
+		var importers []string
+		for ip, p := range graph {
+			if hit[ip] {
+				continue
+			}
+			imports := append(append(append([]string(nil), p.Imports...), p.TestImports...), p.XTestImports...)
+			for _, imported := range imports {
+				if changedProd[imported] {
+					importers = append(importers, ip)
+					break
+				}
+			}
+		}
+		sort.Strings(importers)
+		for _, ip := range importers {
+			if len(hit) >= affectedMaxPackages {
+				break
+			}
+			hit[ip] = true
+		}
+		note = fmt.Sprintf("go-affected: hub fanout capped (%d transitive -> %d direct+1-hop; full suite runs in heavy test-fast)", transitiveCount, len(hit))
+	}
 	var pkgs []string
 	for ip := range hit {
 		rel := graph[ip].Rel
@@ -109,7 +158,7 @@ func selectAffected(root string, paths []string) (string, []string) {
 		}
 	}
 	sort.Strings(pkgs)
-	return "some", pkgs
+	return "some", pkgs, note
 }
 
 func runAffectedCmd(args []string, outw, errw io.Writer) int {
@@ -137,7 +186,10 @@ func runAffectedCmd(args []string, outw, errw io.Writer) int {
 		fmt.Fprintf(errw, "go-affected: %v\n", err)
 		return 1
 	}
-	mode, pkgs := selectAffected(root, paths)
+	mode, pkgs, note := selectAffected(root, paths)
+	if note != "" {
+		fmt.Fprintln(outw, note)
+	}
 	if mode == "skip" {
 		fmt.Fprintf(outw, "go-affected: no Go source or Go build input changed between %s and %s; skipping\n", base, head)
 		return 0
@@ -160,7 +212,7 @@ func runAffectedCmd(args []string, outw, errw io.Writer) int {
 		if end > len(pkgs) {
 			end = len(pkgs)
 		}
-		argv := append([]string{"go", "test", "-short", "-trimpath", "-timeout=" + shortTestTimeout}, pkgs[i:end]...)
+		argv := append([]string{"go", "test", "-mod=vendor", "-short", "-trimpath", "-timeout=" + shortTestTimeout}, pkgs[i:end]...)
 		if code := runLeakGateCmd(argv, outw, errw); code != 0 && rc == 0 {
 			rc = code
 		}
