@@ -288,6 +288,15 @@ func (w *walker) dir(path, prefix string) error {
 		if isDir && (rel == ".git" || strings.HasSuffix(rel, "/.git")) {
 			return filepath.SkipDir
 		}
+		// Skip yolo-jail's own workspace state directory: a local pack repo that is also
+		// developed inside a jail carries .yolo/setups/... (often with jail-internal symlinks
+		// that dangle on the host). It is never pack content.
+		if d.Name() == ".yolo" && (isDir || isSymlink) {
+			if isDir {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		// A dependency tree is never pack content: a package manager's virtual store carries
 		// pruned and escaping links a checkout never meant to ship, and one such link aborted
 		// the whole walk (requests #29). It is skipped WITHOUT being read, so a link inside it is

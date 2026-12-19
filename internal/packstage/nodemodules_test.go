@@ -69,3 +69,28 @@ func TestWalkSkipsNodeModulesAtAnyDepthAndNamesIt(t *testing.T) {
 		t.Errorf("an escaping link beside node_modules = %v, want the refusal", err)
 	}
 }
+
+func TestSkipYoloStateDir(t *testing.T) {
+	for _, follow := range []bool{false, true} {
+		root := t.TempDir()
+		writePack(t, root, map[string]os.FileMode{"pack.toml": 0o644})
+		yoloCodex := filepath.Join(root, ".yolo", "setups", "podman-self", "home", "codex")
+		if err := os.MkdirAll(yoloCodex, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("/nonexistent/jail/.tmp", filepath.Join(yoloCodex, ".tmp")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Stage(Spec{
+			Root:           root,
+			Dest:           t.TempDir(),
+			FollowSymlinks: follow,
+		})
+		if err != nil {
+			t.Fatalf("Stage(follow=%v) failed on .yolo state dir: %v", follow, err)
+		}
+		if got := strings.Join(res.Staged, ","); got != "pack.toml" {
+			t.Errorf("Stage(follow=%v) staged %q, want only pack.toml", follow, got)
+		}
+	}
+}
