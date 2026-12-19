@@ -258,3 +258,108 @@ func FuzzClassifyImageUpload(f *testing.F) {
 		}
 	})
 }
+
+func TestEC2FenceSelector(t *testing.T) {
+	for _, argv := range [][]string{
+		{"ec2", "describe-instances"},
+		{"ssm", "list-command-invocations", "--command-id", "12345678-1234-1234-1234-123456789abc"},
+		{"ssm", "start-session", "--target", "i-0123456789abcdef0"},
+		{"ebs", "upload-snapshot", "--file", "disk.raw", "--volume-size", "8"},
+	} {
+		for _, tc := range []struct {
+			name     string
+			roots    []string
+			selector string
+			want     string
+		}{
+			{"single default", []string{"ec2://bench"}, "", "bench"},
+			{"single explicit", []string{"ec2://bench/"}, "bench", "bench"},
+			{"single mismatch", []string{"ec2://bench"}, "prod", ""},
+			{"multiple missing", []string{"ec2://bench", "ec2://dev"}, "", ""},
+			{"multiple first", []string{"ec2://bench", "ec2://dev"}, "bench", "bench"},
+			{"multiple second", []string{"s3://bucket", "ec2://bench", "ec2://dev/"}, "dev", "dev"},
+			{"unknown", []string{"ec2://bench", "ec2://dev"}, "prod", ""},
+			{"invalid", []string{"ec2://bench", "ec2://dev"}, "../bench", ""},
+			{"whitespace", []string{"ec2://bench", "ec2://dev"}, " bench", ""},
+			{"duplicate", []string{"ec2://bench", "ec2://bench/"}, "", "bench"},
+		} {
+			t.Run(argv[0]+"/"+argv[1]+"/"+tc.name, func(t *testing.T) {
+				input := ec2Input(tc.roots, argv...)
+				input.AWSFence = tc.selector
+				ans := Classify(input)
+				if tc.want == "" {
+					if ans.Refused == nil {
+						t.Fatalf("selector %q unexpectedly allowed: %+v", tc.selector, ans)
+					}
+					if !strings.Contains(ans.Refused.Reason, "bench") || (len(tc.roots) > 1 && !strings.Contains(ans.Refused.Reason, "dev")) || !strings.Contains(ans.Refused.NextStep, "YOLO_AWS_FENCE=bench aws ...") {
+						t.Fatalf("refusal lacks configured choices and exact next step: %+v", ans.Refused)
+					}
+					return
+				}
+				if ans.Refused != nil || ans.Classification == nil {
+					t.Fatalf("selector %q: %+v", tc.selector, ans)
+				}
+				name, ok := selectedEC2Location(*ans.Classification)
+				if !ok || name != "ec2://"+tc.want {
+					t.Fatalf("selected %q, want %q", name, tc.want)
+				}
+			})
+		}
+	}
+}
+
+func selectedEC2Location(c callbroker.Classification) (string, bool) {
+	for _, w := range c.Writes {
+		for _, r := range w.Chain {
+			if r.Type == "location" {
+				return r.ID, true
+			}
+		}
+	}
+	for _, rd := range c.ReadDescriptors {
+		for _, r := range rd.Chain {
+			if r.Type == "location" {
+				return r.ID, true
+			}
+		}
+	}
+	return "", false
+}
+
+func TestEC2FenceSelectorJoinedResource(t *testing.T) {
+	for _, selector := range []string{"", "bench", "dev", "unknown"} {
+		input := ec2Input([]string{"ec2://bench", "ec2://dev"}, "ec2", "run-instances")
+		input.AWSFence = selector
+		input.Execution = &callbroker.ExecutionOutput{Stdout: `{"Instances":[{"InstanceId":"i-0123456789abcdef0"}]}`}
+		answer := Classify(input)
+		if selector == "bench" || selector == "dev" {
+			if len(answer.Joined) != 1 || answer.Joined[0].Chain[0].ID != "ec2://"+selector+"/instance/i-0123456789abcdef0" {
+				t.Fatalf("selector=%q joined=%+v", selector, answer.Joined)
+			}
+		} else if len(answer.Joined) != 0 {
+			t.Fatalf("selector=%q widened join: %+v", selector, answer.Joined)
+		}
+	}
+}
+
+func FuzzEC2FenceSelector(f *testing.F) {
+	f.Add("bench", "ec2://dev")
+	f.Add("../bench", "ec2://dev")
+	f.Fuzz(func(t *testing.T, selector, secondRoot string) {
+		input := ec2Input([]string{"ec2://bench", secondRoot}, "ec2", "describe-instances")
+		input.AWSFence = selector
+		name, root, reason := parseEC2FenceRoot(input)
+		if reason != "" {
+			return
+		}
+		if root != "ec2://"+name || !ec2FenceNameRE.MatchString(name) {
+			t.Fatalf("invalid selected root %q", root)
+		}
+		if selector != "" && selector != name {
+			t.Fatalf("explicit selector %q ignored for %q", selector, name)
+		}
+		if name != "bench" && (secondRoot != root && secondRoot != root+"/") {
+			t.Fatalf("selected unconfigured root %q from %q", root, secondRoot)
+		}
+	})
+}

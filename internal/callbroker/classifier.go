@@ -38,12 +38,14 @@ const maxLookupRounds = 3
 // CLIInput is all the information supplied to a classifier: never a credential,
 // host environment, endpoint, user config path or original stdin bytes.
 type CLIInput struct {
-	Version     string       `json:"version"`
-	Front       string       `json:"front"`
-	Argv        []string     `json:"argv"`
-	StdinSHA256 string       `json:"stdin_sha256"`
-	Roots       []string     `json:"roots"`
-	Facts       []LookupFact `json:"facts,omitempty"`
+	Version     string   `json:"version"`
+	Front       string   `json:"front"`
+	Argv        []string `json:"argv"`
+	StdinSHA256 string   `json:"stdin_sha256"`
+	Roots       []string `json:"roots"`
+	// AWSFence is a jail-requested selector, restricted to an approved EC2 root.
+	AWSFence string       `json:"aws_fence,omitempty"`
+	Facts    []LookupFact `json:"facts,omitempty"`
 	// Execution is present only on the one extraction round after an allowed write ran
 	// (ExtractCLIJoined): the bounded output of the host CLI the classifier may read the
 	// created resource from. Never present on a classification round.
@@ -216,7 +218,7 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 	ctx, cancel := context.WithTimeout(ctx, classificationBudget)
 	defer cancel()
 	input := CLIInput{Version: "yolo.call-broker-classifier/1", Front: "cli", Argv: append([]string(nil), argv...),
-		StdinSHA256: stdinSHA256, Roots: append([]string(nil), c.Roots...)}
+		StdinSHA256: stdinSHA256, Roots: append([]string(nil), c.Roots...), AWSFence: awsFenceSelectorOf(ctx)}
 	var negotiation classifierNegotiation
 	var withheld []WithheldLookup
 	round := 0

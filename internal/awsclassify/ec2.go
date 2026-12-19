@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -117,12 +118,11 @@ var ssmFlags = map[string]bool{
 	"query":             true,
 }
 
-// parseEC2FenceRoot finds the single approved `ec2://<fence-name>` root in input.Roots.
-// Multiple ec2:// roots are refused so the host never guesses which fence applies.
-func parseEC2FenceRoot(rawRoots []string) (fenceName, rootID string, errMsg string) {
+// parseEC2FenceRoot selects only an approved root; an explicit selector never adds authority.
+func parseEC2FenceRoot(input callbroker.CLIInput) (fenceName, rootID string, errMsg string) {
 	seen := map[string]bool{}
 	var found []string
-	for _, raw := range rawRoots {
+	for _, raw := range input.Roots {
 		if !strings.HasPrefix(raw, "ec2://") {
 			continue
 		}
@@ -139,10 +139,32 @@ func parseEC2FenceRoot(rawRoots []string) (fenceName, rootID string, errMsg stri
 	if len(found) == 0 {
 		return "", "", "no approved ec2://<fence> root is configured for this workspace"
 	}
+	sort.Strings(found)
+	if input.AWSFence != "" {
+		if !ec2FenceNameRE.MatchString(input.AWSFence) || !seen[input.AWSFence] {
+			return "", "", "YOLO_AWS_FENCE does not select a configured EC2 fence; configured fences: " + strings.Join(found, ", ")
+		}
+		return input.AWSFence, "ec2://" + input.AWSFence, ""
+	}
 	if len(found) > 1 {
-		return "", "", "multiple ec2://<fence> roots are configured for this workspace; keep exactly one ec2://<fence> root in call_roots.aws so the host fence is unambiguous"
+		return "", "", "multiple ec2://<fence> roots are configured; select one explicitly with YOLO_AWS_FENCE; configured fences: " + strings.Join(found, ", ")
 	}
 	return found[0], "ec2://" + found[0], ""
+}
+
+func ec2FenceNextStep(input callbroker.CLIInput) string {
+	names := []string{}
+	for _, raw := range input.Roots {
+		name := strings.TrimSuffix(strings.TrimPrefix(raw, "ec2://"), "/")
+		if strings.HasPrefix(raw, "ec2://") && ec2FenceNameRE.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return "Request an EC2 fence root with `yolo request aws read ec2://<fence>` and define `[aws_ec2_fences.<fence>]` in host user config"
+	}
+	sort.Strings(names)
+	return "Run `YOLO_AWS_FENCE=" + names[0] + " aws ...` to select a configured fence (YOLO_AWS_FENCE=<fence> aws ...)."
 }
 
 func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker.Answer {
@@ -150,10 +172,10 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 	if len(argv) < 2 {
 		return unsupported(answer, "an ec2 subcommand is required")
 	}
-	fenceName, fenceRoot, errMsg := parseEC2FenceRoot(input.Roots)
+	fenceName, fenceRoot, errMsg := parseEC2FenceRoot(input)
 	if errMsg != "" {
 		return refused(answer, "scope", errMsg,
-			"Request an EC2 fence root with `yolo request aws read ec2://<fence>` and define `[aws_ec2_fences.<fence>]` in host user config")
+			ec2FenceNextStep(input))
 	}
 	sub := argv[1]
 	args := argv[2:]
@@ -259,10 +281,10 @@ func classifySSM(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 	if len(argv) < 2 {
 		return unsupported(answer, "an ssm subcommand is required")
 	}
-	fenceName, fenceRoot, errMsg := parseEC2FenceRoot(input.Roots)
+	fenceName, fenceRoot, errMsg := parseEC2FenceRoot(input)
 	if errMsg != "" {
 		return refused(answer, "scope", errMsg,
-			"Request an EC2 fence root with `yolo request aws read ec2://<fence>` and define `[aws_ec2_fences.<fence>]` in host user config")
+			ec2FenceNextStep(input))
 	}
 	sub := argv[1]
 	args := argv[2:]
@@ -455,7 +477,7 @@ func extractEC2Joined(answer callbroker.Answer, input callbroker.CLIInput) callb
 	if len(input.Argv) < 2 || input.Argv[0] != "ec2" || input.Argv[1] != "run-instances" {
 		return answer
 	}
-	_, fenceRoot, errMsg := parseEC2FenceRoot(input.Roots)
+	_, fenceRoot, errMsg := parseEC2FenceRoot(input)
 	if errMsg != "" {
 		return answer
 	}
@@ -1127,9 +1149,9 @@ func classifyEBS(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 	if len(input.Argv) < 2 || input.Argv[1] != "upload-snapshot" {
 		return unsupported(answer, "only ebs upload-snapshot is enabled")
 	}
-	fenceName, fenceRoot, msg := parseEC2FenceRoot(input.Roots)
+	fenceName, fenceRoot, msg := parseEC2FenceRoot(input)
 	if msg != "" {
-		return refused(answer, "scope", msg, "Request an EC2 fence with `yolo request aws read ec2://<fence>`")
+		return refused(answer, "scope", msg, ec2FenceNextStep(input))
 	}
 	vals, err := parseImageUploadFlags(input.Argv[2:], ebsUploadFlags)
 	if err != nil {

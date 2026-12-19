@@ -82,8 +82,9 @@ func TestDeclaredExecutionContexts(t *testing.T) {
 			fields[typ.Field(i).Name] = true
 		}
 		// Execution carries the redacted output of the allowed call, for the post-execution
-		// extraction round; it is not a context or environment value.
-		for _, name := range []string{"Version", "Front", "Argv", "StdinSHA256", "Roots", "Facts", "Execution"} {
+		// extraction round; it is not a context or environment value. AWSFence is
+		// a jail-provided scope selector, never a host profile or credential.
+		for _, name := range []string{"Version", "Front", "Argv", "StdinSHA256", "Roots", "Facts", "Execution", "AWSFence"} {
 			delete(fields, name)
 		}
 		if len(fields) != 0 {

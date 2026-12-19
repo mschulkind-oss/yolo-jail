@@ -33,7 +33,10 @@ env_from_host = [
 # `s3://<bucket>/`, or `s3://<bucket>/<prefix>/`, `ce://host-login` for Cost Explorer,
 # `cloudwatch://host-login` or `cloudwatch://<Namespace>` (e.g. `cloudwatch://AWS/Bedrock`) for
 # read-only CloudWatch metrics, or `ec2://<fence>` paired with host user-scope `[aws_ec2_fences.<fence>]`
-# for tag-fenced EC2 + SSM operations.
+# for tag-fenced EC2 + SSM operations. With multiple EC2 roots, select one with
+# `YOLO_AWS_FENCE=<fence> aws ...` (also honored by `yolo access -- aws ...`).
+# A single EC2 root needs no selector; an explicit selector must match a configured root.
+# YOLO_AWS_FENCE is request metadata, not host subprocess environment.
 [call_broker.scope]
 roots = "declared"
 nesting = "segment"

@@ -490,7 +490,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		s.Exit(64)
 		return
 	}
-	allowed := map[string]bool{"op": true, "argv": true, "stdin": true, "stdin_mode": true}
+	allowed := map[string]bool{"op": true, "argv": true, "stdin": true, "stdin_mode": true, "aws_fence": true}
 	for _, key := range s.Request.Keys() {
 		if !allowed[key] {
 			s.Stderr("Unsupported call broker field; update the client and retry.\n")
@@ -559,6 +559,17 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		}
 		argv = append(argv, word)
 	}
+	var selector string
+	if raw, has := s.Get("aws_fence"); has {
+		var ok bool
+		selector, ok = raw.(string)
+		if !ok || h.input.Source != "aws" {
+			s.Stderr("Invalid AWS fence selector; run YOLO_AWS_FENCE=<fence> aws ... with a configured fence name.\n")
+			s.Exit(64)
+			return
+		}
+	}
+	requestContext := withAWSFenceSelector(h.shutdown, selector)
 	var stdin []byte
 	if encoded, has := s.Get("stdin"); has {
 		value, ok := encoded.(string)
@@ -582,7 +593,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 				s.Exit(64)
 				return
 			}
-			probeCtx, cancelProbe := h.budget(h.shutdown, decideBudget)
+			probeCtx, cancelProbe := h.budget(requestContext, decideBudget)
 			wantsStream := h.probeStreamStdin(probeCtx, s.JailID, argv)
 			cancelProbe()
 			if !wantsStream {
@@ -606,7 +617,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		se = newStreamExecution(h.shutdown, s)
 		defer se.close()
 	}
-	ctx, cancel := h.budget(h.shutdown, cliPhaseBudget(h.input.Source, mode, argv, decideBudget))
+	ctx, cancel := h.budget(requestContext, cliPhaseBudget(h.input.Source, mode, argv, decideBudget))
 	defer cancel()
 	verdict, result, err := h.serveCLI(withStreamExecution(ctx, se), mode, s.JailID, argv, stdin)
 	if err == nil && mode == "act" && verdict.Verdict == "asks" && verdict.RequestID != "" {
@@ -616,7 +627,7 @@ func (h *CLIHandler) Handle(s *hostservice.Session) {
 		stopWatch()
 		verdict = held.Verdict
 		if held.Run {
-			exec, cancelExec := h.budget(withResume(h.shutdown, held.Resume), cliPhaseBudget(h.input.Source, mode, argv, executeBudget))
+			exec, cancelExec := h.budget(withResume(requestContext, held.Resume), cliPhaseBudget(h.input.Source, mode, argv, executeBudget))
 			verdict, result, err = h.serveCLI(withStreamExecution(exec, se), mode, s.JailID, argv, stdin)
 			cancelExec()
 		}

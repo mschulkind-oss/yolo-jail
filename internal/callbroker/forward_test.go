@@ -3,8 +3,10 @@ package callbroker
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
@@ -637,5 +640,58 @@ printf '%%s' '{"version":"yolo.call-broker-classifier/1","classification":{"argv
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("streamed binary mismatch: got %d bytes, want %d bytes", len(got), len(want))
+	}
+}
+
+func TestCallBrokerForwardAWSFenceSelector(t *testing.T) {
+	for _, op := range []string{"act", "evaluate", "ask", "status"} {
+		t.Run(op, func(t *testing.T) {
+			server, client := net.Pipe()
+			old := dialForward
+			t.Cleanup(func() { dialForward = old })
+			dialForward = func(string, time.Duration) (net.Conn, error) { return client, nil }
+			request := make(chan []byte, 1)
+			go func() {
+				defer server.Close()
+				raw, _ := frameproto.ReadRequestBytes(server)
+				request <- raw
+				_, _ = frameproto.WriteExit(server, 0)
+			}()
+			getenv := func(key string) string {
+				if key == "YOLO_AWS_FENCE" {
+					return "dev"
+				}
+				if strings.HasSuffix(key, paths.ServiceEnvVarSuffix) {
+					return "endpoint"
+				}
+				return ""
+			}
+			var out, errOut bytes.Buffer
+			argv := []string{"ec2", "describe-instances"}
+			if op == "status" {
+				argv = nil
+			}
+			rc := 0
+			if op == "act" {
+				rc = ForwardCLI("aws-broker", op, argv, nil, &out, &errOut, getenv)
+			} else {
+				_, rc = ForwardAccess("aws-broker", op, argv, nil, getenv, &errOut)
+			}
+			if rc != 0 {
+				t.Fatalf("exit=%d: %s", rc, &errOut)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(<-request, &body); err != nil {
+				t.Fatal(err)
+			}
+			want := "dev"
+			if op == "status" {
+				want = ""
+			}
+			got, _ := body["aws_fence"].(string)
+			if got != want {
+				t.Fatalf("wire selector=%q, want %q: %v", got, want, body)
+			}
+		})
 	}
 }

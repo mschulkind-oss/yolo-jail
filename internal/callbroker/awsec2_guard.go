@@ -15,6 +15,19 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
+// awsFenceSelectorContextKey carries only a requested fence name, never host environment.
+// The classifier must match it against this workspace's approved EC2 roots.
+type awsFenceSelectorContextKey struct{}
+
+func withAWSFenceSelector(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, awsFenceSelectorContextKey{}, name)
+}
+
+func awsFenceSelectorOf(ctx context.Context) string {
+	name, _ := ctx.Value(awsFenceSelectorContextKey{}).(string)
+	return name
+}
+
 type awsEC2FenceContextKey struct{}
 
 func withAWSEC2Fence(ctx context.Context, fence config.AWSEC2Fence) context.Context {

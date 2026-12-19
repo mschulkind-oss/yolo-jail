@@ -3,6 +3,9 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/awsclassify"
+	"github.com/mschulkind-oss/yolo-jail/internal/callbroker"
 	"io"
 	"os"
 	"path/filepath"
@@ -634,6 +637,73 @@ func TestStripCallBrokerProgramForAccess(t *testing.T) {
 		got := stripCallBrokerProgram(tc.op, tc.in, programs)
 		if strings.Join(got, " ") != tc.want {
 			t.Fatalf("stripCallBrokerProgram(%q, %v) = %v, want %q", tc.op, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestAccessAWSFenceSelector(t *testing.T) {
+	setAccessTestUserPacks(t, "aws")
+	for _, jsonMode := range []bool{false, true} {
+		for _, tc := range []struct{ selector, verdict string }{{"", "refused"}, {"bench", "runs"}, {"dev", "runs"}, {"unknown", "refused"}, {"../bench", "refused"}} {
+			t.Run(fmt.Sprintf("json=%v/%s", jsonMode, tc.selector), func(t *testing.T) {
+				out, errOut := accessFiles(t)
+				getenv := func(key string) string {
+					if key == "YOLO_AWS_FENCE" {
+						return tc.selector
+					}
+					if key == paths.ServiceEnvVarPrefix+paths.ServiceEnvSlug("aws-broker")+paths.ServiceEnvVarSuffix {
+						return "/endpoint"
+					}
+					return ""
+				}
+				called := false
+				deps := defaultAccessDeps(nil, errOut)
+				deps.callBroker = func(_ context.Context, loophole, op string, argv []string, _ io.Reader, env func(string) string) ([]byte, int) {
+					called = true
+					if loophole != "aws-broker" || op != "evaluate" || strings.Join(argv, " ") != "aws ec2 describe-instances" || env("YOLO_AWS_FENCE") != tc.selector {
+						t.Fatalf("wrong forward: %s %s %v selector=%q", loophole, op, argv, env("YOLO_AWS_FENCE"))
+					}
+					answer := awsclassify.Classify(callbroker.CLIInput{Version: "yolo.call-broker-classifier/1", Front: "cli", Argv: argv[1:], Roots: []string{"ec2://bench", "ec2://dev"}, AWSFence: env("YOLO_AWS_FENCE")})
+					v := callbroker.Verdict{Verdict: "runs"}
+					if answer.Refused != nil {
+						v.Verdict, v.Rule, v.Next = "refused", answer.Refused.Reason, answer.Refused.NextStep
+					}
+					body, err := json.Marshal(v)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return body, 0
+				}
+				args := []string{"--", "aws", "ec2", "describe-instances"}
+				if jsonMode {
+					args = append([]string{"--json"}, args...)
+				}
+				if code := runAccessWithDeps(args, deps, getenv, strings.NewReader(""), out, errOut); code != 0 || !called {
+					t.Fatalf("exit=%d called=%v", code, called)
+				}
+				if _, err := out.Seek(0, 0); err != nil {
+					t.Fatal(err)
+				}
+				body, err := io.ReadAll(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if jsonMode {
+					var v callbroker.Verdict
+					if err := json.Unmarshal(body, &v); err != nil || v.Verdict != tc.verdict {
+						t.Fatalf("decode=%v output=%s", err, body)
+					}
+				} else if !strings.Contains(string(body), "→ "+tc.verdict) {
+					t.Fatalf("wrong output: %s", body)
+				}
+				if tc.verdict == "refused" {
+					for _, want := range []string{"bench", "dev", "YOLO_AWS_FENCE=bench aws ..."} {
+						if !strings.Contains(string(body), want) {
+							t.Fatalf("missing %q: %s", want, body)
+						}
+					}
+				}
+			})
 		}
 	}
 }

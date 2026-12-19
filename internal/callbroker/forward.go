@@ -86,6 +86,11 @@ func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr
 	negotiateStdin := false
 	if op != "status" {
 		body["argv"] = argv
+		if name == "aws-broker" {
+			if fence := getenv("YOLO_AWS_FENCE"); fence != "" {
+				body["aws_fence"] = fence
+			}
+		}
 		if stdin != nil {
 			if op == "act" {
 				// Defer reading stdin until the host classifier decides whether this

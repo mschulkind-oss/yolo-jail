@@ -47,7 +47,7 @@ func (c Classifier) ExtractCLIJoined(ctx context.Context, canonical Classificati
 	}
 	input := CLIInput{Version: typedClassifierVersion, Front: "cli", Argv: slices.Clone(canonical.Argv),
 		StdinSHA256: canonical.StdinSHA256, Roots: slices.Clone(c.Roots), Facts: slices.Clone(lookupFacts),
-		Execution: executionForClassifier(result)}
+		Execution: executionForClassifier(result), AWSFence: awsFenceSelectorOf(ctx)}
 	ctx, cancel := context.WithTimeout(ctx, classificationBudget)
 	defer cancel()
 	answer, err := c.invoke(ctx, input)

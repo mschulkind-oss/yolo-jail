@@ -2,15 +2,18 @@ package callbroker
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -385,5 +388,97 @@ fi
 	}
 	if !strings.Contains(string(log), "ec2 register-image") || !strings.Contains(string(log), "ResourceType=image,Tags=[{Key=Workspace,Value=bench},{Key=ExpiresAt,Value=2026-12-18T02:00:00Z}]") {
 		t.Fatalf("image mandatory tags missing: %s", log)
+	}
+}
+
+// Pins the full shipped shim -> frame request -> handler -> real AWS classifier ->
+// host fence path, including the no-execution property of access evaluations.
+func TestEC2FenceSelectorThroughLiveBroker(t *testing.T) {
+	f := newS3E2E(t)
+	log := filepath.Join(f.home, "ec2-invocations")
+	aws := filepath.Join(f.home, "fenced-aws")
+	script := "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$AWS_PROFILE\" \"$YOLO_AWS_FENCE\" \"$*\" >> " + log + "\nprintf '{\"Reservations\":[]}'\n"
+	if err := os.WriteFile(aws, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	program, err := pinCLI(aws, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h.program = program
+	scope, err := brokerscope.ReadFile(f.h.scopePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope.CallCLIHash, scope.CallCLIPath = program.sha256, program.path
+	if _, err := brokerscope.Write(scope); err != nil {
+		t.Fatal(err)
+	}
+	f.h.loadAWSEC2Fences = func() (map[string]config.AWSEC2Fence, error) {
+		return map[string]config.AWSEC2Fence{
+			"bench": {Name: "bench", Tags: map[string]string{"Workspace": "bench"}, Profile: "bench-profile"},
+			"dev":   {Name: "dev", Tags: map[string]string{"Workspace": "dev"}, Profile: "dev-profile"},
+		}, nil
+	}
+	for _, roots := range [][]string{{"ec2://bench"}, {"ec2://bench", "ec2://dev"}} {
+		f.roots(roots...)
+		for _, selector := range []string{"", "bench", "dev", "unknown", "../bench", "bench\n"} {
+			allowed := selector == "bench" || selector == "dev" && len(roots) == 2 || selector == "" && len(roots) == 1
+			for _, op := range []string{"act", "evaluate", "ask"} {
+				t.Run(strings.Join(roots, ",")+"/"+selector+"/"+op, func(t *testing.T) {
+					before, _ := os.ReadFile(log)
+					getenv := func(k string) string {
+						if k == f.envKey {
+							return f.endpoint
+						}
+						if k == "YOLO_AWS_FENCE" {
+							return selector
+						}
+						return ""
+					}
+					var out, errOut strings.Builder
+					if op == "act" {
+						rc := ForwardCLI("aws-broker", op, []string{"ec2", "describe-instances"}, strings.NewReader(""), &out, &errOut, getenv)
+						if (rc == 0) != allowed {
+							t.Fatalf("allowed=%v exit=%d output=%s %s", allowed, rc, &out, &errOut)
+						}
+					} else {
+						body, rc := ForwardAccess("aws-broker", op, []string{"ec2", "describe-instances"}, nil, getenv, &errOut)
+						var v Verdict
+						if err := json.Unmarshal(body, &v); err != nil || rc != 0 {
+							t.Fatalf("decode=%v exit=%d output=%s %s", err, rc, body, &errOut)
+						}
+						if (v.Verdict == "runs") != allowed {
+							t.Fatalf("allowed=%v verdict=%+v", allowed, v)
+						}
+						out.Write(body)
+					}
+					after, _ := os.ReadFile(log)
+					if !allowed || op == "evaluate" {
+						if string(before) != string(after) {
+							t.Fatal("refusal or prediction ran host AWS")
+						}
+						if !allowed && (!strings.Contains(out.String()+errOut.String(), "bench") || !strings.Contains(out.String()+errOut.String(), "YOLO_AWS_FENCE=bench aws ...")) {
+							t.Fatalf("missing configured fence and next step: %s %s", &out, &errOut)
+						}
+					} else {
+						profile := "bench-profile"
+						if selector == "dev" {
+							profile = "dev-profile"
+						}
+						invoked := string(after[len(before):])
+						if !strings.HasPrefix(invoked, profile+"||ec2 describe-instances") {
+							t.Fatalf("wrong fence or selector leaked: %q", invoked)
+						}
+					}
+				})
+			}
+		}
+	}
+	// The generated in-jail shim must forward the environment selector too.
+	cmd := exec.Command(f.shim, "ec2", "describe-instances")
+	cmd.Env = []string{f.envKey + "=" + f.endpoint, "PATH=" + filepath.Dir(f.yolo) + ":/usr/bin:/bin", "YOLO_AWS_FENCE=dev"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("shipped shim selector: %v %s", err, out)
 	}
 }
