@@ -16,6 +16,10 @@ import (
 )
 
 func TestArtifactsDispatchAndHelp(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
 	if _, ok := registry["artifacts"]; !ok {
 		t.Fatal(`registry["artifacts"] missing from dispatch.go`)
 	}
