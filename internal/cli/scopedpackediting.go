@@ -39,22 +39,26 @@ func packEditReference(workspace string, value any) (config.PackEntry, error) {
 			return config.PackEntry{}, err
 		}
 	}
+	rest, local, dirty, localErr := config.SplitPackLocalKeys(value, 0)
+	if localErr != nil {
+		return config.PackEntry{}, localErr
+	}
 	// A bare name remains checked against the captured shipped set by the edit
 	// transaction; the parser here only computes its authored identity.
 	shipped := map[string]bool{}
-	if name, ok := value.(string); ok {
+	if name, ok := rest.(string); ok {
 		shipped[strings.TrimPrefix(name, "yolo/")] = true
 	}
-	if obj, ok := value.(packsrc.Object); ok {
+	if obj, ok := rest.(packsrc.Object); ok {
 		if raw, has := obj.Get("pack"); has {
 			if name, ok := raw.(string); ok {
 				shipped[strings.TrimPrefix(name, "yolo/")] = true
 			}
 		}
 	}
-	ref, err := packsrc.ParsePackReference(value, definitions, filepath.Join(filepath.Dir(paths.UserConfigPath()), "packs"), paths.Home(), "pack add", shipped)
+	ref, err := packsrc.ParsePackReference(rest, definitions, filepath.Join(filepath.Dir(paths.UserConfigPath()), "packs"), paths.Home(), "pack add", shipped)
 	if err != nil {
 		return config.PackEntry{}, err
 	}
-	return config.PackEntry{Name: ref.Name, Source: ref.Source, SourceID: ref.SourceID, LocalPath: ref.LocalPath, EmbeddedName: ref.EmbeddedName, IsEmbedded: ref.EmbeddedName != "", AllowDefaultRef: ref.AllowDefaultRef, Subdir: ref.Subdir, Skills: ref.Skills, Namespace: ref.Namespace, NamespaceOwner: ref.NamespaceOwner, Landing: ref.Landing, ConfigOrigin: "pack add"}, nil
+	return config.PackEntry{Name: ref.Name, Source: ref.Source, SourceID: ref.SourceID, LocalPath: ref.LocalPath, Local: local, LocalDirty: dirty, EmbeddedName: ref.EmbeddedName, IsEmbedded: ref.EmbeddedName != "", AllowDefaultRef: ref.AllowDefaultRef, Subdir: ref.Subdir, Skills: ref.Skills, Namespace: ref.Namespace, NamespaceOwner: ref.NamespaceOwner, Landing: ref.Landing, ConfigOrigin: "pack add"}, nil
 }

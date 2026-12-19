@@ -236,8 +236,12 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               --subdir alone imports a whole relocated pack. --only/--exclude
                               select typed skills only; --skills-dir selects raw marker-bearing
                               directories without interpreting the original manifest.
-  yolo pack add --git URL [--ref REF] [the same options]
-                              a direct Git repository instead of a positional handle
+  yolo pack add --git URL [--ref REF] [--local PATH [--dirty]] [the same options]
+                              a direct Git repository (optionally paired with a local clone)
+  yolo pack add PATH [--ref REF] [--dirty] [the same options]
+                              a local git pack directory: auto-detects its remote and branch
+                              into a dual { git, ref, local } entry (or use [pack_sources]
+                              for a plain directory with no git remote)
   yolo pack remove <handle> [--subdir PATH] [--skills-dir PATH] [--dry-run]
                               remove one authored tuple; an ambiguous handle names indexed
                               config edits or roots to choose, never removes all its tuples
@@ -304,12 +308,16 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
   yolo pack --help, -h        this text (also 'yolo pack help', and after any verb)
 
 Packs are selected with "yolo pack add <name>", which writes your user config's "packs"
-list (USER scope only — a workspace config cannot name one), as a bare name for a pack
-yolo ships or an address for one from elsewhere. In a legacy JSONC config the list reads:
+list (USER scope only — a workspace config cannot name one): a bare name for a pack yolo
+ships, <source>/<name> from [pack_sources], --git URL, or a local git pack path
+(which records both the remote and "local" clone path in one entry):
 
-  "packs": ["claude",
-            "file:///home/me/code/my-pack",
-            "git+ssh://git@github.com/org/repo//subdir?ref=v1"]
+  [pack_sources]
+  code = "~/code"
+
+  packs = ["claude",
+           "code/my-pack",
+           { git = "https://github.com/org/repo", ref = "main", local = "~/code/repo" }]
 
 The next launch fetches a git pack it has never fetched, and refreshes a branch-following
 one at every launch; a tag or a commit pin is how to freeze a pack. Run ` + "`yolo pack install`" + `

@@ -48,6 +48,10 @@ func packAdd(args []string, out, errw io.Writer) int {
 		printPackHostRun(errw, workspace, "add", args)
 		return 1
 	}
+	if err := resolveLocalPackAdd(&options); err != nil {
+		fmt.Fprintf(errw, "yolo pack add: %v. Nothing was written.\n", err)
+		return 1
+	}
 	value := options.value()
 	entry, err := packEditReference(workspace, value)
 	if err != nil {
@@ -77,7 +81,9 @@ func packAdd(args []string, out, errw io.Writer) int {
 		}
 	}
 	found := "direct Git repository"
-	if options.Git == "" {
+	if options.Local != "" {
+		found = "dual git + local clone " + options.Local
+	} else if options.Git == "" {
 		found, err = packHandleSource(workspace, handle)
 	}
 	if err != nil {

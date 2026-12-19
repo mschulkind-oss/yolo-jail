@@ -10,9 +10,9 @@ import (
 )
 
 type packEditOptions struct {
-	Handle, Git, Ref, Subdir, SkillsDir, Namespace string
-	Only, Exclude                                  []string
-	Bare, DryRun, HasSubdir, HasSkillsDir          bool
+	Handle, Git, Ref, Local, LocalPathInput, Subdir, SkillsDir, Namespace string
+	Only, Exclude                                                         []string
+	Bare, Dirty, DryRun, HasSubdir, HasSkillsDir                          bool
 }
 
 func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, int) {
@@ -34,7 +34,15 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 				return fail("--bare may be given once")
 			}
 			o.Bare = true
-		case "--git", "--ref", "--subdir", "--skills-dir", "--namespace", "--only", "--exclude":
+		case "--dirty":
+			if verb != "add" {
+				return fail("remove takes only --subdir, --skills-dir and --dry-run")
+			}
+			if o.Dirty {
+				return fail("--dirty may be given once")
+			}
+			o.Dirty = true
+		case "--git", "--ref", "--local", "--subdir", "--skills-dir", "--namespace", "--only", "--exclude":
 			if verb == "remove" && a != "--subdir" && a != "--skills-dir" {
 				return fail("remove takes only --subdir, --skills-dir and --dry-run")
 			}
@@ -57,6 +65,11 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 					return fail("--ref may be given once")
 				}
 				o.Ref = value
+			case "--local":
+				if o.Local != "" {
+					return fail("--local may be given once")
+				}
+				o.Local = value
 			case "--subdir":
 				if o.HasSubdir {
 					return fail("--subdir may be given once")
@@ -95,14 +108,35 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 			o.Handle = a
 		}
 	}
+	if verb == "add" {
+		if isLocalPackInput(o.Handle) {
+			if o.Git != "" {
+				return fail("give either a local path or --git, not both")
+			}
+			o.LocalPathInput = o.Handle
+			o.Handle = ""
+		} else if strings.HasPrefix(o.Git, "file://") {
+			o.LocalPathInput = o.Git
+			o.Git = ""
+		}
+	}
 	if o.Handle != "" && o.Git != "" {
 		return fail("give either a pack name or --git, not both")
 	}
-	if o.Handle == "" && o.Git == "" {
+	if o.LocalPathInput != "" && o.Local != "" {
+		return fail("--local cannot be combined with a local pack path")
+	}
+	if o.Handle == "" && o.Git == "" && o.LocalPathInput == "" {
 		return fail("name the pack, for example `yolo pack " + verb + " local/matt`")
 	}
-	if o.Ref != "" && o.Git == "" {
-		return fail("--ref requires --git")
+	if o.Local != "" && o.Git == "" {
+		return fail("--local requires --git")
+	}
+	if o.Dirty && o.Local == "" && o.LocalPathInput == "" {
+		return fail("--dirty requires --local or a local pack path")
+	}
+	if o.Ref != "" && o.Git == "" && o.LocalPathInput == "" {
+		return fail("--ref requires --git or a local pack path")
 	}
 	if strings.Contains(o.Handle, "://") {
 		return fail(fmt.Sprintf("%q is an address, not a pack name. Use `yolo pack add --git URL`", o.Handle))
@@ -115,8 +149,16 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 	return o, 0
 }
 
+func isLocalPackInput(s string) bool {
+	return strings.HasPrefix(s, "file://") ||
+		strings.HasPrefix(s, "/") ||
+		s == "~" || strings.HasPrefix(s, "~/") ||
+		s == "." || strings.HasPrefix(s, "./") ||
+		s == ".." || strings.HasPrefix(s, "../")
+}
+
 func (o packEditOptions) value() any {
-	if o.Git == "" && !o.HasSubdir && !o.HasSkillsDir && o.Only == nil && o.Exclude == nil && !o.Bare && o.Namespace == "" {
+	if o.Git == "" && o.Local == "" && !o.Dirty && !o.HasSubdir && !o.HasSkillsDir && o.Only == nil && o.Exclude == nil && !o.Bare && o.Namespace == "" {
 		return o.Handle
 	}
 	table := jsonx.NewOrderedMap()
@@ -124,6 +166,12 @@ func (o packEditOptions) value() any {
 		table.Set("git", o.Git)
 		if o.Ref != "" {
 			table.Set("ref", o.Ref)
+		}
+		if o.Local != "" {
+			table.Set("local", o.Local)
+		}
+		if o.Dirty {
+			table.Set("dirty", true)
 		}
 	} else {
 		table.Set("pack", o.Handle)

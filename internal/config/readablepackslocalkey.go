@@ -45,6 +45,11 @@ func (w withoutLocalKeys) Get(key string) (any, bool) {
 	return w.Object.Get(key)
 }
 
+// SplitPackLocalKeys validates and strips `local`/`dirty` keys from a raw `packs` entry.
+func SplitPackLocalKeys(raw any, index int) (any, string, bool, error) {
+	return splitLocalKey(raw, index)
+}
+
 // splitLocalKey returns the entry without its `local`/`dirty` keys, the validated, expanded, absolute
 // path ("" when `local` is absent), and whether `dirty = true` was requested. The error names the entry
 // and the verb that fixes it.
