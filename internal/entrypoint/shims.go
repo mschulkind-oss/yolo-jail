@@ -1136,6 +1136,15 @@ CHECK_GARBAGE=604800  # seconds after which another start's marker is garbage (c
 // _lock_try LOCK TOKEN STALE returns 0 when LOCK is now this caller's, 1 when another holds it,
 // and 2 when it cannot be taken at all (the lock's parent is missing or refuses the write).
 const lockShellFns = `
+# A PATH rm may be a shell guard that resets the shield's ignored SIGINT before exec'ing rm.
+# Prefer the system executable so a second Ctrl-C cannot interrupt removal of an owned lock.
+_lock_remove() {
+    local rm_bin=rm
+    if [ -x /bin/rm ]; then rm_bin=/bin/rm
+    elif [ -x /usr/bin/rm ]; then rm_bin=/usr/bin/rm; fi
+    YOLO_BYPASS_SHIMS=1 "$rm_bin" -f "$1" 2>/dev/null || true
+}
+
 _lock_claim() {
     ( set -o noclobber; printf '%s\n' "$2" > "$1" ) 2>/dev/null
 }
@@ -1719,7 +1728,7 @@ _take_lock() {
 _LOCK_TOKEN=""
 _drop_lock() {
     [ -n "$_LOCK_TOKEN" ] || return 0
-    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$LOCK_DIR" 2>/dev/null || true; fi
+    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then _lock_remove "$LOCK_DIR"; fi
     _LOCK_TOKEN=""
 }
 
@@ -2196,7 +2205,7 @@ _take_lock() {
 _LOCK_TOKEN=""
 _drop_lock() {
     [ -n "$_LOCK_TOKEN" ] || return 0
-    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then YOLO_BYPASS_SHIMS=1 rm -f "$LOCK_DIR" 2>/dev/null || true; fi
+    if [ "$(_lock_owner "$LOCK_DIR")" = "$_LOCK_TOKEN" ]; then _lock_remove "$LOCK_DIR"; fi
     _LOCK_TOKEN=""
 }
 

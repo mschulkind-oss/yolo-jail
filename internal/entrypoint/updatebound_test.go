@@ -613,34 +613,115 @@ func TestAnInterruptDuringPackUpdateReleasesTheLock(t *testing.T) {
 	}
 }
 
-// A SECOND CTRL-C WHILE THE LAUNCHER RELEASES ITS LOCK LEAVES NO LOCK. Measured 2026-10-01 in a
-// nested jail: a Ctrl-C typed twice, 150 ms apart, at claude's update. The first ended the update;
-// the second landed after the shield came down and before the lock's rm had run, killed the
-// launcher (and the rmdir) with the install-prefix lock still held, and the next ten minutes of
-// launches skipped their update. A slow stand-in rm holds that window open here.
-func TestASecondCtrlCWhileTheLockIsReleasedLeavesNoLock(t *testing.T) {
-	realRm, err := exec.LookPath("rm")
-	if err != nil {
-		t.Skip("rm not found")
+// realRmForTest finds a system executable, not a PATH wrapper that might reset SIGINT before
+// exec'ing rm. The double-Ctrl-C fixture must not add another shell after its release gate.
+func realRmForTest(t *testing.T) string {
+	t.Helper()
+	for _, path := range []string{"/bin/rm", "/usr/bin/rm"} {
+		if _, err := exec.LookPath(path); err != nil {
+			continue
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		var header [2]byte
+		n, err := f.Read(header[:])
+		_ = f.Close()
+		if err == nil && n == len(header) && string(header[:]) != "#!" {
+			return path
+		}
 	}
-	for _, mode := range boundModes(t) {
-		t.Run(mode.name, func(t *testing.T) {
-			p := newBoundProbe(t, boundProbeOpts{verb: []string{"install"}, behave: sleeps, timeout: 30, grace: 2})
-			releasing := filepath.Join(p.home, "releasing")
-			fake := t.TempDir()
-			body := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *yolo-update.lock) : > " + shellQuoteForTest(releasing) + "; sleep 1 ;; esac; done\nexec " + shellQuoteForTest(realRm) + " \"$@\"\n"
-			if err := os.WriteFile(filepath.Join(fake, "rm"), []byte(body), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			g := startInGroup(t, p, fake+string(os.PathListSeparator)+pathFor(t, mode.detached))
-			g.signalWhen(t, p.started, syscall.SIGINT)
-			g.signalWhen(t, releasing, syscall.SIGINT)
-			err := g.wait(t, 20*time.Second)
-			out := g.out.String()
-			lockGone(t, p, "a second Ctrl-C during the release")
-			if err != nil || !strings.Contains(out, "AGENT_RAN") {
-				t.Errorf("a Ctrl-C while the lock is released must not end the launch (err=%v):\n%s", err, out)
-			}
-		})
+	t.Skip("no non-wrapper system rm found")
+	return ""
+}
+
+// A SECOND CTRL-C WHILE THE LAUNCHER RELEASES ITS LOCK LEAVES NO LOCK. A gated stand-in
+// system rm holds the cleanup subprocess open, so the signal tests its inherited SIGINT shield.
+func TestASecondCtrlCWhileTheLockIsReleasedLeavesNoLock(t *testing.T) {
+	testSecondCtrlCDuringLockRelease(t, false)
+}
+
+// A PATH rm can be a /bin/sh guard whose interpreter does not preserve the ignored SIGINT.
+// Model its interrupted exit without deleting the lock: cleanup must use the system rm instead.
+func TestASecondCtrlCWhileTheLockIsReleasedWithAShellWrapperRmOnPathLeavesNoLock(t *testing.T) {
+	testSecondCtrlCDuringLockRelease(t, true)
+}
+
+func testSecondCtrlCDuringLockRelease(t *testing.T, wrapper bool) {
+	t.Helper()
+	realRm := realRmForTest(t)
+	for _, npm := range []bool{false, true} {
+		kind := "native"
+		if npm {
+			kind = "npm"
+		}
+		for _, mode := range boundModes(t) {
+			t.Run(kind+"/"+mode.name, func(t *testing.T) {
+				p := newBoundProbe(t, boundProbeOpts{npm: npm, verb: []string{"install"}, behave: sleeps, timeout: 30, grace: 2})
+				releasing := filepath.Join(p.home, "releasing")
+				gate := filepath.Join(p.home, "release-gate")
+				if err := syscall.Mkfifo(gate, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				// O_RDWR keeps either side from blocking on open, including after a failed launch.
+				resume, err := os.OpenFile(gate, os.O_RDWR, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = resume.Close() })
+				body, err := os.ReadFile(p.script)
+				if err != nil {
+					t.Fatal(err)
+				}
+				fake := t.TempDir()
+				wrapped := filepath.Join(p.home, "wrapper-called-for-lock")
+				pause := ": > " + shellQuoteForTest(releasing) + "\nread -r _release_gate < " + shellQuoteForTest(gate) + "\n"
+				var rm string
+				if wrapper {
+					// Keep the production rm selection intact. Hold cleanup before it selects the
+					// system executable, then ensure the failing PATH guard was never involved.
+					const drop = "\n_drop_lock() {\n"
+					if strings.Count(string(body), drop) != 1 {
+						t.Fatal("expected exactly one production _drop_lock to gate")
+					}
+					body = []byte(strings.Replace(string(body), drop, drop+pause, 1))
+					rm = "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in *yolo-update.lock) : > " + shellQuoteForTest(wrapped) + "; exit 130 ;; esac; done\n"
+				} else {
+					// Replace only the removal executable, leaving the production shield and
+					// ownership check intact. Bash preserves the ignored SIGINT across startup.
+					const remove = `YOLO_BYPASS_SHIMS=1 "$rm_bin" -f "$1"`
+					if strings.Count(string(body), remove) != 1 {
+						t.Fatal("expected exactly one system lock removal to gate")
+					}
+					body = []byte(strings.Replace(string(body), remove, "YOLO_BYPASS_SHIMS=1 "+shellQuoteForTest(filepath.Join(fake, "rm"))+` -f "$1"`, 1))
+					rm = "#!/bin/bash\n" + pause
+				}
+				rm += "exec " + shellQuoteForTest(realRm) + " \"$@\"\n"
+				if err := os.WriteFile(filepath.Join(fake, "rm"), []byte(rm), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p.script, body, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				g := startInGroup(t, p, fake+string(os.PathListSeparator)+pathFor(t, mode.detached))
+				g.signalWhen(t, p.started, syscall.SIGINT)
+				g.signalWhen(t, releasing, syscall.SIGINT)
+				if _, err := resume.WriteString("release\n"); err != nil {
+					t.Fatal(err)
+				}
+				err = g.wait(t, 20*time.Second)
+				out := g.out.String()
+				lockGone(t, p, "a second Ctrl-C during the release")
+				if wrapper {
+					if _, err := os.Stat(wrapped); !os.IsNotExist(err) {
+						t.Errorf("lock release must bypass the PATH rm wrapper (err=%v)", err)
+					}
+				}
+				if err != nil || !strings.Contains(out, "AGENT_RAN") {
+					t.Errorf("a Ctrl-C while the lock is released must not end the launch (err=%v):\n%s", err, out)
+				}
+			})
+		}
 	}
 }
