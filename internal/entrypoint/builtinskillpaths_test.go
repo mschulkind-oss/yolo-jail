@@ -131,6 +131,11 @@ func TestBuiltinSkillsDoNotTeachTheDefeatedPathPosition(t *testing.T) {
 // TestBuiltinSkillsDoNotTeachTheDefeatedPathPosition: saying a key was removed is the
 // fix, not the defect.
 func TestBuiltinSkillsTeachNoRetiredConfigKey(t *testing.T) {
+	// Validation must not discover packs in the host's home or XDG directories.
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(name, t.TempDir())
+	}
+
 	// A backticked token that could be a top-level config key. Dotted spellings
 	// (`gpu.vaapi`) are reduced to their first segment, which is the only part
 	// ValidateConfig judges.
@@ -141,7 +146,11 @@ func TestBuiltinSkillsTeachNoRetiredConfigKey(t *testing.T) {
 	// naming itself; an unknown word earns "unknown key" and is not a config key at
 	// all. Probed with a null value because the retirement validators branch on
 	// PRESENCE, and every live validator treats null as absent.
+	verdicts := make(map[string]string)
 	retiredVerdict := func(key string) string {
+		if verdict, ok := verdicts[key]; ok {
+			return verdict
+		}
 		cfg := jsonx.NewOrderedMap()
 		cfg.Set(key, nil)
 		errs, warns := config.ValidateConfig(cfg, ws, nil)
@@ -150,9 +159,11 @@ func TestBuiltinSkillsTeachNoRetiredConfigKey(t *testing.T) {
 				continue
 			}
 			if strings.Contains(m, "REMOVED") || strings.Contains(m, "was retired") {
+				verdicts[key] = m
 				return m
 			}
 		}
+		verdicts[key] = "" // Cache clean verdicts as well as retired keys.
 		return ""
 	}
 
@@ -170,7 +181,7 @@ func TestBuiltinSkillsTeachNoRetiredConfigKey(t *testing.T) {
 		// NO per-file dedupe: configuring-the-jail named `agents` in two separate
 		// places and a reader who fixed the one this reported would have thought
 		// they were done. Every line that teaches the key is its own defect.
-		for _, line := range strings.Split(string(b), "\n") {
+		for lineIndex, line := range strings.Split(string(b), "\n") {
 			low := strings.ToLower(line)
 			if strings.Contains(low, "retired") || strings.Contains(line, "REMOVED") {
 				continue // recording the retirement is the fix, not the defect
@@ -178,12 +189,12 @@ func TestBuiltinSkillsTeachNoRetiredConfigKey(t *testing.T) {
 			for _, m := range tick.FindAllStringSubmatch(line, -1) {
 				key := m[1]
 				if verdict := retiredVerdict(key); verdict != "" {
-					t.Errorf("%s teaches the RETIRED config key %q:\n\t%s\n"+
+					t.Errorf("%s:%d teaches the RETIRED config key %q:\n\t%s\n"+
 						"yolo itself says: %s\n"+
 						"To RECORD a retirement rather than teach the key, say "+
 						"\"retired\" or \"REMOVED\" on the same line — that is the "+
 						"carve-out this check makes, and a line without it reads as "+
-						"an instruction.", p, key, strings.TrimSpace(line), verdict)
+						"an instruction.", p, lineIndex+1, key, strings.TrimSpace(line), verdict)
 				}
 			}
 		}
