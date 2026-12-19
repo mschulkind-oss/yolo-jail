@@ -2,6 +2,10 @@ package testsupport
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // IsolateHome points HOME at a fresh empty directory for the whole test binary and returns
@@ -24,6 +28,13 @@ func IsolateHome() (cleanup func()) {
 	if err != nil {
 		panic("testsupport: creating a private home: " + err.Error())
 	}
+	// Keep subprocess builds on the starting home's shared cache, rather than
+	// creating a cold cache inside each test binary's disposable home.
+	if os.Getenv("GOCACHE") == "" {
+		if cache := startingGoCache(); cache != "" {
+			_ = os.Setenv("GOCACHE", cache)
+		}
+	}
 	prev, had := os.LookupEnv("HOME")
 	_ = os.Setenv("HOME", dir)
 	_ = os.Setenv(homeInheritEnv, dir)
@@ -36,6 +47,44 @@ func IsolateHome() (cleanup func()) {
 		_ = os.Unsetenv(homeInheritEnv)
 		_ = os.RemoveAll(dir)
 	}
+}
+
+// startingGoCache runs before HOME changes. Prefer a populated conventional cache
+// so the common case does not need to start the go command at all.
+func startingGoCache() string {
+	var candidates []string
+	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
+		candidates = append(candidates, filepath.Join(xdg, "go-build"))
+	}
+	var homeCache string
+	if home := os.Getenv("HOME"); home != "" {
+		homeCache = filepath.Join(home, ".cache", "go-build")
+		if runtime.GOOS == "darwin" {
+			homeCache = filepath.Join(home, "Library", "Caches", "go-build")
+		}
+		candidates = append(candidates, homeCache)
+	}
+	for _, candidate := range candidates {
+		dir, err := os.Open(candidate)
+		if err != nil {
+			continue
+		}
+		entries, _ := dir.ReadDir(1)
+		_ = dir.Close()
+		if len(entries) != 0 {
+			return candidate
+		}
+	}
+	if out, err := exec.Command("go", "env", "GOCACHE").Output(); err == nil {
+		if cache := strings.TrimSpace(string(out)); cache != "" {
+			return cache
+		}
+	}
+	// Even without a go binary, preserve the platform's default cache location.
+	if len(candidates) != 0 {
+		return candidates[0]
+	}
+	return ""
 }
 
 // IsolatedHome is the home IsolateHome made for this binary, or "" when it made none, so a
