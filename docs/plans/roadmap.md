@@ -9,7 +9,7 @@ vantage:
 
 # Roadmap
 
-**Reconciled:** 2026-12-17.
+**Reconciled:** 2026-12-19.
 
 This page owns the order in which open work is taken up, and why. Document order is priority order — both for
 Vantage and for `tillr`. Each linked document owns its own state, next step, and gates; read it before starting,
@@ -245,6 +245,8 @@ isolation, and zero-restart live operation.
     files is tracked in [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces).
 
 30. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) — finish the combined checks, rootless Linux acceptance, synthetic immutable publication, pinning, and rollback verification before relying on the built catalog surface.
+
+31. [macOS Seatbelt Podman Workloads (`yolo-workloads` machine, `PMW-D1`–`PMW-D5`)](../design/seatbelt-podman-workloads.md) — `DECIDED` (all owner rulings settled 2026-12-18 from `YOLO-JAIL-123`; ready to build Tasks `pmw1`–`pmw4` in [the companion implementation plan](../design/seatbelt-podman-workloads-plan.md)). Ship the opt-in `packs/podman-workloads` loophole pack gated by `yolo allow` / `yolo request`, lock-serialized auto-create and auto-start of a dedicated zero-host-mount `yolo-workloads` Podman machine (`--volume ""`, DB-ready memory floor `>= 4096` MiB, Rosetta on Apple Silicon when supported) with a fail-closed zero-mount `podman machine inspect` proof on every launch, a single exact Seatbelt unix-socket allowlist rule in `internal/macosuser/seatbeltdeny.go` keeping default Docker/Podman sockets and host `~/.config/containers` denied, non-suppressible shared-VM and loopback trust disclosures, and `yolo check` / `yolo stores` visibility.
 
 ### Shipped in `v0.22.0` and `v0.22.1` Wave 1
 

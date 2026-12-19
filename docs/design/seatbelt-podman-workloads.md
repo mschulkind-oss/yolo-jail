@@ -3,7 +3,7 @@ title: "macOS Seatbelt Podman Workloads (`yolo-workloads` machine)"
 date: 2026-12-18
 status: accepted
 stage: DECIDED
-next: "Implement packs/podman-workloads, zero-mount VM lifecycle, and Seatbelt socket allowlist"
+next: "Execute Tasks pmw1 through pmw4 in seatbelt-podman-workloads-plan.md"
 tags: [design, macos, seatbelt, podman, loopholes, security]
 summary: "Gives macOS seatbelt-self jails a safe, opt-in way to run rootless Linux containers (such as MSSQL/Oracle via wharf) using a dedicated zero-host-mount Podman machine (`yolo-workloads`) auto-created on first launch and verified on every launch."
 vantage:
@@ -29,7 +29,8 @@ publishing — zero host bind mounts. Today `seatbelt-self` blocks host Podman s
 host's default `podman-machine-default` mounts `/Users/<user>` over virtiofs (which would be a
 full jail escape).
 
-**Reads with:** [`loophole-system.md`](../reference/loophole-system.md),
+**Reads with:** [`seatbelt-podman-workloads-plan.md`](seatbelt-podman-workloads-plan.md),
+[`loophole-system.md`](../reference/loophole-system.md),
 [`seatbeltdeny.go`](../../internal/macosuser/seatbeltdeny.go) (`NixDaemonSocket` socket allowlist
 and default `/var/run/podman/podman.sock` deny rules),
 [`happy-path-principle.md`](../reference/happy-path-principle.md).
