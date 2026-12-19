@@ -1,0 +1,292 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+var sessionDirRe = regexp.MustCompile(`^tt([0-9a-z]{5})[0-9a-z]{4}$`)
+
+const howToFixLeak = `Each name above is either a test's name (a t.TempDir whose cleanup never ran) or the prefix an
+os.MkdirTemp/os.CreateTemp call passed. Find the maker with:
+    rg -n '<name without its random suffix>' cmd internal integration tools packs
+and fix it at the source:
+  - a test that makes a temp dir: use t.TempDir(), or register t.Cleanup(os.RemoveAll) at once;
+  - production code: remove the directory on every exit path, with a test that fails if the
+    removal is deleted;
+  - a child process of the test binary (a helper re-exec, a self-exec'd daemon, a killed
+    child): call testtmp.Isolate() in the package's TestMain (internal/testtmp), so children
+    inherit a private TMPDIR the parent removes.
+Rerun the one package under the gate to confirm:
+    go run ./tools/devgate leak-gate go test -short -count=1 ./<package>`
+
+func removeTreeWritable(root string) error {
+	if err := os.RemoveAll(root); err == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil {
+			_ = os.Chmod(p, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(root)
+}
+
+func makePrivateTmpDir() (string, error) {
+	base := ""
+	if info, err := os.Stat("/tmp"); err == nil && info.IsDir() {
+		base = "/tmp"
+	}
+	return os.MkdirTemp(base, "yt.")
+}
+
+func describeEntry(dir, name string) string {
+	p := filepath.Join(dir, name)
+	info, err := os.Lstat(p)
+	if err == nil && info.IsDir() {
+		entries, rErr := os.ReadDir(p)
+		if rErr == nil {
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			sort.Strings(names)
+			if len(names) == 0 {
+				return fmt.Sprintf("  %s/  (0 entries)", name)
+			}
+			shown := names
+			suffix := ""
+			if len(shown) > 4 {
+				shown = shown[:4]
+				suffix = ", ..."
+			}
+			return fmt.Sprintf("  %s/  (%d entries: %s%s)", name, len(names), strings.Join(shown, ", "), suffix)
+		}
+	}
+	return "  " + name
+}
+
+func findSessionLeftovers(sid int, since time.Time) []string {
+	dirs := map[string]bool{"/tmp": true}
+	if td := os.Getenv("TMPDIR"); td != "" {
+		dirs[td] = true
+	}
+	var baseList []string
+	for d := range dirs {
+		baseList = append(baseList, d)
+	}
+	sort.Strings(baseList)
+	var found []string
+	for _, base := range baseList {
+		entries, err := os.ReadDir(base)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			m := sessionDirRe.FindStringSubmatch(e.Name())
+			if m == nil {
+				continue
+			}
+			parsed, err := strconv.ParseInt(m[1], 36, 64)
+			if err != nil || int(parsed) != sid {
+				continue
+			}
+			p := filepath.Join(base, e.Name())
+			info, err := os.Lstat(p)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			if !info.ModTime().Before(since.Add(-1 * time.Second)) {
+				found = append(found, p)
+			}
+		}
+	}
+	return found
+}
+
+type survivorProc struct {
+	pid  int
+	line string
+}
+
+func reapLinuxSurvivors(private string, session int) []survivorProc {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	selfPID := os.Getpid()
+	var pids []int
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == selfPID {
+			continue
+		}
+		statRaw, err := os.ReadFile(filepath.Join("/proc", e.Name(), "stat"))
+		if err != nil {
+			continue
+		}
+		idx := bytes.LastIndexByte(statRaw, ')')
+		if idx < 0 {
+			continue
+		}
+		fields := strings.Fields(string(statRaw[idx+1:]))
+		if len(fields) < 4 || fields[0] == "Z" || fields[0] == "X" {
+			continue
+		}
+		procSess, _ := strconv.Atoi(fields[3])
+		belongs := procSess == session
+		if !belongs {
+			if envRaw, err := os.ReadFile(filepath.Join("/proc", e.Name(), "environ")); err == nil {
+				if bytes.Contains(envRaw, []byte("TMPDIR="+private+"\x00")) {
+					belongs = true
+				}
+			}
+		}
+		if !belongs {
+			if cwd, err := os.Readlink(filepath.Join("/proc", e.Name(), "cwd")); err == nil {
+				if cwd == private || strings.HasPrefix(cwd, private+string(filepath.Separator)) {
+					belongs = true
+				}
+			}
+		}
+		if belongs {
+			pids = append(pids, pid)
+		}
+	}
+	sort.Ints(pids)
+	var killed []survivorProc
+	for _, pid := range pids {
+		cmdRaw, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
+		var parts []string
+		for _, a := range bytes.Split(cmdRaw, []byte{0}) {
+			if len(a) > 0 {
+				parts = append(parts, string(a))
+			}
+		}
+		cmdStr := strings.Join(parts, " ")
+		if cmdStr == "" {
+			cmdStr = "(no command line)"
+		}
+		cwd, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "cwd"))
+		if err != nil {
+			cwd = "unreadable"
+		}
+		killed = append(killed, survivorProc{pid: pid, line: fmt.Sprintf("%s (cwd %s)", cmdStr, cwd)})
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	return killed
+}
+
+func runLeakGateCmd(args []string, _ io.Writer, errw io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(errw, "usage: devgate leak-gate <command> [args...]")
+		return 2
+	}
+	private, err := makePrivateTmpDir()
+	if err != nil {
+		fmt.Fprintf(errw, "TMPDIR LEAK: cannot create private TMPDIR: %v\n", err)
+		return 1
+	}
+	defer func() {
+		if rErr := removeTreeWritable(private); rErr != nil {
+			fmt.Fprintf(errw, "TMPDIR LEAK: the gate could not remove its private TMPDIR %s: %v\n", private, rErr)
+		}
+	}()
+
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = append(os.Environ(), "TMPDIR="+private, "TMP_LEAK_GATE_DIR="+private)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(errw, "leak-gate: %v\n", err)
+		return 1
+	}
+
+	sigCh := make(chan os.Signal, 4)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	doneCh := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case sig := <-sigCh:
+				if s, ok := sig.(syscall.Signal); ok {
+					_ = syscall.Kill(-cmd.Process.Pid, s)
+				}
+			case <-doneCh:
+				return
+			}
+		}
+	}()
+
+	waitErr := cmd.Wait()
+	close(doneCh)
+	signal.Stop(sigCh)
+
+	rc := 0
+	if waitErr != nil {
+		if exitErr, ok := waitErr.(*exec.ExitError); ok {
+			rc = exitErr.ExitCode()
+			if rc < 0 {
+				rc = 1
+			}
+		} else {
+			rc = 1
+		}
+	}
+
+	leaked := false
+	if survivors := reapLinuxSurvivors(private, cmd.Process.Pid); len(survivors) > 0 {
+		fmt.Fprintf(errw, "\nTMPDIR LEAK: the command exited but left %d process(es) of its own running, killed now:\n", len(survivors))
+		for _, s := range survivors {
+			fmt.Fprintf(errw, "  %d: %s\n", s.pid, s.line)
+		}
+		leaked = true
+	}
+	if sessionLeft := findSessionLeftovers(cmd.Process.Pid, start); len(sessionLeft) > 0 {
+		fmt.Fprintf(errw, "\nTMPDIR LEAK: the run left %d director(ies) outside its TMPDIR, removed now:\n", len(sessionLeft))
+		for _, p := range sessionLeft {
+			fmt.Fprintf(errw, "  %s/%s\n", filepath.Dir(p), strings.TrimSpace(describeEntry(filepath.Dir(p), filepath.Base(p))))
+			_ = removeTreeWritable(p)
+		}
+		leaked = true
+	}
+	entries, _ := os.ReadDir(private)
+	if len(entries) > 0 {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		sort.Strings(names)
+		fmt.Fprintf(errw, "\nTMPDIR LEAK: the run left %d entries in its private TMPDIR (%s):\n", len(names), private)
+		for _, name := range names {
+			fmt.Fprintln(errw, describeEntry(private, name))
+		}
+		fmt.Fprintln(errw, howToFixLeak)
+		leaked = true
+	}
+	if leaked && rc == 0 {
+		return 1
+	}
+	return rc
+}

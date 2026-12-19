@@ -256,36 +256,36 @@ cachix-push CACHE="yolo-jail":
 
 # Run all tests (Go unit + Go container integration suite)
 test:
-    python3 scripts/go_packages.py run go test -short -trimpath
+    go run ./tools/devgate packages run go test -short -trimpath
     # YOLO_TEST_REAL_PACK_INSTALLS keeps the tests that install a shipped pack's program
     # from its VENDOR. CI does not set it on the push path — that question is asked on a
     # `packs/**` change and weekly instead, because no commit can cause a vendor's release
     # to break (docs/reference/agent-install-in-ci.md#three-triggers-matched-to-three-causes). A local full run wants
     # everything, so this recipe asks for it.
-    YOLO_TEST_REAL_PACK_INSTALLS=1 python3 scripts/go_packages.py run go test -count=1 -timeout 0 -- ./integration
+    YOLO_TEST_REAL_PACK_INSTALLS=1 go run ./tools/devgate packages run go test -count=1 -timeout 0 -- ./integration
 
 # Run the integration suite across `shards` concurrent `go test` processes (opt-in; `just test` remains serial).
 test-integration-sharded shards="4" *args:
-    python3 scripts/run-integration-shards.py --shards "$1" "${@:2}"
+    go run ./tools/devgate integration-shards --shards "$1" "${@:2}"
 
 # Run fast tests only (skip container integration tests).
-# -timeout is per PACKAGE, and is SHORT_TEST_TIMEOUT in scripts/go_packages.py,
+# -timeout is per PACKAGE, and is shortTestTimeout in tools/devgate/packages.go,
 # which says why it is 3h (internal/cli, serial and git-process-bound, on a
 # loaded Mac). `just done` takes the same value.
 #
 # THE TMPDIR LEAK GATE wraps it: the suite runs under a private TMPDIR, and anything left there
-# afterward fails the recipe, named (scripts/tmp-leak-gate.py says how to find and fix one).
+# afterward fails the recipe, named (tools/devgate/leakgate.go says how to find and fix one).
 # No switch turns it off; a leak is fixed in the test that made it.
 # Batched via --batch-size 40 so Go deletes each batch's TMPDIR/go-build* test-binary tree
 # before linking the next, keeping peak /tmp usage ~4-5x smaller across 200+ packages.
 test-fast:
-    python3 scripts/tmp-leak-gate.py python3 scripts/go_packages.py run --batch-size 40 go test -short -trimpath -timeout=3h
+    go run ./tools/devgate leak-gate go run ./tools/devgate packages run --batch-size 40 go test -short -trimpath -timeout=3h
 
-# Mutation-fuzz every Fuzz* target for `fuzztime` each (scripts/run-fuzz.py). Deliberately NOT part
+# Mutation-fuzz every Fuzz* target for `fuzztime` each (tools/devgate/fuzz.go). Deliberately NOT part
 # of check-ci or test-fast, which only replay the checked-in testdata/fuzz/ seeds. `just fuzz 2s`
 # and `just fuzz fuzztime=2s` both work (just passes the latter whole, so the prefix is trimmed).
 fuzz fuzztime="10s":
-    python3 scripts/run-fuzz.py --fuzztime {{trim_start_match(fuzztime, "fuzztime=")}}
+    go run ./tools/devgate fuzz --fuzztime {{trim_start_match(fuzztime, "fuzztime=")}}
 
 # Run linter (Go: vet + staticcheck) ONCE PER BUILD CONFIGURATION THIS TREE
 # TARGETS — not once per machine.
@@ -349,7 +349,7 @@ lint:
     set -euo pipefail
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
-    pkg_list="$(python3 scripts/go_packages.py)"
+    pkg_list="$(go run ./tools/devgate packages)"
     pkgs=()
     while IFS= read -r pkg; do
         [ -n "$pkg" ] && pkgs+=("$pkg")
@@ -410,23 +410,13 @@ lint-ci: lint
     scripts/vantage-check.sh CHANGELOG.md
     go test -short ./tools/repo-checks
     scripts/vantage-check.sh userguide/
-    # The Git-aware Go package boundary and `just done`'s front door are regression-tested,
-    # including their production call sites.
-    python3 scripts/test-go-packages.py
-    # The TMPDIR leak gate `test-fast` runs under, and that it still runs under it.
-    python3 scripts/test-tmp-leak-gate.py
-    # The fuzz runner `just fuzz` and the nightly workflow share (a fake go, no real fuzz loop).
-    python3 scripts/test-run-fuzz.py
-    python3 scripts/test-completion-check.py
+    # Offline self-tests for devgate (package selection, leak gate, fuzz runner, completion-check, sharding).
+    go test -short ./tools/devgate
     # The matched launcher snapshot, install-publication and wrapper regressions are permanent
     # lint-ci coverage, and therefore run under check-ci too.
     python3 scripts/test_matched_bundle.py
     # The launcher slot `just deploy` and `just deploy-dev` share: what they replace and refuse.
     python3 scripts/test_launcher_slot.py
-    # The macOS nightly's duration-balanced shard partition, and the workflow step that calls it.
-    python3 scripts/test_nightly_shard.py
-    # The opt-in local integration-sharding runner and its Justfile wiring.
-    python3 scripts/test_run_integration_shards.py
     # An answered question left in question form still reads as a decision to make, and only
     # `vantage-check index` lists it, so check the index (the design-doc skill's compaction rule).
     scripts/vantage-check.sh index --format json | jq -e '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'
@@ -487,7 +477,7 @@ clean:
 #
 # It is not the landing gate: landing still runs `just check-ci` (AGENTS.md, Workflow).
 done:
-    @python3 scripts/completion-check.py
+    @go run ./tools/devgate done
 
 # Request a release for one frozen commit. The host performs the cheap local gates, then
 # dispatches release-request.yml on main with that exact SHA. Trusted-main eligibility and

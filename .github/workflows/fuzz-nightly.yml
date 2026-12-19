@@ -43,7 +43,7 @@ jobs:
       - name: Fuzz
         env:
           FUZZTIME: ${{ inputs.fuzztime || '60s' }}
-        run: python3 scripts/run-fuzz.py --fuzztime "${FUZZTIME}"
+        run: go run ./tools/devgate fuzz --fuzztime "${FUZZTIME}"
       - name: Upload crash inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -846,9 +846,9 @@ jobs:
           go test -list '.*' ./integration | grep -E '^Test' | sort > /tmp/all-tests
           total=${{ strategy.job-total }}
           idx=${{ matrix.shard }}
-          # Balanced by measured duration, not round-robin: scripts/nightly-shard.py says how,
+          # Balanced by measured duration, not round-robin: tools/devgate/shard.go says how,
           # and why a stale table can cost balance but never coverage.
-          python3 scripts/nightly-shard.py select --durations .github/nightly-macos-durations.txt --total "$total" --index "$idx" < /tmp/all-tests > /tmp/my-tests
+          go run ./tools/devgate shard select --durations .github/nightly-macos-durations.txt --total "$total" --index "$idx" < /tmp/all-tests > /tmp/my-tests
           count=$(wc -l < /tmp/my-tests | tr -d ' ')
           echo "shard $idx/$total selected $count of $(wc -l < /tmp/all-tests | tr -d ' ') tests"
           # A SHARD THAT RUNS NOTHING MUST NOT BE GREEN. This is the failure the

@@ -120,7 +120,7 @@ func justRecipeBody(t *testing.T, name string) string {
 // TestLintRecipeRunsStaticcheckForEveryLintedGOOS is the call-site pin.
 //
 // It accepts only the direct `GOOS=<os> <tool>` form or the exact Git-aware wrapper
-// `GOOS=<os> python3 scripts/go_packages.py run <tool>` form. A pass removed from the
+// `GOOS=<os> go run ./tools/devgate packages run <tool>` form. A pass removed from the
 // production `lint` recipe makes this fail; comments and unrelated commands cannot stand in
 // for the call site.
 func lintRecipePassErrors(body string) []string {
@@ -143,7 +143,7 @@ func lintRecipePassErrors(body string) []string {
 		for _, goos := range lintedGOOS {
 			for _, tool := range []string{"staticcheck", "go vet"} {
 				direct := regexp.QuoteMeta(tool)
-				wrapped := `python3 scripts/go_packages\.py run ` + direct
+				wrapped := `go run \./tools/devgate packages run ` + direct
 				want := regexp.MustCompile(`^GOOS=` + regexp.QuoteMeta(goos) + `\s+(?:` + direct + `|` + wrapped + `)(?:\s|$)`)
 				if want.MatchString(line) {
 					counts[goos+"/"+tool]++
@@ -175,10 +175,10 @@ func TestLintRecipeRunsStaticcheckForEveryLintedGOOS(t *testing.T) {
 
 func TestLintRecipePassMatcherRejectsRegressions(t *testing.T) {
 	goodWrapped := strings.Join([]string{
-		"GOOS=linux python3 scripts/go_packages.py run go vet",
-		"GOOS=linux python3 scripts/go_packages.py run staticcheck",
-		"GOOS=darwin python3 scripts/go_packages.py run go vet",
-		"GOOS=darwin python3 scripts/go_packages.py run staticcheck -checks=inherit,-SA4023",
+		"GOOS=linux go run ./tools/devgate packages run go vet",
+		"GOOS=linux go run ./tools/devgate packages run staticcheck",
+		"GOOS=darwin go run ./tools/devgate packages run go vet",
+		"GOOS=darwin go run ./tools/devgate packages run staticcheck -checks=inherit,-SA4023",
 	}, "\n")
 	goodDirect := strings.Join([]string{
 		"GOOS=linux go vet",
@@ -194,13 +194,13 @@ func TestLintRecipePassMatcherRejectsRegressions(t *testing.T) {
 		})
 	}
 
-	firstPass := "GOOS=linux python3 scripts/go_packages.py run staticcheck"
+	firstPass := "GOOS=linux go run ./tools/devgate packages run staticcheck"
 	cases := map[string]string{
-		"wrong GOOS":          strings.Replace(goodWrapped, firstPass, "GOOS=freebsd python3 scripts/go_packages.py run staticcheck", 1),
-		"missing GOOS":        strings.Replace(goodWrapped, firstPass, "python3 scripts/go_packages.py run staticcheck", 1),
-		"wrong tool":          strings.Replace(goodWrapped, firstPass, "GOOS=linux python3 scripts/go_packages.py run fake-linter", 1),
+		"wrong GOOS":          strings.Replace(goodWrapped, firstPass, "GOOS=freebsd go run ./tools/devgate packages run staticcheck", 1),
+		"missing GOOS":        strings.Replace(goodWrapped, firstPass, "go run ./tools/devgate packages run staticcheck", 1),
+		"wrong tool":          strings.Replace(goodWrapped, firstPass, "GOOS=linux go run ./tools/devgate packages run fake-linter", 1),
 		"bare direct tool":    strings.Replace(goodWrapped, firstPass, "staticcheck", 1),
-		"bare wrapped tool":   strings.Replace(goodWrapped, firstPass, "python3 scripts/go_packages.py run staticcheck", 1),
+		"bare wrapped tool":   strings.Replace(goodWrapped, firstPass, "go run ./tools/devgate packages run staticcheck", 1),
 		"commented fake call": strings.Replace(goodWrapped, firstPass, "# "+firstPass, 1),
 	}
 	for _, pass := range strings.Split(goodWrapped, "\n") {

@@ -664,7 +664,7 @@ jobs:
           total="$INTEGRATION_SHARDS"
           idx=${{ matrix.shard }}
           echo "$total" > /tmp/shard/total
-          python3 scripts/nightly-shard.py select --durations .github/linux-integration-durations.txt --total "$total" --index "$idx" < /tmp/shard/all-tests > /tmp/shard/my-tests
+          go run ./tools/devgate shard select --durations .github/linux-integration-durations.txt --total "$total" --index "$idx" < /tmp/shard/all-tests > /tmp/shard/my-tests
           count=$(wc -l < /tmp/shard/my-tests | tr -d ' ')
           echo "shard $idx/$total selected $count of $(wc -l < /tmp/shard/all-tests | tr -d ' ') tests"
           # A SHARD THAT RUNS NOTHING MUST NOT BE GREEN: an empty bucket would
