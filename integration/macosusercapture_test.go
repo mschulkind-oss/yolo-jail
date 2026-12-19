@@ -100,9 +100,10 @@ func (f captureFixture) runs(t *testing.T) int {
 // and ACL of a directory root made 0755 with none, so it says REFUSED whatever the copied files
 // carry; and a staged file is root's, so its owner says nothing either. But an entry a macos-user
 // capture made carries the shared group's inherited ACE (read, write, append, …, writesecurity,
-// chown), which grants what the mode bits deny, and the staged copy is safe only because plain
-// `cp -R` does not carry it (macosuser's stageCaptureScript). `: >>` opens for append and writes
-// no byte, so a hole is reported without changing what every workspace runs.
+// chown), which grants what the mode bits deny, and the staged copy is safe only because
+// `cp -cR` does not request CLONE_ACL or preserve ACLs on its fallback (macosuser's
+// stageCaptureScript). `: >>` opens for append and writes no byte, so a hole is reported without
+// changing what every workspace runs.
 func (f captureFixture) probe() string {
 	rel := ".local/share/" + f.bin + "/v1/" + f.bin
 	file := `"$HOME/` + rel + `"`
@@ -177,7 +178,7 @@ func (f captureFixture) checkMaterialized(t *testing.T, label string, r result) 
 //
 // THE ACL HALF is what the owner half cannot see: the user store's entry carries the shared
 // group's inherited ACE, an ACE grants what the mode bits deny, and nothing strips one from the
-// staged copy, which relies on plain `cp -R` not carrying it (macosuser's stageCaptureScript says
+// staged copy, which relies on `cp -cR` not carrying it (macosuser's stageCaptureScript says
 // why, from Apple's cp source, and why `chmod -R -N` is not the remedy). So a staged tree must
 // carry no ACE at all.
 func checkStagedSealed(t *testing.T, key string) {

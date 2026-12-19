@@ -825,13 +825,15 @@ const (
 // NO ACL CROSSES, and nothing here strips one. An entry a macos-user capture made carries the
 // shared group's inherited ACE (`group:_yolojail allow read,write,…,writesecurity,chown`, set on
 // its staging tree by CaptureStagingCommands; the store's renames keep it, and freezeTree drops
-// mode bits only), and an ACE grants what the mode bits deny. Plain `cp -R` does not carry it:
-// Apple's cp copies a file's ACL only under -p (file_cmds cp/utils.c, `if (pflag &&
-// fcopyfile(…, COPYFILE_ACL)`) and a directory's only under -p (cp.c, preserve_dir_acls). The
-// extended attributes it copies without -p are what flistxattr lists (copyfile.c's
-// copyfile_xattr), and that the kernel leaves the ACL out of that list is INFERRED, not read. Nor
-// can a copy inherit one: yolo sets no inheritable ACE on the staging root or under it (the context
-// tree's root, the env-file dir and the files in it carry `user:` ACEs with no inherit flag).
+// mode bits only), and an ACE grants what the mode bits deny. Apple cp -c passes flags 0 to
+// clonefile (file_cmds-457.140.3, cp/utils.c, copy_file), NOT CLONE_ACL. XNU requests the source
+// ACL only with CLONE_ACL; otherwise the clone inherits the destination directory's ACL
+// (xnu-10063.121.3, bsd/vfs/vfs_syscalls.c, clonefile_internal). The ordinary-copy fallback copies
+// a file's ACL only under -p (cp/utils.c, COPYFILE_ACL), and directories' ACLs likewise require -p
+// (cp.c, preserve_dir_acls). Nor can a copy inherit one: yolo sets no inheritable ACE on the
+// staging root or under it (the context tree's root, the env-file dir and the files in it carry
+// `user:` ACEs with no inherit flag). TestStageCaptureScriptDoesNotCarrySourceACLs checks both
+// copy paths on Darwin, including links whose targets must not be changed.
 //
 // `chmod -R -N` IS NOT ADDED AS A SECOND GUARD, on purpose: under -R, Apple's chmod clears an ACL
 // through chmodx_np, which follows a symlink (chmod/chmod.c asks it to follow for every -R entry,
@@ -868,7 +870,7 @@ var stageCaptureScript = strings.Join([]string{
 			`: $3 is not a directory (a symlink or missing), so it is not copied" >&2; false; }; }`,
 		mkdirBin + ` "$tmp"`,
 		chgrpBin + ` "$(` + idBin + ` -g)" "$tmp"`,
-		cpBin + ` -R "$3/." "$tmp"`,
+		cpBin + " " + cpCloneTree + ` "$3/." "$tmp"`,
 		// Readable and searchable by every account, writable by none: the sandbox can change
 		// neither a file's bytes nor its mode, since it owns neither. Every set-id bit the copy
 		// carried goes too, so the staged entry's modes are this script's, not the source's.

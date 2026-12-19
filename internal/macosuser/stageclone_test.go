@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The pack-tree and home-overlay staging copies ask cp for clonefile(2) (-c, which copies ordinarily where it cannot
+// All three staging copies ask cp for clonefile(2) (-c, which copies ordinarily where it cannot
 // clone), still recursive and never preserving, so the staged tree is the same bytes either way.
 func TestStagingCopiesCloneWithCpFallback(t *testing.T) {
 	has := func(name string, cmds [][]string, srcPrefix string) {
@@ -22,10 +22,9 @@ func TestStagingCopiesCloneWithCpFallback(t *testing.T) {
 	}
 	has("home overlay", StageHomeOverlayCommands("/host/overlay", "c1", "/s"), "/host/overlay")
 	has("pack tree", StagePackCommands("/host/packs", "c1", "/s"), "/host/packs")
-	// A clone carries the source's ACLs, which the capture store's NO ACL CROSSES rule forbids, so
-	// that copy stays plain.
-	if !strings.Contains(stageCaptureScript, cpBin+` -R "$3/." "$tmp"`) || strings.Contains(stageCaptureScript, "-cR") {
-		t.Errorf("capture stage script must keep the plain copy: %s", stageCaptureScript)
+	argv := stageCaptureArgv("/staged/captures", CaptureEntry{Key: captureKeyA, Source: captureSource})
+	if cpCloneTree != "-cR" || !strings.Contains(argv[2], cpBin+` -cR "$3/." "$tmp"`) {
+		t.Errorf("capture stage script must use cpCloneTree (-cR): %s", argv[2])
 	}
 }
 

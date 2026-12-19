@@ -248,7 +248,7 @@ func lineWith(s, sub string) string {
 	return ""
 }
 
-// The commands' WORDS: a copy (`cp -R`) renamed into place, readable by every account and
+// The commands' WORDS: a copy (`cp -cR`) renamed into place, readable by every account and
 // writable by none but its owner, and no link of the store's inodes anywhere — a hardlink of an
 // entry a capture made would hand the sandbox account bytes it owns, which every workspace runs.
 func TestStageCaptureCommandsCopyAndNeverLink(t *testing.T) {
@@ -257,7 +257,7 @@ func TestStageCaptureCommandsCopyAndNeverLink(t *testing.T) {
 	for _, c := range cmds {
 		joined += strings.Join(c, " ") + "\n"
 	}
-	for _, want := range []string{cpBin + ` -R "$3/." "$tmp"`, chmodBin + ` -R a-w,a+rX,ug-s "$tmp"`,
+	for _, want := range []string{cpBin + " " + cpCloneTree + ` "$3/." "$tmp"`, chmodBin + ` -R a-w,a+rX,ug-s "$tmp"`,
 		mvBin + ` "$tmp" "$dst"`, chmodBin + ` a-w "$dst"`, `tmp="$1/` + capturesStagingLeaf + `/$2"`} {
 		if !strings.Contains(stageCaptureScript, want) {
 			t.Errorf("the stage script does not %q:\n%s", want, stageCaptureScript)
@@ -299,12 +299,12 @@ func TestStageCaptureScriptCopiesIntoADirectoryInTheCopiersGroup(t *testing.T) {
 	}
 	mk := idx(mkdirBin + ` "$tmp"`)
 	grp := idx(chgrpBin + ` "$(` + idBin + ` -g)" "$tmp"`)
-	cp := idx(cpBin + ` -R "$3/." "$tmp"`)
+	cp := idx(cpBin + " " + cpCloneTree + ` "$3/." "$tmp"`)
 	if mk < 0 || grp < 0 || cp < 0 || !(mk < grp && grp < cp) {
 		t.Fatalf("the stage script must make $tmp, give it the copier's primary group, then copy the "+
 			"entry's contents into it (mkdir %d, chgrp %d, cp %d):\n%s", mk, grp, cp, stageCaptureScript)
 	}
-	if strings.Contains(stageCaptureScript, cpBin+` -R "$3" "$tmp"`) {
+	if strings.Contains(stageCaptureScript, cpBin+" "+cpCloneTree+` "$3" "$tmp"`) {
 		t.Errorf("the stage script still lets cp create $tmp, so it inherits the staging dir's group")
 	}
 	for _, bad := range []string{cpBin + " -p", cpBin + " -a", cpBin + " -Rp", cpBin + " -pR", cpBin + " -R -p"} {
@@ -360,6 +360,7 @@ func TestStageCaptureCommandsCopyOncePruneAndNeverLink(t *testing.T) {
 	runAll := func() {
 		t.Helper()
 		for _, c := range cmds {
+			c = unclonedForHost(c)
 			if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
 				t.Fatalf("%v: %v\n%s", c, err, out)
 			}
@@ -644,7 +645,7 @@ func TestTheCaptureStageScriptRefusesASymlinkedEntry(t *testing.T) {
 	mustMkdir(t, filepath.Join(root, capturesStagingLeaf), 0o755)
 	mustMkdir(t, filepath.Join(root, capturesEntriesLeaf), 0o755)
 
-	argv := stageCaptureArgv(root, CaptureEntry{Bin: "probetool", Key: captureKeyA, Source: link})
+	argv := unclonedForHost(stageCaptureArgv(root, CaptureEntry{Bin: "probetool", Key: captureKeyA, Source: link}))
 	out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
 	if err == nil {
 		t.Fatalf("the stage script exited 0 for a symlinked entry:\n%s", out)
@@ -681,7 +682,7 @@ func TestAFailedCaptureCopyLeavesNoPartialCopy(t *testing.T) {
 	mustMkdir(t, filepath.Join(root, capturesStagingLeaf), 0o755)
 	mustWrite(t, filepath.Join(root, capturesEntriesLeaf), "not a directory", 0o644)
 
-	argv := stageCaptureArgv(root, CaptureEntry{Bin: "probetool", Key: captureKeyA, Source: src})
+	argv := unclonedForHost(stageCaptureArgv(root, CaptureEntry{Bin: "probetool", Key: captureKeyA, Source: src}))
 	if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err == nil {
 		t.Fatalf("the stage script exited 0 although its rename failed:\n%s", out)
 	}
@@ -694,7 +695,7 @@ func TestAFailedCaptureCopyLeavesNoPartialCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustMkdir(t, filepath.Join(root, capturesEntriesLeaf), 0o755)
-	argv = stageCaptureArgv(root, CaptureEntry{Bin: "probetool", Key: captureKeyA, Source: src + "-gone"})
+	argv = unclonedForHost(stageCaptureArgv(root, CaptureEntry{Bin: "probetool", Key: captureKeyA, Source: src + "-gone"}))
 	if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err == nil {
 		t.Fatalf("the stage script exited 0 for a source that does not exist:\n%s", out)
 	}
