@@ -91,14 +91,24 @@ echo "OK:$YOLO_SANDBOX"
 		t.Fatalf("home-mode empty failed: %v\n%s", err, out)
 	}
 
-	// 5: --home-mode auth-only exposes symlinked auth.json while hiding .bash_history.
+	// 5: --home-mode auth-only exposes symlinked auth.json and agy oauth token while hiding .bash_history,
+	// and /sys is present for hardware/GPU enumeration.
+	if err := os.MkdirAll(filepath.Join(fakeHome, ".gemini", "antigravity-cli"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fakeHome, ".gemini", "antigravity-cli", "antigravity-oauth-token"), []byte("agy-tok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fakeHome, ".gemini", "antigravity-cli", "settings.json"), []byte(`{"ok":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	authCmd := exec.Command(bin,
 		"--workdir", trialDir,
 		"--home-mode", "auth-only",
-		"--", "sh", "-c", `[ ! -e "$HOME/.bash_history" ] && cat "$HOME/.pi/agent/auth.json"`,
+		"--", "sh", "-c", `[ ! -e "$HOME/.bash_history" ] && [ -d /sys/class ] && cat "$HOME/.pi/agent/auth.json" && cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" && cat "$HOME/.gemini/antigravity-cli/settings.json"`,
 	)
 	authCmd.Env = append(os.Environ(), "HOME="+fakeHome)
-	if out, err := authCmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != `{"token":"abc"}` {
+	if out, err := authCmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != `{"token":"abc"}agy-tok{"ok":true}` {
 		t.Fatalf("home-mode auth-only failed: %v\n%s", err, out)
 	}
 

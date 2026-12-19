@@ -164,6 +164,8 @@ func AuthHomeRelPaths() []string {
 		filepath.Join(".gemini", "google_accounts.json"),
 		filepath.Join(".gemini", "oauth_creds.json"),
 		filepath.Join(".gemini", "settings.json"),
+		filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token"),
+		filepath.Join(".gemini", "antigravity-cli", "settings.json"),
 		filepath.Join(".pi", "agent", "auth.json"),
 		filepath.Join(".pi", "agent", "models.json"),
 		filepath.Join(".pi", "agent", "settings.json"),

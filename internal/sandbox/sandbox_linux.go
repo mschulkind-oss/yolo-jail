@@ -122,7 +122,7 @@ func RunChild() error {
 		// Best-effort read-only remount on top-level system mount (ignore EPERM on submounts).
 		_ = remountReadOnly(dst)
 	}
-	for _, devProc := range []string{"/dev", "/proc"} {
+	for _, devProc := range []string{"/dev", "/proc", "/sys"} {
 		if _, err := os.Stat(devProc); err != nil {
 			continue
 		}
@@ -132,6 +132,9 @@ func RunChild() error {
 		}
 		if err := syscall.Mount(devProc, dst, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
 			return fmt.Errorf("bind %s: %w", devProc, err)
+		}
+		if devProc == "/sys" {
+			_ = remountReadOnly(dst)
 		}
 	}
 
