@@ -212,20 +212,26 @@ Yolo-installed MCP and LSP servers inherit the trigger of the agent that connect
     [`PD-NF1`](rulings.md#PD-NF1); the replacement requirement is trigger isolation
     (`SERVERS_ENABLED=0`, no refresh attempt) for non-MCP launchers paired with
     [`PD-NF1`](rulings.md#PD-NF1) refusal for MCP-consuming launchers.
-  - **Explicit guest npm prefix on `refresh-servers` subprocesses:** `runServerInstall` and
-    `runServerView` (`internal/entrypoint/serverrefresh.go`) explicitly wire the subprocess
-    environment from `os.Environ()` with `NPM_CONFIG_PREFIX` set from `Env.NpmPrefix` (defaulting
-    to `filepath.Join(Env.Home, ".npm-global")` when empty, and stripping any inherited or
-    conflicting `NPM_CONFIG_PREFIX` / `npm_config_prefix` entries), `HOME` set from `Env.Home` when
-    non-empty, `NPM_CONFIG_CACHE` defaulting to `filepath.Join(Env.Home, ".cache", "npm")` when
-    unset or empty (stripping conflicting empty `npm_config_cache`), and `YOLO_BYPASS_SHIMS=1`
-    preserved; `runRefreshServers` (`internal/cli/refreshservers.go`) treats an inherited empty
-    `NPM_CONFIG_PREFIX` as unset so `--home` resolves to `<home>/.npm-global`.
+  - **Explicit guest npm prefix on `refresh-servers` subprocesses:** `runRefreshServers`
+    (`internal/cli/refreshservers.go`) treats an inherited `NPM_CONFIG_PREFIX` as the guest prefix
+    only when it is non-empty and lies inside `--home`; any empty or out-of-home inherited value
+    (such as a host or read-only nix-store prefix) resolves to `<home>/.npm-global` instead of
+    propagating through `Env.NpmPrefix`. `runServerInstall` and `runServerView`
+    (`internal/entrypoint/serverrefresh.go`) explicitly wire the subprocess environment from
+    `os.Environ()` with `NPM_CONFIG_PREFIX` set from `Env.NpmPrefix` (defaulting to
+    `filepath.Join(Env.Home, ".npm-global")` when empty, and stripping any inherited or conflicting
+    `NPM_CONFIG_PREFIX` / `npm_config_prefix` entries), `HOME` set from `Env.Home` when non-empty,
+    `NPM_CONFIG_CACHE` defaulting to `filepath.Join(Env.Home, ".cache", "npm")` when unset or empty
+    (stripping conflicting `NPM_CONFIG_CACHE` / `npm_config_cache`), and `YOLO_BYPASS_SHIMS=1`
+    preserved.
   - **Test fixtures and regression pins:** synthetic test fixtures expecting `SERVERS_ENABLED=1`
     (such as `writePackWithServerAgent` in `internal/entrypoint/serverrefresh_test.go`) declare an
     MCP-consuming config surface and `derive.lua`, paired with a non-MCP `[[program]]` fixture
-    pinning `SERVERS_ENABLED=0` and a regression test pinning `NPM_CONFIG_PREFIX` / `HOME` /
-    `NPM_CONFIG_CACHE` on the `refresh-servers` subprocess path.
+    pinning `SERVERS_ENABLED=0`. Regression tests exercise the real production paths: driving
+    `runRefreshServers`, `runServerInstall`, and `runServerView` with a fake `npm` on `PATH` under
+    inherited empty and out-of-home/nix-store `NPM_CONFIG_PREFIX` values, and executing generated
+    non-MCP and MCP-consuming launchers against a failing `refresh-servers` stub (exiting
+    `UpdateRefusedStatus`) to pin launcher isolation end-to-end.
 
 ---
 
