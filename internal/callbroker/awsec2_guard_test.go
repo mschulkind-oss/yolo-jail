@@ -349,9 +349,10 @@ fi
 		}
 	}
 	h.ebsUpload = nil
-	_, err = h.runProgramWithFences(context.Background(), makeCall(upload), nil)
-	if err == nil || err.Error() != "host ebs upload executor is not configured" {
-		t.Fatalf("expected missing executor refusal, got %v", err)
+	t.Setenv("PATH", t.TempDir()) // no host aws binary in default executor test
+	defRes, defErr := h.runProgramWithFences(context.Background(), makeCall(upload), nil)
+	if defErr != nil || defRes.ExitCode != 1 || len(defRes.Stderr) == 0 {
+		t.Fatalf("expected default executor credential error on stderr (exit 1), got res=%+v err=%v", defRes, defErr)
 	}
 	log, err := os.ReadFile(logPath)
 	if err != nil {

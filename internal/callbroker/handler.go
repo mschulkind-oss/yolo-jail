@@ -66,7 +66,7 @@ type CLIHandler struct {
 	loadAWSEC2Fences func() (map[string]config.AWSEC2Fence, error)
 	// now returns the current wall clock for EC2/SSM ExpiresAt TTL injection; nil uses time.Now.
 	now func() time.Time
-	// ebsUpload executes the host upload after fence validation; nil refuses execution.
+	// ebsUpload overrides the default host awsebs.Upload executor in tests.
 	ebsUpload func(ctx context.Context, workspace string, fence config.AWSEC2Fence, spec awsec2.EBSUploadSpec, tags []awsec2.Tag) (CLIResult, error)
 }
 

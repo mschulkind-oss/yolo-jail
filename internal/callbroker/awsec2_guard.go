@@ -1,12 +1,16 @@
 package callbroker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/awsebs"
 	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
@@ -126,10 +130,11 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 		if err != nil {
 			return CLIResult{}, awsEC2FenceRefusalError{reason: err.Error()}
 		}
-		if h.ebsUpload == nil {
-			return CLIResult{}, errors.New("host ebs upload executor is not configured")
+		uploadFn := h.ebsUpload
+		if uploadFn == nil {
+			uploadFn = defaultEBSUpload
 		}
-		return h.ebsUpload(fencedCtx, h.workspace, fence, spec, tags)
+		return uploadFn(fencedCtx, h.workspace, fence, spec, tags)
 	}
 	enforced, err := awsec2.Enforce(fencedCtx, fence, call.Argv, preflight, now)
 	if err != nil {
@@ -137,4 +142,49 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 	}
 	call.Argv = enforced.Argv
 	return h.program.run(fencedCtx, call, stdin)
+}
+
+func defaultEBSUpload(ctx context.Context, workspace string, fence config.AWSEC2Fence, spec awsec2.EBSUploadSpec, tags []awsec2.Tag) (CLIResult, error) {
+	baseEnv := os.Environ()
+	creds, err := awsebs.LoadCredentials(ctx, baseEnv, fence)
+	if err != nil {
+		return CLIResult{Stderr: []byte(err.Error() + "\n"), ExitCode: 1}, nil
+	}
+	region, err := awsebs.ResolveRegion(ctx, baseEnv, fence)
+	if err != nil {
+		return CLIResult{Stderr: []byte(err.Error() + "\n"), ExitCode: 1}, nil
+	}
+	ebsTags := make([]awsebs.Tag, len(tags))
+	for i, t := range tags {
+		ebsTags[i] = awsebs.Tag{Key: t.Key, Value: t.Value}
+	}
+	var stderr bytes.Buffer
+	res, err := awsebs.Upload(ctx, awsebs.UploadRequest{
+		WorkspaceRoot:    workspace,
+		FileRelPath:      spec.FileRelPath,
+		ChangedFromRel:   spec.ChangedFromRel,
+		ParentSnapshotID: spec.ParentSnapshotID,
+		VolumeSizeGiB:    spec.VolumeSizeGiB,
+		MaxVolumeGB:      fence.MaxVolumeGB,
+		Description:      spec.Description,
+		TimeoutMinutes:   spec.TimeoutMinutes,
+		Concurrency:      spec.Concurrency,
+		Tags:             ebsTags,
+		Region:           region,
+		Credentials:      creds,
+		Progress:         &stderr,
+	})
+	if err != nil {
+		if stderr.Len() > 0 && !bytes.HasSuffix(stderr.Bytes(), []byte("\n")) {
+			stderr.WriteByte('\n')
+		}
+		stderr.WriteString(err.Error() + "\n")
+		return CLIResult{Stderr: stderr.Bytes(), ExitCode: 1}, nil
+	}
+	out, err := json.MarshalIndent(res, "", "  ")
+	if err != nil {
+		return CLIResult{}, fmt.Errorf("marshal EBS upload result: %w", err)
+	}
+	out = append(out, '\n')
+	return CLIResult{Stdout: out, Stderr: stderr.Bytes(), ExitCode: 0}, nil
 }
