@@ -2210,7 +2210,7 @@
       url = "https://artifacts.example.com/catalog.json"
 
   [bold]artifacts[/bold] (array of tables): Declare shared data artifacts for `yolo artifacts` (OQ-SDA1..OQ-SDA3).
-    Each entry names `ref` or `url`, `sha256` (required for public HTTP(S) artifacts), and optional `format` (raw, tar, tar.gz, tgz, tar.zst, zip), `target`, `mode` ("ro" or "cow"), `tier_hint` ("default", "fast", or "cold"), `requires_auth`, `credential_ref`, `headers`, and `allow_full_copy`. Workspace config can never name host filesystem paths; conflicting duplicate digests fail closed.
+    Each entry names `ref` or `url`, `sha256` (required for public HTTP(S) artifacts), and optional `format` (raw, tar, tar.gz, tgz, zip; `tar.zst` is unsupported in v1 and is refused at config validation and extraction until a pure-Go zstd decoder is vendored), `target`, `mode` ("ro" or "cow"), `tier_hint` ("default", "fast", or "cold"), `requires_auth`, `credential_ref`, `headers`, and `allow_full_copy`. Workspace config can never name host filesystem paths; conflicting duplicate digests fail closed.
     Example (yolo-jail.toml):
       [[artifacts]]
       ref = "android/sysimg@34"

@@ -182,3 +182,19 @@ tier_hint = "/mnt/nvme"
 		t.Errorf("expected workspace artifacts tier_hint host path refusal, got: %v", errs)
 	}
 }
+
+func TestArtifactFormatTarZstRefusedAtConfigValidation(t *testing.T) {
+	ws := t.TempDir()
+	cfg := decode(t, `{
+		"artifacts": [
+			{"ref": "a/b@1", "url": "https://artifacts.example.com/b.tar.zst", "sha256": "`+validTestDigestA+`", "format": "tar.zst"}
+		]
+	}`)
+	errs, _ := ValidateConfig(cfg, ws, nil)
+	joined := strings.Join(errs, "\n")
+	for _, want := range []string{"invalid format", "tar.zst is unsupported in v1"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("expected %q in errors, got: %v", want, errs)
+		}
+	}
+}

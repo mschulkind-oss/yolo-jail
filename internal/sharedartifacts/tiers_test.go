@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestResolveTierRootAndCapabilities(t *testing.T) {
@@ -176,5 +177,120 @@ func TestExposeArtifactCOWFailClosedAndOptIn(t *testing.T) {
 	u, err := ledger.Usage("ws-1")
 	if err != nil || u.BytesCopied != int64(len(payload)) || u.Copies != 1 {
 		t.Fatalf("unexpected consumer ledger usage: (%+v, %v)", u, err)
+	}
+}
+
+// forceCloneUnsupported makes the COW clone path report unsupported block
+// cloning regardless of the host filesystem, so the full-copy gate is exercised
+// deterministically (OQ-SDA3).
+func forceCloneUnsupported(t *testing.T) {
+	t.Helper()
+	prev := cloneTreeFn
+	cloneTreeFn = func(src, dst string) error { return errCloneUnsupported }
+	t.Cleanup(func() { cloneTreeFn = prev })
+}
+
+func TestExposeArtifactCOWFullCopyFallsBackToDefaultRoot(t *testing.T) {
+	forceCloneUnsupported(t)
+	src := t.TempDir()
+	const payload = "payload"
+	if err := os.WriteFile(filepath.Join(src, "data"), []byte(payload), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	target := filepath.Join(t.TempDir(), "data")
+	now := time.Unix(123, 0).UTC()
+	ledger := &ConsumerLedger{Now: func() time.Time { return now }}
+	res, err := ExposeArtifact(context.Background(), ExposeRequest{
+		Digest: validDigestA, SourcePath: src, TargetPath: target, Mode: ModeCOW,
+		AllowFullCopy: true, ConsumerID: "ws-1", Ledger: ledger,
+		Tiers: TierConfig{DefaultRoot: root},
+	})
+	if err != nil || !res.FullCopy || res.BytesCopied != int64(len(payload)) {
+		t.Fatalf("full copy = %+v, %v", res, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(target, "data")); err != nil || string(got) != payload {
+		t.Fatalf("copied payload = %q, %v", got, err)
+	}
+	u, err := (&ConsumerLedger{Root: root}).Usage("ws-1")
+	if err != nil || u.Copies != 1 || u.BytesCopied != int64(len(payload)) || !u.LastUpdated.Equal(now) {
+		t.Fatalf("fallback ledger usage = %+v, %v", u, err)
+	}
+	if ledger.Root != "" {
+		t.Fatalf("caller ledger root was mutated: %q", ledger.Root)
+	}
+}
+
+func TestExposeArtifactCOWFullCopyFailsClosedWithoutLedgerRoot(t *testing.T) {
+	forceCloneUnsupported(t)
+	cases := []struct {
+		name   string
+		ledger *ConsumerLedger
+		tiers  TierConfig
+	}{
+		{name: "no ledger and no default root", ledger: nil, tiers: TierConfig{}},
+		{name: "ledger with empty root and no default root", ledger: &ConsumerLedger{Root: "  "}, tiers: TierConfig{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			srcDir := filepath.Join(tmp, "src")
+			if err := os.MkdirAll(srcDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(srcDir, "data.bin"), []byte("payload"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			dst := filepath.Join(tmp, "ws", "data")
+			_, err := ExposeArtifact(context.Background(), ExposeRequest{
+				Digest:        validDigestA,
+				SourcePath:    srcDir,
+				TargetPath:    dst,
+				Mode:          ModeCOW,
+				ConsumerID:    "ws-1",
+				AllowFullCopy: true,
+				Ledger:        tc.ledger,
+				Tiers:         tc.tiers,
+			})
+			if err == nil || !strings.Contains(err.Error(), "ledger") {
+				t.Fatalf("expected fail-closed ledger error, got %v", err)
+			}
+			if _, statErr := os.Stat(dst); !os.IsNotExist(statErr) {
+				t.Fatalf("target must not be created when ledger is unresolved, stat err=%v", statErr)
+			}
+		})
+	}
+}
+
+func TestExposeArtifactCOWFullCopyRemovesTargetWhenRecordFails(t *testing.T) {
+	forceCloneUnsupported(t)
+	tmp := t.TempDir()
+	srcDir := filepath.Join(tmp, "src")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "data.bin"), []byte("payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A regular file as the ledger root makes the attribution write fail.
+	badRoot := filepath.Join(tmp, "not-a-dir")
+	if err := os.WriteFile(badRoot, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(tmp, "ws", "data")
+	_, err := ExposeArtifact(context.Background(), ExposeRequest{
+		Digest:        validDigestA,
+		SourcePath:    srcDir,
+		TargetPath:    dst,
+		Mode:          ModeCOW,
+		ConsumerID:    "ws-1",
+		AllowFullCopy: true,
+		Ledger:        &ConsumerLedger{Root: badRoot},
+	})
+	if err == nil || !strings.Contains(err.Error(), "record full-copy consumer attribution") {
+		t.Fatalf("expected attribution error, got %v", err)
+	}
+	if _, statErr := os.Stat(dst); !os.IsNotExist(statErr) {
+		t.Fatalf("target must be removed when attribution fails, stat err=%v", statErr)
 	}
 }

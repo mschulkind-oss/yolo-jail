@@ -400,23 +400,23 @@ func ExposeArtifact(ctx context.Context, req ExposeRequest) (ExposeResult, error
 			}
 		}
 
-		// Explicit full-copy opt-in: copy bytes and attribute to ConsumerID.
+		// Explicit full-copy opt-in: resolve the attribution ledger BEFORE copying
+		// bytes so we never copy without consumers.json attribution (OQ-SDA3).
 		if strings.TrimSpace(req.ConsumerID) == "" {
 			return ExposeResult{}, fmt.Errorf("consumer_id is required when allow_full_copy is enabled")
+		}
+		ledger, err := resolveFullCopyLedger(req)
+		if err != nil {
+			return ExposeResult{}, err
 		}
 		copied, err := copyTree(req.SourcePath, req.TargetPath)
 		if err != nil {
 			_ = os.RemoveAll(req.TargetPath)
 			return ExposeResult{}, fmt.Errorf("full copy to %s: %w", req.TargetPath, err)
 		}
-		ledger := req.Ledger
-		if ledger == nil && strings.TrimSpace(req.Tiers.DefaultRoot) != "" {
-			ledger = &ConsumerLedger{Root: req.Tiers.DefaultRoot}
-		}
-		if ledger != nil {
-			if err := ledger.RecordFullCopy(req.ConsumerID, copied); err != nil {
-				return ExposeResult{}, fmt.Errorf("record full-copy consumer attribution: %w", err)
-			}
+		if err := ledger.RecordFullCopy(req.ConsumerID, copied); err != nil {
+			_ = os.RemoveAll(req.TargetPath)
+			return ExposeResult{}, fmt.Errorf("record full-copy consumer attribution: %w", err)
 		}
 		return ExposeResult{
 			Mode:        ModeCOW,
@@ -427,6 +427,22 @@ func ExposeArtifact(ctx context.Context, req ExposeRequest) (ExposeResult, error
 	default:
 		return ExposeResult{}, fmt.Errorf("unsupported exposure mode %q", mode)
 	}
+}
+
+// resolveFullCopyLedger returns the consumer ledger that will attribute a
+// full copy. It fails closed when no ledger root is available (OQ-SDA3).
+func resolveFullCopyLedger(req ExposeRequest) (*ConsumerLedger, error) {
+	if req.Ledger != nil && strings.TrimSpace(req.Ledger.Root) != "" {
+		return req.Ledger, nil
+	}
+	if strings.TrimSpace(req.Tiers.DefaultRoot) != "" {
+		ledger := &ConsumerLedger{Root: req.Tiers.DefaultRoot}
+		if req.Ledger != nil {
+			ledger.Now = req.Ledger.Now
+		}
+		return ledger, nil
+	}
+	return nil, fmt.Errorf("full copy refused: no consumer ledger root is available for consumers.json attribution; run with a real home directory so the shared artifacts store resolves")
 }
 
 func measurePayloadBytes(root string) (int64, error) {

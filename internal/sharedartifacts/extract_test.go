@@ -316,3 +316,24 @@ func TestExtractEnforcesCapsAndBombProtection(t *testing.T) {
 		}
 	})
 }
+
+func TestExtractArchiveTarZstRefusedInV1(t *testing.T) {
+	tmp := t.TempDir()
+	archive := filepath.Join(tmp, "payload.tar.zst")
+	if err := os.WriteFile(archive, []byte("not really zstd"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(tmp, "out")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ExtractArchive(archive, dest, FormatTarZst, ExtractLimits{})
+	if err == nil {
+		t.Fatal("expected tar.zst refusal")
+	}
+	for _, want := range []string{"tar.zst", "unsupported in v1", "raw, tar, tar.gz, tgz, zip"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q missing %q", err.Error(), want)
+		}
+	}
+}

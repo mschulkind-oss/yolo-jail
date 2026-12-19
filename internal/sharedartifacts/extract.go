@@ -102,7 +102,7 @@ func ExtractArchive(archivePath, destDir string, format ArchiveFormat, limits Ex
 	case FormatZip:
 		return extractZip(archivePath, rootAbs, limits)
 	case FormatTarZst:
-		return ExtractResult{}, fmt.Errorf("archive format %q is not supported in this build", format)
+		return ExtractResult{}, fmt.Errorf("archive format %q is unsupported in v1: tar.zst needs a vendored pure-Go zstd decoder (SDA-D1); use one of the supported v1 formats: raw, tar, tar.gz, tgz, zip", format)
 	default:
 		return ExtractResult{}, fmt.Errorf("unsupported archive format %q", format)
 	}

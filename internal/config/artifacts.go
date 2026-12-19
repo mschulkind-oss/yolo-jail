@@ -49,12 +49,11 @@ var knownArtifactKeys = set(
 )
 
 var validArtifactFormats = map[string]sharedartifacts.ArchiveFormat{
-	string(sharedartifacts.FormatRaw):    sharedartifacts.FormatRaw,
-	string(sharedartifacts.FormatTar):    sharedartifacts.FormatTar,
-	string(sharedartifacts.FormatTarGz):  sharedartifacts.FormatTarGz,
-	string(sharedartifacts.FormatTgz):    sharedartifacts.FormatTgz,
-	string(sharedartifacts.FormatTarZst): sharedartifacts.FormatTarZst,
-	string(sharedartifacts.FormatZip):    sharedartifacts.FormatZip,
+	string(sharedartifacts.FormatRaw):   sharedartifacts.FormatRaw,
+	string(sharedartifacts.FormatTar):   sharedartifacts.FormatTar,
+	string(sharedartifacts.FormatTarGz): sharedartifacts.FormatTarGz,
+	string(sharedartifacts.FormatTgz):   sharedartifacts.FormatTgz,
+	string(sharedartifacts.FormatZip):   sharedartifacts.FormatZip,
 }
 
 func isHostFilesystemPath(raw string) bool {
@@ -215,7 +214,7 @@ func validateArtifacts(cfg *jsonx.OrderedMap, workspace string, errs *[]string, 
 		}
 		if format != "" {
 			if _, ok := validArtifactFormats[format]; !ok {
-				add(errs, fmt.Sprintf("%s.format: invalid format %q (expected raw, tar, tar.gz, tgz, tar.zst, or zip)", path, format))
+				add(errs, fmt.Sprintf("%s.format: invalid format %q (expected raw, tar, tar.gz, tgz, or zip; tar.zst is unsupported in v1)", path, format))
 			}
 		}
 		if mode != "" && mode != string(sharedartifacts.ModeRO) && mode != string(sharedartifacts.ModeCOW) {
