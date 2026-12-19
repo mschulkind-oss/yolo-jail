@@ -16,8 +16,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 var sessionDirRe = regexp.MustCompile(`^tt([0-9a-z]{5})[0-9a-z]{4}$`)
@@ -49,39 +47,11 @@ func removeTreeWritable(root string) error {
 }
 
 func makePrivateTmpDir() (string, error) {
-	return os.MkdirTemp(privateTmpBase(availBytes), "yt.")
-}
-
-// privateTmpBase keeps /tmp on ties, and falls back to os.TempDir when neither
-// conventional directory is usable.
-func privateTmpBase(available func(string) (uint64, error)) string {
-	tmpBytes, tmpErr := available("/tmp")
-	varTmpBytes, varTmpErr := available("/var/tmp")
-	if varTmpErr == nil && (tmpErr != nil || varTmpBytes > tmpBytes) {
-		return "/var/tmp"
+	base := ""
+	if info, err := os.Stat("/tmp"); err == nil && info.IsDir() {
+		base = "/tmp"
 	}
-	if tmpErr == nil {
-		return "/tmp"
-	}
-	return ""
-}
-
-func availBytes(dir string) (uint64, error) {
-	info, err := os.Stat(dir)
-	if err != nil {
-		return 0, err
-	}
-	if !info.IsDir() {
-		return 0, fmt.Errorf("%s is not a directory", dir)
-	}
-	if err := unix.Access(dir, unix.W_OK|unix.X_OK); err != nil {
-		return 0, err
-	}
-	var stat unix.Statfs_t
-	if err := unix.Statfs(dir, &stat); err != nil {
-		return 0, err
-	}
-	return stat.Bavail * uint64(stat.Bsize), nil
+	return os.MkdirTemp(base, "yt.")
 }
 
 func describeEntry(dir, name string) string {
