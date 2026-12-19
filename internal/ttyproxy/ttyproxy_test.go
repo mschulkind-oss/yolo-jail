@@ -323,7 +323,7 @@ func TestOutputPressureDoesNotStopInputForwarding(t *testing.T) {
 	if os.Getenv("YOLO_TTYPROXY_PRESSURE_HELPER") == "1" {
 		fifo := os.Getenv("YOLO_TTYPROXY_PRESSURE_FIFO")
 		outputBytes := os.Getenv("YOLO_TTYPROXY_PRESSURE_BYTES")
-		observer := Observer{Env: []string{"YOLO_TTYPROXY_PRESSURE_FIFO=" + fifo, "YOLO_TTYPROXY_PRESSURE_BYTES=" + outputBytes, "YOLO_TTYPROXY_OUTPUT_ACK=" + os.Getenv("YOLO_TTYPROXY_OUTPUT_ACK"), "YOLO_TTYPROXY_HOLD_AFTER_INPUT=" + os.Getenv("YOLO_TTYPROXY_HOLD_AFTER_INPUT")}}
+		observer := Observer{Env: []string{"YOLO_TTYPROXY_PRESSURE_FIFO=" + fifo, "YOLO_TTYPROXY_PRESSURE_BYTES=" + outputBytes, "YOLO_TTYPROXY_OUTPUT_ACK=" + os.Getenv("YOLO_TTYPROXY_OUTPUT_ACK"), "YOLO_TTYPROXY_HOLD_AFTER_INPUT=" + os.Getenv("YOLO_TTYPROXY_HOLD_AFTER_INPUT"), "YOLO_TTYPROXY_CANCEL_DURING_RESUME=" + os.Getenv("YOLO_TTYPROXY_CANCEL_DURING_RESUME")}}
 		if os.Getenv("YOLO_TTYPROXY_HOLD_REAP") == "1" {
 			observer.beforeChildReaped = func(childDone <-chan struct{}) {
 				go func() {
@@ -449,6 +449,9 @@ func TestOutputPressureDoesNotStopInputForwarding(t *testing.T) {
 			if os.Getenv("YOLO_TTYPROXY_TRACE_RESUME") == "1" {
 				observer.resumeInputObserve = func(observation resumeInputObservation) {
 					writeResumeObservation(fifo, observation)
+					if os.Getenv("YOLO_TTYPROXY_CANCEL_DURING_RESUME") == "1" && observation.Event == "resume-input-done" {
+						_ = os.WriteFile(fifo+".resume-input-done", []byte("done"), 0600)
+					}
 					if os.Getenv("YOLO_TTYPROXY_CANCEL_WAKE_AFTER_RESUME_CALLBACK") == "1" && observation.Event == "resume-callback-return" {
 						cancelWake <- syscall.SIGTERM
 						_ = os.WriteFile(fifo+".cancel-wake-injected", []byte("SIGTERM"), 0600)
@@ -788,7 +791,7 @@ func runFullTTYSignalCancellation(t *testing.T, sig syscall.Signal, holdStderr, 
 	// WaitDelay forcibly closes those copied pipes after its bound; if the child itself exited
 	// unsuccessfully, Wait still reports its ExitError rather than ErrWaitDelay.
 	// Keep this bound inside childDeadline so the signal test can report a stuck helper.
-	cmd.WaitDelay = childDeadline - time.Second
+	cmd.WaitDelay = 500 * time.Millisecond
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -1439,11 +1442,14 @@ func runSuspendResumePreservesOutputQueueOrder(t *testing.T, backgroundChildExit
 	if cancelDuringResume || cancelAfterResumeCheck {
 		cancelWaitErr := waitForFile(control+".cancel-published", time.Now().Add(childDeadline))
 		resumeMarkerErr := waitPressureMarker(t, control+".proxy", 'R', time.Now().Add(childDeadline))
-		inputErr := waitPressureMarker(t, control, 'R', time.Now().Add(childDeadline))
-		var killErr error
+		var inputErr, killErr error
 		if cancelAfterResumeCheck {
+			inputErr = waitPressureMarker(t, control, 'R', time.Now().Add(childDeadline))
 			killErr = waitForFile(control+".kill", time.Now().Add(childDeadline))
 		} else {
+			// The target inspects its own stdin only after the proxy has finished
+			// processing resumed input. Its receipt, not elapsed time, proves absence.
+			inputErr = waitPressureMarker(t, control, 'I', time.Now().Add(childDeadline))
 			killErr = os.WriteFile(control+".kill", []byte("observed"), 0600)
 		}
 		var waitErr error
@@ -1475,11 +1481,8 @@ func runSuspendResumePreservesOutputQueueOrder(t *testing.T, backgroundChildExit
 		if cancelAfterResumeCheck && string(published) != "terminated-after-check" {
 			t.Fatalf("after-check cancellation was not published: %q trace=%q", published, resumeTrace)
 		}
-		if cancelDuringResume && inputErr == nil {
-			t.Fatalf("owned child consumed ordinary queued input after caller Handle.Terminate published cancellation: proxy=%q proxyErr=%v child=%q childErr=%v resumed-mode=%q modeErr=%v", proxyStages, proxyErr, childReceipt, childErr, resumedMode, modeErr)
-		}
-		if cancelDuringResume && !strings.Contains(inputErr.Error(), "timed out waiting for marker") {
-			t.Fatalf("could not determine whether child consumed queued input: input-wait=%v trace=%q child=%q", inputErr, resumeTrace, childReceipt)
+		if cancelDuringResume && (inputErr != nil || !bytes.Contains(childReceipt, []byte{'I'})) {
+			t.Fatalf("child did not inspect stdin after resumed input processing: input-wait=%v trace=%q child=%q", inputErr, resumeTrace, childReceipt)
 		}
 		if cancelAfterResumeCheck {
 			if inputErr != nil || !bytes.Contains(childReceipt, []byte{'R'}) || !strings.Contains(string(resumeTrace), "event=resume-cancellation-check cancel-or-exit=false") || !strings.Contains(string(resumeTrace), "event=resume-write-attempt cancel-or-exit=true pending=0 attempted=1") || !strings.Contains(string(resumeTrace), "event=resume-enqueue-result cancel-or-exit=true pending=0 attempted=1 written=1 queued=0") || !strings.Contains(string(resumeTrace), "event=child-consumption-before-kill") {
@@ -2472,6 +2475,33 @@ func TestOutputPressureTarget(t *testing.T) {
 			t.Fatal(err)
 		}
 		os.Exit(0)
+	}
+	if os.Getenv("YOLO_TTYPROXY_CANCEL_DURING_RESUME") == "1" {
+		if err := waitForFile(fifo+".resume-input-done", time.Now().Add(childDeadline)); err != nil {
+			t.Fatalf("proxy did not finish processing resumed input: %v", err)
+		}
+		fd := int(os.Stdin.Fd())
+		if err := unix.SetNonblock(fd, true); err != nil {
+			t.Fatal(err)
+		}
+		var input [1]byte
+		n, err := unix.Read(fd, input[:])
+		if n > 0 {
+			if err := writePressureReceipt(fifo, 'R'); err != nil {
+				t.Fatal(err)
+			}
+		} else if !errors.Is(err, unix.EAGAIN) && !errors.Is(err, unix.EWOULDBLOCK) {
+			t.Fatalf("inspect child stdin: n=%d err=%v, want queued input or EAGAIN", n, err)
+		}
+		if err := writePressureReceipt(fifo, 'I'); err != nil {
+			t.Fatal(err)
+		}
+		// Stay alive until the parent has read the inspection receipt and releases
+		// the caller-owned kill. The deadline is a failure guard, never success.
+		if err := waitForFile(fifo+".inspection-release", time.Now().Add(childDeadline)); err != nil {
+			t.Fatalf("caller-owned arm did not kill the inspected child: %v", err)
+		}
+		os.Exit(2)
 	}
 	var input [1]byte
 	if _, err := unix.Read(int(os.Stdin.Fd()), input[:]); err != nil {

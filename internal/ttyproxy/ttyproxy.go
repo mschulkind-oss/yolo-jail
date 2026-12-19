@@ -199,8 +199,10 @@ type Observer struct {
 	// outputBlocked is told each time host stdout refuses output with EAGAIN, just
 	// before the writer parks in poll: a test's exact witness that output is stalled.
 	outputBlocked func()
-	outputSink    *outputSink
-	run           *session
+	// Test-only witness that the pump cannot return while a terminate arm owns the exit.
+	terminationBlocked func()
+	outputSink         *outputSink
+	run                *session
 	// Input sees every chunk read from the host stdin and forwarded to the child:
 	// its LENGTH, and — for a chunk that is exactly one ^C, as a raw 0x03 or a
 	// kitty/modifyOtherKeys escape — KeyCtrlC. NEVER the content: what a user
@@ -521,6 +523,13 @@ type resumeInputObservation struct {
 	BytesQueued                 int
 }
 
+func observeTerminationBlocked(obs Observer) {
+	if obs.terminationBlocked != nil {
+		defer func() { _ = recover() }()
+		obs.terminationBlocked()
+	}
+}
+
 func observeResumeInput(obs Observer, event string, attempted, written, queued int) {
 	if obs.resumeInputObserve == nil {
 		return
@@ -707,6 +716,7 @@ func RunWithProxyObserved(cmd []string, onStarted func(*os.Process), onTerminate
 
 	rc, proxyErr := proxyLoop(inFd, master, c, cooked, obs, exitedCh)
 	if !sess.claimReturn() {
+		observeTerminationBlocked(obs)
 		select {} // an arm is exiting the process; never race it
 	}
 	if afterReturnClaimed != nil {
@@ -765,6 +775,7 @@ func runPlain(cmd []string, onStarted func(*os.Process), obs Observer) (int, err
 	rc := <-exitedCh
 	callStage(hook, StageExited)
 	if !sess.claimReturn() {
+		observeTerminationBlocked(obs)
 		select {} // the caller's arm is exiting the process; never race it
 	}
 	close(sess.restored)
@@ -1079,6 +1090,7 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 		callStage(hook, StageExited)
 		for {
 			if obs.run != nil && !obs.run.canDrainOutput() {
+				observeTerminationBlocked(obs)
 				time.Sleep(10 * time.Millisecond)
 				continue
 			}
@@ -1205,12 +1217,14 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 		return attempted, written, queued
 	}
 	resumeSuspendedInput = func() {
+		defer func() { observeResumePendingInput(obs, "resume-input-done", len(pending)) }()
 		if obs.cancelWake != nil {
 			select {
 			case <-obs.cancelWake:
 				if obs.run != nil {
 					obs.run.requestCancel()
 				}
+				observeTerminationBlocked(obs)
 				select {}
 			default:
 			}
@@ -1339,6 +1353,7 @@ func proxyLoop(inFd, master int, c *exec.Cmd, cooked *unix.Termios, obs Observer
 				}
 				// The signal arm owns restoration, the owned-child kill and exit.
 				// Stop pumping immediately; the arm will end this process.
+				observeTerminationBlocked(obs)
 				select {}
 			default:
 			}
