@@ -32,6 +32,7 @@ func failingPackTreeJail(t *testing.T, runs *int) func(run.Options) int {
 		*runs++
 		writeFile(t, filepath.Join(o.Workspace, forkToolchainLeaf), "image-identity-abc\n")
 		writeFile(t, filepath.Join(o.Workspace, capture.InstallerStatusLeaf), "3\n")
+		writeFile(t, filepath.Join(o.Workspace, capture.BuildStartedLeaf), "")
 		return 3
 	}
 }

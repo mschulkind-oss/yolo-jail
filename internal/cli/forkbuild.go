@@ -644,8 +644,9 @@ func (e forkBuildNotStarted) Unwrap() error        { return e.exit }
 // neither the line's status nor whether the line or the driver after it failed. 0 is a line that
 // succeeded and a driver that failed afterwards; -1 is no record, so which of the two is unknown.
 type forkBuildLineFailed struct {
-	exit captureJailExit
-	line int
+	exit    captureJailExit
+	line    int
+	started bool // the pack-tree placement script reached its program's build block
 }
 
 // Error says which failed and the status that says so, one line with no dash.
@@ -864,6 +865,14 @@ func (t *jailTail) said() []string {
 	return nil
 }
 
+// forkStagingError is a build whose pre-jail staging failed on the host (the capture store's stage or
+// the previous run's witness), before its jail was started: infrastructure, not the build's verdict
+// (packTreeInfraFailure).
+type forkStagingError struct{ err error }
+
+func (e forkStagingError) Error() string { return e.err.Error() }
+func (e forkStagingError) Unwrap() error { return e.err }
+
 // forkSourceError is a build that never reached its jail because its source could not be put in
 // place: a checkout that failed, or for a patched fork a replay that failed. Nothing about the
 // build line is known, so a patched fork records no outcome for it, but keeps it as the check's
@@ -1043,7 +1052,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	}
 	staging, err := store.Stage(stagingID)
 	if err != nil {
-		return nil, err
+		return nil, forkStagingError{err}
 	}
 	// This run's jail, under the setup its act runs as (actJailName, SUP-D14).
 	cname = actJailName(staging, mode.runtime)
@@ -1051,7 +1060,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	// A witness left from an earlier run must not outlive into this one: it licenses reuse of a
 	// retained workspace (the retry above) and admission (forkBuildWorkspaceReclaimable).
 	if err := os.Remove(forkBuildRunReturnedPath(staging)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("clearing the previous run's witness for build %s: %w", b.id(), err)
+		return nil, forkStagingError{fmt.Errorf("clearing the previous run's witness for build %s: %w", b.id(), err)}
 	}
 	if mode.retainWorkspace == nil {
 		mode.retainWorkspace = &retained
@@ -1346,7 +1355,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		if st, ok := capture.ReadInstallerStatus(filepath.Join(staging, capture.InstallerStatusLeaf)); ok {
 			line = st
 		}
-		return nil, forkBuildLineFailed{exit: exit, line: line}
+		return nil, forkBuildLineFailed{exit: exit, line: line, started: fileExists(filepath.Join(staging, capture.BuildStartedLeaf))}
 	}
 	if err != nil {
 		return nil, err

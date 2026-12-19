@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
@@ -45,6 +46,9 @@ func TestAPackTreeBuildOnMacosUserReachesTheForkBuildActWithItsPlacement(t *test
 	src := macosuser.ForkBuildSourceDir(macosuser.ForkBuildStagingRoot("", b.id()))
 	if want := packTreePlacementScriptFrom(src, "x", "x", "make"); o.Build != want {
 		t.Errorf("the act was handed build line\n %s\nwant the placement script from the act's checkout\n %s", o.Build, want)
+	}
+	if want := filepath.Join(ws, capture.BuildStartedLeaf); o.BuildStartedDest != want {
+		t.Errorf("build-start destination = %q, want %q", o.BuildStartedDest, want)
 	}
 	if strings.Contains(o.Build, "/workspace/src") {
 		t.Errorf("the darwin build copies from a container's /workspace/src: %s", o.Build)
@@ -95,6 +99,9 @@ func TestTheDarwinBuildScriptRunsThePlacement(t *testing.T) {
 	out, err := exec.Command(link).Output()
 	if err != nil || strings.TrimSpace(string(out)) != "x-4" {
 		t.Fatalf("running %s: %q %v, want x-4 from the program's directory", link, out, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, capture.BuildStartedLeaf)); err != nil {
+		t.Errorf("darwin placement did not write its build-start witness: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "toolchain")); err != nil {
 		t.Errorf("the act's toolchain record was not written first: %v", err)

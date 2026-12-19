@@ -14,6 +14,10 @@ import (
 // container build jail and the macos-user build act, so the host reads both the same way.
 const InstallerStatusLeaf = "line-status"
 
+// BuildStartedLeaf witnesses that pack-tree placement reached the program's build block.
+// It lives beside the toolchain and installer status, outside the captured home.
+const BuildStartedLeaf = "build-started"
+
 // InstallerExitStatus is the exit status install's error says the installer had: 0 for nil, its
 // exit code, 128 plus the signal for one a signal ended, as a shell says it, and 127 for an
 // installer that could not be started.

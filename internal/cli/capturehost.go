@@ -1015,9 +1015,10 @@ func runCaptureJail(workspace, bin string, argv []string, seal *captureSeal, s c
 					Mode: who.Mode, HostHome: who.HostHome, HostUser: who.HostUser, SharedTmp: who.SharedTmp},
 				BuildID: seal.id, Build: seal.build, Source: filepath.Join(workspace, forkSourceLeaf),
 				RepoRoot: repoRoot, Toolchain: forkBuildToolchainHead(), TreeDir: sealTreeDir(seal),
-				NodeFloor:      seal.nodeFloor,
-				BuildCacheDir:  buildCacheDir,
-				LineStatusDest: filepath.Join(workspace, capture.InstallerStatusLeaf),
+				NodeFloor:        seal.nodeFloor,
+				BuildCacheDir:    buildCacheDir,
+				LineStatusDest:   filepath.Join(workspace, capture.InstallerStatusLeaf),
+				BuildStartedDest: filepath.Join(workspace, capture.BuildStartedLeaf),
 			}, filepath.Join(workspace, captureOutLeaf), filepath.Join(workspace, forkToolchainLeaf), dryRun)
 		}
 		return macCaptureAct(deps, macosuser.CaptureOptions{

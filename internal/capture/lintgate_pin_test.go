@@ -44,6 +44,8 @@ var gateGOARCH = []string{"amd64", "arm64"}
 //
 // Keys are slash-separated paths relative to the repo root.
 var unanalyzedFiles = map[string]string{
+	"internal/cli/packtreeboot_other.go": "`!linux && !darwin` is the empty boot-identity fallback " +
+		"for unsupported hosts; yolo only ships and lints Linux and Darwin.",
 	"internal/approvalqueue/tty_other.go": "`!(linux || darwin || the BSDs)` is the completeness arm of " +
 		"the terminal probe's constraint set (it answers false, so the queue refuses to start), not " +
 		"a target: yolo does not build for those systems, so a lint pass over it would report " +

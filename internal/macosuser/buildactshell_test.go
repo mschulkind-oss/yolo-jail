@@ -81,11 +81,13 @@ func TestTheBuildActRunsItsScriptUnderThePlatformsOwnBash(t *testing.T) {
 // left none, and none is moved.
 func TestAFailedBuildLineKeepsItsToolchainRecord(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		record bool
+		name    string
+		record  bool
+		started bool
 	}{
-		{"the build line ran and failed", true},
-		{"the sandbox stopped before the script", false},
+		{"the build line ran and failed", true, true},
+		{"setup failed before the build block", true, false},
+		{"the sandbox stopped before the script", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &captureDeps{}
@@ -95,6 +97,7 @@ func TestAFailedBuildLineKeepsItsToolchainRecord(t *testing.T) {
 			}
 			opts, tmp := forkBuildActOptions(t)
 			opts.LineStatusDest = filepath.Join(tmp, "store", "line-status")
+			opts.BuildStartedDest = filepath.Join(tmp, "store", capture.BuildStartedLeaf)
 			plan := BuildForkBuildPlan(opts)
 			run := d.Run
 			d.Run = func(argv []string) int {
@@ -103,6 +106,11 @@ func TestAFailedBuildLineKeepsItsToolchainRecord(t *testing.T) {
 					// The driver is asked to record the line's own status where the act moves it from.
 					if !slices.Contains(argv, "--line-status="+plan.LineStatusFile) {
 						t.Errorf("the driver is not asked to record the line's status at %s: %q", plan.LineStatusFile, argv)
+					}
+					if tc.started {
+						if err := os.WriteFile(plan.BuildStartedFile, nil, 0o644); err != nil {
+							t.Fatal(err)
+						}
 					}
 					if tc.record {
 						if err := os.WriteFile(plan.ToolchainFile, []byte("yolo 1.2.3 macOS 26.1"), 0o644); err != nil {
@@ -129,6 +137,12 @@ func TestAFailedBuildLineKeepsItsToolchainRecord(t *testing.T) {
 			_, err := os.Stat(dest)
 			if moved := err == nil; moved != tc.record {
 				t.Errorf("toolchain record beside the store = %v, want %v\n%s", moved, tc.record, c.out.String())
+			}
+			if _, err := os.Stat(opts.BuildStartedDest); (err == nil) != tc.started {
+				t.Errorf("build-start witness moved = %v, want %v", err == nil, tc.started)
+			}
+			if _, err := os.Stat(plan.BuildStartedFile); !os.IsNotExist(err) {
+				t.Errorf("build-start witness left in staging: %v", err)
 			}
 			// THE BUILD LINE'S OWN STATUS is moved beside it, so the host says the line's status, not the
 			// driver's 1.

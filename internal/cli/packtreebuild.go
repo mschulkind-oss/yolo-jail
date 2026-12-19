@@ -62,7 +62,7 @@ func packTreePlacementScriptFrom(src, bin, run, build string) string {
 	q := shquote.Quote
 	return `d="$HOME"/` + q(packdecl.PackTreeProgramDir(bin)) +
 		` && mkdir -p "$d" && cp -a ` + q(src) + `/. "$d"/` +
-		` && cd "$d" && {` + "\n" + build + "\n" + `}` +
+		` && cd "$d" && : > ` + q(path.Join(path.Dir(src), capture.BuildStartedLeaf)) + ` && {` + "\n" + build + "\n" + `}` +
 		` && test -f "$d"/` + q(run) + ` && chmod +x "$d"/` + q(run) +
 		` && mkdir -p "$HOME"/.local/bin && ln -sfn ` + q(packdecl.PackTreeLinkTarget(bin, run)) +
 		` "$HOME"/` + q(packdecl.PackTreeProgramLink(bin))
@@ -463,6 +463,45 @@ type packTreeFailure struct {
 	Error string    `json:"error"`
 	// Log is the failed build's own log, "" when it had none (a build no launch reported).
 	Log string `json:"log,omitempty"`
+	// BootID is the host's boot identity when the record was written (packTreeBootID), "" when it could
+	// not be read. A reader on a host with a boot identity ignores a record from another boot (BG-D13).
+	BootID string `json:"boot_id,omitempty"`
+}
+
+// packTreeRecordFromOtherBoot reports whether rec was written under a different boot than the
+// current one (a non-empty current identity only), so a failure from before a reboot is not honored
+// after it. A legacy record with no boot identity is another boot too, once the current is known.
+func packTreeRecordFromOtherBoot(rec packTreeFailure) bool {
+	cur := packTreeBootID()
+	return cur != "" && rec.BootID != cur
+}
+
+// packTreeInfraFailure reports whether err is a host or runtime infrastructure failure or a
+// non-verdict on the source (BG-D13), which writes no failure record: a build jail that stopped
+// before its build line ran (nix, the daemon, the runtime, a refused pre-flight, a boot that failed),
+// an Apple Container deferral or pending, a pre-run refusal, a source that could not be put in
+// place, a pre-jail staging error, a build line that did not run or whose driver recorded no status,
+// and a retained workspace. A genuine in-build failure, the build line having run and exited
+// non-zero, is not one.
+func packTreeInfraFailure(err error, mode buildMode) bool {
+	var pending *appleBuildPending
+	var deferred appleBuildDeferred
+	var source forkSourceError
+	var staging forkStagingError
+	var line forkBuildLineFailed
+	switch {
+	case errors.Is(err, errForkBuildNotStarted), errors.Is(err, errForkBuildWorkspaceRetained):
+		return true
+	case errors.As(err, &pending), errors.As(err, &deferred), errors.As(err, &source), errors.As(err, &staging):
+		return true
+	case mode.preRunErr != nil && *mode.preRunErr != nil && errors.Is(err, *mode.preRunErr):
+		return true
+	case errors.As(err, &line):
+		// Installer status includes placement/setup failures before the program's build block.
+		// Only the witness and a positive status together establish a build failure.
+		return !line.started || line.line <= 0
+	}
+	return false
 }
 
 // packTreeBackoffTTL is how long after a failed pack-tree build a launch refuses the same build
@@ -503,7 +542,10 @@ func recordPackTreeOutcome(b forkBuild, mode buildMode, err error) {
 	if errors.As(err, &backedOff) {
 		return // the earlier record stands; this launch only honored it
 	}
-	rec := packTreeFailure{PID: os.Getpid(), Time: packTreeNow(), Error: err.Error(), Log: log}
+	if packTreeInfraFailure(err, mode) {
+		return // host or runtime infrastructure, not the build's verdict: no record, the earlier one stands
+	}
+	rec := packTreeFailure{PID: os.Getpid(), Time: packTreeNow(), Error: err.Error(), Log: log, BootID: packTreeBootID()}
 	data, merr := json.Marshal(rec)
 	if merr != nil {
 		return
@@ -523,7 +565,7 @@ func waitedPackTreeFailure(b forkBuild, since time.Time) *packTreeFailure {
 		return nil
 	}
 	var rec packTreeFailure
-	if json.Unmarshal(data, &rec) != nil || rec.Time.Before(since) {
+	if json.Unmarshal(data, &rec) != nil || rec.Time.Before(since) || packTreeRecordFromOtherBoot(rec) {
 		return nil
 	}
 	return &rec
@@ -560,7 +602,8 @@ func backedOffPackTreeFailure(b forkBuild, now time.Time) *packTreeFailure {
 		return nil
 	}
 	var rec packTreeFailure
-	if json.Unmarshal(data, &rec) != nil || now.Sub(rec.Time) >= packTreeBackoffTTL || rec.Time.After(now.Add(time.Minute)) {
+	if json.Unmarshal(data, &rec) != nil || now.Sub(rec.Time) >= packTreeBackoffTTL || rec.Time.After(now.Add(time.Minute)) ||
+		packTreeRecordFromOtherBoot(rec) {
 		return nil
 	}
 	return &rec

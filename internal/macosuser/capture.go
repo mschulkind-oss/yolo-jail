@@ -1619,6 +1619,8 @@ type ForkBuildOptions struct {
 	// LineStatusDest is where the act moves the driver's record of the build line's exit status
 	// (ForkBuildPlan.LineStatusFile), whether or not the build succeeded; "" moves none.
 	LineStatusDest string
+	// BuildStartedDest receives the pack-tree build-start witness, if present; "" moves none.
+	BuildStartedDest string
 	// TreeDir is, for a PATCHED EXTENSION's build (docs/reference/pi-extensions.md §7.1), the
 	// home-relative directory its fixed final step copies the checkout into
 	// (packdecl.TreeReservedDir); "" for a fork's build. With it set, Build may be "" (a tree with no
@@ -1656,6 +1658,8 @@ type ForkBuildPlan struct {
 	// (capture.InstallerStatusLeaf, beside the toolchain record): how the host act tells a build line
 	// that failed, and its status, from the driver failing after one that succeeded.
 	LineStatusFile string
+	// BuildStartedFile is the pack-tree witness beside the toolchain, outside the captured home.
+	BuildStartedFile string
 	// SourceCommands copy the checkout into SrcDir, run as the INVOKING user and never under sudo:
 	// the source is that user's, and a copy made as root would leave files the build cannot write.
 	SourceCommands [][]string
@@ -1713,7 +1717,7 @@ func BuildForkBuildPlan(opts ForkBuildOptions) ForkBuildPlan {
 	return ForkBuildPlan{CapturePlan: plan, BuildID: opts.BuildID, Build: opts.Build, Source: opts.Source,
 		TreeDir: opts.TreeDir, NodeFloor: nodeFloor, MiseDir: miseDir, BuildCacheDir: buildCacheDir,
 		SrcDir: src, ToolchainFile: toolchain,
-		LineStatusFile: lineStatusFile(toolchain), SourceCommands: copySource}
+		LineStatusFile: lineStatusFile(toolchain), BuildStartedFile: filepath.Join(stagingRoot, capture.BuildStartedLeaf), SourceCommands: copySource}
 }
 
 // withDarwinEnv is env with the darwin floor's build variables (PKG_CONFIG_PATH and the like) set
@@ -2140,6 +2144,11 @@ func RunForkBuildAct(deps Deps, opts ForkBuildOptions, dest, toolchainDest strin
 		if err := moveCaptureOut(plan.LineStatusFile, opts.LineStatusDest); err != nil {
 			out.printf("[bold red]Could not move the build line's exit status beside the store:[/bold red] %s",
 				err.Error())
+		}
+	}
+	if _, err := os.Lstat(plan.BuildStartedFile); err == nil && opts.BuildStartedDest != "" {
+		if err := moveCaptureOut(plan.BuildStartedFile, opts.BuildStartedDest); err != nil {
+			out.printf("[bold red]Could not move the build-start witness beside the store:[/bold red] %s", err.Error())
 		}
 	}
 	if rc != 0 {

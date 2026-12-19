@@ -27,28 +27,30 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
-	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
 // The placement script is pinned whole, then RUN through bash in a temp HOME with a fake staged
 // source, and the link it leaves must resolve to the built, executable program.
 func TestThePackTreePlacementScriptBuildsInPlaceAndLinks(t *testing.T) {
-	want := `d="$HOME"/.local/lib/yolo-programs/board && mkdir -p "$d" && cp -a /workspace/src/. "$d"/ && cd "$d" && {
+	want := `d="$HOME"/.local/lib/yolo-programs/board && mkdir -p "$d" && cp -a /workspace/src/. "$d"/ && cd "$d" && : > /workspace/build-started && {
 make
 } && test -f "$d"/dist/board && chmod +x "$d"/dist/board && mkdir -p "$HOME"/.local/bin && ln -sfn ../lib/yolo-programs/board/dist/board "$HOME"/.local/bin/board`
 	if got := packTreePlacementScript("board", "dist/board", "make"); got != want {
 		t.Fatalf("placement script:\n got %s\nwant %s", got, want)
 	}
 
-	home, src := t.TempDir(), t.TempDir()
+	home, src := t.TempDir(), filepath.Join(t.TempDir(), "src")
 	writeFile(t, filepath.Join(src, "VERSION"), "7\n")
 	// A trailing comment on the build line must not swallow the placement after it.
 	build := `mkdir -p dist && printf '#!/bin/sh\necho board-%s\n' "$(cat VERSION)" > dist/board # make it`
-	script := strings.ReplaceAll(packTreePlacementScript("board", "dist/board", build), "/workspace/src", shquote.Quote(src))
+	script := packTreePlacementScriptFrom(src, "board", "dist/board", build)
 	cmd := exec.Command("bash", "-c", script)
 	cmd.Env = append(os.Environ(), "HOME="+home)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the placement script failed: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(src), capture.BuildStartedLeaf)); err != nil {
+		t.Fatalf("build-start witness missing: %v", err)
 	}
 	link := filepath.Join(home, ".local", "bin", "board")
 	if target, err := os.Readlink(link); err != nil || target != "../lib/yolo-programs/board/dist/board" {
