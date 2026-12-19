@@ -2,9 +2,11 @@ package callbroker
 
 import (
 	"context"
+	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -284,5 +286,103 @@ printf 'SSH-2.0-OpenSSH_9.6\r\n'
 	}
 	if string(res.Stdout) != "SSH-2.0-OpenSSH_9.6\r\n" {
 		t.Fatalf("result stdout = %q, want SSH banner", string(res.Stdout))
+	}
+}
+
+func TestRunProgramWithFencesEnforcesEBSUploadAndRegisterImage(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "aws.log")
+	awsBin := filepath.Join(dir, "aws")
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "` + logPath + `"
+if [ "$1" = "ec2" ] && [ "$2" = "describe-snapshots" ]; then
+ echo '{"Snapshots":[{"SnapshotId":"snap-01234567","Tags":[{"Key":"Workspace","Value":"bench"}]},{"SnapshotId":"snap-22222222","Tags":[{"Key":"Workspace","Value":"foreign"}]}]}'
+else
+ echo '{"ImageId":"ami-01234567"}'
+fi
+`
+	if err := os.WriteFile(awsBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prog, err := pinCLI(awsBin, []string{"PATH"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC)
+	fence := config.AWSEC2Fence{Name: "bench", Tags: map[string]string{"Workspace": "bench"}, MaxVolumeGB: 100, MaxTTL: 4 * time.Hour}
+	h := &CLIHandler{input: callbrokerinput.Launch{Source: "aws"}, workspace: dir, program: prog, now: func() time.Time { return now }, loadAWSEC2Fences: func() (map[string]config.AWSEC2Fence, error) {
+		return map[string]config.AWSEC2Fence{"bench": fence}, nil
+	}}
+	calls := 0
+	h.ebsUpload = func(ctx context.Context, workspace string, gotFence config.AWSEC2Fence, spec awsec2.EBSUploadSpec, tags []awsec2.Tag) (CLIResult, error) {
+		calls++
+		ctxFence, ok := awsEC2FenceOf(ctx)
+		if !ok || ctxFence.Name != "bench" || workspace != dir || gotFence.Name != "bench" || spec.FileRelPath != "disk.raw" || spec.VolumeSizeGiB != 80 || spec.ParentSnapshotID != "snap-01234567" {
+			t.Fatalf("incorrect callback input: workspace=%q fence=%+v spec=%+v ctx=%+v", workspace, gotFence, spec, ctxFence)
+		}
+		if !reflect.DeepEqual(tags, []awsec2.Tag{{Key: "Workspace", Value: "bench"}, {Key: "ExpiresAt", Value: "2026-12-18T02:00:00Z"}}) {
+			t.Fatalf("mandatory tags missing: %+v", tags)
+		}
+		return CLIResult{Stdout: []byte("uploaded")}, nil
+	}
+	makeCall := func(argv []string) Classification {
+		return Classification{Argv: argv, StdinSHA256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", Writes: []Write{{Cell: "ec2_mutate", Chain: []Resource{{Type: "ec2_resource", ID: "ec2://bench/new"}, {Type: "location", ID: "ec2://bench"}}}}}
+	}
+	upload := []string{"ebs", "upload-snapshot", "--file", "disk.raw", "--volume-size", "80", "--parent-snapshot-id", "snap-01234567"}
+	res, err := h.runProgramWithFences(context.Background(), makeCall(upload), nil)
+	if err != nil || string(res.Stdout) != "uploaded" || calls != 1 {
+		t.Fatalf("valid upload: result=%+v calls=%d err=%v", res, calls, err)
+	}
+	for _, tc := range []struct {
+		argv   []string
+		reason string
+	}{
+		{[]string{"ebs", "upload-snapshot", "--file", "disk.raw", "--parent-snapshot-id", "snap-22222222"}, "ownership tag"},
+		{[]string{"ebs", "upload-snapshot", "--file", "disk.raw", "--volume-size", "101"}, "max_volume_gb"},
+	} {
+		_, err := h.runProgramWithFences(context.Background(), makeCall(tc.argv), nil)
+		if reason, ok := isAWSEC2FenceRefusal(err); !ok || !strings.Contains(reason, tc.reason) {
+			t.Fatalf("expected %s refusal, got %v", tc.reason, err)
+		}
+		if calls != 1 {
+			t.Fatal("refused upload reached callback")
+		}
+	}
+	h.ebsUpload = nil
+	_, err = h.runProgramWithFences(context.Background(), makeCall(upload), nil)
+	if err == nil || err.Error() != "host ebs upload executor is not configured" {
+		t.Fatalf("expected missing executor refusal, got %v", err)
+	}
+	log, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(log), "ebs upload-snapshot") {
+		t.Fatalf("upload incorrectly ran as host CLI: %s", log)
+	}
+
+	register := []string{"ec2", "register-image", "--name", "bench-image", "--block-device-mappings", `[{"Ebs":{"SnapshotId":"snap-22222222"}}]`}
+	_, err = h.runProgramWithFences(context.Background(), makeCall(register), nil)
+	if reason, ok := isAWSEC2FenceRefusal(err); !ok || !strings.Contains(reason, "ownership tag") {
+		t.Fatalf("expected register-image ownership refusal, got %v", err)
+	}
+	log, err = os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(log), "ec2 register-image") {
+		t.Fatalf("unowned snapshot reached register-image: %s", log)
+	}
+	register[len(register)-1] = `[{"Ebs":{"SnapshotId":"snap-01234567"}}]`
+	res, err = h.runProgramWithFences(context.Background(), makeCall(register), nil)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("owned register-image failed: %+v %v", res, err)
+	}
+	log, err = os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "ec2 register-image") || !strings.Contains(string(log), "ResourceType=image,Tags=[{Key=Workspace,Value=bench},{Key=ExpiresAt,Value=2026-12-18T02:00:00Z}]") {
+		t.Fatalf("image mandatory tags missing: %s", log)
 	}
 }

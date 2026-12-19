@@ -3,6 +3,7 @@ package awsclassify
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -60,6 +61,41 @@ var ec2Flags = map[string]bool{
 	"reboot":                               true,
 	"output":                               true,
 	"query":                                true,
+	"architecture":                         true,
+	"root-device-name":                     true,
+	"virtualization-type":                  true,
+	"ena-support":                          true,
+	"no-ena-support":                       true,
+	"sriov-net-support":                    true,
+	"boot-mode":                            true,
+	"imds-support":                         true,
+}
+
+var ebsUploadFlags = map[string]bool{
+	"file":               true,
+	"parent-snapshot-id": true,
+	"changed-from":       true,
+	"volume-size":        true,
+	"description":        true,
+	"concurrency":        true,
+	"timeout":            true,
+	"output":             true,
+}
+
+var registerImageFlags = map[string]bool{
+	"name":                  true,
+	"description":           true,
+	"architecture":          true,
+	"root-device-name":      true,
+	"virtualization-type":   true,
+	"ena-support":           true,
+	"no-ena-support":        true,
+	"sriov-net-support":     true,
+	"boot-mode":             true,
+	"imds-support":          true,
+	"block-device-mappings": true,
+	"tag-specifications":    true,
+	"output":                true,
 }
 
 // ssmFlags are the `--` flags permitted on brokered `aws ssm` commands.
@@ -182,6 +218,19 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			func(id string) string {
 				return fmt.Sprintf("create AMI %s from instance %s under host fence %s", name, id, fenceName)
 			}, fenceRoot)
+
+	case "register-image":
+		vals, err := parseImageUploadFlags(args, registerImageFlags)
+		if err != nil {
+			return unsupported(answer, "ec2 register-image: "+err.Error())
+		}
+		for _, key := range []string{"name", "block-device-mappings"} {
+			if len(vals[key]) == 0 || vals[key][0] == "" {
+				return unsupported(answer, "--"+key+" is required")
+			}
+		}
+		return ec2Write(answer, input, append([]string{"ec2", sub}, args...), "ec2_mutate", fenceRoot+"/register-image/"+vals["name"][0],
+			fmt.Sprintf("register AMI %s under host fence %s", vals["name"][0], fenceName), fenceRoot)
 
 	case "deregister-image":
 		id, err := parseSingleRequiredIDFlag(args, "--image-id", ec2ImageIDRE, "AMI ID (`ami-...`)")
@@ -1021,4 +1070,102 @@ func parseSingleRequiredIDFlag(args []string, flagName string, re *regexp.Regexp
 		return "", fmt.Errorf("%s takes exactly one %s", flagName, desc)
 	}
 	return ids[0], nil
+}
+
+// parseImageUploadFlags keeps these creation commands closed to positional arguments,
+// duplicate options, file URIs and AWS CLI input indirection.
+func parseImageUploadFlags(args []string, allowed map[string]bool) (map[string][]string, error) {
+	vals := map[string][]string{}
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "--") {
+			return nil, fmt.Errorf("unexpected positional argument %q", args[i])
+		}
+		key, val, eq := strings.Cut(args[i][2:], "=")
+		if !allowed[key] {
+			return nil, fmt.Errorf("flag --%s is not allowed", key)
+		}
+		if _, seen := vals[key]; seen {
+			return nil, fmt.Errorf("duplicate flag --%s", key)
+		}
+		if key == "ena-support" || key == "no-ena-support" {
+			if eq {
+				return nil, fmt.Errorf("--%s takes no value", key)
+			}
+			vals[key] = nil
+			continue
+		}
+		var values []string
+		if eq {
+			values = []string{val}
+		} else {
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+				return nil, fmt.Errorf("--%s requires a value", key)
+			}
+			i++
+			values = []string{args[i]}
+			if key == "block-device-mappings" || key == "tag-specifications" {
+				for i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+					i++
+					values = append(values, args[i])
+				}
+			}
+		}
+		for _, value := range values {
+			if err := rejectControlOrFileURI(value); err != nil {
+				return nil, err
+			}
+			if value == "" {
+				return nil, fmt.Errorf("--%s must be non-empty", key)
+			}
+		}
+		vals[key] = values
+	}
+	return vals, nil
+}
+
+func classifyEBS(answer callbroker.Answer, input callbroker.CLIInput) callbroker.Answer {
+	if len(input.Argv) < 2 || input.Argv[1] != "upload-snapshot" {
+		return unsupported(answer, "only ebs upload-snapshot is enabled")
+	}
+	fenceName, fenceRoot, msg := parseEC2FenceRoot(input.Roots)
+	if msg != "" {
+		return refused(answer, "scope", msg, "Request an EC2 fence with `yolo request aws read ec2://<fence>`")
+	}
+	vals, err := parseImageUploadFlags(input.Argv[2:], ebsUploadFlags)
+	if err != nil {
+		return unsupported(answer, "ebs upload-snapshot: "+err.Error())
+	}
+	if len(vals["file"]) == 0 {
+		return unsupported(answer, "--file is required")
+	}
+	for _, key := range []string{"file", "changed-from"} {
+		if len(vals[key]) == 0 {
+			continue
+		}
+		value := vals[key][0]
+		if path.IsAbs(value) || strings.Contains(value, "file://") || strings.ContainsRune(value, 0) {
+			return unsupported(answer, "--"+key+" must be a workspace-relative path")
+		}
+		for _, part := range strings.Split(value, "/") {
+			if part == ".." {
+				return unsupported(answer, "--"+key+" must not traverse outside the workspace")
+			}
+		}
+		if path.Clean(value) == "." {
+			return unsupported(answer, "--"+key+" must name a file")
+		}
+	}
+	if v := vals["parent-snapshot-id"]; len(v) > 0 && !ec2SnapshotIDRE.MatchString(v[0]) {
+		return unsupported(answer, "--parent-snapshot-id must be a snapshot ID (`snap-...`)")
+	}
+	for _, key := range []string{"volume-size", "concurrency", "timeout"} {
+		if v := vals[key]; len(v) > 0 {
+			n, err := strconv.ParseInt(v[0], 10, 64)
+			if err != nil || n <= 0 {
+				return unsupported(answer, "--"+key+" must be a positive integer")
+			}
+		}
+	}
+	return ec2Write(answer, input, append([]string(nil), input.Argv...), "ec2_mutate", fenceRoot+"/ebs-upload/"+path.Clean(vals["file"][0]),
+		fmt.Sprintf("upload EBS snapshot from %s under host fence %s", vals["file"][0], fenceName), fenceRoot)
 }

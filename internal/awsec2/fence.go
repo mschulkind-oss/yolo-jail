@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -30,7 +31,7 @@ type Result struct {
 }
 
 var (
-	shorthandVolSizeRE = regexp.MustCompile(`VolumeSize=(\d+)`)
+	shorthandVolSizeRE = regexp.MustCompile(`VolumeSize\s*=\s*["']?(\d+)`)
 	tagKeyRE           = regexp.MustCompile(`Key=([^,}\]]+)`)
 )
 
@@ -96,6 +97,8 @@ func Enforce(ctx context.Context, fence config.AWSEC2Fence, argv []string, runne
 			return enforceCreateTags(ctx, fence, args, runner)
 		case "create-image":
 			return enforceCreateImage(ctx, fence, args, runner, now)
+		case "register-image":
+			return enforceRegisterImage(ctx, fence, args, runner, now)
 		case "deregister-image":
 			return enforceDeregisterImage(ctx, fence, args, runner)
 		case "delete-snapshot":
@@ -544,10 +547,14 @@ func enforceSSMStartSession(ctx context.Context, fence config.AWSEC2Fence, args 
 
 // --- AWS describe pre-flight helpers ---
 
-type awsTag struct {
+// Tag is an AWS resource tag, including host-mandated ownership and expiry tags.
+type Tag struct {
 	Key   string `json:"Key"`
 	Value string `json:"Value"`
 }
+
+// Internal describe responses use the same AWS tag wire shape.
+type awsTag = Tag
 
 type awsInstance struct {
 	InstanceID string `json:"InstanceId"`
@@ -953,4 +960,201 @@ func sortedMapKeys(m map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// MandatoryTags returns deterministic ownership tags and the fence's maximum expiry.
+func MandatoryTags(fence config.AWSEC2Fence, now time.Time) []Tag {
+	return buildMandatoryTags(fence.Tags, now.UTC().Add(fence.MaxTTL).Format(time.RFC3339))
+}
+
+// EBSUploadSpec describes a host-executed upload; paths remain relative to the workspace.
+type EBSUploadSpec struct {
+	FileRelPath, ChangedFromRel, ParentSnapshotID, Description string
+	VolumeSizeGiB                                              int64
+	Concurrency, TimeoutMinutes                                int
+}
+
+// EnforceEBSUpload validates the upload shape and parent ownership before host file access.
+func EnforceEBSUpload(ctx context.Context, fence config.AWSEC2Fence, argv []string, runner Runner, now time.Time) (EBSUploadSpec, []Tag, error) {
+	var spec EBSUploadSpec
+	if len(argv) < 2 || argv[0] != "ebs" || argv[1] != "upload-snapshot" {
+		return spec, nil, errors.New("expected ebs upload-snapshot")
+	}
+	seen := map[string]bool{}
+	for i := 2; i < len(argv); i++ {
+		if !strings.HasPrefix(argv[i], "--") {
+			return spec, nil, fmt.Errorf("unexpected positional argument %q", argv[i])
+		}
+		key, value, eq := strings.Cut(argv[i][2:], "=")
+		if seen[key] {
+			return spec, nil, fmt.Errorf("duplicate flag --%s", key)
+		}
+		seen[key] = true
+		if !eq {
+			if i+1 >= len(argv) || strings.HasPrefix(argv[i+1], "--") {
+				return spec, nil, fmt.Errorf("--%s requires a value", key)
+			}
+			i++
+			value = argv[i]
+		}
+		switch key {
+		case "file", "changed-from":
+			if value == "" || path.IsAbs(value) || strings.Contains(value, "file://") || strings.ContainsRune(value, 0) {
+				return spec, nil, fmt.Errorf("--%s must be a non-empty workspace-relative path", key)
+			}
+			for _, part := range strings.Split(value, "/") {
+				if part == ".." {
+					return spec, nil, fmt.Errorf("--%s path traversal is not allowed", key)
+				}
+			}
+			if path.Clean(value) == "." {
+				return spec, nil, fmt.Errorf("--%s must name a file", key)
+			}
+			if key == "file" {
+				spec.FileRelPath = path.Clean(value)
+			} else {
+				spec.ChangedFromRel = path.Clean(value)
+			}
+		case "parent-snapshot-id":
+			if !snapshotIDRE.MatchString(value) {
+				return spec, nil, errors.New("--parent-snapshot-id must be a snapshot ID (`snap-...`)")
+			}
+			spec.ParentSnapshotID = value
+		case "description":
+			spec.Description = value
+		case "output":
+			if value == "" {
+				return spec, nil, errors.New("--output must be non-empty")
+			}
+		case "volume-size", "concurrency", "timeout":
+			n, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || n <= 0 || (key != "volume-size" && int64(int(n)) != n) {
+				return spec, nil, fmt.Errorf("--%s must be a positive integer", key)
+			}
+			switch key {
+			case "volume-size":
+				spec.VolumeSizeGiB = n
+			case "concurrency":
+				spec.Concurrency = int(n)
+			case "timeout":
+				spec.TimeoutMinutes = int(n)
+			}
+		default:
+			return spec, nil, fmt.Errorf("flag --%s is not allowed on ebs upload-snapshot", key)
+		}
+	}
+	if spec.FileRelPath == "" {
+		return spec, nil, errors.New("--file is required")
+	}
+	if spec.VolumeSizeGiB > 0 && spec.VolumeSizeGiB > int64(fence.MaxVolumeGB) {
+		return spec, nil, fmt.Errorf("volume size %d exceeds max_volume_gb (%d)", spec.VolumeSizeGiB, fence.MaxVolumeGB)
+	}
+	if spec.ParentSnapshotID != "" {
+		if err := verifySnapshotsOwned(ctx, fence, []string{spec.ParentSnapshotID}, runner); err != nil {
+			return spec, nil, err
+		}
+	}
+	return spec, MandatoryTags(fence, now), nil
+}
+
+var snapshotIDRE = regexp.MustCompile(`^snap-[0-9a-f]{8,17}$`)
+var shorthandSnapshotRE = regexp.MustCompile(`SnapshotId\s*=\s*("[^"]*"|'[^']*'|[^,}\]\s]+)`)
+
+func blockDeviceSnapshotIDs(raw string) ([]string, error) {
+	var ids []string
+	add := func(value string) error {
+		if !snapshotIDRE.MatchString(value) {
+			return fmt.Errorf("invalid block-device SnapshotId %q", value)
+		}
+		ids = append(ids, value)
+		return nil
+	}
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{") {
+		var parsed any
+		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+			return nil, fmt.Errorf("invalid JSON in --block-device-mappings: %w", err)
+		}
+		var walk func(any) error
+		walk = func(v any) error {
+			switch x := v.(type) {
+			case []any:
+				for _, child := range x {
+					if err := walk(child); err != nil {
+						return err
+					}
+				}
+			case map[string]any:
+				for key, child := range x {
+					if key == "SnapshotId" {
+						value, ok := child.(string)
+						if !ok {
+							return errors.New("SnapshotId must be a string")
+						}
+						if err := add(value); err != nil {
+							return err
+						}
+					} else if err := walk(child); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}
+		if err := walk(parsed); err != nil {
+			return nil, err
+		}
+	} else {
+		for _, match := range shorthandSnapshotRE.FindAllStringSubmatch(raw, -1) {
+			if err := add(strings.Trim(match[1], "\"'")); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return ids, nil
+}
+
+func enforceRegisterImage(ctx context.Context, fence config.AWSEC2Fence, args []string, runner Runner, now time.Time) (Result, error) {
+	var snapshots []string
+	// Do not split equals-form JSON/shorthand on commas: each mapping must be parsed whole.
+	for i := 0; i < len(args); i++ {
+		key, value, eq := strings.Cut(args[i], "=")
+		if key != "--block-device-mappings" && key != "--tag-specifications" {
+			continue
+		}
+		var values []string
+		if eq {
+			values = []string{value}
+		} else {
+			for i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+				i++
+				values = append(values, args[i])
+			}
+		}
+		for _, value := range values {
+			if key == "--tag-specifications" {
+				if err := checkForbiddenTagKeys(value, fence.Tags); err != nil {
+					return Result{}, err
+				}
+				continue
+			}
+			if err := checkBlockDeviceVolumeCap(value, fence.MaxVolumeGB); err != nil {
+				return Result{}, err
+			}
+			ids, err := blockDeviceSnapshotIDs(value)
+			if err != nil {
+				return Result{}, err
+			}
+			snapshots = append(snapshots, ids...)
+		}
+	}
+	if len(snapshots) == 0 {
+		return Result{}, errors.New("register-image requires at least one SnapshotId in --block-device-mappings")
+	}
+	if err := verifySnapshotsOwned(ctx, fence, snapshots, runner); err != nil {
+		return Result{}, err
+	}
+	out := append([]string{"ec2", "register-image"}, args...)
+	out = append(out, "--tag-specifications", formatTagSpec("image", MandatoryTags(fence, now)))
+	return Result{Argv: out}, nil
 }

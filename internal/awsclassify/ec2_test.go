@@ -197,3 +197,64 @@ func TestClassifyEC2RunInstancesJoinsWorkingSetAndMatchesSSMStartSession(t *test
 		t.Fatalf("unexpected terminate-instances chains: %+v", termAns.Classification.Writes)
 	}
 }
+
+func TestClassifyEBSUploadSnapshot(t *testing.T) {
+	valid := []string{"ebs", "upload-snapshot", "--file", "./images/disk.raw", "--changed-from", "images/base.raw", "--parent-snapshot-id", "snap-01234567", "--volume-size", "80", "--concurrency", "4", "--timeout", "60", "--description", "disk", "--output", "json"}
+	ans := Classify(ec2Input([]string{"ec2://bench"}, valid...))
+	if ans.Refused != nil || ans.Classification == nil {
+		t.Fatalf("expected classification: %+v", ans)
+	}
+	c := ans.Classification
+	if strings.Join(c.Argv, "\x00") != strings.Join(valid, "\x00") || len(c.Writes) != 1 || c.Writes[0].Cell != "ec2_mutate" || c.Writes[0].Chain[0].ID != "ec2://bench/ebs-upload/images/disk.raw" {
+		t.Fatalf("unexpected upload classification: %+v", c)
+	}
+	for _, args := range [][]string{
+		{}, {"--file", "../escape"}, {"--file", "a/../disk"}, {"--file", "/etc/passwd"}, {"--file", "file://disk"}, {"--file", "disk\x00raw"}, {"--file", ""}, {"--file", "."},
+		{"--file", "disk", "--unknown", "x"}, {"--file", "disk", "extra"}, {"--file", "disk", "--changed-from", "../base"},
+		{"--file", "disk", "--parent-snapshot-id", "ami-01234567"}, {"--file", "disk", "--volume-size", "0"}, {"--file", "disk", "--concurrency", "-1"}, {"--file", "disk", "--timeout", "bad"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ans := Classify(ec2Input([]string{"ec2://bench"}, append([]string{"ebs", "upload-snapshot"}, args...)...))
+			if ans.Refused == nil {
+				t.Fatalf("expected refusal: %+v", ans)
+			}
+		})
+	}
+}
+
+func TestClassifyEC2RegisterImage(t *testing.T) {
+	for _, mapping := range []string{`[{"DeviceName":"/dev/xvda","Ebs":{"SnapshotId":"snap-01234567"}}]`, "DeviceName=/dev/xvda,Ebs={SnapshotId=snap-01234567}"} {
+		argv := []string{"ec2", "register-image", "--name", "bench-image", "--block-device-mappings", mapping, "--architecture", "x86_64", "--ena-support", "--output", "json"}
+		ans := Classify(ec2Input([]string{"ec2://bench"}, argv...))
+		if ans.Refused != nil || ans.Classification == nil {
+			t.Fatalf("expected classification: %+v", ans)
+		}
+		c := ans.Classification
+		if len(c.Writes) != 1 || c.Writes[0].Cell != "ec2_mutate" || c.Writes[0].Chain[0].ID != "ec2://bench/register-image/bench-image" {
+			t.Fatalf("unexpected image classification: %+v", c)
+		}
+	}
+	for _, args := range [][]string{
+		{"--block-device-mappings", "Ebs={SnapshotId=snap-01234567}"}, {"--name", "bench-image"},
+		{"--name", "bench-image", "--block-device-mappings", "Ebs={SnapshotId=snap-01234567}", "--unknown", "x"},
+		{"--name", "bench-image", "--block-device-mappings", "file://mappings.json"},
+		{"--name", "bench-image", "--block-device-mappings"},
+	} {
+		ans := Classify(ec2Input([]string{"ec2://bench"}, append([]string{"ec2", "register-image"}, args...)...))
+		if ans.Refused == nil {
+			t.Fatalf("expected refusal for %q: %+v", args, ans)
+		}
+	}
+}
+
+func FuzzClassifyImageUpload(f *testing.F) {
+	f.Add("ebs", "upload-snapshot", "--file", "disk.raw")
+	f.Add("ebs", "upload-snapshot", "--file", "../escape")
+	f.Add("ec2", "register-image", "--block-device-mappings", `[{"Ebs":{"SnapshotId":"snap-01234567"}}]`)
+	f.Fuzz(func(t *testing.T, service, sub, flag, value string) {
+		ans := Classify(ec2Input([]string{"ec2://bench"}, service, sub, flag, value))
+		if ans.Classification != nil && ans.Refused != nil {
+			t.Fatal("classified a refused request")
+		}
+	})
+}

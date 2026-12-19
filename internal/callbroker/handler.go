@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
@@ -65,6 +66,8 @@ type CLIHandler struct {
 	loadAWSEC2Fences func() (map[string]config.AWSEC2Fence, error)
 	// now returns the current wall clock for EC2/SSM ExpiresAt TTL injection; nil uses time.Now.
 	now func() time.Time
+	// ebsUpload executes the host upload after fence validation; nil refuses execution.
+	ebsUpload func(ctx context.Context, workspace string, fence config.AWSEC2Fence, spec awsec2.EBSUploadSpec, tags []awsec2.Tag) (CLIResult, error)
 }
 
 // newCLIHandler consumes the private selected launch input, not a jail frame or

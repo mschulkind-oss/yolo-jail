@@ -100,6 +100,8 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 		flags = ec2Flags
 	case "ssm":
 		flags = ssmFlags
+	case "ebs":
+		flags = ebsUploadFlags
 	}
 	for _, arg := range argv {
 		if !strings.HasPrefix(arg, "--") {
@@ -122,6 +124,8 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 		return classifyEC2(answer, input)
 	case "ssm":
 		return classifySSM(answer, input)
+	case "ebs":
+		return classifyEBS(answer, input)
 	case "s3":
 		return classifyS3(answer, input, roots)
 	case "s3api":

@@ -3,6 +3,8 @@ package awsec2
 import (
 	"context"
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,4 +172,117 @@ func TestApplyFenceEnvPinsProfileAndRegion(t *testing.T) {
 	if !strings.Contains(joined, "AWS_PROFILE=bench-profile") || !strings.Contains(joined, "AWS_REGION=us-east-1") {
 		t.Fatalf("expected pinned AWS_PROFILE and AWS_REGION, got:\n%s", joined)
 	}
+}
+
+func snapshotOwnershipRunner(t *testing.T, wantIDs ...string) Runner {
+	t.Helper()
+	return func(_ context.Context, argv []string) ([]byte, []byte, int, error) {
+		t.Helper()
+		if len(argv) < 8 || strings.Join(argv[:2], " ") != "ec2 describe-snapshots" {
+			t.Fatalf("unexpected preflight: %q", argv)
+		}
+		for _, id := range wantIDs {
+			if !slices.Contains(argv, id) {
+				t.Fatalf("snapshot %q not checked: %q", id, argv)
+			}
+		}
+		return []byte(`{"Snapshots":[{"SnapshotId":"snap-01234567","Tags":[{"Key":"ManagedBy","Value":"yolo-jail"},{"Key":"Workspace","Value":"bench"}]},{"SnapshotId":"snap-22222222","Tags":[{"Key":"ManagedBy","Value":"terraform"}]}]}`), nil, 0, nil
+	}
+}
+
+func TestEnforceRegisterImage(t *testing.T) {
+	now := time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC)
+	for _, mapping := range []string{
+		`[{"DeviceName":"/dev/xvda","Ebs":{"SnapshotId":"snap-01234567","VolumeSize":80}}]`,
+		`DeviceName=/dev/xvda,Ebs={SnapshotId=snap-01234567,VolumeSize=80}`,
+		`DeviceName=/dev/xvda,Ebs={SnapshotId="snap-01234567",VolumeSize=80}`,
+	} {
+		for _, equal := range []bool{false, true} {
+			argv := []string{"ec2", "register-image", "--name", "bench-image", "--block-device-mappings", mapping}
+			if equal {
+				argv = append(argv[:4], "--block-device-mappings="+mapping)
+			}
+			res, err := Enforce(context.Background(), testFence(), argv, snapshotOwnershipRunner(t, "snap-01234567"), now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(res.Argv, " "), "ResourceType=image,Tags=[{Key=ManagedBy,Value=yolo-jail},{Key=Workspace,Value=bench},{Key=ExpiresAt,Value=2026-12-18T02:00:00Z}]") {
+				t.Fatalf("mandatory tags missing: %q", res.Argv)
+			}
+		}
+	}
+	for _, tc := range []struct{ mapping, want string }{
+		{`[{"Ebs":{"SnapshotId":"snap-22222222"}}]`, "ownership tag"},
+		{`[{"Ebs":{"SnapshotId":"snap-01234567"}},{"Ebs":{"SnapshotId":"snap-22222222"}}]`, "ownership tag"},
+		{`Ebs={SnapshotId=snap-01234567} Ebs={SnapshotId=snap-22222222}`, "ownership tag"},
+		{`[{"Ebs":{"SnapshotId":"snap-01234567","VolumeSize":101}}]`, "max_volume_gb"},
+		{`Ebs={SnapshotId=snap-01234567,VolumeSize=101}`, "max_volume_gb"},
+		{`Ebs={SnapshotId=snap-01234567,VolumeSize = "101"}`, "max_volume_gb"},
+		{`[{"Ebs":{"VolumeSize":80}}]`, "at least one SnapshotId"},
+		{`[{"Ebs":{"SnapshotId":"snap-99999999"}}]`, "not found"},
+	} {
+		_, err := Enforce(context.Background(), testFence(), []string{"ec2", "register-image", "--name", "bench-image", "--block-device-mappings", tc.mapping}, snapshotOwnershipRunner(t), now)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("mapping %s: expected %q, got %v", tc.mapping, tc.want, err)
+		}
+	}
+	for _, tag := range []string{"Key=ManagedBy,Value=other", `[{"ResourceType":"image","Tags":[{"Key":"ExpiresAt","Value":"never"}]}]`} {
+		_, err := Enforce(context.Background(), testFence(), []string{"ec2", "register-image", "--name", "bench-image", "--block-device-mappings", "Ebs={SnapshotId=snap-01234567}", "--tag-specifications", tag}, nil, now)
+		if err == nil || !strings.Contains(err.Error(), "may not set or modify") {
+			t.Fatalf("expected reserved tag refusal, got %v", err)
+		}
+	}
+}
+
+func TestEnforceEBSUpload(t *testing.T) {
+	now := time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC)
+	argv := []string{"ebs", "upload-snapshot", "--file", "./images/disk.raw", "--changed-from=images/base.raw", "--description", "disk", "--volume-size", "80", "--concurrency", "4", "--timeout", "60", "--output", "json"}
+	spec, tags, err := EnforceEBSUpload(context.Background(), testFence(), argv, nil, now)
+	want := EBSUploadSpec{FileRelPath: "images/disk.raw", ChangedFromRel: "images/base.raw", Description: "disk", VolumeSizeGiB: 80, Concurrency: 4, TimeoutMinutes: 60}
+	if err != nil || spec != want {
+		t.Fatalf("spec=%+v want=%+v err=%v", spec, want, err)
+	}
+	if !reflect.DeepEqual(tags, []Tag{{Key: "ManagedBy", Value: "yolo-jail"}, {Key: "Workspace", Value: "bench"}, {Key: "ExpiresAt", Value: "2026-12-18T02:00:00Z"}}) {
+		t.Fatalf("tags=%+v", tags)
+	}
+	spec, _, err = EnforceEBSUpload(context.Background(), testFence(), append(argv, "--parent-snapshot-id", "snap-01234567"), snapshotOwnershipRunner(t, "snap-01234567"), now)
+	if err != nil || spec.ParentSnapshotID != "snap-01234567" {
+		t.Fatalf("owned parent failed: %+v %v", spec, err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--file", "disk", "--parent-snapshot-id", "snap-22222222"}, "ownership tag"},
+		{[]string{"--file", "disk", "--volume-size", "101"}, "max_volume_gb"},
+		{[]string{"--file", "../escape"}, "traversal"},
+		{[]string{"--file", "/etc/passwd"}, "workspace-relative"},
+		{[]string{"--file", "file://disk"}, "workspace-relative"},
+		{[]string{"--file", "disk", "--changed-from", "a/../base"}, "traversal"},
+		{[]string{"--file", "disk", "--unknown", "x"}, "not allowed"},
+		{[]string{"--file", "disk", "--timeout", "0"}, "positive integer"},
+		{nil, "--file is required"},
+	} {
+		_, _, err := EnforceEBSUpload(context.Background(), testFence(), append([]string{"ebs", "upload-snapshot"}, tc.args...), snapshotOwnershipRunner(t), now)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%q: expected %q, got %v", tc.args, tc.want, err)
+		}
+	}
+}
+
+func FuzzEnforceImageUpload(f *testing.F) {
+	f.Add("--file", "disk.raw", `Ebs={SnapshotId=snap-01234567,VolumeSize=80}`)
+	f.Add("--changed-from", "../escape", `[{"Ebs":{"SnapshotId":"snap-22222222"}}]`)
+	f.Fuzz(func(t *testing.T, flag, value, mapping string) {
+		fence := testFence()
+		spec, tags, err := EnforceEBSUpload(context.Background(), fence, []string{"ebs", "upload-snapshot", "--file", "disk.raw", flag, value}, nil, time.Time{})
+		if err == nil && (spec.FileRelPath == "" || spec.VolumeSizeGiB > int64(fence.MaxVolumeGB) || len(tags) != len(fence.Tags)+1) {
+			t.Fatalf("unsafe upload accepted: %+v %+v", spec, tags)
+		}
+		// A missing pre-flight runner must never allow registration, regardless of mapping syntax.
+		_, err = Enforce(context.Background(), fence, []string{"ec2", "register-image", "--name", "image", "--block-device-mappings", mapping}, nil, time.Time{})
+		if err == nil {
+			t.Fatal("register-image bypassed snapshot ownership check")
+		}
+	})
 }

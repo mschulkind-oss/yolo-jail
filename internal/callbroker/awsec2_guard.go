@@ -45,7 +45,7 @@ func isAWSEC2OrSSMCall(source string, call Classification) bool {
 	if source != "aws" || len(call.Argv) < 2 {
 		return false
 	}
-	return call.Argv[0] == "ec2" || call.Argv[0] == "ssm"
+	return call.Argv[0] == "ec2" || call.Argv[0] == "ssm" || (call.Argv[0] == "ebs" && call.Argv[1] == "upload-snapshot")
 }
 
 func ec2FenceNameFromCall(call Classification) (string, bool) {
@@ -120,6 +120,16 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 	now := time.Now()
 	if h.now != nil {
 		now = h.now()
+	}
+	if call.Argv[0] == "ebs" && call.Argv[1] == "upload-snapshot" {
+		spec, tags, err := awsec2.EnforceEBSUpload(fencedCtx, fence, call.Argv, preflight, now)
+		if err != nil {
+			return CLIResult{}, awsEC2FenceRefusalError{reason: err.Error()}
+		}
+		if h.ebsUpload == nil {
+			return CLIResult{}, errors.New("host ebs upload executor is not configured")
+		}
+		return h.ebsUpload(fencedCtx, h.workspace, fence, spec, tags)
 	}
 	enforced, err := awsec2.Enforce(fencedCtx, fence, call.Argv, preflight, now)
 	if err != nil {
