@@ -15,6 +15,7 @@ var bootStepDoing = map[string]string{
 	"export_image_ld_lib":                "setting up the jail's shared libraries",
 	"export_podman_required_conf":        "setting up the container settings for nested jails",
 	"export_chromium_executable_env":     "setting up default Chromium executable paths",
+	"export_gotmpdir":                    "setting the default Go temp directory",
 	"generate_ld_cache":                  "building the jail's library cache",
 	"generate_shims":                     "writing the jail's tool shims",
 	"generate_agent_launchers":           "writing the agent launchers",

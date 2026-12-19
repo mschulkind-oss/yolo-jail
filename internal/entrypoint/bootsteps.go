@@ -370,6 +370,15 @@ func bootSteps() []bootStep {
 			notDarwin: "macos-user runs no container image and keeps a writable browser cache",
 		},
 		{
+			// Default GOTMPDIR to /var/tmp when /var/tmp is a separate writable mount, so Go's
+			// build and test trees leave /tmp alone; an explicit GOTMPDIR is kept. In a session's
+			// pass too: an exec inherits the container's environment, not the boot's.
+			name:      "export_gotmpdir",
+			run:       exportGoTmpDirStep,
+			noMark:    true,
+			notDarwin: "macos-user runs no container scratch mounts and keeps its own per-session temp dir",
+		},
+		{
 			// Populate /run/ld.so.cache from the /lib farm, plus both store-package lib dirs above.
 			name:      "generate_ld_cache",
 			run:       func(b *bootRun) { generateLdCache(b.e, StorePackagesLib(), StorePackagesFHSLib()) },
