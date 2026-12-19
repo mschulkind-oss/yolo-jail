@@ -12,6 +12,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/supervisor"
 )
 
 const testTraceParent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
@@ -73,15 +74,17 @@ func TestTraceContextLivesInSessionAndDaemonEnvFilesNotOrdinaryEnv(t *testing.T)
 		}
 		deps.RunWithProxy = func([]string) int { return 0 }
 		deps.RemoveFile = func(string) bool { return true }
+		supervisorStarted := false
 		deps.StartBackground = func(argv []string) (Background, error) {
+			supervisorStarted = true
 			return Background{Stop: func() {}}, nil
 		}
 		deps.ReadFile = func(path string) (string, bool) {
 			if path == entrypoint.BootPerfPath(ws) {
 				return "0.100\thydrate_session_env\n0.250\tdarwin_home_layout\n", true
 			}
-			if strings.HasSuffix(path, "supervisor.log") {
-				return "supervising\n", true
+			if strings.HasSuffix(path, "supervisor.log") && supervisorStarted {
+				return supervisor.StartedLinePrefix + "openai-auth-broker (pid 4242)\n", true
 			}
 			return "", false
 		}
@@ -126,13 +129,15 @@ func TestTraceContextLivesInSessionAndDaemonEnvFilesNotOrdinaryEnv(t *testing.T)
 		var out bytes.Buffer
 		deps.Out = &out
 		deps.RunWithProxy = func([]string) int { return 0 }
+		supervisorStarted := false
 		deps.ReadFile = func(path string) (string, bool) {
-			if strings.HasSuffix(path, "supervisor.log") {
-				return "supervising\n", true
+			if strings.HasSuffix(path, "supervisor.log") && supervisorStarted {
+				return supervisor.StartedLinePrefix + "openai-auth-broker (pid 4242)\n", true
 			}
 			return "", false
 		}
 		deps.StartBackground = func(argv []string) (Background, error) {
+			supervisorStarted = true
 			return Background{Stop: func() {}}, nil
 		}
 		written := map[string]string{}
