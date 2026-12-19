@@ -26,7 +26,7 @@ type jailPrefix struct {
 // scripts/stage-source-bundle.sh. Refuse partial bundles before mounting them.
 var requiredJailBinaries = []string{
 	"yolo", "yolo-entrypoint", "yolo-jaild", "yolo-ps", "yolo-cglimit",
-	"yolo-journalctl", "yolo-serial", "yolo-log", "yolo-telemetry",
+	"yolo-journalctl", "yolo-serial", "yolo-log", "yolo-telemetry", "yolo-sandbox",
 }
 
 // prebuiltBinDir is the per-arch Linux helper directory in a bundle. A Darwin

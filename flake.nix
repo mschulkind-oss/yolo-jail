@@ -1543,7 +1543,7 @@
         # guest (guestBinaries below), because their loopholes run on a Mac, as is
         # yolo-log, whose macos-log loophole runs ONLY on a Mac: it ships here too
         # because the guest set is a subset of this one by rule.
-        shippedBinaries = [ "yolo" "yolo-entrypoint" "yolo-jaild" "yolo-ps" "yolo-cglimit" "yolo-journalctl" "yolo-serial" "yolo-log" "yolo-telemetry" ];
+        shippedBinaries = [ "yolo" "yolo-entrypoint" "yolo-jaild" "yolo-ps" "yolo-cglimit" "yolo-journalctl" "yolo-serial" "yolo-log" "yolo-telemetry" "yolo-sandbox" ];
         installPrefix = pkgs.runCommand "yolo-jail-install-prefix" { } ''
           mkdir -p $out/opt/yolo-jail/bin \
                    $out/opt/yolo-jail/share/yolo-jail/bin/linux-${goArch}

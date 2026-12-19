@@ -118,7 +118,7 @@ fi
 # skipped THERE and vanishes from any image built from a shipped bundle, while
 # an image built from a source checkout still has it. The two lists are pinned
 # together by internal/entrypoint/shippedclients_test.go.
-SHIPPED_BINARIES=(yolo yolo-entrypoint yolo-jaild yolo-ps yolo-cglimit yolo-journalctl yolo-serial yolo-log yolo-telemetry)
+SHIPPED_BINARIES=(yolo yolo-entrypoint yolo-jaild yolo-ps yolo-cglimit yolo-journalctl yolo-serial yolo-log yolo-telemetry yolo-sandbox)
 
 # The macos-user GUEST's darwin in-jail binaries (flake.nix:guestBinaries, and
 # macosuser.GuestBinaries in Go). Only what a guest actually runs: yolo-jaild,

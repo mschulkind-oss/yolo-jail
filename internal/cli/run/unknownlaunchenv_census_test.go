@@ -52,6 +52,7 @@ var notLaunchSettings = func() map[string]string {
 		"YOLO_INTERNAL_SANDBOX_TMPDIR_NAMES": macosUser, "YOLO_MACOS_USER_TMPDIR_CONTEXT": macosUser,
 
 		"YOLO_INSTALL_ONLY": launcher, "YOLO_PACK_UPDATE": launcher, "YOLO_NO_LAUNCH_FLAGS": launcher,
+		"YOLO_SANDBOX": "set inside a yolo-sandbox sub-sandbox to identify the isolated trial environment, never a yolo launch setting",
 
 		"YOLO_IO_PRIORITY_REEXEC": internal, "YOLO_UPDATE_REEXEC": internal,
 		"YOLO_INVOCATION_CWD": internal, "YOLO_JAIL_DAEMON_READY_FD": internal,
