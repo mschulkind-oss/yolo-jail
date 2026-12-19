@@ -235,8 +235,19 @@ sign_in="once"
 			}
 			rc := Run(*o)
 			if tc.workspaceOnly {
-				if rc == 0 || plan != nil || captures != 0 || !strings.Contains(errs.String(), "workspace packs accepts bare shipped pack names only") {
-					t.Fatalf("workspace pack authority was not refused: rc=%d plan=%v %s", rc, plan, errs.String())
+				// Git tables are allowed at workspace scope, but this legacy
+				// {source, name} object must still fail before any launch work.
+				if rc != 1 || plan != nil || captures != 0 {
+					t.Fatalf("workspace pack authority was not refused: rc=%d plan=%v captures=%d %s", rc, plan, captures, errs.String())
+				}
+				for _, want := range []string{
+					"workspace packs accepts bare shipped pack names or { git = URL, ... } tables only",
+					"unknown pack entry field",
+					"yolo pack add <name>",
+				} {
+					if !strings.Contains(errs.String(), want) {
+						t.Errorf("workspace pack refusal missing %q: %s", want, errs.String())
+					}
 				}
 				return
 			}
