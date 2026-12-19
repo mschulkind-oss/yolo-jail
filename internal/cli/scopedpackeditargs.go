@@ -12,7 +12,7 @@ import (
 type packEditOptions struct {
 	Handle, Git, Ref, Local, LocalPathInput, Subdir, SkillsDir, Namespace string
 	Only, Exclude                                                         []string
-	Bare, Dirty, DryRun, HasSubdir, HasSkillsDir                          bool
+	Bare, Dirty, DryRun, HasSubdir, HasSkillsDir, Project, ProjectLocal   bool
 }
 
 func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, int) {
@@ -26,6 +26,16 @@ func packEditArgs(verb string, args []string, errw io.Writer) (packEditOptions, 
 		switch a {
 		case "--dry-run":
 			o.DryRun = true
+		case "--project":
+			if o.ProjectLocal {
+				return fail("choose only one of --project or --project-local")
+			}
+			o.Project = true
+		case "--project-local":
+			if o.Project {
+				return fail("choose only one of --project or --project-local")
+			}
+			o.ProjectLocal = true
 		case "--bare":
 			if verb != "add" {
 				return fail("remove takes only --subdir, --skills-dir and --dry-run")

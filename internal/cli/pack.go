@@ -231,8 +231,10 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               that changes and asks. Pins and records follow; nothing re-fetches
   yolo pack add <handle> [--subdir PATH] [--skills-dir PATH]
                               [--only NAME-GLOB] [--exclude NAME-GLOB]
-                              [--namespace WORD | --bare] [--dry-run]
-                              write one user TOML entry; repeat --only/--exclude for selectors.
+                              [--namespace WORD | --bare]
+                              [--project | --project-local] [--dry-run]
+                              write one user TOML entry (or workspace entry with --project /
+                              --project-local for jail-only packs); repeat --only/--exclude for selectors.
                               --subdir alone imports a whole relocated pack. --only/--exclude
                               select typed skills only; --skills-dir selects raw marker-bearing
                               directories without interpreting the original manifest.

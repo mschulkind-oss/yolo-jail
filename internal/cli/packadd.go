@@ -44,7 +44,13 @@ func packAdd(args []string, out, errw io.Writer) int {
 		return rc
 	}
 	workspace := configEditWorkspace()
-	if config.InJail() {
+	choice := config.EditTargetChoice{Kind: config.EditTargetUser}
+	if options.Project {
+		choice = config.EditTargetChoice{Kind: config.EditTargetProject}
+	} else if options.ProjectLocal {
+		choice = config.EditTargetChoice{Kind: config.EditTargetLocal}
+	}
+	if config.InJail() && choice.Kind == config.EditTargetUser {
 		printPackHostRun(errw, workspace, "add", args)
 		return 1
 	}
@@ -60,24 +66,26 @@ func packAdd(args []string, out, errw io.Writer) int {
 	}
 	handle := entry.Name
 	mutation := configedit.Mutation{Action: configedit.Append, Path: []configdoc.Step{{Key: "packs"}}, Value: value}
-	target, err := configedit.ResolveTarget(workspace, mutation, config.EditTargetChoice{Kind: config.EditTargetUser})
+	target, err := configedit.ResolveTarget(workspace, mutation, choice)
 	if err != nil {
-		fmt.Fprintf(errw, "yolo pack add: cannot edit the user config: %v\n", err)
+		fmt.Fprintf(errw, "yolo pack add: cannot edit the config: %v\n", err)
 		return 1
 	}
 	if _, table := value.(string); !table && target.Format != configdoc.TOML {
 		fmt.Fprintln(errw, "yolo pack add: table options need a TOML config. Nothing was written. Run yolo config migrate, then try again.")
 		return 1
 	}
-	entries, err := authoredPackEntries()
-	if err != nil {
-		fmt.Fprintf(errw, "yolo pack add: %v\n", err)
-		return 1
-	}
-	for i, previous := range entries {
-		if previous.ImportIdentity() == entry.ImportIdentity() {
-			fmt.Fprintf(errw, "yolo pack add: %q is already in %s at packs[%d] (%s); nothing written. To edit it: yolo config set packs[%d]; to drop it: yolo pack remove %s\n", handle, target.LogicalPath, i, previous.ConfigOrigin, i, handle)
+	if choice.Kind == config.EditTargetUser {
+		entries, err := authoredPackEntries()
+		if err != nil {
+			fmt.Fprintf(errw, "yolo pack add: %v\n", err)
 			return 1
+		}
+		for i, previous := range entries {
+			if previous.ImportIdentity() == entry.ImportIdentity() {
+				fmt.Fprintf(errw, "yolo pack add: %q is already in %s at packs[%d] (%s); nothing written. To edit it: yolo config set packs[%d]; to drop it: yolo pack remove %s\n", handle, target.LogicalPath, i, previous.ConfigOrigin, i, handle)
+				return 1
+			}
 		}
 	}
 	found := "direct Git repository"
@@ -93,8 +101,7 @@ func packAdd(args []string, out, errw io.Writer) int {
 	// A user config that writes no `packs` list yet (the one `yolo init-user-config` writes,
 	// or any file that never selected a pack) gets the list, holding this pack, as
 	// `yolo config add` does: the append would otherwise refuse a missing value.
-	mutation, target, ok := addMissingKey(workspace, target, mutation, value,
-		config.EditTargetChoice{Kind: config.EditTargetUser}, errw)
+	mutation, target, ok := addMissingKey(workspace, target, mutation, value, choice, errw)
 	if !ok {
 		return 1
 	}

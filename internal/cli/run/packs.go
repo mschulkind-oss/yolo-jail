@@ -269,6 +269,12 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 		if res.WorkingTreeFallback != "" || len(res.Problems) > 0 || res.Pack == nil {
 			return nil, fmt.Errorf("pack %s requires full staging", entry.Name)
 		}
+		if entry.WorkspaceFile != "" && !entry.Embedded() && res.Pack.Decl != nil {
+			if probs := config.CheckWorkspacePackAdmission(res.Pack); len(probs) > 0 {
+				return nil, fmt.Errorf("workspace pack %s (from %s) cannot be selected at workspace scope (%s); run `yolo pack add %s` on the host to select it in your user config",
+					entry.Name, entry.WorkspaceFile, strings.Join(probs, "; "), entry.Name)
+			}
+		}
 		res.Pack.WorkspaceFile = entry.WorkspaceFile
 		return res.Pack, nil
 	}
@@ -1264,6 +1270,12 @@ func (o *Options) stagePackEntryCollectWithMeta(entry config.PackEntry, dest str
 	}
 	if res.Pack == nil {
 		return nil, packStageMeta{}, warnings, fmt.Errorf("packs: %s: could not be loaded", entry.Name)
+	}
+	if entry.WorkspaceFile != "" && !entry.Embedded() && res.Pack.Decl != nil {
+		if probs := config.CheckWorkspacePackAdmission(res.Pack); len(probs) > 0 {
+			return nil, packStageMeta{}, warnings, fmt.Errorf("workspace pack %s (from %s) cannot be selected at workspace scope (%s); run `yolo pack add %s` on the host to select it in your user config",
+				entry.Name, entry.WorkspaceFile, strings.Join(probs, "; "), entry.Name)
+		}
 	}
 	res.Pack.WorkspaceFile = entry.WorkspaceFile
 	// A DISCLOSURE, so no quiet switch (OQ-RO3): the launch goes on without what the line names,

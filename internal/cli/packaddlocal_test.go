@@ -180,3 +180,55 @@ func TestPackAddLocalRefusalsNameNextStep(t *testing.T) {
 		t.Fatalf("no-remote git dir: rc=%d errw=%q, want remote add + pack_sources hints", rc, errw)
 	}
 }
+
+func TestPackAddProjectAndProjectLocalScopes(t *testing.T) {
+	project := testconfig.Workspace(t, "")
+	user := testconfig.User(t, packAddUserTOML)
+	t.Setenv("HOME", user.Root)
+	t.Setenv("YOLO_VERSION", "")
+
+	repoDir := filepath.Join(user.Root, "code", "tillr-charters")
+	initLocalGitPackRepo(t, repoDir, "https://github.com/mschulkind-oss/tillr-charters", "main")
+
+	t.Run("--project writes yolo-jail.toml", func(t *testing.T) {
+		rc, out, errw := runPackCapture(t, project.Root, []string{"add", "~/code/tillr-charters", "--project"})
+		if rc != 0 || errw != "" {
+			t.Fatalf("pack add --project rc=%d out=%q err=%q", rc, out, errw)
+		}
+		raw, err := os.ReadFile(filepath.Join(project.Root, "yolo-jail.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		for _, want := range []string{
+			`git = "https://github.com/mschulkind-oss/tillr-charters"`,
+			`ref = "main"`,
+			`local = "~/code/tillr-charters"`,
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("yolo-jail.toml missing %q:\n%s", want, text)
+			}
+		}
+	})
+
+	t.Run("--project-local writes yolo-jail.local.toml", func(t *testing.T) {
+		rc, out, errw := runPackCapture(t, project.Root, []string{"add", "~/code/tillr-charters", "--project-local", "--dirty"})
+		if rc != 0 || errw != "" {
+			t.Fatalf("pack add --project-local rc=%d out=%q err=%q", rc, out, errw)
+		}
+		raw, err := os.ReadFile(filepath.Join(project.Root, "yolo-jail.local.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		for _, want := range []string{
+			`git = "https://github.com/mschulkind-oss/tillr-charters"`,
+			`local = "~/code/tillr-charters"`,
+			`dirty = true`,
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("yolo-jail.local.toml missing %q:\n%s", want, text)
+			}
+		}
+	})
+}

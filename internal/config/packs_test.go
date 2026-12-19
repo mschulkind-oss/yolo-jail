@@ -59,8 +59,8 @@ func TestValidatePacksRejectsWorkspaceScope(t *testing.T) {
 		},
 		{
 			name:      "object form",
-			wsContent: `{"packs": [{"git": "https://example.test/acme/skills"}]}`,
-			want:      []string{"bare shipped pack names only", "`yolo pack add <name>` on the host", "[skill_imports.<handle>]"},
+			wsContent: `{"packs": [{"pack": "local/matt"}]}`,
+			want:      []string{"bare shipped pack names or { git = URL, ... } tables only", "`yolo pack add <name>` on the host"},
 		},
 	}
 	for _, tc := range cases {

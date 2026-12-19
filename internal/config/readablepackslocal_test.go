@@ -73,7 +73,7 @@ func TestLoadPackEntriesLocalKey(t *testing.T) {
 // The other scopes: a workspace `packs` is refused whole, `pack_sources` takes no `local`, and the legacy
 // JSONC spelling does not know the key.
 func TestLocalKeyScope(t *testing.T) {
-	t.Run("workspace packs", func(t *testing.T) {
+	t.Run("workspace packs jsonc refuses local", func(t *testing.T) {
 		home := t.TempDir()
 		ws := t.TempDir()
 		t.Setenv("HOME", home)
@@ -81,8 +81,8 @@ func TestLocalKeyScope(t *testing.T) {
 		write(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"), `{}`)
 		write(t, filepath.Join(ws, WorkspaceConfigName), `{"packs": [{"git": "https://github.com/owner/tillr", "ref": "main", "local": "/srv/c"}]}`)
 		errs, _ := ValidateConfig(decode(t, `{}`), ws, nil)
-		if !strings.Contains(strings.Join(errs, "\n"), "workspace packs accepts bare shipped pack names only") {
-			t.Fatalf("workspace packs with local not refused: %v", errs)
+		if !strings.Contains(strings.Join(errs, "\n"), "unknown pack entry field") {
+			t.Fatalf("workspace jsonc packs with local not refused: %v", errs)
 		}
 	})
 	t.Run("pack_sources", func(t *testing.T) {

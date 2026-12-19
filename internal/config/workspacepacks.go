@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -202,19 +203,26 @@ func ReadWorkspacePackRefs(workspace string) []WorkspacePackRef {
 	seen := map[string]bool{}
 	var out []WorkspacePackRef
 	for i, raw := range list {
-		s, ok := asStr(raw)
-		if !ok {
+		file := workspacePackItemFile(src, i)
+		if s, ok := asStr(raw); ok {
+			s = strings.TrimSpace(s)
+			if !isWorkspaceBarePackName(s) || seen[s] {
+				continue
+			}
+			seen[s] = true
+			out = append(out, WorkspacePackRef{
+				Name: s,
+				File: file,
+			})
 			continue
 		}
-		s = strings.TrimSpace(s)
-		if !isWorkspaceBarePackName(s) || seen[s] {
-			continue
+		if entry, ok := parseWorkspaceGitPackEntry(raw, i, file, "packs", nil); ok && !seen[entry.Name] {
+			seen[entry.Name] = true
+			out = append(out, WorkspacePackRef{
+				Name: entry.Name,
+				File: file,
+			})
 		}
-		seen[s] = true
-		out = append(out, WorkspacePackRef{
-			Name: s,
-			File: workspacePackItemFile(src, i),
-		})
 	}
 	return out
 }
@@ -311,17 +319,60 @@ func EvaluateWorkspacePacks(workspace string, userEntries []PackEntry, policyWir
 	// catches any credential-steering pointer regardless of which other packs are selected.
 	pkIndex := buildWorkspaceProviderKeyIndex(userEntries, embeddedFS, embeddedNames)
 
-	seen := map[string]string{} // name -> first file
+	seen := map[string]string{} // import identity -> first file
 	for i, raw := range list {
 		itemPath := fmt.Sprintf("config.%s[%d]", packsKey, i)
 		file := workspacePackItemFile(src, i)
 		s, isStr := asStr(raw)
 		if !isStr {
-			res.StructuralErrors = append(res.StructuralErrors, fmt.Sprintf(
-				"%s: workspace %s accepts bare shipped pack names only (no object form or filters) — "+
-					"remove it here and run `yolo pack add <name>` on the host to configure it in %s; "+
-					"for workspace-scoped skill-only Git repos, use `[skill_imports.<handle>]` instead",
-				itemPath, packsKey, paths.UserConfigDisplayPath()))
+			entry, errMsg := parseWorkspaceGitPackEntryWithError(raw, i, file, itemPath, embeddedNames)
+			if errMsg != "" {
+				res.StructuralErrors = append(res.StructuralErrors, errMsg)
+				continue
+			}
+			id := entry.ImportIdentity()
+			if firstFile, dup := seen[id]; dup {
+				res.DuplicateWarnings = append(res.DuplicateWarnings, fmt.Sprintf(
+					"%s: duplicate workspace pack %q (already named in %s) — listed once",
+					itemPath, entry.Name, firstFile))
+				continue
+			}
+			seen[id] = file
+			if userSelected[entry.Name] {
+				res.Outcomes = append(res.Outcomes, WorkspacePackOutcome{
+					Name:   entry.Name,
+					File:   file,
+					Status: WorkspacePackAlsoUser,
+				})
+				continue
+			}
+			if !WorkspacePacksAllows(policyWire, entry.Name) {
+				res.Outcomes = append(res.Outcomes, WorkspacePackOutcome{
+					Name:   entry.Name,
+					File:   file,
+					Status: WorkspacePackVetoed,
+					Reason: "vetoed by user-scope `workspace_packs`",
+				})
+				continue
+			}
+			if resolved, rErr := ResolvePack(entry, ResolvePackSpec{ReadOnlyStore: true}); rErr == nil && resolved.Pack != nil && resolved.Pack.Decl != nil {
+				if probs := checkPackDeclWorkspaceVerdict(resolved.Pack.Decl, embeddedFS, pkIndex); len(probs) > 0 {
+					res.Outcomes = append(res.Outcomes, WorkspacePackOutcome{
+						Name:     entry.Name,
+						File:     file,
+						Status:   WorkspacePackRefused,
+						Reason:   "cannot be selected at workspace scope (" + strings.Join(probs, "; ") + ")",
+						NextStep: fmt.Sprintf("run `yolo pack add %s` on the host to select it in your user config", entry.Name),
+					})
+					continue
+				}
+			}
+			res.Outcomes = append(res.Outcomes, WorkspacePackOutcome{
+				Name:   entry.Name,
+				File:   file,
+				Status: WorkspacePackAdmitted,
+				Entry:  entry,
+			})
 			continue
 		}
 		s = strings.TrimSpace(s)
@@ -413,16 +464,32 @@ func checkEmbeddedPackWorkspaceVerdict(name string, embeddedFS fs.FS, pkIndex *p
 	if !ok || p == nil || p.Decl == nil {
 		return []string{fmt.Sprintf("could not read shipped pack %q", name)}
 	}
+	return checkPackDeclWorkspaceVerdict(p.Decl, embeddedFS, pkIndex)
+}
+
+// CheckWorkspacePackAdmission checks a loaded pack's manifest against the jail-only workspace
+// admission rules (WP-D1), including its transitive `needs` closure.
+func CheckWorkspacePackAdmission(p *packload.Pack) []string {
+	if p == nil || p.Decl == nil {
+		return nil
+	}
+	embeddedFS := packload.EmbeddedFS()
+	embeddedNames := packload.EmbeddedNames()
+	pkIndex := buildWorkspaceProviderKeyIndex(nil, embeddedFS, embeddedNames)
+	return checkPackDeclWorkspaceVerdict(p.Decl, embeddedFS, pkIndex)
+}
+
+func checkPackDeclWorkspaceVerdict(decl *packdecl.Manifest, embeddedFS fs.FS, pkIndex *packdecl.ProviderKeyIndex) []string {
 	var out []string
-	for _, prob := range packdecl.CheckWorkspaceAdmission(p.Decl, pkIndex) {
+	for _, prob := range packdecl.CheckWorkspaceAdmission(decl, pkIndex) {
 		out = append(out, prob.String())
 	}
 
 	// Walk transitive `needs` closure (both unconditional and conditional needs — a workspace pack
 	// that could pull in a refused pack under any bin set is refused).
-	visited := map[string]bool{name: true}
-	queue := make([]string, 0, len(p.Decl.Needs))
-	for _, n := range p.Decl.Needs {
+	visited := map[string]bool{decl.Name: true}
+	queue := make([]string, 0, len(decl.Needs))
+	for _, n := range decl.Needs {
 		if n.Pack != "" && !visited[n.Pack] {
 			visited[n.Pack] = true
 			queue = append(queue, n.Pack)
@@ -447,6 +514,63 @@ func checkEmbeddedPackWorkspaceVerdict(name string, embeddedFS fs.FS, pkIndex *p
 		}
 	}
 	return out
+}
+
+func parseWorkspaceGitPackEntry(raw any, index int, file, origin string, embeddedNames []string) (PackEntry, bool) {
+	entry, errMsg := parseWorkspaceGitPackEntryWithError(raw, index, file, origin, embeddedNames)
+	return entry, errMsg == ""
+}
+
+func parseWorkspaceGitPackEntryWithError(raw any, index int, file, itemPath string, embeddedNames []string) (PackEntry, string) {
+	obj, ok := raw.(packsrc.Object)
+	if !ok {
+		return PackEntry{}, fmt.Sprintf(
+			"%s: workspace %s accepts bare shipped pack names or { git = URL, ... } tables only — "+
+				"remove it here and run `yolo pack add <name>` on the host to configure it in %s",
+			itemPath, packsKey, paths.UserConfigDisplayPath())
+	}
+	rest := any(obj)
+	var local string
+	var dirty bool
+	if !strings.HasSuffix(file, ".jsonc") && !strings.HasSuffix(file, ".json") {
+		var localErr error
+		rest, local, dirty, localErr = splitLocalKey(obj, index)
+		if localErr != nil {
+			return PackEntry{}, itemPath + " (" + file + "): " + localErr.Error()
+		}
+	}
+	shipped := map[string]bool{}
+	for _, n := range embeddedNames {
+		shipped[n] = true
+	}
+	ref, err := packsrc.ParsePackReference(rest, map[string]packsrc.SourceDefinition{}, readableLocalPackRoot(), paths.Home(), itemPath, shipped)
+	if err != nil {
+		return PackEntry{}, fmt.Sprintf(
+			"%s: workspace %s accepts bare shipped pack names or { git = URL, ... } tables only (%v) — "+
+				"remove it here and run `yolo pack add <name>` on the host to configure it in %s",
+			itemPath, packsKey, err, paths.UserConfigDisplayPath())
+	}
+	if ref.EmbeddedName != "" || ref.LocalPath != "" || !strings.HasPrefix(ref.Source, "git+") {
+		return PackEntry{}, fmt.Sprintf(
+			"%s: workspace %s accepts bare shipped pack names or { git = URL, ... } tables only — "+
+				"remove it here and run `yolo pack add <name>` on the host to configure it in %s",
+			itemPath, packsKey, paths.UserConfigDisplayPath())
+	}
+	return PackEntry{
+		Subdir:          ref.Subdir,
+		Skills:          ref.Skills,
+		Source:          ref.Source,
+		Name:            ref.Name,
+		SourceID:        ref.SourceID,
+		Local:           local,
+		LocalDirty:      dirty,
+		AllowDefaultRef: ref.AllowDefaultRef,
+		Namespace:       ref.Namespace,
+		NamespaceOwner:  ref.NamespaceOwner,
+		Landing:         ref.Landing,
+		WorkspaceFile:   file,
+		ConfigOrigin:    itemPath + " (" + file + ")",
+	}, ""
 }
 
 func buildWorkspaceProviderKeyIndex(userEntries []PackEntry, embeddedFS fs.FS, embeddedNames []string) *packdecl.ProviderKeyIndex {

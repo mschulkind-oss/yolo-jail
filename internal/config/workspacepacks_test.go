@@ -1,11 +1,16 @@
 package config
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
 func outcomesByStatus(ev WorkspacePacksResult, status WorkspacePackStatus) []WorkspacePackOutcome {
@@ -300,4 +305,65 @@ func TestWorkspacePacksShippedPartitionMatchesDesign(t *testing.T) {
 				name, ev.AdmittedEntries(), ev.Outcomes, ev.StructuralErrors)
 		}
 	}
+}
+
+func TestWorkspaceGitPackLocalAdmissionAndRefusal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("YOLO_VERSION", "")
+	write(t, filepath.Join(home, ".config", "yolo-jail", paths.UserConfigTOMLName), "")
+
+	t.Run("admits jail-only git pack with local clone", func(t *testing.T) {
+		ws := t.TempDir()
+		localPack := t.TempDir()
+		write(t, filepath.Join(localPack, "pack.toml"), "name = \"tillr-charters\"\n")
+		write(t, filepath.Join(ws, paths.WorkspaceConfigTOMLName),
+			"packs = [{ git = \"https://github.com/mschulkind-oss/tillr-charters\", ref = \"main\", local = "+fmt.Sprintf("%q", localPack)+" }]\n")
+
+		entries, ev, err := LoadEffectivePacks(ws, nil)
+		if err != nil {
+			t.Fatalf("LoadEffectivePacks: %v", err)
+		}
+		if len(ev.StructuralErrors) != 0 {
+			t.Fatalf("unexpected structural errors: %v", ev.StructuralErrors)
+		}
+		admitted := ev.AdmittedEntries()
+		if len(admitted) != 1 || admitted[0].Name != "mschulkind-oss/tillr-charters" || admitted[0].Local != localPack {
+			t.Fatalf("admitted = %+v, want mschulkind-oss/tillr-charters with local=%s", admitted, localPack)
+		}
+		if len(entries) == 0 || entries[0].WorkspaceFile == "" {
+			t.Fatalf("expected admitted entry with WorkspaceFile set, got %+v", entries)
+		}
+	})
+
+	t.Run("refuses git pack with machine-scope state", func(t *testing.T) {
+		ws := t.TempDir()
+		origin := gitPackRepo(t, map[string]string{
+			"pack.toml": "name = \"bad-pack\"\n\n[[state]]\nat = \".bad-shared\"\nbecause = \"shared across workspaces\"\nscope = \"machine\"\n",
+		}, nil)
+		clone := filepath.Join(t.TempDir(), "clone")
+		cmd := exec.Command("git", "clone", "-q", origin, clone)
+		cmd.Env = testsupport.HermeticGitEnv(packsrc.CleanGitEnv(os.Environ()))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git clone: %v\n%s", err, out)
+		}
+		store := &packsrc.Store{Dir: paths.PacksDir(), Getenv: noPackRoot}
+		if err := store.SaveLocalCopyRecord(packsrc.LocalCopyDecision{
+			Name: "acme/bad-pack", Ref: "main", Clone: clone, Copy: packsrc.CopyWorkingTree,
+		}); err != nil {
+			t.Fatalf("SaveLocalCopyRecord: %v", err)
+		}
+		write(t, filepath.Join(ws, paths.WorkspaceConfigTOMLName),
+			"packs = [{ git = \"https://github.com/acme/bad-pack\", ref = \"main\", local = "+fmt.Sprintf("%q", clone)+" }]\n")
+
+		_, ev, err := LoadEffectivePacks(ws, nil)
+		if err != nil {
+			t.Fatalf("LoadEffectivePacks: %v", err)
+		}
+		refused := outcomesByStatus(ev, WorkspacePackRefused)
+		if len(ev.AdmittedEntries()) != 0 || len(refused) != 1 {
+			t.Fatalf("expected WorkspacePackRefused, got admitted=%+v outcomes=%+v", ev.AdmittedEntries(), ev.Outcomes)
+		}
+	})
 }
