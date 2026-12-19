@@ -51,8 +51,20 @@ func writePackWithServerAgent(t *testing.T, via, bin string) string {
 	}
 	server := `{"kind":"program","bin":"acme-mcp","via":"npm","package":"acme-mcp-pkg"},` +
 		`{"kind":"mcp","name":"acme","bin":"acme-mcp","config":{"command":"acme-mcp"}}`
-	manifest := `{"name":"srvpack","contributes":[` + entry + `,` + server + `]}`
+	// A config surface whose derive reads ctx.mcp_servers: this pack is an MCP consumer (PD-D1),
+	// so its launcher is the one that bakes the server refresh. Without it the launcher is the
+	// unrelated-program case and bakes SERVERS_ENABLED=0.
+	consumer := `{"kind":"config","config":[{"agent":"` + bin + `","name":"mcp","codec":"json",` +
+		`"path":"~/.` + bin + `.json","mode":"computed"}]}`
+	manifest := `{"name":"srvpack","contributes":[` + entry + `,` + server + `,` + consumer + `]}`
 	if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	derive := `yolo.derive("` + bin + `", "mcp", function(ctx)
+  return { mcpServers = ctx.mcp_servers }
+end)
+`
+	if err := os.WriteFile(filepath.Join(dir, "derive.lua"), []byte(derive), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return root

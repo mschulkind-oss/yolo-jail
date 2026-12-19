@@ -355,6 +355,34 @@ type serverRefused struct {
 	err               error
 }
 
+// NewRefreshEnv builds the Env a server refresh runs under, from the process environment and the
+// guest home the refresh was asked for (--home). An inherited NPM_CONFIG_PREFIX is the guest's
+// writable prefix only when it lies inside home. macos-user's inherited value is the read-only
+// nix-store node prefix, which conflicts with the guest's, so it is replaced by $HOME/.npm-global
+// (PD-D1) and the refresh never writes into the store.
+func NewRefreshEnv(home string, environ []string) *Env {
+	vars := map[string]string{}
+	for _, kv := range environ {
+		name, value, _ := strings.Cut(kv, "=")
+		vars[name] = value
+	}
+	vars["HOME"] = home
+	vars["JAIL_HOME"] = home
+	if prefix, ok := vars["NPM_CONFIG_PREFIX"]; ok && !withinDir(prefix, home) {
+		vars["NPM_CONFIG_PREFIX"] = filepath.Join(home, ".npm-global")
+	}
+	return NewEnv(vars)
+}
+
+// withinDir reports whether p is dir or lies under it, after cleaning both. An empty p is not.
+func withinDir(p, dir string) bool {
+	if p == "" || dir == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(p))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+}
+
 // RefreshServers walks the baked server set: install what is absent, refresh what is stale,
 // and leave everything else alone. An ordinary refresh returns an error for an ABSENT package it
 // could not install, the one outcome with no working copy behind it, and a *ServerUpdateRefusal
@@ -373,7 +401,9 @@ func RefreshServers(req ServerRefreshRequest) error {
 	}
 	run := req.Run
 	if run == nil {
-		run = runServerInstall
+		run = func(ctx context.Context, stderr io.Writer, argv []string) error {
+			return runServerInstall(ctx, stderr, req.Env, argv)
+		}
 	}
 	ctx := req.Context
 	if ctx == nil {
@@ -450,7 +480,9 @@ func RefreshServers(req ServerRefreshRequest) error {
 	if len(stale) > 0 {
 		view := req.View
 		if view == nil {
-			view = runServerView
+			view = func(ctx context.Context, pkg string) (string, error) {
+				return runServerView(ctx, req.Env, pkg)
+			}
 		}
 		sr := staleRefresh{strict: req.Fresh, e: req.Env, marks: marks, stderr: stderr, now: now,
 			run: run, view: view, bin: req.Bin, hatch: patchrecovery.Read(req.Getenv, patchrecovery.UseInstalledEnv)}
@@ -669,9 +701,60 @@ func writeServerRefusal(w io.Writer, bin string, refused []serverRefused) {
 	fmt.Fprint(w, patchrecovery.Section(patchrecovery.StartAnyway, hatches, false))
 }
 
+// serverNpmEnv is the environment the server refresh's npm subprocesses run in (PD-D1).
+//
+// npm writes into its global prefix, so the prefix is named EXPLICITLY: Env.NpmPrefix, which is
+// $NPM_CONFIG_PREFIX or $HOME/.npm-global. A macos-user refresh that inherited a nix-store
+// prefix would otherwise `mkdir` inside the read-only store and fail (EPERM). Any inherited
+// NPM_CONFIG_PREFIX or npm_config_prefix is stripped so one spelling cannot override the other,
+// and HOME and NPM_CONFIG_CACHE are set beside it so the cache lands in the writable home too.
+func serverNpmEnv(e *Env) []string {
+	home := e.Home
+	if home == "" {
+		home = os.Getenv("HOME")
+	}
+	prefix := e.NpmPrefix
+	if prefix == "" {
+		prefix = filepath.Join(home, ".npm-global")
+	}
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		switch name {
+		case "NPM_CONFIG_PREFIX", "npm_config_prefix", "HOME", "NPM_CONFIG_CACHE":
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(env,
+		"HOME="+home,
+		"NPM_CONFIG_PREFIX="+prefix,
+		"NPM_CONFIG_CACHE="+filepath.Join(home, ".cache", "npm"),
+		"YOLO_BYPASS_SHIMS=1")
+}
+
+// packConsumesMCP reports whether p declares at least one config surface whose derive reads
+// ctx.mcp_servers (PD-D1). Only such a pack's launchers bake the server refresh: a program whose
+// pack has no MCP-consuming surface runs no server update at its launch, so an update that fails
+// for some other program's server can neither block nor delay it. The probe is the same one
+// the host render uses (surfaceConsumesMCP), not a second model of it.
+func packConsumesMCP(p *packload.Pack) bool {
+	script := packload.DeriveScript(p)
+	if script == "" {
+		return false
+	}
+	surfaces, _ := p.Surfaces()
+	for _, s := range surfaces {
+		if surfaceConsumesMCP(s, script) {
+			return true
+		}
+	}
+	return false
+}
+
 // runServerView is the production View: `npm view <pkg> version`, bounded by ctx and by npm's own
-// fetch timeout, its stdout the answer.
-func runServerView(ctx context.Context, pkg string) (string, error) {
+// fetch timeout, its stdout the answer. It runs in serverNpmEnv (PD-D1).
+func runServerView(ctx context.Context, e *Env, pkg string) (string, error) {
 	cmd := exec.CommandContext(ctx, "npm", "view", pkg, "version", "--fetch-retries=0", "--fetch-timeout=10000")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
@@ -681,7 +764,7 @@ func runServerView(ctx context.Context, pkg string) (string, error) {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 	cmd.WaitDelay = 5 * time.Second
-	cmd.Env = append(os.Environ(), "YOLO_BYPASS_SHIMS=1")
+	cmd.Env = serverNpmEnv(e)
 	out, err := cmd.Output()
 	return string(out), err
 }
@@ -869,14 +952,14 @@ func (m serverMarks) keep(p serverPkg) {
 	}
 }
 
-// runServerInstall runs one install argv.
+// runServerInstall runs one install argv in serverNpmEnv (PD-D1).
 //
 // YOLO_BYPASS_SHIMS=1 for the reason every other yolo-run install sets it: the blockers in
 // ~/.yolo/bin/block are unconditional once generated, and an npm postinstall that shells out
 // to `grep -r` must not have this install refuse. Output goes to the launcher's stderr
 // because that is where the user is looking — they typed an agent's name and are watching it
 // start.
-func runServerInstall(ctx context.Context, stderr io.Writer, argv []string) error {
+func runServerInstall(ctx context.Context, stderr io.Writer, e *Env, argv []string) error {
 	if len(argv) == 0 {
 		return fmt.Errorf("empty install argv")
 	}
@@ -889,7 +972,7 @@ func runServerInstall(ctx context.Context, stderr io.Writer, argv []string) erro
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 	cmd.WaitDelay = 5 * time.Second
-	cmd.Env = append(os.Environ(), "YOLO_BYPASS_SHIMS=1")
+	cmd.Env = serverNpmEnv(e)
 	cmd.Stdout = stderr
 	cmd.Stderr = stderr
 	return cmd.Run()

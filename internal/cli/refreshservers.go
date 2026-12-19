@@ -101,10 +101,7 @@ func runRefreshServers(args []string) int {
 	// templates spell in bash. --home is authoritative over the
 	// environment because the launcher passes its own $HOME, which under macos-user is the
 	// sandbox home and not whatever this process inherited.
-	vars := envMap(os.Environ())
-	vars["HOME"] = home
-	vars["JAIL_HOME"] = home
-	e := entrypoint.NewEnv(vars)
+	e := entrypoint.NewRefreshEnv(home, os.Environ())
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()

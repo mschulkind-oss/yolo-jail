@@ -658,6 +658,12 @@ func generateAgentLaunchers(e *Env) error {
 			if serverBins[inst.Bin] {
 				updates, launcherSet = false, launcherServers{}
 			}
+			// PD-D1: the server refresh is baked only for a pack whose config surface reads
+			// ctx.mcp_servers. Any other pack's launcher bakes SERVERS_ENABLED=0 and runs no
+			// server update, so an unrelated server's failing update cannot block its launch.
+			if !packConsumesMCP(p) {
+				launcherSet = launcherServers{}
+			}
 			sandboxNative := e.Getenv("YOLO_DARWIN_WORKSPACE") != ""
 			sandboxContext := ""
 			if sandboxNative {
