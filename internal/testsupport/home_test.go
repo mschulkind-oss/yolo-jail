@@ -72,6 +72,8 @@ func TestIsolateHomePreservesGoCache(t *testing.T) {
 			}
 			t.Setenv("HOME", home)
 			t.Setenv("XDG_CACHE_HOME", xdg)
+			t.Setenv("XDG_CONFIG_HOME", "/dev/null")
+			t.Setenv("GOTELEMETRY", "off")
 			t.Setenv(homeInheritEnv, "")
 			t.Setenv("GOCACHE", "")
 			// A populated cache must not require invoking go to discover it.
