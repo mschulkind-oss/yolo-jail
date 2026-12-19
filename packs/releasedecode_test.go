@@ -53,6 +53,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/json5"
@@ -61,6 +62,30 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport/releasebaseline"
 	"github.com/mschulkind-oss/yolo-jail/packs"
 )
+
+// Release readers are immutable and shared; the pack trees they read stay per-test.
+var releaseReaderProbes = struct {
+	sync.Mutex
+	binaries map[string]string
+	dirs     []string
+}{binaries: make(map[string]string)}
+
+func TestMain(m *testing.M) {
+	code := func() (code int) {
+		// A per-test cleanup would remove a probe before later tests can reuse it.
+		// Remove every process-wide directory before os.Exit, including failed builds.
+		defer func() {
+			for _, dir := range releaseReaderProbes.dirs {
+				if err := os.RemoveAll(dir); err != nil {
+					fmt.Fprintf(os.Stderr, "remove release reader probe: %v\n", err)
+					code = 1
+				}
+			}
+		}()
+		return m.Run()
+	}()
+	os.Exit(code)
+}
 
 // knownReleaseBreak is one problem the last release's reader reports for a pack this tree
 // ships, and why shipping it is safe anyway.
@@ -695,20 +720,7 @@ func TestNativeSignInTablePreservesLastReleaseClaudeProgram(t *testing.T) {
 	root, release := lastRelease(t)
 	commit := releaseReaderCommit(t, root, release)
 	t.Logf("release reader probe: %s %s", release, commit)
-	old := t.TempDir()
-	extractRelease(t, root, release, old)
-	probeDir := filepath.Join(old, "cmd", "yolo-release-decode-probe")
-	if err := os.MkdirAll(probeDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(probeDir, "main.go"), []byte(releaseDecodeProbe), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := buildReleaseProbe(t, goBin, old, release)
+	probe := releaseReaderProbe(t, root, release)
 	shipped := filepath.Join(t.TempDir(), "packs")
 	materialize(t, shipped)
 	isolateClaudeNativeSignInFixture(t, shipped)
@@ -735,20 +747,7 @@ func TestV018NativeSignInMetadataIsHarmlesslyIgnoredWithoutLosingClaude(t *testi
 	root, _ := lastRelease(t)
 	const release = "v0.18.0"
 	t.Logf("release reader probe: %s %s", release, releaseReaderCommit(t, root, release))
-	old := t.TempDir()
-	extractRelease(t, root, release, old)
-	probeDir := filepath.Join(old, "cmd", "yolo-release-decode-probe")
-	if err := os.MkdirAll(probeDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(probeDir, "main.go"), []byte(releaseDecodeProbe), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := buildReleaseProbe(t, goBin, old, release)
+	probe := releaseReaderProbe(t, root, release)
 	shipped := filepath.Join(t.TempDir(), "packs")
 	materialize(t, shipped)
 	isolateClaudeNativeSignInFixture(t, shipped)
@@ -843,23 +842,12 @@ func TestShippedPacksDecodeUnderTheLastRelease(t *testing.T) {
 		}
 	}
 
-	old := t.TempDir()
-	extractRelease(t, root, release, old)
-	probeDir := filepath.Join(old, "cmd", "yolo-release-decode-probe")
-	if err := os.MkdirAll(probeDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(probeDir, "main.go"), []byte(releaseDecodeProbe), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	shipped := filepath.Join(t.TempDir(), "packs")
-	materialize(t, shipped)
-
-	goBin, err := exec.LookPath("go")
-	if err != nil {
+	if _, err := exec.LookPath("go"); err != nil {
 		t.Skipf("no go toolchain on PATH to build %s's reader with", release)
 	}
-	probe := buildReleaseProbe(t, goBin, old, release)
+	probe := releaseReaderProbe(t, root, release)
+	shipped := filepath.Join(t.TempDir(), "packs")
+	materialize(t, shipped)
 
 	// Every problem each pack produced, over the shipped tree and then over each repaired copy.
 	seen := map[string]map[string]bool{}
@@ -1057,20 +1045,7 @@ func TestShippedPacksDecodeUnderTheLastRelease(t *testing.T) {
 // location with the original unsafe program field, using the REAL last-release reader.
 func TestModelListCheckPackWideMetadataPreservesTheLastReleasesProgram(t *testing.T) {
 	root, release := lastRelease(t)
-	old := t.TempDir()
-	extractRelease(t, root, release, old)
-	probeDir := filepath.Join(old, "cmd", "yolo-release-decode-probe")
-	if err := os.MkdirAll(probeDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(probeDir, "main.go"), []byte(releaseDecodeProbe), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := buildReleaseProbe(t, goBin, old, release)
+	probe := releaseReaderProbe(t, root, release)
 	tree := t.TempDir()
 	fixtures := map[string]string{
 		"safe":   `{"model_list_check":{"synthetic":{}},"contributes":[{"kind":"program","bin":"synthetic","via":"npm","package":"example/synthetic"}]}`,
@@ -1103,15 +1078,72 @@ func TestModelListCheckPackWideMetadataPreservesTheLastReleasesProgram(t *testin
 	t.Logf("%s retained synthetic under pack-wide metadata; unsafe program field dropped it", release)
 }
 
+// releaseReaderProbe extracts and builds once per resolved commit, even when callers
+// use different tags for the same tree. The lock also covers concurrent first callers.
+func releaseReaderProbe(t *testing.T, root, release string) string {
+	t.Helper()
+	commit := releaseReaderCommit(t, root, release)
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseReaderProbes.Lock()
+	defer releaseReaderProbes.Unlock()
+	if bin, ok := releaseReaderProbes.binaries[commit]; ok {
+		return bin
+	}
+	old, err := os.MkdirTemp("", "yolo-release-reader-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseReaderProbes.dirs = append(releaseReaderProbes.dirs, old)
+	extractRelease(t, root, commit, old)
+	probeDir := filepath.Join(old, "cmd", "yolo-release-decode-probe")
+	if err := os.MkdirAll(probeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(probeDir, "main.go"), []byte(releaseDecodeProbe), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := buildReleaseProbe(t, goBin, old, release)
+	releaseReaderProbes.binaries[commit] = bin
+	return bin
+}
+
+func TestReleaseReaderProbeReusesResolvedCommit(t *testing.T) {
+	root, release := lastRelease(t)
+	var probe string
+	t.Run("first caller", func(t *testing.T) {
+		probe = releaseReaderProbe(t, root, release)
+	})
+	commit := releaseReaderCommit(t, root, release)
+	for i := 0; i < 4; i++ {
+		t.Run(fmt.Sprintf("reuse-%d", i), func(t *testing.T) {
+			t.Parallel()
+			if got := releaseReaderProbe(t, root, commit); got != probe {
+				t.Fatalf("probe for %s = %q, want shared binary %q", commit, got, probe)
+			}
+			if _, err := os.Stat(probe); err != nil {
+				t.Fatalf("probe did not survive the first caller's cleanup: %v", err)
+			}
+		})
+	}
+}
+
 // buildReleaseProbe compiles releaseDecodeProbe inside the release tree at old and returns the
 // binary. Hermetic: the release's own vendor tree, this machine's toolchain, no network, and no
 // workspace file or GOFLAGS from the environment steering the build.
 func buildReleaseProbe(t *testing.T, goBin, old, release string) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "yolo-release-decode-probe")
-	cmd := exec.Command(goBin, "build", "-o", bin, "./cmd/yolo-release-decode-probe")
+	bin := filepath.Join(old, "yolo-release-decode-probe")
+	args := []string{"build", "-trimpath"}
+	if info, err := os.Stat(filepath.Join(old, "vendor")); err == nil && info.IsDir() {
+		args = append(args, "-mod=vendor")
+	}
+	args = append(args, "-o", bin, "./cmd/yolo-release-decode-probe")
+	cmd := exec.Command(goBin, args...)
 	cmd.Dir = old
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=vendor", "GOTOOLCHAIN=local", "GOWORK=off",
+	cmd.Env = append(os.Environ(), "GOFLAGS=", "GOTOOLCHAIN=local", "GOWORK=off",
 		"GOPROXY=off", "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building %s's pack reader failed: %v\n%s\n"+
