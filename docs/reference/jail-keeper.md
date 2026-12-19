@@ -493,7 +493,12 @@ Key mechanisms:
   are never crossed.
 - **Lock ordering at `macos-user`.** The arrival lock and the workspace launch lock are never
   held together across a drain wait; the keeper holds only the arrival lock handed to it until
-  ready, and its teardown takes neither.
+  ready, and its teardown takes neither. Across an interactive startup `y/N` config-diff approval
+  prompt (`checkConfigChanges`), a fresh launch releases every held workspace lock — `homeLock`,
+  `launchLock`, and `locks/<key>.arrival` — without touching `sessionLock`, and re-acquires only
+  the locks held before the prompt in launch order (`homeLock` → `launchLock` → `arrival`;
+  [JL-D91](#JL-D91), designer decision from an operator request, reversible by the owner; pending
+  build on trunk).
 - **Why `yolo host` stays resident when it has a keeper** ([JL-D36](#JL-D36)). Measurements on
   Linux showed that inheriting a `LOCK_SH` fd across `syscall.Exec` miscounts both ways:
   backgrounded children of `sh` or Go programs keep the lock held after the command exits, while
@@ -538,6 +543,27 @@ Key mechanisms:
   - Free liveness lock + held session lock → **unkept key**: refused naming live sessions and
     `yolo stop`, never spawning a replacement keeper.
   - Both free → fresh launch (removing any stale dead-keeper records first).
+- **Arrival lock across startup config-diff prompts** ([JL-D91](#JL-D91), designer decision from
+  an operator request, reversible by the owner; pending build on trunk). Only a fresh `macos-user`
+  launch (`m.joined == nil`) holds `locks/<key>.arrival` at `checkConfigChanges`: a joiner
+  (`m.joined != nil`) already released `locks/<key>.arrival` (and `homeLock` via
+  `recordKeyedSession`) inside `arriveMacosUser`, with any held `sessionLock` preserved untouched
+  (a degraded join with `o.sessionLock == nil` warns and still joins), and a sealed `macos-user`
+  launch (`runSealedMacosUser`) already called `releaseArrivalLock` before `checkConfigChanges`.
+  When an interactive `y/N` prompt runs (`approvalAsked`), a fresh launch releases its held
+  workspace locks and re-acquires only those held before the prompt in launch order (`homeLock` →
+  `launchLock` → `arrival`), never prematurely taking `launchLock`. Because `Run` already composed
+  `launchChannel`, `jailDaemonsFor`, and native mounts before `checkConfigChanges`
+  ([JL-D44](#JL-D44)), post-prompt re-acquisition does **not** re-run `arriveMacosUser`, convert
+  the fresh launch into a join, or re-seed a roster. Instead, under the re-acquired locks, it
+  re-checks workspace config TOCTOU (`readWorkspaceForGateSeam` + `gateReadIsLoaded`), re-probes
+  `probeKeeper` and `tryExclusiveSessionLock` when `arrival` was released — refusing cleanly while
+  keeping the recorded approval if a concurrent keeper started, or refusing via
+  `refuseUnaskableKey` / `refuseUnkeptKey`, and when still `keeperGone` with the exclusive session
+  probe lock held, reaping any stale dead-keeper record (`readKeeperRecord`) via `reapKeyRecords`
+  only after `holdLivenessLock` succeeds (releasing it via `releaseLock` afterward, matching
+  `arriveMacosUser`) before releasing the session probe lock — and re-checks `jailRuns` when
+  `--fresh-home` is set.
 - **Missing service on join** ([JL-D39](#JL-D39)). A joiner needing a front, doorway, or service
   the keeper does not run is refused (or continues degraded under `YOLO_ALLOW_ATTACH_SKEW=1`),
   never offered an automatic restart.
@@ -776,3 +802,4 @@ half is a designer decision reversible by the owner).
 | <a id="JL-D88"></a>JL-D88 | *Implementation decision.* **Doorway and launch-owned service reserved sockets cross to the keeper via `--reserved-fd` and `launchservice.AdoptReserved`; sessions record granted endpoint paths in `owners/<key>.granted` so joiners skip redundant `chmod +a`.** | 2026-10-05 | ✅ `adoptReservedFor`, `macosUserGrants`, `internal/launchservice/reserve.go` |
 | <a id="JL-D89"></a>JL-D89 | *Implementation decision.* **Six `macos-user` keeper corrections:** (1) re-check liveness lock on empty session probe, (2) mark roster ending on reap and count arrival before reading roster, (3) record keeperless sessions for `yolo stop`, (4) lockless dry-run peek, (5) `Seatbelt` keeper line wording (`b1daae49e`), (6) next-step refusal on unreadable roster. | 2026-10-05 | ✅ `keeperstate.go`, `keeperspawn.go`, `macosuserkeeperedges_test.go` |
 | <a id="JL-D90"></a><a id="OQ-JL10"></a>**JL-D90 ([OQ-JL10](#OQ-JL10))** | **Maintainer ruling (2026-10-10) for a later session:** *"if you have a jail running and you start starting up another agent in that jail and then control C it, just that new agent should be gone. The original should be untouched."* **Designer decision (2026-12-02, reversible by the owner) for the starting-tab case: Option (a) — finish starting the jail for the waiting tab(s).** After launch-lock release at `awaitRunning`, `lifelineGone` probes `LOCK_EX\|LOCK_NB`: if another tab holds the session lock (or unopenable per [JL-P3](#JL-P3)), the keeper continues booting, watches sessions once during `beforeReady`, and runs `yolo-entrypoint --yolo-abandon-provisioning` (5 s bound) at ready; `keeperPreReadyTeardown` drops the session lock before closing the lifeline and returns promptly with the stays-up line (except on SIGHUP). | 2026-10-10 · 2026-12-02 | ✅ `keeper.go`, `keeperspawn.go`, `internal/entrypoint/jailmain.go`, `keeperstartingtab_test.go`, `integration/keeperstartingtab_test.go` |
+| <a id="JL-D91"></a>JL-D91 | *Designer decision from an operator request (reversible by the owner).* **Fresh `macos-user` launches release held workspace locks (`homeLock`, `launchLock`, `locks/<key>.arrival`) across interactive `y/N` startup config-diff prompts and restore only previously held locks in launch order (`homeLock` → `launchLock` → `arrival`); post-prompt re-acquisition re-verifies fresh-launch state rather than re-running `arriveMacosUser` or re-seeding a roster.** Joiners (`m.joined != nil`) already released `arrival` and `homeLock` in `arriveMacosUser` and preserve any held `sessionLock` (if non-nil); sealed `macos-user` launches release `arrival` before `checkConfigChanges`. When `approvalAsked` is true, post-prompt re-checks verify workspace config TOCTOU (`readWorkspaceForGateSeam` + `gateReadIsLoaded`), re-probe `probeKeeper` + `tryExclusiveSessionLock` when `arrival` was released (refusing cleanly while keeping the recorded approval on a concurrent keeper, or via `refuseUnaskableKey` / `refuseUnkeptKey`, and reaping any stale dead-keeper record via `reapKeyRecords` only under `holdLivenessLock` + `releaseLock` before releasing the session probe lock when still `keeperGone`), and re-check `jailRuns` on `--fresh-home`. | 2026-12-19 | pending build (`liveapply.go`, `run.go`, `seal.go`) |
