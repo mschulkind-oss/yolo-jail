@@ -415,7 +415,7 @@ lint-ci: lint
     # lint-ci coverage, and therefore run under check-ci too.
     # An answered question left in question form still reads as a decision to make, and only
     # `vantage-check index` lists it, so check the index (the design-doc skill's compaction rule).
-    scripts/vantage-check.sh index --format json | jq -e '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'
+    scripts/vantage-check.sh index --format json | jq '[.index.documents[]? | .path as $p | .questions[]? | select(.state == "answered") | "\($p):\(.line): \(.id) is answered but still written as a question"] | if length > 0 then (join("\n") | halt_error(1)) else empty end'
     # Offline self-tests for TCB-Audit, govulncheck waivers, and unacquired-job rerun logic.
     go test -short ./tools/ci
     # The capture bridge's regressions need jq and GNU realpath; they run on Linux only, and say so

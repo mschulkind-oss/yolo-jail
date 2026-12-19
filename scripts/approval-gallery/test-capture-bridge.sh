@@ -11,8 +11,9 @@ for tool in jq realpath; do command -v "$tool" >/dev/null || { echo "test-captur
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 FIX=$ROOT/internal/approvalfixtures/fixtures
-# Under the jail the scratch tree goes in the durable directory, so its sockets stay short and off /tmp.
-if [ -n "${YOLO_DURABLE_DIR:-}" ]; then mkdir -p "$YOLO_DURABLE_DIR" && T=$(mktemp -d "$YOLO_DURABLE_DIR/bridge.XXXXXX"); else T=$(mktemp -d); fi
+# Under the jail the scratch tree goes in the durable directory, so its sockets stay off /tmp. A durable
+# path too long for sway's socket limit (107 bytes) falls back to the default temp directory instead.
+if [ -n "${YOLO_DURABLE_DIR:-}" ] && [ "$(printf '%s' "$YOLO_DURABLE_DIR" | wc -c)" -le 60 ]; then mkdir -p "$YOLO_DURABLE_DIR" && T=$(mktemp -d "$YOLO_DURABLE_DIR/bridge.XXXXXX"); else T=$(mktemp -d); fi
 trap 'rm -rf "$T"' EXIT
 FAILS=0
 ok() { echo "ok   $1"; }
