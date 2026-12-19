@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 tags: [host, apply, jit, host-floor, host-trees, gc, design]
 summary: "Under host_management = \"own\", yolo host -- <cmd> converges non-blocked host surfaces inline, retires dropped-pack outputs directly, decouples deselected host_floor pruning and old host-build GC into lease-gated prune and automatic store-GC passes, and keeps hostReadinessAct lazy on first invocation (OQ-JHL1)."
-next: "Execute Tasks t1, t2, t3, and t4 in docs/design/jit-host-launches-plan.md"
+next: "Build the four items in §7 (Tasks t1-t4 in docs/design/jit-host-launches-plan.md)"
 design-audit:
   content-sha256: "904ee8d884b0924bc4e8fc4245511a33132371dd162b38ab9ac215ceeb0137d5"
   open-oqs: []
@@ -13,7 +13,7 @@ design-audit:
 
 # Host launches behave as if yolo host apply does not exist
 
-**Status:** 2026-12-19. Decided (owner ruled [`OQ-JHL1`](#OQ-JHL1)); `JHL-D4` core (`.lease` `flock`, `acquireHostLeases`, `PruneHostFloorLeased`, `PruneHostTreesLeased`, store-GC/housekeeping family wiring, and removal of the `--revert --assert` hint) landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`; `JHL-D1`, `JHL-D2`, `JHL-D3`, `JHL-D4` inventory/hint polish, `JHL-D5`, and [`OQ-JHL1`](#OQ-JHL1) are planned in [`jit-host-launches-plan.md`](jit-host-launches-plan.md). Audited against `ba3c367ed`.
+**Status:** 2026-12-19. Decided (owner ruled [`OQ-JHL1`](#OQ-JHL1)); `JHL-D4` core (`.lease` `flock`, `acquireHostLeases`, `PruneHostFloorLeased`, `PruneHostTreesLeased`, store-GC/housekeeping family wiring, and removal of the `--revert --assert` hint) landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`; `JHL-D1`, `JHL-D2`, `JHL-D3`, `JHL-D4` inventory/hint polish, `JHL-D5`, and [`OQ-JHL1`](#OQ-JHL1) are planned in [`jit-host-launches-plan.md`](jit-host-launches-plan.md) and routed as the build items in [§7](#7-next-step--settle-and-cut-into-build-items). Audited against `ba3c367ed`.
 
 > **In short.** Under `host_management = "own"`, every `yolo host -- <cmd>` launch converges host configuration just-in-time without skipping the whole render on an unrelated prompt, retires dropped-pack outputs directly, and leaves old-build and deselected-floor cleanup to lease-gated `yolo prune` and automatic store GC rather than `yolo host apply --assert`.
 
@@ -142,8 +142,85 @@ Under `JHL-D5`:
 
 Host launches under owned host management currently depend on `yolo host apply --assert` whenever a pending decision blocks rendering, a dropped pack leaves files behind, or old host-floor and patched-extension builds accumulate. This design settles the per-kind render gate, direct dropped-pack retirement, and lease-gated garbage collection, but one contradiction with an earlier standing ruling remains open for the owner to decide: whether host launches should also narrow program installation to only the launched command and its dependencies. Once the owner answers that question, this design item folds the ruling into the document, marks the design decided, and cuts the concrete build items so implementation can begin.
 
-<!-- tillr: item id="item-jit-host-launches-settle" paths="docs/design/jit-host-launches.md,docs/plans/roadmap.md" seat="design" from="item-idea-dcfe7951e6" prose="2" -->
 
-- **c1:** `docs/design/jit-host-launches.md` folds the settled [`OQ-JHL1`](#OQ-JHL1) decision into the normative body and Decision Ledger, removes the open question directive, and sets `status: accepted` and `stage: DECIDED`.
-- **c2:** `docs/design/jit-host-launches.md` declares build item blocks (each written to the prose guide with `prose="2"`, path fences, and verification criteria) covering per-kind host-launch render convergence and direct dropped-pack retirement, lease-gated `host-floor`/`host-trees` GC and deselection reconciliation, and the ruled `hostReadinessAct` scope.
-- **c3:** `uvx vantage-check docs/design/jit-host-launches.md` passes with zero errors and `docs/plans/roadmap.md` routes the settled document.
+
+### Converge host launches per kind and retire dropped packs directly
+
+Under owned host management, one pending dependency prompt or adoption question anywhere makes every `yolo host -- <cmd>` launch skip rendering every surface, so patched extensions, pack files, and config go stale until someone runs `yolo host apply --assert`. Dropped packs also leave their skills and managed config keys behind indefinitely. Handling each pending decision by its own kind, and retiring dropped-pack outputs with an archive, lets every launch converge whatever is not genuinely blocked.
+
+- **Outcomes:**
+  - A launch renders every non-blocked host surface even when a different kind is waiting on a prompt or a missing dependency.
+  - One-way prompts appear on the visible terminal, and off a terminal only the blocked kind is skipped, with a disclosure naming the next step.
+  - Removing a pack retires its outputs on the next launch, with the archive path disclosed.
+- **Agent Details:**
+  - **Ref:** [§3](#3-convergent-host-launches-without-all-or-nothing-skips) (`JHL-D1`, `JHL-D2`, `JHL-D5`); [`jit-host-launches-plan.md`](jit-host-launches-plan.md#task-t1-per-kind-convergence-in-hostapplygate-and-direct-dropped-pack-retirement-jhl-d1-jhl-d2) Task `t1`.
+  - **Where:** `internal/cli/hostapplysurvey.go`, `internal/cli/hostapplygate.go`, `internal/cli/apply.go`, `internal/cli/applyhostbriefings.go`, `internal/cli/applyhostskills.go`, `internal/cli/applyhostprune.go`, `internal/cli/hosttrees.go`, and their tests.
+  - **Verify:** `umask 022 && GOTMPDIR=/var/tmp TMPDIR=/var/tmp go run ./tools/devgate leak-gate go test -short -trimpath -timeout 120s ./internal/cli -run 'TestHostApplyGate|TestHostExecLaunchesOver|TestApplyHostRetires|TestApplyHostMoves|TestAHostLaunch|TestTheLaunchGate|TestADryRunVerdict|TestTheNoPacksVerdict|TestAnAssertThatDeclines|TestTheAppliedVerdict'` passes.
+
+<!-- tillr: item id="item-build-jit-host-launch-convergence" seat="build" paths="internal/cli/hostapplysurvey.go,internal/cli/hostapplygate.go,internal/cli/apply.go,internal/cli/applyhostbriefings.go,internal/cli/applyhostskills.go,internal/cli/applyhostprune.go,internal/cli/hosttrees.go,internal/cli/hostapplygate_test.go,internal/cli/hostapplygatedecisions_test.go,internal/cli/hostapplygatedloss_test.go,internal/cli/hostapplyretireverdict_test.go,internal/cli/applyhostprune_test.go,internal/cli/hosttrees_test.go" from="item-idea-dcfe7951e6" prose="2" -->
+
+- **c1:** `hostApplyGate` classifies pending decisions per kind instead of returning early on `survey.BlockingDecisions()`: missing declared CLI dependencies skip `gateHostDeps` and are disclosed through `reportGateMisses`; a legacy local-pack root `AGENTS.md` moves to `briefing/` directly in the write pass; first-apply MCP entry loss prompts on the visible terminal and refuses with zero writes on `n` or off a terminal; briefing and skills adoptions prompt on the visible terminal and, on `n` or off a terminal, isolate only that kind with a non-suppressible disclosure naming the skipped paths and next step (`JHL-D1`).
+- **c2:** With another kind blocked, `yolo host -- <cmd>` under `host_management = "own"` still converges every non-blocked surface inline, including patched extensions under `~/.pi/agent/yolo-patched/` (trees with and without a fallback), pack `files`, config surfaces, and wrappers, without `yolo host apply --assert` (`JHL-D1`).
+- **c3:** `hostApplyGate` retires dropped-pack skills and managed config keys directly, archiving paths under `<state>/archive/retired/<stamp>/` with a non-suppressible disclosure naming each retired path or key and its restore location, including when `packs = []`, and never retires on an incomplete, malformed, or skewed pack set (`JHL-D2`).
+- **c4:** Explicit `yolo host apply --assert` keeps `gateHostDeps`, its interactive confirmations, and its dropped-pack retire prompts unchanged, and no prompt ever runs against a buffered writer or `noPromptStdin` (`JHL-D5`).
+- **c5:** Call-site tests pin patched-extension refresh and non-blocked convergence beside a blocking decision in another kind, inline prompt visibility on a terminal, off-terminal kind isolation and its disclosure, direct dropped-pack retirement with its archive disclosure, and empty-`packs` retirement.
+
+### Reconcile deselected host-floor entries and reclaim old host builds without apply
+
+Removing a program from `host_floor` only cleans up its launcher and record when someone runs `yolo host apply --assert`, and the cleanup hints for old `host-floor` and `host-trees` builds still tell users to stop every host session or name a verb that refuses under owned host management. The per-version leases have landed, so deselection and reclaim can move into `yolo prune`, automatic store GC, and quiet launch housekeeping, with honest wording everywhere a user is told how disk gets reclaimed.
+
+- **Outcomes:**
+  - `yolo prune` reports and removes deselected floor launchers, records, and unused Node releases under both `host_management` modes.
+  - Automatic store GC and quiet host-launch housekeeping do the same, declining whenever the pack set did not resolve completely.
+  - `yolo stores` and every retained-version hint name automatic lease-gated reclaim and `yolo prune --apply`, never `yolo host apply --assert`.
+- **Agent Details:**
+  - **Ref:** [§4](#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds) (`JHL-D3`, `JHL-D4`, `JHL-D5`); [`automatic-store-gc.md`](automatic-store-gc.md#safety-before-recurrence) P1; [`jit-host-launches-plan.md`](jit-host-launches-plan.md#task-t2-independent-host_floor-deselection-reconciliation-and-jhl-d4-inventoryhint-polish-jhl-d3-jhl-d4-jhl-d5) Task `t2`.
+  - **Where:** `internal/hostfloor/reconcile.go`, `internal/prune/hostfloor.go`, `internal/prune/prunecmd.go`, `internal/cli/run/housekeeping.go`, `internal/cli/run/storefamilies.go`, `internal/cli/host.go`, `internal/cli/hostfloor.go`, `internal/cli/hosttrees.go`, `internal/cli/stores/inventory.go`, and their tests.
+  - **Verify:** `umask 022 && GOTMPDIR=/var/tmp TMPDIR=/var/tmp go run ./tools/devgate leak-gate go test -short -trimpath -timeout 120s ./internal/hostfloor ./internal/prune ./internal/cli/stores ./internal/cli/run -run 'TestReconcile|TestTheStaleCopyStep|TestYoloPrune|TestPruneHostFloor|TestPruneHostTrees|TestDryRun|TestApplyOnTempRoot|TestTheSlotRuns|TestEveryClassDeletes|TestStoreOutputReap|TestRunStoreGC|TestEveryNamedReclaimerExists|TestHostTreesRow'` and `umask 022 && GOTMPDIR=/var/tmp TMPDIR=/var/tmp go run ./tools/devgate leak-gate go test -short -trimpath -timeout 120s ./internal/cli -run 'TestHostApplyAssertProvisionsTheFloor|TestTheLaunchGatesApplyNeverTouchesTheFloor|TestAHostLaunchHoldsALease|TestApplyAtHost|TestRetireHost'` both pass.
+
+<!-- tillr: item id="item-build-host-floor-deselection-gc" seat="build" paths="internal/hostfloor/reconcile.go,internal/hostfloor/stalecopystep_test.go,internal/hostfloor/floor_test.go,internal/prune/hostfloor.go,internal/prune/hostfloor_test.go,internal/prune/prunecmd.go,internal/prune/prunecmd_test.go,internal/cli/run/housekeeping.go,internal/cli/run/storefamilies.go,internal/cli/run/housekeeping_test.go,internal/cli/run/storefamilies_test.go,internal/cli/host.go,internal/cli/hostfloor.go,internal/cli/hostfloorapply_test.go,internal/cli/hosttrees.go,internal/cli/hosttrees_test.go,internal/cli/stores/inventory.go,internal/cli/stores/inventory_test.go" from="item-idea-dcfe7951e6" prose="2" -->
+
+- **c1:** `hostfloor.Floor.Reconcile` runs independently of `survey.floorStage`, under both `host_management = "own"` and `"none"`, from `yolo prune` (dry run reports `would remove`; `--apply` removes deselected `bin/<bin>`, `records/<bin>.json`, and unused Node releases), from automatic store GC for the `host-floor` family, and from quiet host-launch housekeeping that never blocks exec or touches `cmd0` (`JHL-D3`).
+- **c2:** All three callers decline and remove nothing when any user-scope pack fails to resolve or decode (`JHL-D3`; [`automatic-store-gc.md`](automatic-store-gc.md#safety-before-recurrence) P1).
+- **c3:** `Floor.StaleCopyStep`, the `host-floor` and `host-trees` rows in `internal/cli/stores/inventory.go`, and the retained-version hints in `internal/cli/hostfloor.go` and `internal/cli/hosttrees.go` describe automatic lease-gated reclaim and `yolo prune --apply`, with no `not yet scheduled`, `stop all host agent sessions`, or `yolo host apply --assert` cleanup wording left, and `TestEveryNamedReclaimerExists` passes (`JHL-D4`, `JHL-D5`).
+- **c4:** Call-site tests pin `yolo prune` dry-run and `--apply` deselection, the decline on an incomplete pack set, store-GC deselection with lease-gated version reclaim, and housekeeping reconciliation.
+
+### Ensure only the launched command at host launch and install the rest on first use
+
+Every `yolo host -- <cmd>` still installs and checks every selected pack's floor programs before exec, so launching one agent waits on, and can fail because of, unrelated installs and rebuilds. The owner ruled in [`OQ-JHL1`](#OQ-JHL1) that readiness stays lazy: the launch ensures only what `cmd0` needs, and every other selected command installs or updates itself the first time something invokes it.
+
+- **Outcomes:**
+  - `yolo host -- <cmd>` ensures only `cmd0`, its patched extensions, and its projected MCP server programs.
+  - A child process that invokes another selected command, provisioned or not, reaches it through a thin launcher that installs or updates it on demand.
+  - An earlier same-named executable on ambient `PATH` or `host_path` still wins and never enters `yolo host`.
+- **Agent Details:**
+  - **Ref:** [§1](#1-principle-and-boundaries) and [`OQ-JHL1`](#OQ-JHL1) (superseding the eager readiness in [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)); [`jit-host-launches-plan.md`](jit-host-launches-plan.md#task-t3-lazy-jit-hostreadinessact-and-on-demand-subprocess-install-or-update-routing-oq-jhl1) Task `t3`, which names the launcher directory and helpers as designer choices.
+  - **Where:** `internal/cli/hostreadiness.go`, `internal/cli/host.go`, `internal/cli/hostfloor.go`, `internal/paths/paths.go`, and their tests, plus `internal/hostpath/hostpath_test.go`. Land after the per-kind convergence item, which shares `internal/cli/host.go`'s launch path.
+  - **Verify:** `umask 022 && GOTMPDIR=/var/tmp TMPDIR=/var/tmp go run ./tools/devgate leak-gate go test -short -trimpath -timeout 120s ./internal/paths ./internal/hostpath` and `umask 022 && GOTMPDIR=/var/tmp TMPDIR=/var/tmp go run ./tools/devgate leak-gate go test -short -trimpath -timeout 120s ./internal/cli -run 'TestHostFresh|TestHostReadiness|TestHostPatchFailure|TestHostUnrelated|TestEveryHostLaunch|TestAnAgentLaunch|TestAHostLaunch|TestHostChildPath|TestHostLaunch|TestHostServices|TestHostPrelaunchRefresh'` both pass.
+
+<!-- tillr: item id="item-build-jit-host-readiness" seat="build" paths="internal/cli/hostreadiness.go,internal/cli/hostreadiness_test.go,internal/cli/hostreadinesspatched_test.go,internal/cli/host.go,internal/cli/hostfloor.go,internal/cli/hostfloor_test.go,internal/cli/hostblockers_test.go,internal/cli/hostservices_test.go,internal/hostpath/hostpath_test.go,internal/paths/paths.go,internal/paths/paths_test.go" from="item-idea-dcfe7951e6" prose="2" -->
+
+- **c1:** `hostReadinessAct` ensures only `cmd0` (through `resolveHostLaunchTarget`, or `InstallHost` when `cmd0` is a Homebrew tap program), `cmd0`'s own fork and patched-extension resources, and `cmd0`'s projected MCP server programs; unrelated selected packs' `npm`, `native`, `source`, and `brew` programs are never installed, rebuilt, refreshed, or lock-waited during the launch ([`OQ-JHL1`](#OQ-JHL1)).
+- **c2:** Patch-failure disclosures for unrelated forks stay non-blocking and read-only: no `Floor.Ensure`, no advance, and no lock wait.
+- **c3:** Launch syncs a launcher directory under `paths.GeneratedBinDir()` (skipped by `hostpath.ManagedDirs()` and skipped in-jail) holding thin `exec <yolo> host -- <bin> "$@"` launchers for every selected pack's floor-eligible or `brew` command except projected MCP server bins, and `hostChildPath` places it ahead of `<state>/host-floor/bin/` after ambient `PATH` and `host_path`, so a child invoking an unprovisioned or stale selected command installs or updates it through `yolo host -- <bin>` without recursion.
+- **c4:** Call-site tests replace the eager `HNR-D1` assertions and prove that launching `cmd0` never ensures unrelated programs; that `cmd0`'s MCP server program is still ensured eagerly (refusing the launch on failure unless `YOLO_ALLOW_MISSING_PROGRAMS=1`) and is absent from the launcher directory; that a child installs an unprovisioned selected command on first use; that a child updates a stale provisioned command on first use; and that a same-named executable earlier on ambient `PATH`, and separately on `host_path`, runs directly without entering `yolo host`.
+
+### Record the shipped JIT host launch behavior in the reference docs
+
+Once the three build items land, the evergreen references still describe the all-or-nothing render skip, deferred dropped-pack retirement, and eager floor readiness, and a sibling design still carries an open question this design already answered. Updating them keeps the reference shelf truthful and closes the duplicate question.
+
+- **Outcomes:**
+  - The host-apply and host-environment references describe per-kind convergence, direct retirement, lazy readiness, and the new reclaim paths.
+  - This design records its landing commits and moves to `BUILT`.
+  - [`host-floor-unrelated-launch-wait.md`](host-floor-unrelated-launch-wait.md) is superseded by [`OQ-JHL1`](#OQ-JHL1), with its open question removed.
+- **Agent Details:**
+  - **Ref:** [§3](#3-convergent-host-launches-without-all-or-nothing-skips), [§4](#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds), [§6](#6-decision-ledger); [`jit-host-launches-plan.md`](jit-host-launches-plan.md#task-t4-update-evergreen-reference-docs-and-stamp-jit-host-launchesmd-built) Task `t4`.
+  - **Where:** `docs/reference/host-apply-staleness.md`, `docs/reference/host-agent-environment.md`, `docs/design/jit-host-launches.md`, `docs/design/host-floor-unrelated-launch-wait.md`. Land after the three build items above.
+  - **Verify:** `scripts/vantage-check.sh check --strict docs/reference/host-apply-staleness.md docs/reference/host-agent-environment.md docs/design/jit-host-launches.md docs/design/host-floor-unrelated-launch-wait.md` passes with zero errors and zero warnings.
+
+<!-- tillr: item id="item-docs-jit-host-launches-reference" seat="docs" paths="docs/reference/host-apply-staleness.md,docs/reference/host-agent-environment.md,docs/design/jit-host-launches.md,docs/design/host-floor-unrelated-launch-wait.md" from="item-idea-dcfe7951e6" prose="2" -->
+
+- **c1:** `docs/reference/host-apply-staleness.md` documents per-kind `hostApplyGate` convergence, inline terminal prompts, off-terminal kind isolation, and direct dropped-pack retirement, and no longer claims that `BlockingDecisions()` skips the whole render or that retirement waits for `yolo host apply --assert` (`JHL-D1`, `JHL-D2`).
+- **c2:** `docs/reference/host-agent-environment.md` records [`OQ-JHL1`](#OQ-JHL1) superseding the eager readiness in `HNR-D1`, documents lazy `hostReadinessAct` with on-demand launchers ahead of `host-floor/bin/` and the ambient `PATH` / `host_path` override exception, and describes deselection reconciliation and lease-gated old-build reclaim (`JHL-D3`, `JHL-D4`).
+- **c3:** This design's Decision Ledger `Built` column names the landing commits and its frontmatter reads `stage: BUILT`; [`host-floor-unrelated-launch-wait.md`](host-floor-unrelated-launch-wait.md) reads `status: deprecated` and `stage: SUPERSEDED`, points to [`OQ-JHL1`](#OQ-JHL1), and no longer carries an open [`OQ-FW1`](host-floor-unrelated-launch-wait.md#OQ-FW1) directive.
+- **c4:** The **Verify** command passes with zero errors and zero warnings.
