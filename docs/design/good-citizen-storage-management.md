@@ -1,24 +1,21 @@
 ---
 title: "Good-citizen storage tiering, cache bounds, shadow visibility, and .yolo/durable cleanup"
 date: 2026-12-11
-status: draft
-stage: DESIGN
-next: "Rule OQ-GSM1, OQ-GSM2, and OQ-GSM3 on declarative storage tiering, cache eviction polarity, and .yolo/durable retention policy"
+status: accepted
+stage: DECIDED
+next: "Promote docs/design/good-citizen-storage-management-plan.md and cut bounded build items"
 tags: [design, storage, goldfish, prune, per-side-paths, durable, disk-footprint]
 summary: "Defines a shared good-citizen storage design: user-scope storage tiering to retire manual bind-mount services, zero-side-effect paths/info JSON introspection, host/jail per_side_paths shadow visibility and orphan cleanup, safe yolo durable verbs, and bounded eviction for shared caches and .yolo/durable."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "09a65b43249abd75f2587389e76fb40443085b20b89f0a33c9930354067d5a06"
-  open-oqs:
-    - OQ-GSM1
-    - OQ-GSM2
-    - OQ-GSM3
+  open-oqs: []
 ---
 
 # Good-citizen storage tiering, cache bounds, shadow visibility, and `.yolo/durable` cleanup
 
-**Status:** 2026-12-11. Nothing built. Evidence verified at `9f01b7b8e`.
+**Status:** 2026-12-18. Decided (owner ruled [`OQ-GSM1`](#OQ-GSM1)–[`OQ-GSM3`](#OQ-GSM3)); nothing built yet. Evidence verified at `9f01b7b8e`.
 
 > **In short.** `yolo-jail` currently mixes canonical session history with tens of gigabytes of rebuildable toolchains, shared caches, `per_side_paths` shadows, and `.yolo/durable/` scratch trees under two flat roots, forcing operators onto manual bind-mount services while leaving retired caches and abandoned worktrees unbounded. Separating storage into four Goldfish Good-Citizen tiers, adding zero-side-effect `yolo paths --json` and fast workspace/shadow introspection, and bounding shared caches, orphan shadows, and `.yolo/durable/` addresses these gaps under one storage architecture.
 
@@ -28,11 +25,9 @@ design-audit:
 
 **Cost.** New user-scope storage tier resolution across `internal/paths` and container/native mount builders, a new `yolo paths` and `yolo durable` CLI surface, and one small host-written shadow-size snapshot per workspace. Changing a tier root never migrates existing bytes automatically ([`GSM-D3`](#GSM-D3)).
 
-**Start at [§2](#2-what-exists-today-and-where-it-breaks)** for the four gaps measured on disk. The three owner rulings are in [§4](#4-open-questions).
+**Start at [§2](#2-what-exists-today-and-where-it-breaks)** for the four gaps measured on disk. The settled policies are in [§3.4](#34-settled-storage-and-retention-policies) and [§4](#4-decision-ledger).
 
-**Needs your ruling:** [OQ-GSM1](#OQ-GSM1), [OQ-GSM2](#OQ-GSM2), [OQ-GSM3](#OQ-GSM3).
-
-**Reads with:** [`good-citizen-storage-management-plan.md`](good-citizen-storage-management-plan.md) (the implementation plan's seed, incomplete while [OQ-GSM1](#OQ-GSM1)–[OQ-GSM3](#OQ-GSM3) are open), [`automatic-store-gc.md`](automatic-store-gc.md) (the shared coordinator and [`P1`–`P6` safety invariants](automatic-store-gc.md#safety-before-recurrence)), [`per-side-shadow-mounts.md`](per-side-shadow-mounts.md) (owns conditional `.venv`/`node_modules` auto-shadowing via [OQ-PSM1](per-side-shadow-mounts.md#OQ-PSM1)), [`goldfish-compliance.md`](goldfish-compliance.md) (Goldfish Levels 1–3 CLI contract), [`storage-and-config.md`](../reference/storage-and-config.md) (current storage map), [`cache-relocation.md`](../reference/cache-relocation.md) (existing per-subdir cache relocation), and [`item-idea-60695f4146.txt`](../intake/item-idea-60695f4146.txt) (saved consolidation brief).
+**Reads with:** [`good-citizen-storage-management-plan.md`](good-citizen-storage-management-plan.md) (companion implementation plan seed, ready to expand now that [`OQ-GSM1`](#OQ-GSM1)–[`OQ-GSM3`](#OQ-GSM3) are settled), [`automatic-store-gc.md`](automatic-store-gc.md) (the shared coordinator and [`P1`–`P6` safety invariants](automatic-store-gc.md#safety-before-recurrence)), [`per-side-shadow-mounts.md`](per-side-shadow-mounts.md) (owns conditional `.venv`/`node_modules` auto-shadowing via [OQ-PSM1](per-side-shadow-mounts.md#OQ-PSM1)), [`goldfish-compliance.md`](goldfish-compliance.md) (Goldfish Levels 1–3 CLI contract), [`storage-and-config.md`](../reference/storage-and-config.md) (current storage map), [`cache-relocation.md`](../reference/cache-relocation.md) (existing per-subdir cache relocation), and [`item-idea-60695f4146.txt`](../intake/item-idea-60695f4146.txt) (saved consolidation brief).
 
 ---
 
@@ -88,65 +83,17 @@ Ephemeral per-run files remain in `$TMPDIR` (`ephemeral` tier) and are never per
   - *Rejected alternatives:* (a) **relying on raw `rm -rf .yolo/durable/*` or manual `git worktree remove`** was rejected because raw deletion strands stale git worktree admin metadata, bypasses dirty/locked checks, and gives agents no machine-readable (`--json`) inventory; (b) **folding durable cleanup into machine-wide `yolo prune` with destructive-by-default flags** was rejected because `.yolo/durable/` holds user- and agent-created workspace artifacts (`android-sdk`, active scratch trees, git worktrees) that need workspace-scoped inspection (`ls`) and a dry-run-by-default `--apply` gate.
 - **Orphan `per_side_paths` shadow cleanup (`GSM-D7`).** An **orphan shadow** *(coined here)* is a directory under `<wsState>/venv-shadows/` whose normalized name no longer matches any active `per_side_paths`, `mise`-venv, or default shadow entry for that workspace. `yolo prune` reports orphan shadows in dry-run and removes them under `--apply` (and in quiet housekeeping when no container for that workspace is running, failing closed on unknown liveness per [`P1`/`P2`](automatic-store-gc.md#safety-before-recurrence)). Active shadows are reclaimed only via explicit `yolo prune --shadows --apply` when the workspace jail is stopped.
 
-### 3.4 Policy options awaiting owner ruling
+### 3.4 Settled storage and retention policies
 
-| Question | Option A | Option B | Option C |
-| :--- | :--- | :--- | :--- |
-| [OQ-GSM1](#OQ-GSM1) Storage tiering config | User-scope `[storage]` table with `cache_root`, `state_root`, and `workspace_rebuildable_root` (keyed `<folder>-<sha12>`, keeping canonical `unified-home/` in `.yolo/`), layered under `cache_relocations`/`mise_store`. | Coarse single-root overrides (`XDG_*` + `workspace_state_root` moving all of `.yolo/` wholesale). | Defer native tiering; add only top-level `cache_root`/`captures_root` relocations and leave `.yolo/` to OS bind mounts. |
-| [OQ-GSM2](#OQ-GSM2) `cache/` eviction polarity | Sweep all `cache/` subdirs except `cachePurgeForbidden` and `cacheHeld`, using 30-day age windows plus a total byte cap (e.g. 20 GiB high / 15 GiB target, oldest-mtime first). | Keep explicit `CachePurgeDefaultSubdirs` allowlist (adding common tools) and only warn about unrecognized/retired subdirs in `yolo stores`. | (none) |
-| [OQ-GSM3](#OQ-GSM3) `.yolo/durable/` auto-GC | Soft size/age warning (e.g. 10 GiB or 14d idle) + auto-prune **only** clean, unlocked git worktrees under `.yolo/durable/worktrees/` older than 14 days; never auto-delete non-worktree dirs. | Warn-only + manual `yolo durable prune --apply`; zero automatic deletion inside `.yolo/durable/`. | Hard LRU byte cap evicting oldest entries across all of `.yolo/durable/`. |
-
-## 4. Open Questions
-
-1. 💬 **OQ-GSM1: How should you tell yolo where to put shared caches and rebuildable state across disks?**
-
-   Suppose your fast SSD is filling up and you want shared caches and multi-gigabyte rebuildable workspace state on a larger `/data` drive, while keeping canonical session history and `.yolo/` workspaces on your fast drive. Today you have to maintain dozens of manual OS bind mounts in systemd because `~/.config/yolo-jail/config.toml` only lets you relocate individual cache subdirectories one by one. Every workspace with large SDKs, shadow mounts, or durable scratch hits this limit when a single disk cannot hold everything.
-
-   - **Option A: Add a user-scope `[storage]` table with separate tier roots.** Set `cache_root` (shared caches), `state_root` (rebuildable machine state), and `workspace_rebuildable_root` (rebuildable per-workspace state such as `setups/`, `durable/`, `venv-shadows/`, `logs/`, and `nix-roots/`), while keeping canonical session history in `.yolo/`. Existing per-tool relocations override the tier root, and you can retire manual OS bind mounts.
-   - **Option B: Relocate `.yolo/` wholesale with a single root.** Move the entire `.yolo/` directory to another disk via one setting, which keeps config simpler but mixes canonical session history with multi-gigabyte rebuildable scratch.
-   - **Option C: Defer native tiering and keep relying on OS bind mounts.** Add only top-level cache and capture relocations in yolo config and leave `.yolo/` tiering to host systemd mounts.
-
-   <!-- vantage: question id=OQ-GSM1 leaning="Option A: add a user-scope [storage] table with cache_root, state_root, and workspace_rebuildable_root (keeping canonical session history in .yolo/), layered beneath existing per-subdir cache and mise overrides so manual OS bind mounts can be retired." -->
-
-   _Leaning:_ Option A: add a user-scope `[storage]` table with `cache_root`, `state_root`, and `workspace_rebuildable_root` (keeping canonical session history in `.yolo/`), layered beneath existing per-subdir cache and mise overrides so manual OS bind mounts can be retired.
-
-   **Answer:**
-   > _(empty: fill in when decided)_
-
-2. 💬 **OQ-GSM2: Should automatic cache pruning sweep all unknown subdirectories, or only a fixed allowlist?**
-
-   Suppose a tool pack is retired or a new tool creates a large cache directory inside yolo's shared cache folder (`board/bin` at 2.1 GiB, `stt/models` at 3.7 GiB, `tillr/bin` at 3.1 GiB). Months later you run `yolo stores` or `yolo prune` and wonder why disk usage stays high: automatic pruning currently skips every directory not in a 12-entry hardcoded allowlist, so unrecognized or retired caches grow forever. This affects every host running multiple tools over time.
-
-   - **Option A: Sweep every cache subdirectory except explicit protected lists.** Prune all subdirectories under the shared cache root using a 30-day age window plus a total byte cap (20 GiB high / 15 GiB target, oldest first), while explicitly excluding browser profiles, `copilot`, credentials, and lock files.
-   - **Option B: Keep the explicit allowlist and only warn in `yolo stores`.** Never delete unrecognized cache directories automatically, and require manual cleanup when `yolo stores` flags them.
-
-   <!-- vantage: question id=OQ-GSM2 leaning="Option A: sweep all shared cache subdirectories except protected browser, credential, and lock directories under age windows plus a total byte cap (20 GiB high / 15 GiB target), so retired and new tool caches never leak silently." -->
-
-   _Leaning:_ Option A: sweep all shared cache subdirectories except protected browser, credential, and lock directories under age windows plus a total byte cap (20 GiB high / 15 GiB target), so retired and new tool caches never leak silently.
-
-   **Answer:**
-   > _(empty: fill in when decided)_
-
-3. 💬 **OQ-GSM3: Should automatic cleanup delete old clean git worktrees inside `.yolo/durable/`?**
-
-   Suppose you check disk usage on a host after weeks of agent runs and find 48 GiB of abandoned git worktrees under one workspace's `.yolo/durable/worktrees/`, sitting right next to 22 GiB of intentional Android SDK/AVD state in another workspace's `.yolo/durable/`. You want stale agent worktrees cleaned up automatically without ever risking intentional durable tools or dirty branches.
-
-   - **Option A: Soft warnings plus automatic pruning of clean, unlocked git worktrees older than 14 days.** Emit soft size/age warnings for `.yolo/durable/` as a whole, auto-prune only proven-clean, unlocked git worktrees under `.yolo/durable/worktrees/` older than 14 days, and keep all other durable directories (such as `android-sdk`) protected for explicit `yolo durable prune --apply`.
-   - **Option B: Warn only and require manual cleanup.** Never delete anything inside `.yolo/durable/` automatically; rely solely on `yolo durable prune --apply`.
-   - **Option C: Enforce a hard LRU byte cap across all of `.yolo/durable/`.** Reclaim space aggressively, but risks evicting intentional durable assets such as Android SDKs.
-
-   <!-- vantage: question id=OQ-GSM3 leaning="Option A: soft size/age warnings plus automatic pruning only for proven-clean, unlocked git worktrees under .yolo/durable/worktrees/ older than 14 days, keeping non-worktree durable dirs (such as android-sdk) protected for explicit yolo durable prune --apply." -->
-
-   _Leaning:_ Option A: soft size/age warnings plus automatic pruning only for proven-clean, unlocked git worktrees under `.yolo/durable/worktrees/` older than 14 days, keeping non-worktree durable dirs (such as `android-sdk`) protected for explicit `yolo durable prune --apply`.
-
-   **Answer:**
-   > _(empty: fill in when decided)_
+- **User-scope `[storage]` tier roots ([`OQ-GSM1`](#OQ-GSM1)):** Add a user-scope `[storage]` table with `cache_root`, `state_root`, and `workspace_rebuildable_root` (keyed `<folder>-<sha12>`, keeping canonical `unified-home/` in `.yolo/`), layered beneath existing per-subdir `cache_relocations` and `mise_store` overrides so manual OS bind mounts can be retired.
+- **Bounded sweep across all shared cache subdirs ([`OQ-GSM2`](#OQ-GSM2)):** Sweep every shared `cache/` subdirectory except protected browser, `copilot`, credential, and lock directories (`cachePurgeForbidden` and `cacheHeld`) under 30-day age windows plus a total byte cap (`20 GiB` high / `15 GiB` target, oldest-mtime first), so retired and new tool caches never leak silently.
+- **Conservative `.yolo/durable/` auto-GC ([`OQ-GSM3`](#OQ-GSM3)):** Emit soft size/age warnings (`10 GiB` or `14d` idle) and automatically prune **only** proven-clean, unlocked git worktrees under `.yolo/durable/worktrees/` older than 14 days, keeping all non-worktree durable directories (such as `android-sdk`) protected for explicit `yolo durable prune --apply`.
 
 ---
 
-## 5. Decision Ledger
+## 4. Decision Ledger
 
-All `GSM-D*` rows below are **designer's decisions** grounded in the operator's storage reports, Goldfish `GOOD-CITIZEN.md`, and standing repository invariants; none is an owner ruling, and the owner may overturn any of them.
+The `GSM-D*` rows below are **designer's decisions** grounded in the operator's storage reports, Goldfish `GOOD-CITIZEN.md`, and standing repository invariants (reversible by the owner); [`OQ-GSM1`](#OQ-GSM1)–[`OQ-GSM3`](#OQ-GSM3) are settled owner rulings.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -159,10 +106,13 @@ All `GSM-D*` rows below are **designer's decisions** grounded in the operator's 
 | <a id="GSM-D7"></a>`GSM-D7` | **Designer's decision (reversible by owner):** Detect orphan `<wsState>/venv-shadows/` directories no longer in the workspace's active shadow set, reclaiming them in `yolo prune` (and stopped-container housekeeping) while gating active shadow deletion behind explicit `yolo prune --shadows --apply`. | 2026-12-11 | [§3.3](#33-safe-yolo-durable-verbs-and-orphan-shadow-cleanup-gsm-d6-gsm-d7) | No |
 | <a id="GSM-D8"></a>`GSM-D8` | **Designer's decision (reversible by owner):** Leave conditional `.venv` and `node_modules` auto-shadowing in [`per-side-shadow-mounts.md`](per-side-shadow-mounts.md) ([OQ-PSM1](per-side-shadow-mounts.md#OQ-PSM1)) rather than duplicating that ruling here. | 2026-12-11 | [§1](#1-non-goals-and-settled-constraints) | No |
 | <a id="GSM-D9"></a>`GSM-D9` | **Designer's decision (reversible by owner):** Wire any automatic cache, shadow, or durable-worktree reclaimers into the single coordinator and [`P1`–`P6` safety invariants](automatic-store-gc.md#safety-before-recurrence) of [`automatic-store-gc.md`](automatic-store-gc.md). | 2026-12-11 | [§1](#1-non-goals-and-settled-constraints) | No |
+| <a id="OQ-GSM1"></a>[`OQ-GSM1`](#OQ-GSM1) | **Owner ruling (Option A):** Add a user-scope `[storage]` table with `cache_root`, `state_root`, and `workspace_rebuildable_root` (keeping canonical session history in `.yolo/`), layered beneath existing per-subdir `cache_relocations` and `mise_store` overrides so manual OS bind mounts can be retired. | 2026-12-18 | [§3.4](#34-settled-storage-and-retention-policies) | No |
+| <a id="OQ-GSM2"></a>[`OQ-GSM2`](#OQ-GSM2) | **Owner ruling (Option A):** Sweep all shared cache subdirectories except protected browser, `copilot`, credential, and lock directories under 30-day age windows plus a total byte cap (`20 GiB` high / `15 GiB` target), so retired and new tool caches never leak silently. | 2026-12-18 | [§3.4](#34-settled-storage-and-retention-policies) | No |
+| <a id="OQ-GSM3"></a>[`OQ-GSM3`](#OQ-GSM3) | **Owner ruling (Option A):** Soft size/age warnings plus automatic pruning only for proven-clean, unlocked git worktrees under `.yolo/durable/worktrees/` older than 14 days, keeping non-worktree durable dirs (such as `android-sdk`) protected for explicit `yolo durable prune --apply`. | 2026-12-18 | [§3.4](#34-settled-storage-and-retention-policies) | No |
 
 ---
 
-## 6. Queue hand-off
+## 5. Queue hand-off
 
 ### Route good-citizen storage management design into build items
 

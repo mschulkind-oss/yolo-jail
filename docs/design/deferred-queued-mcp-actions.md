@@ -1,9 +1,9 @@
 ---
 title: "Deferred asynchronous queued MCP actions: fire-and-queue, host execution, stored results, and revision-pinned edits"
 date: 2026-12-16
-status: draft
-stage: DESIGN
-next: "Rule OQ-QMA1 and OQ-QMA2"
+status: accepted
+stage: DECIDED
+next: "Author companion implementation plan and cut ordered build items"
 depends-on:
   - generic-mcp-elicitation.md
   - approval-experience/browser-trust-boundary.md
@@ -15,7 +15,7 @@ vantage:
 
 # Deferred asynchronous queued MCP actions: fire-and-queue, host execution, stored results, and revision-pinned edits
 
-**Status:** 2026-12-16. Nothing built. Drafted from saved idea words ([`item-idea-bce306e714.txt`](../intake/item-idea-bce306e714.txt)); evidence verified at `2cc84c69a` against [`internal/brokerstore/store.go`](../../internal/brokerstore/store.go), [`internal/brokerstore/elicit.go`](../../internal/brokerstore/elicit.go), [`internal/cli/approve.go`](../../internal/cli/approve.go), [`internal/cli/approvesources.go`](../../internal/cli/approvesources.go), [`internal/approvalqueue/queue.go`](../../internal/approvalqueue/queue.go), and [`internal/httpauthproxy/proxy.go`](../../internal/httpauthproxy/proxy.go).
+**Status:** 2026-12-18. Decided (owner ruled [`OQ-QMA1`](#OQ-QMA1) and [`OQ-QMA2`](#OQ-QMA2)); nothing built yet. Drafted from saved idea words ([`item-idea-bce306e714.txt`](../intake/item-idea-bce306e714.txt)); evidence verified at `2cc84c69a` against [`internal/brokerstore/store.go`](../../internal/brokerstore/store.go), [`internal/brokerstore/elicit.go`](../../internal/brokerstore/elicit.go), [`internal/cli/approve.go`](../../internal/cli/approve.go), [`internal/cli/approvesources.go`](../../internal/cli/approvesources.go), [`internal/approvalqueue/queue.go`](../../internal/approvalqueue/queue.go), and [`internal/httpauthproxy/proxy.go`](../../internal/httpauthproxy/proxy.go).
 
 > **In short.** An in-jail agent queues an outbound MCP `tools/call` without blocking and receives a handle immediately; hours later, approving that exact revision in `yolo approve` or the browser queue executes the call directly on the host with host credentials and retains the bounded outcome for later pickup.
 
@@ -26,8 +26,6 @@ vantage:
 **Cost.** Pending payloads become mutable while unapproved, which breaks [`browser-trust-boundary.md` §6](approval-experience/browser-trust-boundary.md#6-the-mutation-slice-per-action-binding)'s fixed-binding assumption and requires explicit `--revision` and `--digest` verification inside the store lock on every approval; zero vendor or service names enter yolo core.
 
 **Start at [§2](#2-architecture-and-trust-boundaries)** — the trust boundary, pure/effectful split, and one-writer table. The state machine and anti-TOCTOU proof in [§3](#3-store-model-state-machine-and-revision-pinned-anti-toctou) follow directly.
-
-**Needs your ruling:** [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2).
 
 **Reads with:** [`generic-mcp-elicitation.md`](generic-mcp-elicitation.md) (shared `brokerstore` request extensions and `internal/mcpproxy` host mediation), [`approval-experience/browser-trust-boundary.md`](approval-experience/browser-trust-boundary.md) (loopback token auth, `textContent`-only rendering, and browser `view_digest` mutation gate), [`external-tool-filtering.md`](external-tool-filtering.md) (per-workspace MCP tool ceilings and policy verdicts), and [`loophole-protocol.md`](../reference/loophole-protocol.md) (cert-pinned loopback-TLS and host-asserted identity).
 
@@ -67,7 +65,7 @@ When an agent wants to draft an outbound external write — posting a team-chat 
  ┌──────────────────────────────────────────────────┐     ┌───────────────────────────────────────────────┐
  │ Coding Agent (Claude / Pi / Codex / Copilot)     │     │                                               │
  │                                                  │     │  Host MCP Proxy (internal/mcpproxy)           │
- │   MCP Streamable HTTP (if OQ-QMA1 picks A) ──────┼────►│    • enforces user/workspace tool ceiling     │
+ │   MCP Streamable HTTP (host policy `queue`) ─────┼────►│    • enforces user/workspace tool ceiling     │
  │                                                  │     │    • queues `queue`-ruled tools immediately   │
  │   In-jail CLI (`yolo mcp-queue ...`) / client    │     │                       │                       │
  │   cert-pinned loopback-TLS + 256-bit token ──────┼────►│  Queue Doorway (internal/mcpqueue)            │
@@ -199,10 +197,10 @@ A host daemon `yolo internal daemon mcp-queue-broker` (`internal/mcpqueue`) expo
 | `PUT /v1/actions/<id>` | `yolo mcp-queue edit` | Replaces `{ arguments, summary? }` (with optional `expected_revision`) while `pending`; increments `revision`, recomputes `arguments_digest`, leaves `expires_at` unchanged. | `400` malformed/oversized, `404` wrong workspace, `409` not pending / revision mismatch / `>= 64` edits |
 | `DELETE /v1/actions/<id>` | `yolo mcp-queue withdraw` | Transitions `pending -> withdrawn` (`caller_withdrawn`). | `200` if transitioned or already `withdrawn`, `404` wrong workspace, `409` if `executing` or other terminal state |
 
-**Interaction with [`OQ-QMA1`](#OQ-QMA1) and [`OQ-QMA2`](#OQ-QMA2):**
+**Settled submission and lifecycle rules ([`OQ-QMA1`](#OQ-QMA1), [`OQ-QMA2`](#OQ-QMA2)):**
 
-- If [`OQ-QMA1`](#OQ-QMA1) settles on **Option A** (policy-driven interception plus control surface), `internal/mcpproxy` also intercepts ordinary `tools/call` requests for tools whose policy verdict is `queue`, files them through the exact same `brokerstore` API with `Provenance: "mcp_proxy"`, and immediately returns an MCP tool result containing `{ status: "queued", request_id, revision, arguments_digest, expires_at }`. Under **Option B**, only the explicit doorway/CLI submits queued actions and `internal/mcpproxy` never rewrites ordinary `tools/call` responses.
-- If [`OQ-QMA2`](#OQ-QMA2) settles on **Option A** (workspace-owned survival), a restarted jail in the same workspace can still list, edit, withdraw, and pick up outcomes of actions queued by an earlier launch. Under **Option B**, jail teardown cancels all `pending` queued actions filed by that launch with `ReasonBrokerStopped`, while terminal outcomes from already-executed actions remain readable for 7 days within the workspace.
+- **Host policy queueing plus one queue control surface ([`OQ-QMA1`](#OQ-QMA1)):** `internal/mcpproxy` intercepts ordinary `tools/call` requests for tools whose host policy verdict is `queue`, files them through the exact same `brokerstore` API with `Provenance: "mcp_proxy"`, and immediately returns an MCP tool result containing `{ status: "queued", request_id, revision, arguments_digest, expires_at }`, while the single generic doorway/`yolo mcp-queue` CLI handles explicit submission, status, result pickup, edits, and withdrawals.
+- **Workspace-owned survival across jail exit ([`OQ-QMA2`](#OQ-QMA2)):** Pending queued actions survive originating jail exit until their multi-hour TTL expires; approving re-checks workspace server authorization on the host before executing, and any later jail in the same workspace can list, edit, withdraw, and pick up terminal outcomes for 7 days.
 
 ---
 
@@ -281,65 +279,26 @@ An operator verifies the shipped system end to end against a local synthetic Str
 
 ---
 
-## 9. Open questions
+## 9. Decision Ledger
 
-1. 💬 **OQ-QMA1: How should an in-jail agent trigger a deferred queued MCP action?**
-
-   Maya grants her workspace a remote team-chat MCP server and wants outbound messages held for hours until she reviews them. Her agent finishes a task and wants to post an update. Today, calling an MCP tool either runs immediately or blocks for a short synchronous confirmation, with no multi-hour deferred path. That forces a choice over how an agent submits queued actions and manages them afterward.
-
-   - **A — Host policy queueing plus one queue control surface.** Maya can set tools to `queue` so ordinary MCP calls return `{ status: "queued", request_id, revision }` immediately, while one generic doorway/CLI handles status, results, edits, withdrawals, and explicit submission. Agents need no retraining, at the cost of adding a `queue` policy verdict and returning a synthetic queued envelope instead of the upstream tool's output schema.
-   - **B — Explicit queue submission only.** Normal MCP tool calls stay synchronous or denied; the agent explicitly calls the generic queue CLI/doorway to submit, inspect, edit, withdraw, or read results. Upstream tool schemas stay untouched, at the cost of agents having to know to use the queue surface.
-   - **C — Inject queue tools into every proxied MCP server.** The host proxy appends queue-control tools to each server's tool list. Agents stay purely in MCP, at the cost of polluting every server's namespace with duplicate tools.
-
-   **Engineering effort & agent coverage:**
-
-   | Option | Engineering effort | Agent coverage |
-   | :--- | :--- | :--- |
-   | **A** (Host policy `queue` + `yolo mcp-queue` CLI) | **Medium** — adds `queue` verdict to `internal/mcpproxy` policy + synthetic `{status: "queued", request_id, revision}` MCP tool-result envelope, plus the shared `mcp-queue` doorway/CLI (which B also needs). | **All agents automatically for submission** (Claude Code, Pi, Copilot, Codex, OpenCode — any client speaking MCP through yolo's host MCP proxy, with zero agent-specific code or retraining); any agent with shell access uses `yolo mcp-queue` to check results, edit, or withdraw. |
-   | **B** (Explicit `yolo mcp-queue` CLI only) | **Small** — no `mcpproxy` policy/envelope interception; builds only the `mcp-queue` broker/CLI, store, and host executor. | **Shell-capable agents only, opt-in** (Claude Code, Pi, Copilot, Codex, OpenCode when prompted/briefed to run `yolo mcp-queue submit`); agents that call MCP tools directly cannot be transparently deferred by host policy — they either execute synchronously or get denied. |
-   | **C** (Inject synthetic queue tools into every proxied MCP server) | **Medium-high** — rewrites `tools/list` responses, handles name collisions across servers, and intercepts synthetic `tools/call` routing inside `internal/mcpproxy` in addition to the queue backend. | **All MCP-capable agents** (Claude Code, Pi, Copilot, Codex, OpenCode), including hypothetical non-shell MCP clients, at the cost of multiplying every server's tool catalog by 4–5 synthetic tools and still needing a `queue` policy verdict if host-enforced deferral on normal writes is wanted. |
-
-   <!-- vantage: question id=OQ-QMA1 leaning="A (Host policy queueing plus one queue control surface) — lets host policy enforce deferred review on writes automatically while keeping management in one clean surface." -->
-
-   _Leaning:_ A (Host policy queueing plus one queue control surface) — lets host policy enforce deferred review on writes automatically while keeping management in one clean surface.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-QMA2: Should pending queued MCP actions stay approvable after their originating jail exits?**
-
-   Sam's agent finishes a 20-minute run, queues two outbound MCP writes for review, and its jail exits at noon. Sam opens `yolo approve` at 3:00 PM on the host. Today, yolo cancels every pending host-grant request the moment its jail stops (`ReasonBrokerStopped`), because a stopped jail cannot run the granted command. Because queued MCP actions execute directly on the host instead of inside the jail, that forces a lifecycle choice.
-
-   - **A — Survive jail exit (workspace-owned).** Pending queued actions stay approvable until their multi-hour TTL expires, even after the originating jail stops. Approving re-checks workspace server authorization, runs the call on the host, and keeps the outcome for 7 days for any later jail in that workspace.
-   - **B — Cancel on jail exit (launch-owned).** Stopping the jail cancels all unapproved queued actions from that launch so finished sessions never leave drafts behind. Multi-hour queues work only while the jail stays running.
-
-   <!-- vantage: question id=OQ-QMA2 leaning="A (Survive jail exit, workspace-owned) — matches the multi-hour async workflow and workspace-owned grants while re-checking workspace authorization at approval time." -->
-
-   _Leaning:_ A (Survive jail exit, workspace-owned) — matches the multi-hour async workflow and workspace-owned grants while re-checking workspace authorization at approval time.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
-## 10. Decision ledger
-
-All eight decisions below (`QMA-D1`–`QMA-D8`) are designer decisions grounded in the saved idea words and yolo-jail's standing rulings; the owner may overturn any of them. [OQ-QMA1](#OQ-QMA1) and [OQ-QMA2](#OQ-QMA2) remain open for owner ruling.
+The `QMA-D1`–`QMA-D8` rows below are designer decisions grounded in the saved idea words and yolo-jail's standing rulings (reversible by the owner); [`OQ-QMA1`](#OQ-QMA1) and [`OQ-QMA2`](#OQ-QMA2) are settled owner rulings.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="QMA-D1"></a>`QMA-D1` | *Designer decision (reversible by the owner).* Keep yolo core 100% vendor-neutral with zero vendor or service names across `brokerstore`, `mcpqueue`, `mcpproxy`, `approvalqueue`, `approvalnotify`, and `internal/cli`. | 2026-12-16 | [§1](#1-problem-terms-and-non-goals) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D2"></a>`QMA-D2` | *Designer decision (reversible by the owner).* Separate pure queued-action validation, canonical hashing, state-machine guards, and outcome truncation (`internal/mcpqueue/model`) from effectful store locking, credential lookup, and Streamable HTTP execution (`internal/brokerstore`, `internal/mcpqueue/exec`). | 2026-12-16 | [§2](#2-architecture-and-trust-boundaries) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D3"></a>`QMA-D3` | *Designer decision (reversible by the owner).* Store queued MCP actions in a core-owned `mcp-queue` source under `paths.BrokerSourceDir("mcp-queue")` using additive `schema: 1` `brokerstore.Request` fields (`kind: "queued_mcp_action"`, `MCPAction`, `ActionOutcome`), never minting a `brokerstore.Grant`, and degrading to `unknown` (`deny-only`) if user config cannot be resolved. | 2026-12-16 | [§3](#3-store-model-state-machine-and-revision-pinned-anti-toctou) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D4"></a>`QMA-D4` | *Designer decision (reversible by the owner).* Close the mutable-payload anti-TOCTOU window structurally by binding `revision` and `arguments_digest` in both browser `view_digest` and `yolo approve --revision=<N> --digest=<sha256>`, verified inside `broker/mcp-queue/.lock` before `pending -> executing`; agent edits increment `revision` without extending `ExpiresAt`. | 2026-12-16 | [§3](#3-store-model-state-machine-and-revision-pinned-anti-toctou) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D5"></a>`QMA-D5` | *Designer decision (reversible by the owner).* Execute approved queued actions directly on the host via a fresh short-lived Streamable HTTP MCP session (omitting `capabilities.elicitation` to avoid chained prompts), releasing `.lock` during network I/O and recording `outcome_unknown` without auto-retry on ambiguous post-send failures or dead executor leases (`ExecutionLease = 2m`). | 2026-12-16 | [§4](#4-host-side-execution-and-result-retention) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D6"></a>`QMA-D6` | *Designer decision (reversible by the owner).* Enforce explicit default bounds with units: `24h` default TTL (`[60s, 72h]`), `32` pending actions and `20/min` (burst `8`) per workspace, `64 KiB` max arguments, `64` max edits, `25s` default execution timeout (`60s` CLI max), `256 KiB` bounded outcome with UTF-8 truncation marker, and `7d` terminal outcome retention. | 2026-12-16 | [§4](#4-host-side-execution-and-result-retention), [§7](#7-bounds-degenerate-inputs-existing-state-and-forbidden-behavior) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D7"></a>`QMA-D7` | *Designer decision (reversible by the owner).* Expose workspace-scoped agent queue management (`submit`, `list`, `status`/`result`, `edit`, `withdraw`) through `yolo internal daemon mcp-queue-broker` over cert-pinned loopback-TLS (`internal/svcendpoint` + `internal/launchservice`) with host-asserted `ConnectionIdentity` and an in-jail `yolo mcp-queue` CLI client. | 2026-12-16 | [§5](#5-in-jail-submission-edit-withdraw-and-result-pickup) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
-| <a id="QMA-D8"></a>`QMA-D8` | *Designer decision (reversible by the owner).* Keep payload editing agent-side only in v1 (humans approve exact revisions or deny with an optional `<= 500`-rune note) and keep result pickup pull-based over the doorway while emitting `brokerstore` watch events for future watcher integration. | 2026-12-16 | [§1](#1-problem-terms-and-non-goals), [§6](#6-approval-surfaces-cli-desktop-notifications-and-browser-queue) | — (awaits [OQ-QMA1](#OQ-QMA1), [OQ-QMA2](#OQ-QMA2)) |
+| <a id="QMA-D1"></a>`QMA-D1` | *Designer decision (reversible by the owner).* Keep yolo core 100% vendor-neutral with zero vendor or service names across `brokerstore`, `mcpqueue`, `mcpproxy`, `approvalqueue`, `approvalnotify`, and `internal/cli`. | 2026-12-16 | [§1](#1-problem-terms-and-non-goals) | No |
+| <a id="QMA-D2"></a>`QMA-D2` | *Designer decision (reversible by the owner).* Separate pure queued-action validation, canonical hashing, state-machine guards, and outcome truncation (`internal/mcpqueue/model`) from effectful store locking, credential lookup, and Streamable HTTP execution (`internal/brokerstore`, `internal/mcpqueue/exec`). | 2026-12-16 | [§2](#2-architecture-and-trust-boundaries) | No |
+| <a id="QMA-D3"></a>`QMA-D3` | *Designer decision (reversible by the owner).* Store queued MCP actions in a core-owned `mcp-queue` source under `paths.BrokerSourceDir("mcp-queue")` using additive `schema: 1` `brokerstore.Request` fields (`kind: "queued_mcp_action"`, `MCPAction`, `ActionOutcome`), never minting a `brokerstore.Grant`, and degrading to `unknown` (`deny-only`) if user config cannot be resolved. | 2026-12-16 | [§3](#3-store-model-state-machine-and-revision-pinned-anti-toctou) | No |
+| <a id="QMA-D4"></a>`QMA-D4` | *Designer decision (reversible by the owner).* Close the mutable-payload anti-TOCTOU window structurally by binding `revision` and `arguments_digest` in both browser `view_digest` and `yolo approve --revision=<N> --digest=<sha256>`, verified inside `broker/mcp-queue/.lock` before `pending -> executing`; agent edits increment `revision` without extending `ExpiresAt`. | 2026-12-16 | [§3](#3-store-model-state-machine-and-revision-pinned-anti-toctou) | No |
+| <a id="QMA-D5"></a>`QMA-D5` | *Designer decision (reversible by the owner).* Execute approved queued actions directly on the host via a fresh short-lived Streamable HTTP MCP session (omitting `capabilities.elicitation` to avoid chained prompts), releasing `.lock` during network I/O and recording `outcome_unknown` without auto-retry on ambiguous post-send failures or dead executor leases (`ExecutionLease = 2m`). | 2026-12-16 | [§4](#4-host-side-execution-and-result-retention) | No |
+| <a id="QMA-D6"></a>`QMA-D6` | *Designer decision (reversible by the owner).* Enforce explicit default bounds with units: `24h` default TTL (`[60s, 72h]`), `32` pending actions and `20/min` (burst `8`) per workspace, `64 KiB` max arguments, `64` max edits, `25s` default execution timeout (`60s` CLI max), `256 KiB` bounded outcome with UTF-8 truncation marker, and `7d` terminal outcome retention. | 2026-12-16 | [§4](#4-host-side-execution-and-result-retention), [§7](#7-bounds-degenerate-inputs-existing-state-and-forbidden-behavior) | No |
+| <a id="QMA-D7"></a>`QMA-D7` | *Designer decision (reversible by the owner).* Expose workspace-scoped agent queue management (`submit`, `list`, `status`/`result`, `edit`, `withdraw`) through `yolo internal daemon mcp-queue-broker` over cert-pinned loopback-TLS (`internal/svcendpoint` + `internal/launchservice`) with host-asserted `ConnectionIdentity` and an in-jail `yolo mcp-queue` CLI client. | 2026-12-16 | [§5](#5-in-jail-submission-edit-withdraw-and-result-pickup) | No |
+| <a id="QMA-D8"></a>`QMA-D8` | *Designer decision (reversible by the owner).* Keep payload editing agent-side only in v1 (humans approve exact revisions or deny with an optional `<= 500`-rune note) and keep result pickup pull-based over the doorway while emitting `brokerstore` watch events for future watcher integration. | 2026-12-16 | [§1](#1-problem-terms-and-non-goals), [§6](#6-approval-surfaces-cli-desktop-notifications-and-browser-queue) | No |
+| <a id="OQ-QMA1"></a>[`OQ-QMA1`](#OQ-QMA1) | **Owner ruling (Option A):** Host policy queueing (`queue` verdict in `internal/mcpproxy` returning `{ status: "queued", request_id, revision, arguments_digest, expires_at }`) plus one generic queue control surface (`yolo mcp-queue` doorway/CLI) for explicit submission, status, result pickup, edits, and withdrawals. | 2026-12-18 | [§5](#5-in-jail-submission-edit-withdraw-and-result-pickup) | No |
+| <a id="OQ-QMA2"></a>[`OQ-QMA2`](#OQ-QMA2) | **Owner ruling (Option A):** Pending queued MCP actions survive originating jail exit as workspace-owned records until TTL expiry, re-checking workspace server authorization on the host at approval time and retaining terminal outcomes for 7 days for any later jail in that workspace. | 2026-12-18 | [§5](#5-in-jail-submission-edit-withdraw-and-result-pickup) | No |
 
 ---
 
-## 11. Queue hand-off
+## 10. Queue hand-off
 
 ### Route deferred MCP action rulings into build items
 
@@ -364,6 +323,6 @@ uvx vantage-check index
 
 <!-- tillr: item id="item-design-deferred-queued-mcp-actions" seat="design" paths="docs/design/deferred-queued-mcp-actions.md,docs/design/deferred-queued-mcp-actions-plan.md,docs/plans/roadmap.md" from="item-idea-bce306e714" prose="2" -->
 
-- **c1:** Compact the owner's rulings on [OQ-QMA1](#OQ-QMA1) and [OQ-QMA2](#OQ-QMA2) into the normative body and [Decision Ledger](#10-decision-ledger) of [`deferred-queued-mcp-actions.md`](deferred-queued-mcp-actions.md), remove the answered question scaffolds, and set frontmatter `status: accepted` and `stage: DECIDED`.
+- **c1:** Compact the owner's rulings on [OQ-QMA1](#OQ-QMA1) and [OQ-QMA2](#OQ-QMA2) into the normative body and [Decision Ledger](#9-decision-ledger) of [`deferred-queued-mcp-actions.md`](deferred-queued-mcp-actions.md), remove the answered question scaffolds, and set frontmatter `status: accepted` and `stage: DECIDED`.
 - **c2:** Author the new companion implementation plan beside this design (named in the directive fence above) with ordered build items covering the `mcp-queue` store state machine and anti-TOCTOU revision pinning, direct host Streamable HTTP execution and bounded outcome retention, loopback-TLS doorway and `yolo mcp-queue` CLI, approval CLI/notification/browser UI integration, and call-site/vendor-neutrality tests.
 - **c3:** Update [`roadmap.md`](../plans/roadmap.md) so the deferred queued MCP actions entry links the settled design and companion plan, and verify `uvx vantage-check --strict` passes with zero errors and zero open questions remaining on the design.
