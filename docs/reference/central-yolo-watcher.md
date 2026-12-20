@@ -62,6 +62,17 @@ the ruling retiring host singletons, and [OQ-HD9](host-daemon-ownership.md#OQ-HD
 [`automatic-store-gc.md`](../design/automatic-store-gc.md) (unbuilt proposal for user-level store
 maintenance scheduling).
 
+**Graduation record.** This page is the graduated reference, and the graduation is complete.
+Commit `7e73824af` (2026-12-03) moved the 2026-09-29 exploration from
+`docs/research/central-yolo-watcher.md` to this file and deleted the research copy. It also
+pointed every inbound link here: the documents, the `internal/logcap` comment and
+`scripts/completion-readers.json`. There was never a `docs/design/central-yolo-watcher.md` to
+retire. The roadmap entry that points here is in [`docs/plans/roadmap.md`](../plans/roadmap.md),
+which is this repository's roadmap; there is no `docs/tillr/roadmap.md`. Any later work on this
+page is re-verification against the tree (a new `verified` date, and the
+[`automatic-store-gc.md`](../design/automatic-store-gc.md) status lines above if that design
+lands). Graduating it again is not needed.
+
 ---
 
 ## The verdict, and the words it uses
