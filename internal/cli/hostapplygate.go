@@ -311,11 +311,16 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 			bin)
 		return false
 	}
-	linkHostLaunchTrees(errw, treeBin, home)
 	reportGateMisses(errw, survey, bin)
 	if surveyNeedsPrompt(survey) {
-		return hostApplyGateApplyInteractive(errw, stdin, bin)
+		// THE LINKS ARE WRITTEN ONLY AFTER THE USER CONFIRMS (c1): a decline or a refusal leaves zero writes.
+		if !hostApplyGateApplyInteractive(errw, stdin, bin) {
+			return false
+		}
+		linkHostLaunchTrees(errw, treeBin, home)
+		return true
 	}
+	linkHostLaunchTrees(errw, treeBin, home)
 
 	// A BRIEFING OR SKILLS ADOPTION ON A TERMINAL is answered inline, where the user can see it
 	// (JHL-D1). Off a terminal the buffered write below declines it and leaves that kind alone.
@@ -430,6 +435,10 @@ func reportGateMisses(errw io.Writer, survey *hostApplySurvey, bin string) {
 // (promptYesNo's EOF contract, so nothing is taken over) and records that it was asked.
 type noPromptStdin struct{ asked bool }
 
+// declined records that the buffered apply tried to ask and answers no: a prompt put into a buffer
+// is one nobody reads (c4).
+func (r *noPromptStdin) declined() { r.asked = true }
+
 func (r *noPromptStdin) Read([]byte) (int, error) {
 	r.asked = true
 	return 0, io.EOF
@@ -447,7 +456,11 @@ func surveyNeedsPrompt(survey *hostApplySurvey) bool {
 
 func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, bin string) bool {
 	wrote := &hostApplySurvey{gateLaunch: true}
-	if rc := applyHostSurveyed(errw, errw, false, true, stdin, wrote); rc != 0 {
+	rc := applyHostSurveyed(errw, errw, false, true, stdin, wrote)
+	// Retirements are disclosed before the result is read: a write that archived or removed and then
+	// failed still moved them (JHL-D2).
+	reportGateRetired(errw, wrote)
+	if rc != 0 {
 		// [OQ-HS17] here too: the report above already stated each failure with its fix, so an
 		// unrelated one only needs the launch to say it is going ahead.
 		if _, unrelated, blocking := splitLaunchFailures(wrote, bin); !blocking && len(unrelated) > 0 {
@@ -461,7 +474,6 @@ func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, bin string) 
 			rc, bin)
 		return false
 	}
-	reportGateRetired(errw, wrote)
 	return true
 }
 
@@ -478,6 +490,9 @@ func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) boo
 	stdin := &noPromptStdin{}
 	wrote := &hostApplySurvey{gateLaunch: true, declineAdoptions: true}
 	rc := hostApplyGateWrite(&buf, &buf, false, true, stdin, wrote)
+	// Retirements are disclosed before the result is read (JHL-D2): a write that archived or removed
+	// and then returned nonzero still moved them, and a refusal below must not hide that.
+	reportGateRetired(errw, wrote)
 	if len(blocking) > 0 {
 		// THE BLOCKED KIND IS ISOLATED (JHL-D1): its question was answered no (or never asked), so its
 		// paths were left alone, and every other kind rendered. Said here, not suppressible.
@@ -527,7 +542,6 @@ func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) boo
 	}
 	reportGateWriteOutcome(errw, home, bin, wrote)
 	reportGateFilesRetires(errw, home, wrote)
-	reportGateRetired(errw, wrote)
 	return true
 }
 

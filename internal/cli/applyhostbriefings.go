@@ -217,6 +217,9 @@ func applyHostBriefings(pr richtext.Printer, out io.Writer, stdin io.Reader,
 			// than print that.
 			pr.Printf("  [dim]briefing destinations are not previewed: they are composed after " +
 				"that move, which a dry run does not make.[/dim]")
+			// THE ADOPTIONS AFTER THE MOVE ARE UNKNOWN HERE, so the write may ask one: a pending decision keeps a
+			// terminal launch on the visible apply and an off-terminal one from a buffered write that cannot ask.
+			survey.noteDecision("the legacy local-pack briefing move may ask to adopt a briefing destination")
 			return rc
 		}
 		// The local pack's prose is readable now; re-resolve so its broadcast is in the set.

@@ -1495,6 +1495,12 @@ func confirmHostLosses(pr richtext.Printer, out io.Writer, stdin io.Reader,
 	if len(losses) == 0 {
 		return true, "" // nothing would be lost — no prompt (see property 1)
 	}
+	if buffered, ok := stdin.(*noPromptStdin); ok {
+		// A BUFFERED WRITE CANNOT ASK (c4): the question would land in a buffer nobody reads. Refuse the
+		// write before anything is written; the launch gate routes a first-apply loss to a visible apply.
+		buffered.declined()
+		return false, "yolo host apply --assert"
+	}
 	// "THESE SURFACES", not "this home". FirstApply is per SURFACE — hostProvenanceExists
 	// asks whether yolo has ever written THAT surface here — and a home yolo has applied
 	// into for months grows a first-apply surface the day a pack starts claiming one it
