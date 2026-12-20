@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 const prSetNoNewPrivs = 38
@@ -99,7 +101,7 @@ func RunChild() error {
 		return fmt.Errorf("make / private: %w", err)
 	}
 
-	newRoot, err := os.MkdirTemp("", "yolo-sandbox-root-")
+	newRoot, err := paths.MkdirTemp("yolo-sandbox-root-")
 	if err != nil {
 		return fmt.Errorf("create staging root: %w", err)
 	}
@@ -222,8 +224,20 @@ func RunChild() error {
 		return err
 	}
 	env := BuildEnv(os.Environ(), outerHome, cfg)
-	// Ensure LookPath uses the sandbox PATH.
-	_ = os.Setenv("PATH", envValue(env, "PATH"))
+	// Ensure LookPath uses the sandbox PATH, with /usr/bin:/bin fallback when
+	// outer PATH entries lived under a hidden $HOME or non-bound prefix.
+	sandboxPath := envValue(env, "PATH")
+	if sandboxPath == "" {
+		sandboxPath = "/usr/bin:/bin"
+	} else {
+		for _, fallback := range []string{"/usr/bin", "/bin"} {
+			if !pathContains(sandboxPath, fallback) {
+				sandboxPath += ":" + fallback
+			}
+		}
+	}
+	env = setEnvValue(env, "PATH", sandboxPath)
+	_ = os.Setenv("PATH", sandboxPath)
 	binPath, err := exec.LookPath(cfg.Command[0])
 	if err != nil {
 		return fmt.Errorf("look up %q: %w", cfg.Command[0], err)
@@ -278,4 +292,24 @@ func envValue(env []string, key string) string {
 		}
 	}
 	return ""
+}
+
+func pathContains(pathVal, dir string) bool {
+	for _, entry := range filepath.SplitList(pathVal) {
+		if entry == dir {
+			return true
+		}
+	}
+	return false
+}
+
+func setEnvValue(env []string, key, val string) []string {
+	prefix := key + "="
+	for i, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			env[i] = prefix + val
+			return env
+		}
+	}
+	return append(env, prefix+val)
 }
