@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -241,6 +242,22 @@ func TestUsageBuildHandlerEndpointRoundTrip(t *testing.T) {
 	_ = c
 }
 
+func TestRunHostUsageCleansUpTemporaryHome(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRunHostUsageCachesPollsAndEmitsStructured429WithoutTokens$")
+	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("host usage test: %v\n%s", err, out)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		t.Errorf("host usage test left %q in TMPDIR", entry.Name())
+	}
+}
+
 func TestRunHostUsageCachesPollsAndEmitsStructured429WithoutTokens(t *testing.T) {
 	var calls atomic.Int32
 	var status atomic.Int32
@@ -255,8 +272,7 @@ func TestRunHostUsageCachesPollsAndEmitsStructured429WithoutTokens(t *testing.T)
 		}
 		fmt.Fprint(w, `{"five_hour":{"utilization":31}}`)
 	})
-	home := filepath.Dir(filepath.Dir(filepath.Dir(creds)))
-	t.Setenv("HOME", home)
+	t.Setenv("HOME", t.TempDir())
 	// Ensure LegacyCredsPath points at our fixture creds by copying it there if needed.
 	legacy := LegacyCredsPath()
 	if legacy != creds {
