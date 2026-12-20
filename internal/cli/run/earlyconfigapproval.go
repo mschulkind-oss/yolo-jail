@@ -239,7 +239,21 @@ func (o *Options) beginEarlyConfigApproval(cfg *jsonx.OrderedMap, rt, cname stri
 		return true, false
 	}
 	o.earlyApproval = &earlyConfigApproval{signatures: signatures, local: local, localNames: localNames}
-	return true, o.checkConfigChanges(cfg, rt)
+	return true, o.earlyConfigQuestion(cfg, rt, cname)
+}
+
+// earlyConfigQuestion asks the startup config-diff question with the workspace locks the launch
+// holds released (JL-D91): a macos-user launch's question is re-checked once answered
+// (macosUserGatedApproval); a container launch's releases its launch and project locks (LA-D3), and
+// its own post-prompt re-check follows in recordEarlyConfigApproval.
+func (o *Options) earlyConfigQuestion(cfg *jsonx.OrderedMap, rt, cname string) bool {
+	if rt == "macos-user" { // parity: HonoredBy — macos-user asks with its locks released (macosUserGatedApproval)
+		return o.macosUserGatedApproval(cfg, rt, cname)
+	}
+	o.promptGuard = o.freshLaunchPromptGuard(cname)
+	ok := o.checkConfigChanges(cfg, rt)
+	o.promptGuard = nil
+	return ok
 }
 
 // recheckEarlyConfigApproval runs immediately after staging, before pin preparation, keeper
@@ -263,7 +277,7 @@ func (o *Options) recheckEarlyConfigApproval(cfg *jsonx.OrderedMap, rt string, p
 		return false
 	}
 	if !maps.Equal(a.signatures, signatures) {
-		if !o.checkConfigChanges(cfg, rt) {
+		if !o.earlyConfigQuestion(cfg, rt, o.jailName()) {
 			return false
 		}
 		a.signatures = signatures
@@ -274,6 +288,9 @@ func (o *Options) recheckEarlyConfigApproval(cfg *jsonx.OrderedMap, rt string, p
 func (o *Options) recordEarlyConfigApproval(cfg *jsonx.OrderedMap, rt, cname string, packs []*packload.Pack) bool {
 	a := o.earlyApproval
 	if a == nil {
+		if rt == "macos-user" { // parity: HonoredBy — macos-user asks with its locks released (macosUserGatedApproval)
+			return o.macosUserGatedApproval(cfg, rt, cname)
+		}
 		return o.checkConfigChanges(cfg, rt)
 	}
 	read, err := readWorkspaceForGateSeam(o.Workspace)

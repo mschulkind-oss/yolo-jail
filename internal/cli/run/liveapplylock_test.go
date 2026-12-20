@@ -4,13 +4,17 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 )
 
 // liveapplylock_test.go pins the workspace launch lock across the apply's y/N prompt
@@ -448,4 +452,109 @@ func TestNoJailDeclineAndRecordOnlyTakeNoLock(t *testing.T) {
 			}
 		}
 	})
+}
+
+// arrivalFreeDuringPrompt reports whether another handle could take key's arrival lock. A macos-user
+// launch's arrival lock is its place at the key (keeperspawn.go); a second open file description in
+// this process conflicts with it, as with the launch lock.
+func arrivalFreeDuringPrompt(t *testing.T, key string) bool {
+	t.Helper()
+	path := arrivalLockPath(key)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := flockSyscall(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return false
+	}
+	_ = flockSyscall(int(f.Fd()), syscall.LOCK_UN)
+	return true
+}
+
+// writeMacosUserTOMLConfig writes the workspace's config as TOML: a JSONC file makes the launch stop
+// on its format-migration question first, which would take the answer meant for the config change.
+func writeMacosUserTOMLConfig(t *testing.T, ws, briefing string) {
+	t.Helper()
+	body := "agents_md_extra = \"" + briefing + "\"\n"
+	if err := os.WriteFile(filepath.Join(ws, "yolo-jail.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// macosUserStartupPromptFixture is a workspace whose approved config has since changed, so a
+// macos-user launch asks the config-diff question. It is approved by a first launch that accepts
+// the config, then the workspace config moves.
+func macosUserStartupPromptFixture(t *testing.T) (ws string, cname string) {
+	t.Helper()
+	ws = filepath.Join(floortest.ResolvedTemp(t), "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeMacosUserTOMLConfig(t, ws, "old")
+	first := macosUserLaunchWithOptions(t, ws, nil, func(o *Options) { o.AcceptConfigChanges = true })
+	if first.rc != 0 {
+		t.Fatalf("seeding the approval: rc=%d\n%s", first.rc, first.out)
+	}
+	writeMacosUserTOMLConfig(t, ws, "new")
+	return ws, macosUserJailName(ws, macosuser.ModeAccount)
+}
+
+// A macos-user launch's config-diff question runs with every workspace lock it holds released: the
+// launch lock, the project lock and the arrival lock (JL-D91). This drives the production launch
+// through Run(*o); the question is the one Run's arm asks before it starts the sandbox.
+func TestMacosUserStartupPromptReleasesEveryWorkspaceLock(t *testing.T) {
+	ws, cname := macosUserStartupPromptFixture(t)
+	var (
+		o             *Options
+		launchFree    bool
+		arrivalFree   bool
+		projectFree   bool
+		questionAsked bool
+	)
+	res := macosUserLaunchWithOptions(t, ws, nil, func(opts *Options) {
+		o = opts
+		opts.IsTTYStdin = func() bool { return true }
+		opts.IsTTYStderr = func() bool { return true }
+		opts.Stdin = &promptReader{answer: "y", onPrompt: func() {
+			questionAsked = true
+			release, ok := TryWorkspaceLaunchLockFor(cname)
+			if ok {
+				release()
+			}
+			launchFree = ok
+			projectFree = o.homeLock == nil || o.homeLock.isClosed()
+			arrivalFree = arrivalFreeDuringPrompt(t, keeperKey(cname, o.macosUserKeeperNotch()))
+		}}
+	})
+	if !questionAsked {
+		t.Fatalf("the launch did not ask the config question:\n%s", res.out)
+	}
+	if !launchFree || !projectFree || !arrivalFree {
+		t.Errorf("workspace locks held during the question: launch free=%v project free=%v arrival free=%v:\n%s",
+			launchFree, projectFree, arrivalFree, res.out)
+	}
+	if res.rc != 0 {
+		t.Errorf("an approved launch did not start: rc=%d\n%s", res.rc, res.out)
+	}
+}
+
+// A declined question refuses the macos-user launch before the sandbox starts, and it still gives
+// the locks up for the question (a decline never leaves them held by mistake).
+func TestMacosUserStartupPromptDeclineStartsNothing(t *testing.T) {
+	ws, _ := macosUserStartupPromptFixture(t)
+	res := macosUserLaunchWithOptions(t, ws, nil, func(opts *Options) {
+		opts.IsTTYStdin = func() bool { return true }
+		opts.IsTTYStderr = func() bool { return true }
+		opts.Stdin = strings.NewReader("n\n")
+	})
+	if res.rc == 0 {
+		t.Errorf("a declined config change launched:\n%s", res.out)
+	}
+	if res.guestPackRoot != "" {
+		t.Errorf("the sandbox was reached after a decline:\n%s", res.out)
+	}
 }

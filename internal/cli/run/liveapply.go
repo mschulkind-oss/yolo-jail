@@ -246,13 +246,13 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 	// THE PROMPT IS UNLOCKED (LA-D3, LA-D9). An attach arrives holding the launch lock from its
 	// caller: it gives the lock up for the question and takes it back below, whatever the answer.
 	// A configApply holds none until a y.
-	attachHomeHeld := false
+	var attachHeld promptHeld
 	if mode.attach {
-		attachHomeHeld = o.releaseLaunchLockForPrompt()
+		attachHeld = o.releaseLocksForPrompt()
 	}
 	gateOK := o.runConfigGate(cfg, rt, hooks)
 	if mode.attach {
-		o.reholdLaunchLockAfterPrompt(cname, attachHomeHeld)
+		o.reholdLocksAfterPrompt(cname, attachHeld)
 	}
 	if !gateOK {
 		if mode.attach {
@@ -857,31 +857,86 @@ func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []app
 	return approved, applyStopNone
 }
 
-// releaseLaunchLockForPrompt gives the launch lock up for a y/N question (LA-D3, LA-D9). It reports
-// whether the project lock rode it, so the re-acquire takes that back in the same order.
-func (o *Options) releaseLaunchLockForPrompt() (homeHeld bool) {
-	homeHeld = o.homeLock != nil && !o.homeLock.isClosed()
-	o.releaseLaunchLock()
-	return homeHeld
+// promptHeld is which of a launch's workspace locks were held when a y/N question gave them up.
+type promptHeld struct {
+	home, launch, arrival bool
 }
 
-// reholdLaunchLockAfterPrompt takes the launch lock back after a prompt, in the order a launch takes
-// them: the project lock first when it was held (holdHomeLock), then the launch lock, which rides it.
-func (o *Options) reholdLaunchLockAfterPrompt(cname string, homeHeld bool) {
-	if homeHeld {
+// releaseLocksForPrompt gives the workspace locks up for a y/N question (LA-D3, LA-D9): the macos-user
+// arrival lock, the launch lock, and the project lock (which rides the launch lock). It reports which
+// of them were held, so reholdLocksAfterPrompt takes back exactly those.
+func (o *Options) releaseLocksForPrompt() promptHeld {
+	var h promptHeld
+	h.home = o.homeLock != nil && !o.homeLock.isClosed()
+	h.launch = o.launchLock != nil && !o.launchLock.isClosed()
+	if m := o.macosUserKey; m != nil && m.arrival != nil {
+		h.arrival = !m.arrival.isClosed()
+	}
+	o.releaseArrivalLock()
+	o.releaseLaunchLock()
+	o.releaseHomeLock()
+	return h
+}
+
+// reholdLocksAfterPrompt takes back the locks releaseLocksForPrompt gave up, in the order a launch
+// takes them: the project lock, the launch lock, then the arrival lock. A lock that was not held is
+// not taken: a launch takes nothing it did not hold before the question.
+func (o *Options) reholdLocksAfterPrompt(cname string, h promptHeld) {
+	if h.home {
 		o.holdHomeLock()
 	}
-	o.holdLaunchLock(cname)
+	if h.launch {
+		o.holdLaunchLock(cname)
+	}
+	if h.arrival && o.macosUserKey != nil {
+		o.macosUserKey.arrival = o.takeArrivalLock(o.macosUserKey.key)
+	}
 }
 
-// freshLaunchPromptGuard is the fresh launch's promptGuard (LA-D3): the launch lock is released as
-// the question is shown, and the returned function takes it back, in the launch's order, once the
-// answer is in.
+// freshLaunchPromptGuard is the fresh launch's promptGuard (LA-D3): the workspace locks are released
+// as the question is shown, and the returned function takes them back, in the launch's order, once
+// the answer is in.
 func (o *Options) freshLaunchPromptGuard(cname string) func() func() {
 	return func() func() {
-		homeHeld := o.releaseLaunchLockForPrompt()
-		return func() { o.reholdLaunchLockAfterPrompt(cname, homeHeld) }
+		held := o.releaseLocksForPrompt()
+		return func() { o.reholdLocksAfterPrompt(cname, held) }
 	}
+}
+
+// macosUserPromptGuard is a macos-user launch's promptGuard (LA-D3; keeperspawn.go's arrival): the
+// arrival lock, the launch lock and the project lock are given up for the question, and taken back in
+// order once the answer is in. A launch with none of them held (a sealed build) takes none back.
+func (o *Options) macosUserPromptGuard(cname string) func() func() {
+	return func() func() {
+		held := o.releaseLocksForPrompt()
+		return func() { o.reholdLocksAfterPrompt(cname, held) }
+	}
+}
+
+// macosUserAfterPrompt is a macos-user launch's race-safe re-check once its approval question has
+// returned and the locks it held are held again: the workspace config is read again (the TOCTOU
+// guard), a fresh launch that held its arrival lock probes its keeper again, since a launch that
+// arrived while the question was up may have started one, and a --fresh-home launch asks its project
+// whether a jail runs. It returns false after printing why; the approval is already recorded.
+func (o *Options) macosUserAfterPrompt(cfg *jsonx.OrderedMap, rt, cname string) bool {
+	read, err := readWorkspaceForGateSeam(o.Workspace)
+	if err != nil || !o.gateReadIsLoaded(cfg, read) {
+		o.pr(o.Stderr).print("[bold red]Refusing to launch: the workspace config changed while yolo was waiting for approval.[/bold red]")
+		o.pr(o.Stderr).print("[dim]Nothing was started. Run `yolo` again to see and approve the config as it is now.[/dim]")
+		return false
+	}
+	if m := o.macosUserKey; m != nil && m.joined == nil && m.arrival != nil && !m.arrival.isClosed() {
+		if !o.macosUserKeyStillFree(m, rt, cname) {
+			return false
+		}
+	}
+	if o.FreshHome {
+		if j, _ := o.jailRuns(cname); j == projectJailsRunning {
+			o.refuseFreshHomeWhileRunning()
+			return false
+		}
+	}
+	return true
 }
 
 // freshLaunchAfterPrompt is a fresh container launch's race-safe re-check once its approval prompt
@@ -911,4 +966,48 @@ func (o *Options) freshLaunchAfterPrompt(cfg *jsonx.OrderedMap, rt, cname string
 		return false
 	}
 	return true
+}
+
+// macosUserKeyStillFree is a fresh macos-user launch's keeper re-probe once the question has returned
+// and its arrival lock is held again (JL-D91): arriveMacosUser's own fresh-launch decision, made
+// again, because a keeper or session may have started while the question was up. A keeper running,
+// or a session holding the key, refuses with the approval recorded; a roster a dead keeper left is
+// reaped under the liveness lock, as arriveMacosUser reaps it. It returns false after printing why.
+func (o *Options) macosUserKeyStillFree(m *macosUserKeying, rt, cname string) bool {
+	switch probeKeeper(m.key) {
+	case keeperUnknown:
+		o.releaseArrivalLock()
+		o.refuseUnaskableKey(m.key, rt, cname)
+		return false
+	case keeperGone:
+	default:
+		o.pr(o.Stderr).print("[bold red]Refusing to launch: this workspace's macOS sandbox host services started while yolo was waiting for approval.[/bold red]")
+		o.pr(o.Stderr).print("[dim]The approval is recorded. Run `yolo` again to attach to them with it.[/dim]")
+		o.releaseArrivalLock()
+		return false
+	}
+	sessions, ok := tryExclusiveSessionLock(m.key)
+	if !ok {
+		o.releaseArrivalLock()
+		o.refuseUnkeptKey(m.key, rt, cname)
+		return false
+	}
+	if rec, ok := readKeeperRecord(m.key); ok {
+		if live, err := holdLivenessLock(m.key); err == nil {
+			o.reapKeyRecords(m.key, cname, rec)
+			releaseLock(live)
+		}
+	}
+	sessions.release()
+	return true
+}
+
+// macosUserGatedApproval is a macos-user launch's config-change question (checkConfigChanges) asked
+// with the workspace locks released (LA-D3, JL-D91), and, once it was asked here, re-checked under
+// them by macosUserAfterPrompt. false refuses the launch, with the reason printed.
+func (o *Options) macosUserGatedApproval(cfg *jsonx.OrderedMap, rt, cname string) bool {
+	o.promptGuard = o.macosUserPromptGuard(cname)
+	ok := o.checkConfigChanges(cfg, rt)
+	o.promptGuard = nil
+	return ok && (!o.approvalAsked || o.macosUserAfterPrompt(cfg, rt, cname))
 }

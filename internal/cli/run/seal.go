@@ -490,8 +490,15 @@ func (o *Options) narrowedPackEntries(entries []config.PackEntry) []config.PackE
 func (o *Options) runSealedMacosUser(cfg *jsonx.OrderedMap, rt, repoRoot string, staged stagedPacks,
 	args []string, channel *packChannel) int {
 	o.releaseArrivalLock()
-	if !o.DryRun && !o.checkConfigChanges(cfg, rt) {
-		return 1
+	// The sealed launch's question is asked with the locks released and re-checked once answered
+	// (JL-D91, macosUserGatedApproval's rule), here at the call site so the question stays direct.
+	if !o.DryRun {
+		o.promptGuard = o.macosUserPromptGuard(o.jailName())
+		ok := o.checkConfigChanges(cfg, rt)
+		o.promptGuard = nil
+		if !ok || (o.approvalAsked && !o.macosUserAfterPrompt(cfg, rt, o.jailName())) {
+			return 1
+		}
 	}
 	arm, disarm := o.armMacosUser()
 	defer disarm()
