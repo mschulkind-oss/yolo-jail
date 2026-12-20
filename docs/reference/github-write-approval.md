@@ -58,6 +58,17 @@ pasted `yolo host-run` line), and the user guides
 [GitHub Without a Token in the Jail](../../userguide/guides/github.md) and
 [Approving What the Agent Asks For](../../userguide/guides/approvals.md).
 
+**Graduation record.** This page is the graduated reference. Commit `26f03353d` moved it here,
+removed the superseded `docs/design/github-write-approval.md`,
+`docs/design/github-write-approval-plan.md`, `docs/research/github-write-approval.md`, and
+`docs/research/github-write-approval-qa.md`, and pointed every inbound link and the repository
+roadmap ([`docs/plans/roadmap.md`](../plans/roadmap.md); this repository has no
+`docs/tillr/roadmap.md`) at this page. No graduation step remains. Later commits changed files in
+`covers:` after `2dafa5009`. On 2026-12-20 the design seat confirmed that every symbol in the
+component table and every test named in [GWA-D1](#GWA-D1) still exists at `d4170e8d1`. It did not
+re-check the behavior described here, so the `verified` stamp stays at `2dafa5009`. The owed work
+is a system-doc re-verification against those later commits, not another graduation.
+
 ---
 
 ## Actors and trust boundary
