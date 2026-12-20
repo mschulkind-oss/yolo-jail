@@ -203,7 +203,7 @@ func TestPreparationScopedWorkingTreeSnapshotsRetireOwnedCopies(t *testing.T) {
 			release()
 			t.Fatalf("iteration %d: unexpected pack %+v", i, p)
 		}
-		snapDir := p.Dir
+		snapDir := p.Root
 		if _, err := os.Stat(snapDir); err != nil {
 			release()
 			t.Fatalf("iteration %d: snapshot %s missing before release: %v", i, snapDir, err)
