@@ -29,6 +29,16 @@ row preserves the ruling or decision as settled in the graduated `docs/design/pr
 completed 2026-12-02 with [`OQ-PD19`](#oq-pd19)–[`OQ-PD21`](#oq-pd21)). Where a later row
 supersedes or narrows an earlier one, the later row wins.
 
+**Graduation is complete; there is no graduation work left on this page.** Commit `d2e323c5a`
+(`docs: graduate program-delivery into docs/reference/program-delivery/`) created this
+constellation, deleted `docs/design/program-delivery.md`, repointed the inbound links, and
+recorded the move in [`docs/plans/roadmap.md`](../../plans/roadmap.md) and the
+[plans index](../../plans/README.md). The repository has no `docs/tillr/roadmap.md`; the plans
+roadmap is the only roadmap a graduation updates. A later change to this page is a
+re-verification against newer code, which moves `verified` and `verified_commit` and names the
+rows it re-checked, and it is filed as its own item, not as a graduation. *(Recorded
+2026-12-20 by the design seat, from the tree; the owner may overturn it.)*
+
 ---
 
 ## Decision ledger
