@@ -91,7 +91,7 @@ jobs:
 
       - name: Set up Cachix
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ steps.cachix.outputs.cache }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -237,7 +237,7 @@ jobs:
 
       - name: Set up Cachix
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ steps.cachix.outputs.cache }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -1018,7 +1018,7 @@ jobs:
       # changes on main; every push in THIS file is Linux.
       - name: Use the Cachix cache (substitute only)
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ steps.cachix.outputs.cache }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
