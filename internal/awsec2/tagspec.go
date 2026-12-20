@@ -142,7 +142,7 @@ func parseTagSpecifications(raw string) ([]tagSpecification, error) {
 		}
 		var tags []json.RawMessage
 		if string(fields["Tags"]) == "null" {
-			return nil, fmt.Errorf("Tags must be an array")
+			return nil, fmt.Errorf("tag specification Tags must be an array")
 		}
 		if err := json.Unmarshal(fields["Tags"], &tags); err != nil {
 			return nil, err
@@ -298,7 +298,7 @@ func parseShorthandTagSpecification(raw string) (tagSpecification, error) {
 			spec.ResourceType, err = p.scalar()
 		case "Tags":
 			if !p.consume("[") {
-				return tagSpecification{}, fmt.Errorf("Tags must be a list")
+				return tagSpecification{}, fmt.Errorf("tag specification Tags must be a list")
 			}
 			if !p.consume("]") {
 				for {
