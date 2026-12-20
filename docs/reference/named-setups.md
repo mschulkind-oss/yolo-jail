@@ -29,8 +29,21 @@ summary: "How named setups select where an agent runs: two independent fields (c
 slice 8 `host-yolo-account` on macOS, built 2026-12-02). MEASURED on Linux via unit and integration
 tests, and on macOS via witnesses W-SU1, W-SU4, W-SU12, W-SU13 (`04f300a9e`, 2026-11-09) and W-SU11,
 W-SU14 (`042a00ab2`, 2026-11-24). UNMEASURED: post-landing Mac witness W-SU3 for `host-yolo-account`
-([Unverified on macOS](#unverified-on-macos)); the Mac default remains `apple-container-self` until
-the owner calls the Seatbelt path ready ([OQ-SU4](#OQ-SU4)).
+([Unverified on macOS](#unverified-on-macos)). The Mac default is `seatbelt-self` since `2be2834f6`
+(owner ruling [OQ-SU4](#OQ-SU4), 2026-12-16).
+
+**Graduation: the documents are done; one citation sweep remains.** This page is the reference
+target. The design doc `docs/design/named-setups.md` graduated here on 2026-12-03 (`0688a1c15`), and
+its build plan `docs/design/named-setups-plan.md` graduated here on 2026-12-08 (`5ccc60c72`). Both
+are deleted, and their rulings and decisions are kept under [Why it's this way](#why-its-this-way).
+Every link under `docs/` and every path-qualified Go citation (`docs/reference/named-setups.md…`)
+points here. Some citations outside `docs/` still name the deleted files: Go comments and three Go
+test strings, the `about` text of six legacy-compat test cases, and one Markdown link in a skill.
+Repointing them is the [graduation's remaining work](#remaining-graduation-work-stale-citations).
+The repository roadmap is [`docs/plans/roadmap.md`](../plans/roadmap.md), which links here. There is
+no `docs/tillr/roadmap.md`. The Mac work under [Unverified on macOS](#unverified-on-macos) and the
+[known minor follow-ups](#known-minor-follow-ups) are open too, but they are product work, not
+graduation work.
 
 Where an agent runs has one answer: the name of a **setup** — a named set of technology- and
 account-named values in which no field's value depends on another's, and no setup name changes
@@ -88,8 +101,15 @@ A setup selection resolves in this order, first match wins (`setup.Select` in
 3. `setup = "<name>"` in user config (never in a project file: [The security ceiling](#the-security-ceiling));
 4. **The default setup for this OS**, one named setup per OS with no probing ([SU-D2](#SU-D2)):
    - Linux: `podman-self`
-   - macOS: `apple-container-self` (moves to `seatbelt-self` only when the owner calls the Seatbelt
-     path ready, [OQ-SU4](#OQ-SU4))
+   - macOS: `seatbelt-self` ([OQ-SU4](#OQ-SU4)). A host launch that takes this implicit default on a
+     Mac with earlier Podman state, before the user has acknowledged the change, and that will not
+     attach to a running jail, prints a notice that the default changed. Only when the launch is
+     not `--dry-run` and both stdin and stderr are terminals does it also ask: keep `seatbelt-self`
+     (recording the acknowledgement), or write `setup = "podman-self"` to user config; declining
+     both runs `podman-self` for this launch only. Otherwise (a `--dry-run`, or a launch without
+     both terminals) it prints the `yolo config set setup podman-self --user` step and keeps
+     `seatbelt-self` selected: a real launch then runs it, and a `--dry-run` stops before launching
+     (`offerMacOSDefaultSetup` in `internal/cli/run/macosdefaultoffer.go`).
 
 A default whose technology is not installed refuses, naming the install URL and the built-ins
 installed on this machine.
@@ -200,8 +220,8 @@ Built-in setup names follow one rule: `<confinement>-<run_as>` (`setup.BuiltIns`
 | Name | `confinement` | `run_as` | Platform / status | Role |
 | :--- | :--- | :--- | :--- | :--- |
 | `podman-self` | `podman` | `self` | Linux, macOS | Linux default; full-feature container setup on macOS |
-| `apple-container-self` | `apple-container` | `self` | macOS 26, Apple silicon | Current macOS default |
-| `seatbelt-self` | `seatbelt` | `self` | macOS | Native Mac, as you, deny-by-default Seatbelt, no VM |
+| `apple-container-self` | `apple-container` | `self` | macOS 26, Apple silicon | Apple's container runtime, as you |
+| `seatbelt-self` | `seatbelt` | `self` | macOS | macOS default; native Mac, as you, deny-by-default Seatbelt, no VM |
 | `seatbelt-yolo-account` | `seatbelt` | `yolo-account` | macOS | Native Mac, as `_yolojail`, deny-by-default Seatbelt |
 | `landlock-self` | `landlock` | `self` | Linux: reserved, not built | Reserved Linux equivalent of `seatbelt-self` |
 | `landlock-yolo-account` | `landlock` | `yolo-account` | Linux: reserved, not built | Reserved ([MT-R2](#MT-R2)) |
@@ -418,10 +438,9 @@ workspace.
   - `log show --last 2m --predicate 'sender == "Sandbox"'` shows no denial from this session's processes;
   - `yolo ps` lists the session as `host-yolo-account`;
   - on a Mac without the account, the launch refuses naming `yolo yolo-account create`.
-- **Mac default flip ([OQ-SU4](#OQ-SU4)):** switching `setup.Default("darwin")` from
-  `apple-container-self` to `seatbelt-self` waits on the owner calling the Seatbelt path ready.
 
-Both are tracked in [the roadmap](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account).
+The roadmap lists this page under
+[Additional source packets and external witnesses](../plans/roadmap.md#additional-source-packets-and-external-witnesses).
 
 ### Known minor follow-ups
 
@@ -432,6 +451,79 @@ Recorded from the slice 6a-iii/6b review (carried from the retired build plan):
   reopening the [SUP-D36](#SUP-D36) window.
 - **Unconditional legacy-jail probe:** `refuseLegacyJail` runs `podman ps -a` / `container ls --all`
   even when no local legacy keeper record, tracking file, or `.yolo/home` exists.
+
+### Remaining graduation work: stale citations
+
+The documents are fully graduated. The one piece left is citations outside `docs/` that still name
+the retired documents **by bare filename**, as `named-setups-plan.md SUP-D10`,
+`named-setups-plan.md slice 4a`, or `named-setups.md` followed by a retired section number. Path
+citations (`docs/…`) in Go files are checked by `TestEveryDocCitationFromGoResolves`
+(`internal/paths/doccitations_test.go`), but bare filenames are not. So these citations pass the
+gate while pointing at section and slice numbers that exist only in history. They fall into four
+groups:
+
+- **Go comments** under `internal/` and `integration/`.
+- **Three Go string literals** in `internal/cli/run/legacycompat_test.go`: the `Reason` labels of
+  three `ruledLegacyRefusals` entries, each citing `named-setups.md` and retired section 8 (the
+  security ceiling). `Reason` is only printed in
+  a failure message, so rewriting it changes failure text and nothing else.
+- **The `about` text** of the six `internal/cli/run/testdata/legacycompat/realistic/v0161-toml-*/case.json`
+  cases, each ending `(named-setups-plan.md SUP-D17)`. The test reads `about` into
+  `legacyCase.About` as a description only.
+- **One Markdown link** in `.pi/skills/mac-handoff/SKILL.md`. It gives
+  `docs/design/named-setups-plan.md#mac-checks` as an example of a `## Mac checks` section. This
+  page has no such section (its remaining Mac witness is under
+  [Unverified on macOS](#unverified-on-macos)). So replace that example with
+  `docs/design/claude-keychain-at-host.md#mac-checks`, a design doc that has a `## Mac checks`
+  heading, and keep the `mcp-auth-sharing.md` example next to it.
+
+List every stale citation with this command. Links that already resolve to this page contain
+`reference/named-setups.md`, and the `docs/reference/` pages link it by relative path, so both are
+excluded:
+
+```bash
+git grep -n -E 'named-setups(-plan)?\.md' -- ':!docs/reference/' | rg -v 'reference/named-setups\.md'
+```
+
+The sweep changes no behavior. It is done when that command prints nothing, and
+`TestEveryDocCitationFromGoResolves` then checks every repointed Go citation and its anchor. Rewrite
+each citation to the path-qualified spelling `docs/reference/named-setups.md` (from the skill, the
+relative link `../../../docs/design/claude-keychain-at-host.md#mac-checks` as above), using these
+rules (the designer's decision, which the owner may overturn):
+
+- **A preserved ID with an anchor here** (`SU-R*`, `SU-D*`, `SUP-D*`, `OQ-SU*`, `OQ-MT*`, `MT-R*`,
+  each an `<a id>` under [Why it's this way](#why-its-this-way)): keep the ID and repoint the
+  filename, for example `named-setups-plan.md SUP-D10` becomes
+  `docs/reference/named-setups.md#SUP-D10`.
+- **A Mac witness ID** (`W-SU*`): this page names witnesses in prose but gives them no anchor, so
+  never write one as a fragment (`#W-SU1` fails `TestEveryDocCitationFromGoResolves`). Keep the ID
+  as plain text beside the repointed citation. For example, the comment at
+  `internal/cli/setupcmd_test.go:269` cites `named-setups.md` section 12.6 and `W-SU1`; it becomes
+  `(docs/reference/named-setups.md#narrowing-with---setup, W-SU1)`.
+- **An ID another document owns** (any ID with no anchor on this page, such as `MMP-D25` or
+  `EMP-D1`): leave it as written; only the named-setups filename changes.
+- **A retired section number**: use the section of this page that now holds it.
+
+  | Retired design section (number and title) | This page |
+  | :--- | :--- |
+  | 4 The fields | [The fields](#the-fields) |
+  | 5 The built-in setups | [Built-in setups](#built-in-setups) |
+  | 6 Config, by example | [User setups and CLI surface](#user-setups-and-cli-surface) |
+  | 8 The security ceiling | [The security ceiling](#the-security-ceiling) |
+  | 9 State per setup | [State per setup](#state-per-setup) |
+  | 10 What is removed | [Removed spellings](#removed-spellings) |
+  | 12 Listing what runs | [Listing what runs](#listing-what-runs-yolo-ps-and-yolo-stores) |
+  | 12.1 Discovery | [Concurrent discovery and per-source state](#concurrent-discovery-and-per-source-state) |
+  | 12.2 What a row knows | [Launch records and `yolo host` sessions](#launch-records-and-yolo-host-sessions) |
+  | 12.3 Sort order and the table, 12.4 The JSON document | [`yolo ps` table and `yolo.ps/1` JSON](#yolo-ps-table-and-yolops1-json) |
+  | 12.5 `yolo stores` | [Unified `yolo stores` and `yolo.stores/1` JSON](#unified-yolo-stores-and-yolostores1-json) |
+  | 12.6 Narrowing with `--setup` | [Narrowing with `--setup`](#narrowing-with---setup) |
+
+- **A retired plan slice** (`slice 4a`, `Slice 6a-ii`, `slices 11d and 11f`): name the `SUP-D*` ID
+  or the section of this page that holds the behavior. The slice text is at
+  `git show 5ccc60c72^:docs/design/named-setups-plan.md`. If neither holds it, drop the slice
+  number and keep the path.
+- **A bare `named-setups.md` with nothing after it**: repoint it to the path alone.
 
 ---
 
@@ -450,7 +542,7 @@ for code comments and cross-document references.
 | <a id="OQ-SU3"></a>[OQ-SU3](#OQ-SU3) | **Owner.** Moot: allow-default dropped by [SU-R4](#SU-R4) (*"drop default allow"*). | 2026-11-03 |
 | <a id="SU-R5"></a>SU-R5 | **Owner.** A written `network.mode` the setup's technology cannot hold is refused (*"correct on refusing wrong network mode"*), confirming [SU-D8](#SU-D8). | 2026-11-03 |
 | <a id="SU-R6"></a>SU-R6 | **Owner.** `host-yolo-account` is built on macOS under that name: no Seatbelt, run as `_yolojail`, through `yolo host` only (*"yes, let's include it, and host-yolo-account is the right name for it"*). | 2026-11-03 |
-| <a id="OQ-SU4"></a>[OQ-SU4](#OQ-SU4) | **Owner.** Flipped the Mac default setup from `apple-container-self` to `seatbelt-self` (*"I want to make macOS Self the default"*). Existing macOS users on the implicit default with prior Podman state are offered a one-time transition to launch with `seatbelt-self` (recording an acknowledgement marker under `~/.local/share/yolo-jail/macos-default-seatbelt-self`) or, on decline, offered to write `setup = "podman-self"` explicitly to their user config so they are not asked again. | 2026-12-16 |
+| <a id="OQ-SU4"></a>[OQ-SU4](#OQ-SU4) | **Owner.** Flipped the Mac default setup from `apple-container-self` to `seatbelt-self` (*"I want to make macOS Self the default"*). Built in `2be2834f6`, including a notice for Macs with earlier Podman state, which can offer to write `setup = "podman-self"` to user config; when it shows and when it asks are under [Selection order and per-OS defaults](#selection-order-and-per-os-defaults). | 2026-12-16 |
 | <a id="OQ-MT5"></a>[OQ-MT5](#OQ-MT5) | **Owner.** `setup` and `[setups.*]` are user scope only; in a project file they are an error, never ignored (*"This should be user config only. Not only is that whatever ignored in a workspace and config, it's an error because it's an invalid thing to set."*). | 2026-11-03 |
 | <a id="OQ-SU2"></a>[OQ-SU2](#OQ-SU2) | Moot under [OQ-MT5](#OQ-MT5): a project cannot choose a setup, so it cannot choose one per OS. | 2026-11-03 |
 | <a id="OQ-MT7"></a>[OQ-MT7](#OQ-MT7) | **Owner.** A container run as the yolo account is refused for now, naming `podman-self`, recorded as future work with no built-in name (*"Refuse it for now: it is a real, stronger pairing, but nobody has asked for it."*). | 2026-11-03 |
