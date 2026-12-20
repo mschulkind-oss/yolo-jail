@@ -62,6 +62,7 @@ var ec2Flags = map[string]bool{
 	"reboot":                               true,
 	"output":                               true,
 	"query":                                true,
+	"no-cli-pager":                         true,
 	"architecture":                         true,
 	"root-device-name":                     true,
 	"virtualization-type":                  true,
@@ -203,11 +204,12 @@ func classifyEC2(answer callbroker.Answer, input callbroker.CLIInput) callbroker
 			ec2RunInstancesSummary(args, fenceName), fenceRoot)
 
 	case "start-instances", "stop-instances", "terminate-instances":
-		ids, err := parseRequiredIDListFlag(args, "--instance-ids", ec2InstanceIDRE, "instance ID (`i-...`)")
+		ids, formatting, err := parseEC2InstanceMutationArgs(args)
 		if err != nil {
 			return unsupported(answer, fmt.Sprintf("ec2 %s: %s", sub, err.Error()))
 		}
 		canon := append([]string{"ec2", sub, "--instance-ids"}, ids...)
+		canon = append(canon, formatting...)
 		return ec2InstanceWrites(answer, input, canon, "ec2_mutate", ids,
 			func(id string) string { return fmt.Sprintf("%s %s under host fence %s", sub, id, fenceName) }, fenceRoot)
 
@@ -1044,6 +1046,74 @@ func validateSSMStartSessionArgs(args []string) (string, string, error) {
 		return "", "", fmt.Errorf("--target is required (EC2 instance ID `i-...`)")
 	}
 	return targetID, docName, nil
+}
+
+// parseEC2InstanceMutationArgs keeps formatting separate from the instance list so
+// output options cannot add mutation targets or change the authorization metadata.
+func parseEC2InstanceMutationArgs(args []string) (ids, formatting []string, err error) {
+	seen := map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		name, value, hasEq := strings.Cut(args[i], "=")
+		if name == "-o" {
+			name = "--output"
+		}
+		if seen[name] {
+			return nil, nil, fmt.Errorf("repeated %s is not supported", safe(name))
+		}
+		seen[name] = true
+		switch name {
+		case "--instance-ids":
+			if hasEq {
+				ids = append(ids, value)
+			} else {
+				for i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+					i++
+					ids = append(ids, args[i])
+				}
+			}
+			if len(ids) == 0 {
+				return nil, nil, fmt.Errorf("--instance-ids requires at least one instance ID (`i-...`)")
+			}
+			for _, id := range ids {
+				if !ec2InstanceIDRE.MatchString(id) {
+					return nil, nil, fmt.Errorf("--instance-ids requires an instance ID (`i-...`)")
+				}
+			}
+		case "--output", "--query":
+			if !hasEq {
+				if i+1 >= len(args) {
+					return nil, nil, fmt.Errorf("%s requires a value", name)
+				}
+				i++
+				value = args[i]
+			}
+			if value == "" || strings.HasPrefix(value, "-") {
+				return nil, nil, fmt.Errorf("%s requires a non-empty value that does not start with -", name)
+			}
+			if err := rejectControlOrFileURI(value); err != nil {
+				return nil, nil, err
+			}
+			if name == "--output" {
+				switch value {
+				case "json", "text", "table", "yaml", "yaml-stream":
+				default:
+					return nil, nil, fmt.Errorf("--output must be json, text, table, yaml or yaml-stream")
+				}
+			}
+			formatting = append(formatting, name, value)
+		case "--no-cli-pager":
+			if hasEq {
+				return nil, nil, fmt.Errorf("--no-cli-pager takes no value")
+			}
+			formatting = append(formatting, name)
+		default:
+			return nil, nil, fmt.Errorf("only --instance-ids, --output (-o), --query and --no-cli-pager are accepted")
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil, fmt.Errorf("--instance-ids requires at least one instance ID (`i-...`)")
+	}
+	return ids, formatting, nil
 }
 
 func parseRequiredIDListFlag(args []string, flagName string, re *regexp.Regexp, desc string) ([]string, error) {

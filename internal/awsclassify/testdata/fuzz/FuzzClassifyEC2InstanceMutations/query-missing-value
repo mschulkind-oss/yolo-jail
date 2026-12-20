@@ -1,0 +1,2 @@
+go test fuzz v1
+string("--instance-ids\x00i-01234567\x00--query\x00--no-cli-pager")

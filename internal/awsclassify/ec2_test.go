@@ -1,6 +1,7 @@
 package awsclassify
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -106,6 +107,161 @@ func TestClassifyEC2AndSSMOperations(t *testing.T) {
 		ansTwo := Classify(ec2Input([]string{"ec2://a", "ec2://b"}, "ec2", "describe-instances"))
 		if ansTwo.Refused == nil || !strings.Contains(ansTwo.Refused.Reason, "multiple") {
 			t.Fatalf("expected ambiguity refusal with two ec2:// roots, got %+v", ansTwo)
+		}
+	})
+}
+
+func TestClassifyEC2InstanceMutationsFormatting(t *testing.T) {
+	for _, sub := range []string{"terminate-instances", "stop-instances", "start-instances"} {
+		t.Run(sub, func(t *testing.T) {
+			for _, flags := range [][]string{
+				{"--output", "json"}, {"--output=json"},
+				{"--output", "text"}, {"--output", "table"},
+				{"--output", "yaml"}, {"--output", "yaml-stream"},
+				{"-o", "json"}, {"-o=text"},
+				{"--no-cli-pager"},
+				{"--query", "TerminatingInstances[*].CurrentState.Name"},
+				{"--query=TerminatingInstances[*].CurrentState.Name"},
+				{"--output", "json", "--query", "TerminatingInstances[*].CurrentState.Name", "--no-cli-pager"},
+			} {
+				t.Run(strings.Join(flags, " "), func(t *testing.T) {
+					for _, ids := range [][]string{{"i-01234567"}, {"i-01234567", "i-89abcdef"}} {
+						base := append([]string{"ec2", sub, "--instance-ids"}, ids...)
+						baseline := Classify(ec2Input([]string{"ec2://bench"}, base...))
+						if baseline.Refused != nil || baseline.Classification == nil {
+							t.Fatalf("baseline refused: %+v", baseline)
+						}
+						// Formatting must work on either side of the instance list.
+						for _, argv := range [][]string{
+							append(append([]string{}, base...), flags...),
+							append(append([]string{"ec2", sub}, flags...), base[2:]...),
+						} {
+							ans := Classify(ec2Input([]string{"ec2://bench"}, argv...))
+							if ans.Refused != nil || ans.Classification == nil {
+								t.Fatalf("argv=%q refused: %+v", argv, ans.Refused)
+							}
+							// Only host argv may change; all authorization metadata stays identical.
+							want := *baseline.Classification
+							want.Argv = append(append([]string{}, base...), canonicalEC2FormattingForTest(flags)...)
+							if !reflect.DeepEqual(*ans.Classification, want) {
+								t.Fatalf("argv=%q classification=%+v, want %+v", argv, ans.Classification, want)
+							}
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func canonicalEC2FormattingForTest(flags []string) []string {
+	var canon []string
+	for _, flag := range flags {
+		name, value, eq := strings.Cut(flag, "=")
+		if name == "-o" {
+			name = "--output"
+		}
+		canon = append(canon, name)
+		if eq {
+			canon = append(canon, value)
+		}
+	}
+	return canon
+}
+
+func TestClassifyEC2InstanceMutationsRejectUnexpectedArgs(t *testing.T) {
+	for _, sub := range []string{"terminate-instances", "stop-instances", "start-instances"} {
+		t.Run(sub, func(t *testing.T) {
+			for _, extra := range [][]string{
+				{"--unknown", "value"}, {"--force"}, {"--dry-run"}, {"--tags", "Key=Env,Value=prod"},
+				{"extra"}, {"--output", "json", "extra"}, {"--output", "json", "i-89abcdef"},
+				{"--cli-input-json", "{}"}, {"--cli-input-json={}"},
+				{"--cli-input-yaml", "Instances: []"}, {"--cli-input-yaml=Instances: []"},
+				{"--generate-cli-skeleton"}, {"--generate-cli-skeleton=output"},
+				{"--endpoint-url", "https://example.com"}, {"--endpoint-url=https://example.com"},
+				{"--profile", "prod"}, {"--profile=prod"},
+				{"--region", "eu-west-1"}, {"--region=eu-west-1"},
+				{"--output"}, {"--query"}, {"-o"},
+				{"--output="}, {"--query="}, {"-o="},
+				{"--output", ""}, {"--query", ""},
+				{"--output", "--no-cli-pager"}, {"--query", "--no-cli-pager"},
+				{"--output", "xml"}, {"--output", "file://format"},
+				{"--query", "file://query"}, {"--query", "fileb://query"}, {"--query", "x\x00y"},
+				{"--no-cli-pager=true"}, {"--no-cli-pager", "true"},
+				{"--output", "json", "--output", "text"}, {"-o", "json", "--output", "text"},
+				{"--query", "Instances", "--query", "Instances"}, {"--no-cli-pager", "--no-cli-pager"},
+				{"--instance-ids", "i-89abcdef"}, {"-x"}, {"--"},
+			} {
+				t.Run(strings.Join(extra, " "), func(t *testing.T) {
+					argv := append([]string{"ec2", sub, "--instance-ids", "i-01234567"}, extra...)
+					ans := Classify(ec2Input([]string{"ec2://bench"}, argv...))
+					if ans.Refused == nil || ans.Classification != nil {
+						t.Fatalf("argv=%q must be refused: %+v", argv, ans)
+					}
+				})
+			}
+			for _, args := range [][]string{
+				{}, {"--output", "json"}, {"--instance-ids", "--output", "json"},
+				{"--instance-ids=i-123", "--output", "json"},
+				{"--instance-ids", "i-01234567", "--instance-ids", "--output", "json"},
+			} {
+				ans := Classify(ec2Input([]string{"ec2://bench"}, append([]string{"ec2", sub}, args...)...))
+				if ans.Refused == nil || ans.Classification != nil {
+					t.Fatalf("args=%q must be refused: %+v", args, ans)
+				}
+			}
+		})
+	}
+}
+
+func TestClassifyEC2InstanceMutationsEqualsInstanceIDs(t *testing.T) {
+	for _, sub := range []string{"terminate-instances", "stop-instances", "start-instances"} {
+		ans := Classify(ec2Input([]string{"ec2://bench"}, "ec2", sub, "--instance-ids=i-01234567", "--output=json"))
+		want := []string{"ec2", sub, "--instance-ids", "i-01234567", "--output", "json"}
+		if ans.Refused != nil || ans.Classification == nil || !reflect.DeepEqual(ans.Classification.Argv, want) {
+			t.Fatalf("sub=%s expected canonical argv %q, got %+v", sub, want, ans)
+		}
+	}
+}
+
+func TestClassifyEC2InstanceMutationFormattingDoesNotWidenDeletionFlags(t *testing.T) {
+	for _, argv := range [][]string{
+		{"ec2", "deregister-image", "--image-id", "ami-01234567"},
+		{"ec2", "delete-snapshot", "--snapshot-id", "snap-01234567"},
+	} {
+		if ans := Classify(ec2Input([]string{"ec2://bench"}, argv...)); ans.Refused != nil || ans.Classification == nil {
+			t.Fatalf("baseline argv=%q refused: %+v", argv, ans)
+		}
+		for _, flags := range [][]string{{"--output", "json"}, {"--query", "State"}, {"--no-cli-pager"}, {"-o", "json"}} {
+			withFlags := append(append([]string{}, argv...), flags...)
+			if ans := Classify(ec2Input([]string{"ec2://bench"}, withFlags...)); ans.Refused == nil || ans.Classification != nil {
+				t.Fatalf("argv=%q must remain refused: %+v", withFlags, ans)
+			}
+		}
+	}
+}
+
+func FuzzClassifyEC2InstanceMutations(f *testing.F) {
+	f.Add("--instance-ids\x00i-01234567\x00--output\x00json")
+	f.Add("--instance-ids=i-01234567\x00--query=TerminatingInstances[*].CurrentState.Name\x00--no-cli-pager")
+	f.Add("--instance-ids\x00i-01234567\x00--output\x00--profile\x00prod")
+	f.Fuzz(func(t *testing.T, raw string) {
+		for _, sub := range []string{"terminate-instances", "stop-instances", "start-instances"} {
+			argv := append([]string{"ec2", sub}, strings.Split(raw, "\x00")...)
+			ans := Classify(ec2Input([]string{"ec2://bench"}, argv...))
+			if ans.Refused != nil {
+				if ans.Classification != nil {
+					t.Fatal("refused command has a classification")
+				}
+				continue
+			}
+			if ans.Classification == nil || len(ans.Classification.Writes) == 0 {
+				t.Fatal("accepted mutation has no instance writes")
+			}
+			canonical := Classify(ec2Input([]string{"ec2://bench"}, ans.Classification.Argv...))
+			if !reflect.DeepEqual(ans, canonical) {
+				t.Fatalf("canonical classification changed: original=%+v canonical=%+v", ans, canonical)
+			}
 		}
 	})
 }
