@@ -43,6 +43,10 @@ type Prediction struct {
 	RequestID     string     `json:"request_id"`
 	ReliesOnUntil *time.Time `json:"relies_on_until"`
 	InputsDigest  string     `json:"inputs_digest"`
+	// AuthorityError is set when the host could not read standing authority (allow.git); Notes
+	// are the host's reasons in words. Both are optional, so an older host omits them.
+	AuthorityError string   `json:"authority_error,omitempty"`
+	Notes          []string `json:"notes,omitempty"`
 }
 
 func validGitPrediction(body []byte) bool {

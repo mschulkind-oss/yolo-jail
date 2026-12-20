@@ -515,6 +515,8 @@ func renderAccessPrediction(out *os.File, body []byte, command ...string) {
 		Verdict       string          `json:"verdict"`
 		Rule          string          `json:"rule"`
 		RequestID     string          `json:"request_id"`
+		AuthorityErr  string          `json:"authority_error"`
+		Notes         []string        `json:"notes"`
 		Next          json.RawMessage `json:"next"`
 	}
 	if json.Unmarshal(body, &r) != nil {
@@ -538,6 +540,12 @@ func renderAccessPrediction(out *os.File, body []byte, command ...string) {
 	fmt.Fprintf(out, "%s → %s\n", quoted, termsafe.Visible(r.Verdict))
 	if r.Rule != "" {
 		fmt.Fprintf(out, "  rule: %s\n", termsafe.Visible(r.Rule))
+	}
+	if r.AuthorityErr != "" {
+		fmt.Fprintf(out, "  authority withheld: yolo could not read `allow.git` in your user config (%s)\n", termsafe.Visible(r.AuthorityErr))
+	}
+	for _, note := range r.Notes {
+		fmt.Fprintf(out, "  note: %s\n", termsafe.Visible(note))
 	}
 	if r.CallUnavailable != "" {
 		fmt.Fprintf(out, "  call: %s\n", termsafe.Visible(r.CallUnavailable))

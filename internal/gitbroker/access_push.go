@@ -418,7 +418,26 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 	evidence := []any{p.Service, p.Commands, p.PushOptions}
 	var computedInputsDigest string
 	var computedCmdDigest string
+	// notes is every reason the decision says in words (the authority withheld, a skipped pack,
+	// a refused ref's hint), and authority is what the standing-authority read found.
+	var notes []string
+	var authority authorityReport
 	finish := func() []byte {
+		if len(notes) > 0 {
+			answer["notes"] = notes
+		}
+		if authority.Err != nil {
+			answer["authority_error"] = termsafe.Visible(authority.Err.Error())
+			if answer["verdict"] == "asks" {
+				answer["rule"] = "one or more refs need approval; standing authority is withheld because yolo could not read `allow.git` in your user config"
+			}
+			// Every verdict that is not a run names the host step: a refusal withheld by the same
+			// unreadable config would otherwise hide why the human's ceiling is absent.
+			if v, _ := answer["verdict"].(string); v != "runs" {
+				next, _ := answer["next"].([]gitPushNext)
+				answer["next"] = append([]gitPushNext{{Who: "human", Where: "host", Detail: "Run `yolo check` on the host to see what is wrong with `allow.git` in your user config, then retry the push. If a newer yolo on the host wrote it, run `yolo stop` for this workspace and start the jail again."}}, next...)
+			}
+		}
 		if computedInputsDigest != "" {
 			answer["inputs_digest"] = computedInputsDigest
 		} else {
@@ -472,7 +491,9 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 		answer["rule"] = err.Error()
 		return finish()
 	}
-	say := func(string) {}
+	// Every say the decision makes is kept, and the prediction shows them: a no-op here would
+	// leave a human with only "one or more refs need approval".
+	say := func(msg string) { notes = append(notes, termsafe.Visible(msg)) }
 	adv, err := b.freshPushAdvertisement(ctx, p.URL, say)
 	if err != nil {
 		answer["source_status"] = "unavailable"
@@ -516,7 +537,7 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 		answer["eligibility_status"] = "exact-grant"
 	}
 	menu := pushMenuFrom(ctx)
-	cover := b.coverForSnapshot(f, repo, say, menu, inspected.Working, inspected.Now)
+	cover := b.coverForSnapshot(f, repo, say, menu, inspected.Working, inspected.Now, &authority)
 	refs, reasons, _ := judge(p.Commands, cover)
 	answer["classified"] = refs
 	// A working-set entry or exact grant can lapse without the proposal changing.
@@ -641,7 +662,7 @@ func (b *Broker) evaluatePush(ctx context.Context, jail, op string, p gitproto.P
 		if err := brokerscope.ValidateCurrentWithMatcher(b.scopeFile, b.bound, p.URL, equivalentEndpoint); err != nil {
 			return false, err
 		}
-		current := b.coverForSnapshot(live, repo, func(string) {}, pushMenuFrom(ctx), working, at)
+		current := b.coverForSnapshot(live, repo, func(string) {}, pushMenuFrom(ctx), working, at, nil)
 		lateRefs, reasons, _ = judge(p.Commands, current)
 		for _, reason := range reasons {
 			if reason != "" {

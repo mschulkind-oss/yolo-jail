@@ -64,3 +64,13 @@ func TestValidGitPredictionRequiresTypedBoundedReply(t *testing.T) {
 		}
 	}
 }
+
+// A host that withholds standing authority says so in authority_error and notes. The jail's
+// client must accept those fields, or every git push prediction is refused as unsupported.
+func TestValidGitPredictionAcceptsAuthorityErrorAndNotes(t *testing.T) {
+	old, newID := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	base := `{"schema":"yolo.access.prediction/1","source":"git","source_status":"verified","scope_source":"live-host","scope_verified":true,"eligibility_status":"not-covered","coverage_status":"needs-approval","call":{"source":"git","canonical":["git-receive-pack","` + old + ` ` + newID + ` refs/heads/main"],"digest":"abc"},"command_digest":"abc","classified":[{"ref":"refs/heads/main","old":"` + old + `","new":"` + newID + `"}],"verdict":"asks","rule":"approval needed","inputs_digest":"def","next":[{"who":"human","where":"host","run":"yolo approve r-123"}],"authority_error":"allow: expected a table","notes":["refs/heads/main: this workspace did not create this branch"]}`
+	if !validGitPrediction([]byte(base)) {
+		t.Fatal("reply with authority_error and notes rejected")
+	}
+}

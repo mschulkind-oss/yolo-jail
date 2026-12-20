@@ -136,11 +136,17 @@ func declaredBy(grants []brokerscope.Grant, kind, repo, ref string) (brokerscope
 // coverFor is the push policy for one push to repo under the live scope file f. A store it
 // cannot read covers nothing, and says so once.
 func (b *Broker) coverFor(f brokerscope.File, repo string, say func(string), menu *pushMenu) coverer {
-	return b.coverForSnapshot(f, repo, say, menu, nil, time.Time{})
+	return b.coverForSnapshot(f, repo, say, menu, nil, time.Time{}, nil)
+}
+
+// authorityReport is what coverForSnapshot read about standing authority: the user-config error
+// that withheld it, if any. A caller that shows the withholding passes one; nil discards it.
+type authorityReport struct {
+	Err error
 }
 
 // coverForSnapshot evaluates the act policy over a read-only store view.
-func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(string), menu *pushMenu, working []brokerstore.WorkingEntry, at time.Time) coverer {
+func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(string), menu *pushMenu, working []brokerstore.WorkingEntry, at time.Time, report *authorityReport) coverer {
 	readWorking := func(ref string) (brokerstore.WorkingEntry, bool, error) {
 		if at.IsZero() {
 			return b.store.LiveWorking(b.bound.Workspace, repo, ref)
@@ -161,6 +167,9 @@ func (b *Broker) coverForSnapshot(f brokerscope.File, repo string, say func(stri
 	// costs no grant, but the push still says which pack, its error and the next step.
 	for _, note := range skipped {
 		say(termsafe.Visible(note))
+	}
+	if report != nil {
+		report.Err = authorityErr
 	}
 	b.recordAuthority(authorityErr, skipped)
 	granted := grantCovers(f.Grants, repo)

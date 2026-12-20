@@ -19,6 +19,8 @@ func withPredictionExplanation(body []byte) []byte {
 	_ = json.Unmarshal(fields["schema"], &schema)
 	_ = json.Unmarshal(fields["verdict"], &verdict)
 	_ = json.Unmarshal(fields["rule"], &rule)
+	var authorityErr string
+	_ = json.Unmarshal(fields["authority_error"], &authorityErr)
 	if schema != "yolo.access.prediction/1" || verdict == "" {
 		return body
 	}
@@ -41,6 +43,9 @@ func withPredictionExplanation(body []byte) []byte {
 	why := "the broker decided " + verdict
 	if rule != "" {
 		why += " by rule " + rule
+	}
+	if authorityErr != "" {
+		why += "; standing authority is withheld because yolo could not read allow.git in your user config, so run yolo check on the host"
 	}
 	explained := map[string]any{
 		"decision":   verdict,

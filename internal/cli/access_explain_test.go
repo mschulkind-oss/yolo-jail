@@ -68,3 +68,18 @@ func TestAccessJSONForGitPushCarriesExplanation(t *testing.T) {
 		t.Fatalf("--json must carry the explanation fields: %s", raw)
 	}
 }
+
+// A withheld authority is in the plain-language why, and the host step is in human_next.
+func TestExplanationNamesWithheldAuthority(t *testing.T) {
+	body := []byte(`{"schema":"yolo.access.prediction/1","source":"git","verdict":"refused","rule":"one refusal","authority_error":"allow: expected a table","next":[{"who":"human","where":"host","run":"yolo check"}]}`)
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(withPredictionExplanation(body), &all); err != nil {
+		t.Fatal(err)
+	}
+	var why, human string
+	_ = json.Unmarshal(all["why"], &why)
+	_ = json.Unmarshal(all["human_next"], &human)
+	if !strings.Contains(why, "withheld") || !strings.Contains(why, "allow.git") || human != "yolo check" {
+		t.Fatalf("why=%q human_next=%q", why, human)
+	}
+}

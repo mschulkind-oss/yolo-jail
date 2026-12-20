@@ -44,3 +44,17 @@ func TestRenderAccessGitPredictionSeparatesCommandFromAdvice(t *testing.T) {
 		t.Fatalf("text %q stderr=%v err=%v", text, stderr, err)
 	}
 }
+
+func TestRenderAccessGitPredictionShowsWithheldAuthorityAndNotes(t *testing.T) {
+	out, stderr := accessFiles(t)
+	wire := []byte(`{"schema":"yolo.access.prediction/1","call":{"source":"git","canonical":["git-receive-pack","old new refs/heads/main"],"digest":"command"},"classified":[{"ref":"refs/heads/main"}],"verdict":"asks","rule":"one or more refs need approval; standing authority is withheld","authority_error":"allow: expected a table","notes":["refs/heads/main: this workspace did not create this branch"],"inputs_digest":"inputs","next":[{"who":"human","where":"host","detail":"Run ` + "`yolo check`" + ` on the host."}]}`)
+	renderAccessPrediction(out, wire)
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	text, err := io.ReadAll(out)
+	s := string(text)
+	if err != nil || !strings.Contains(s, "authority withheld") || !strings.Contains(s, "allow: expected a table") || !strings.Contains(s, "note: refs/heads/main: this workspace did not create this branch") || !strings.Contains(s, "yolo check") {
+		t.Fatalf("text %q stderr=%v err=%v", s, stderr, err)
+	}
+}
