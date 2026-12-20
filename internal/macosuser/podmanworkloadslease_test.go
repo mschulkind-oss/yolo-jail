@@ -183,3 +183,21 @@ func TestPodmanWorkloadsLeaseMalformedHolderNeverStops(t *testing.T) {
 		t.Fatal("stopped with unknown holder")
 	}
 }
+
+func TestPodmanWorkloadsLeaseReclaimsAfterSocketFailure(t *testing.T) {
+	h, f, stops := leaseHost(t)
+	f.inspects = []fakeResult{ok(pwInspect(t, "stopped", `[]`, ""))}
+	f.notSock = true
+	if _, err := ensurePodmanWorkloads(h); err == nil {
+		t.Fatal("unusable socket admitted")
+	}
+	if *stops != 1 {
+		t.Fatalf("started VM left running after refusal: stops=%d", *stops)
+	}
+}
+
+func TestPodmanWorkloadsLeaseRecognizesLiveProcess(t *testing.T) {
+	if !workloadsHolderAlive(podmanHost{}, os.Getpid()) {
+		t.Fatal("current process considered dead")
+	}
+}

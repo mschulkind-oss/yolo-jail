@@ -636,7 +636,7 @@ func TestPodmanWorkloadsSocketAndClientResolution(t *testing.T) {
 }
 
 // Pin the exported entry points and real probes, not only the injected lifecycle. The fake
-// executable accepts inspect only: adding init/start/list here is a production-wiring regression.
+// executable accepts only inspect and the final lease-release stop; init/start/list would fail.
 func TestEnsurePodmanWorkloadsProductionProbes(t *testing.T) {
 	root := pwTempDir(t)
 	t.Setenv("HOME", root)
@@ -667,7 +667,7 @@ func TestEnsurePodmanWorkloadsProductionProbes(t *testing.T) {
 	if err := os.Mkdir(pathDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\nif [ \"$#\" -ne 3 ] || [ \"$1\" != machine ] || [ \"$2\" != inspect ] || [ \"$3\" != yolo-workloads ]; then exit 91; fi\n" + shquote.Join([]string{"printf", "%s", out}) + "\n"
+	script := "#!/bin/sh\nif [ \"$#\" -eq 3 ] && [ \"$1\" = machine ] && [ \"$2\" = stop ] && [ \"$3\" = yolo-workloads ]; then exit 0; fi\nif [ \"$#\" -ne 3 ] || [ \"$1\" != machine ] || [ \"$2\" != inspect ] || [ \"$3\" != yolo-workloads ]; then exit 91; fi\n" + shquote.Join([]string{"printf", "%s", out}) + "\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -689,6 +689,12 @@ func TestEnsurePodmanWorkloadsProductionProbes(t *testing.T) {
 	st := PodmanWorkloadsStatus()
 	if st.Err != nil || st.MountErr != nil || st.Socket != sock || st.State != "running" {
 		t.Fatalf("production status = %+v", st)
+	}
+	if ready.Release == nil {
+		t.Fatal("production ensure returned no lease")
+	}
+	if err := ready.Release(); err != nil {
+		t.Fatalf("production release: %v", err)
 	}
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
