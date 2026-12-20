@@ -441,7 +441,10 @@ func renderPodmanWorkloads(r *reporter, st macosuser.PodmanWorkloadsState) {
 		r.fail(machine+": zero-mount proof unavailable: state "+st.State+" was not recognized",
 			"Inspect it by hand: podman machine inspect "+machine)
 	}
-	if st.Err != nil {
+	if st.State == "stopped" {
+		// A stopped Podman machine has no live API socket yet; do not report a
+		// missing socket as a failure.
+	} else if st.Err != nil {
 		r.fail(machine+": socket unusable: "+st.Err.Error(),
 			"Inspect it by hand: podman machine inspect "+machine)
 	} else if st.Socket != "" {

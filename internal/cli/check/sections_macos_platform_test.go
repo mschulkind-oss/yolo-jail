@@ -151,6 +151,25 @@ func TestPodmanWorkloadsNeverClaimsZeroMountsOnUnrecognizedState(t *testing.T) {
 	}
 }
 
+func TestPodmanWorkloadsStoppedDoesNotFailOnMissingSocket(t *testing.T) {
+	var out bytes.Buffer
+	r := newReporter(&out, false)
+	renderPodmanWorkloads(r, macosuser.PodmanWorkloadsState{
+		State: "stopped",
+		Err:   errors.New("podman socket /var/folders/x/T/podman/yolo-workloads-api.sock does not resolve: no such file or directory"),
+	})
+	got := out.String()
+	if r.failed != 0 {
+		t.Fatalf("stopped machine must not fail on missing socket (fail=%d):\n%s", r.failed, got)
+	}
+	if strings.Contains(got, "socket unusable") {
+		t.Fatalf("stopped machine must not report socket unusable:\n%s", got)
+	}
+	if !strings.Contains(got, "yolo-workloads: stopped") || !strings.Contains(got, "zero host mounts proven") {
+		t.Fatalf("expected stopped warning and zero-mount proof:\n%s", got)
+	}
+}
+
 func TestPodmanWorkloadsRowReportsConflictingMachine(t *testing.T) {
 	for _, missing := range []bool{false, true} {
 		t.Run(fmt.Sprint(missing), func(t *testing.T) {
