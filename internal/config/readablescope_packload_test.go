@@ -25,6 +25,7 @@ func TestValidateConfigReportsSelectedPackLoadFailureWithoutUnknownAllowance(t *
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := useProfileKeysHome(t)
+			t.Setenv("YOLO_VERSION", "")
 			root := filepath.Join(t.TempDir(), "broken")
 			// A directory in place of the manifest produces a real I/O failure, even
 			// when tests run as root. The entry still lowers as a selected local pack.
@@ -67,5 +68,27 @@ func TestValidateConfigReportsSelectedPackLoadFailureWithoutUnknownAllowance(t *
 				t.Errorf("misleading unknown-pack diagnostic: %s", joined)
 			}
 		})
+	}
+}
+
+func TestValidateConfigInsideJailIgnoresHostLocalPackAbsence(t *testing.T) {
+	home := useProfileKeysHome(t)
+	t.Setenv("YOLO_VERSION", "test")
+	missing := filepath.Join(home, "host-only-dotfiles", "house-rules")
+	body := fmt.Sprintf(`{"packs":[%q,"git"],"allow":{"house-rules":{"setting":"value"}}}`, missing)
+	dir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.jsonc"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadReadableUserScopeConfig(true, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, _ := ValidateConfig(cfg, t.TempDir(), nil)
+	if len(errs) != 0 {
+		t.Fatalf("inside a jail, missing host-local pack should not fail config validation; got: %s", strings.Join(errs, "\n"))
 	}
 }

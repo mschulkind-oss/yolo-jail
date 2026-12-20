@@ -248,13 +248,15 @@ func validateGateReadableAllowanceWithMemo(config *jsonx.OrderedMap, workspace s
 	} else {
 		resolution, _, err = UserScopeSelectedPackResolution()
 	}
-	if err != nil {
+	if err != nil && !inJail() {
 		add(errs, "selected packs could not be loaded: "+err.Error()+"; run yolo config check after fixing the pack configuration")
 	}
 	failed := make(map[string]bool, len(resolution.Unresolved))
 	for _, unresolved := range resolution.Unresolved {
 		failed[unresolved.Entry.Name] = true
-		add(errs, fmt.Sprintf("selected pack %s could not be loaded: %s; run yolo config check after fixing the pack", unresolved.Entry.Name, unresolved.Err))
+		if !inJail() {
+			add(errs, fmt.Sprintf("selected pack %s could not be loaded: %s; run yolo config check after fixing the pack", unresolved.Entry.Name, unresolved.Err))
+		}
 	}
 	packs := nonNilPacks(resolution.Packs())
 	declarations, settings, err := ReadableDeclarationsForPacks(packs)
