@@ -1,6 +1,7 @@
 package oauthbroker
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -237,4 +239,89 @@ func TestUsageBuildHandlerEndpointRoundTrip(t *testing.T) {
 		t.Fatal("usage served without valid credentials")
 	}
 	_ = c
+}
+
+func TestRunHostUsageCachesPollsAndEmitsStructured429WithoutTokens(t *testing.T) {
+	var calls atomic.Int32
+	var status atomic.Int32
+	status.Store(http.StatusOK)
+	c, creds, _ := usageFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		if status.Load() == http.StatusTooManyRequests {
+			w.Header().Set("Retry-After", "90")
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"error":"rate_limited"}`)
+			return
+		}
+		fmt.Fprint(w, `{"five_hour":{"utilization":31}}`)
+	})
+	home := filepath.Dir(filepath.Dir(filepath.Dir(creds)))
+	t.Setenv("HOME", home)
+	// Ensure LegacyCredsPath points at our fixture creds by copying it there if needed.
+	legacy := LegacyCredsPath()
+	if legacy != creds {
+		raw, err := os.ReadFile(creds)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(legacy), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(legacy, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Refused inside a jail.
+	var out, errOut bytes.Buffer
+	if rc := runHostUsageWithCache(nil, true, c, &out, &errOut); rc != 2 {
+		t.Fatalf("in-jail rc = %d, want 2 (%s)", rc, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "yolo internal claude-usage") {
+		t.Fatalf("in-jail refusal missing next step: %s", errOut.String())
+	}
+
+	// First host call fetches upstream; second call hits shared cache (1 upstream call total).
+	for i := range 2 {
+		out.Reset()
+		errOut.Reset()
+		if rc := runHostUsageWithCache(nil, false, c, &out, &errOut); rc != 0 {
+			t.Fatalf("call %d rc = %d, stderr=%s", i, rc, errOut.String())
+		}
+		if strings.TrimSpace(out.String()) != `{"five_hour":{"utilization":31}}` {
+			t.Fatalf("call %d stdout = %q", i, out.String())
+		}
+		if strings.Contains(out.String()+errOut.String(), "tok-") {
+			t.Fatalf("call %d leaked OAuth token", i)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("expected 1 upstream call across 2 host usage invocations, got %d", calls.Load())
+	}
+
+	// Clear cache and return 429: stdout emits structured cooldown metadata without tokens.
+	if err := os.Remove(filepath.Join(c.dir, "usage-cache.json")); err != nil {
+		t.Fatal(err)
+	}
+	status.Store(http.StatusTooManyRequests)
+	out.Reset()
+	errOut.Reset()
+	if rc := runHostUsageWithCache(nil, false, c, &out, &errOut); rc != 1 {
+		t.Fatalf("429 rc = %d, want 1", rc)
+	}
+	var cooldown struct {
+		Error             string `json:"error"`
+		Status            int    `json:"status"`
+		RetryAfterSeconds int64  `json:"retry_after_seconds"`
+		BackoffUntil      string `json:"backoff_until"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &cooldown); err != nil {
+		t.Fatalf("429 stdout not valid JSON (%q): %v", out.String(), err)
+	}
+	if cooldown.Error != "rate_limited" || cooldown.Status != 429 || cooldown.RetryAfterSeconds < 89 || cooldown.BackoffUntil == "" {
+		t.Fatalf("unexpected 429 cooldown payload: %+v", cooldown)
+	}
+	if strings.Contains(out.String()+errOut.String(), "tok-") {
+		t.Fatalf("429 output leaked OAuth token")
+	}
 }

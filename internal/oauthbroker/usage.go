@@ -216,3 +216,110 @@ func usageResponse(status int, body []byte, retry time.Duration) *jsonx.OrderedM
 	}
 	return errResult("status", jsonx.IntValue(int64(status)), "headers", headers, "body_b64", base64.StdEncoding.EncodeToString(body))
 }
+
+const hostUsageHelp = `Usage: yolo claude-auth usage
+
+Print Anthropic subscription usage JSON on the host through claude-oauth-broker's
+flock-serialized usage cache and 429 backoff (usage.lock + usage-cache.json).
+Never prints access or refresh tokens.
+
+Exit 0: raw Anthropic usage JSON on stdout (HTTP 200 or valid cached snapshot).
+Exit 1: rate-limited (structured 429 cooldown JSON on stdout + hint on stderr)
+        or unavailable/sign-in needed (diagnostic on stderr).
+Exit 2: invalid arguments or invoked inside a jail (use yolo internal claude-usage
+        inside a jail).
+`
+
+// RunHostUsage implements `yolo claude-auth usage` on the host, delegating
+// directly to the broker's shared flock-serialized usage cache so host daemons
+// (e.g. tokenbadger) share a single upstream /api/oauth/usage poller with jails.
+func RunHostUsage(args []string, inJail bool, stdout, stderr io.Writer) int {
+	return runHostUsageWithCache(args, inJail, nil, stdout, stderr)
+}
+
+func runHostUsageWithCache(args []string, inJail bool, cache *usageCache, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Fprint(stdout, hostUsageHelp)
+		return 0
+	}
+	if len(args) != 0 {
+		fmt.Fprint(stderr, hostUsageHelp)
+		return 2
+	}
+	if inJail {
+		fmt.Fprintln(stderr, "yolo claude-auth usage: run it on the host. Inside a jail, run `yolo internal claude-usage` to query the host broker.")
+		return 2
+	}
+	if cache == nil {
+		dir := BrokerDir()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			fmt.Fprintf(stderr, "yolo claude-auth usage: cannot prepare broker state dir: %v; run `yolo check` on the host, then retry.\n", err)
+			return 1
+		}
+		cache = newUsageCache(dir)
+	}
+	response := cache.get(LegacyCredsPath())
+	wire, err := jsonx.DumpsCompact(response)
+	if err != nil {
+		fmt.Fprintln(stderr, "yolo claude-auth usage: could not encode broker response; run `yolo claude-auth status` on the host, then retry.")
+		return 1
+	}
+	var envelope struct {
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Body    string            `json:"body_b64"`
+		Error   string            `json:"error"`
+		Message string            `json:"message"`
+	}
+	if json.Unmarshal([]byte(wire), &envelope) != nil {
+		fmt.Fprintln(stderr, "yolo claude-auth usage: malformed broker response; run `yolo claude-auth status` on the host, then retry.")
+		return 1
+	}
+	if envelope.Status == 0 {
+		if envelope.Message != "" {
+			fmt.Fprintf(stderr, "yolo claude-auth usage: %s\n", envelope.Message)
+		} else {
+			fmt.Fprintln(stderr, "yolo claude-auth usage: could not supply usage; run `yolo claude-auth status` on the host, restore sign-in if needed, then retry.")
+		}
+		return 1
+	}
+	if envelope.Status == http.StatusTooManyRequests {
+		retrySecs, _ := strconv.ParseInt(strings.TrimSpace(envelope.Headers["Retry-After"]), 10, 64)
+		now := cache.now().UTC()
+		cooldown := struct {
+			Error             string `json:"error"`
+			Status            int    `json:"status"`
+			RetryAfterSeconds int64  `json:"retry_after_seconds"`
+			BackoffUntil      string `json:"backoff_until,omitempty"`
+		}{
+			Error:             "rate_limited",
+			Status:            http.StatusTooManyRequests,
+			RetryAfterSeconds: retrySecs,
+		}
+		if retrySecs > 0 {
+			cooldown.BackoffUntil = now.Add(time.Duration(retrySecs) * time.Second).Format(time.RFC3339)
+		}
+		if raw, mErr := json.Marshal(cooldown); mErr == nil {
+			_, _ = stdout.Write(append(raw, '\n'))
+		}
+		if retrySecs > 0 {
+			fmt.Fprintf(stderr, "yolo claude-auth usage: upstream HTTP 429; retry after %d seconds.\n", retrySecs)
+		} else {
+			fmt.Fprintln(stderr, "yolo claude-auth usage: upstream HTTP 429; retry later.")
+		}
+		return 1
+	}
+	if envelope.Status != http.StatusOK {
+		fmt.Fprintf(stderr, "yolo claude-auth usage: upstream HTTP %d; retry later or run `yolo claude-auth status` on the host.\n", envelope.Status)
+		return 1
+	}
+	body, err := base64.StdEncoding.DecodeString(envelope.Body)
+	if err != nil || !json.Valid(body) {
+		fmt.Fprintln(stderr, "yolo claude-auth usage: broker returned malformed usage JSON; run `yolo check` on the host, then retry.")
+		return 1
+	}
+	if _, err := stdout.Write(body); err != nil {
+		return 1
+	}
+	return 0
+}

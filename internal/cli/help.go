@@ -62,7 +62,7 @@ var commandHelp = []struct{ name, blurb string }{
 	{"openai-auth", "OpenAI subscription: 'token' for granted host daemons; 'status', 'import --from', 'logout'"},
 	// Its Claude twin, directly below for the same reason (OQ-CL2): a jail's /logout signs out
 	// only that workspace now, so signing the MACHINE out is this verb's.
-	{"claude-auth", "Claude subscription: 'token' for granted host daemons; 'status', 'inspect', 'refresh', 'logout'"},
+	{"claude-auth", "Claude subscription: 'token' and 'usage' for host daemons; 'status', 'inspect', 'refresh', 'logout'"},
 	// The GitHub Copilot twin (CWB-D3): manages the host broker's credentials.json.
 	{"copilot-auth", "Copilot subscription: 'token' for granted host daemons; 'login', 'import', 'status', 'logout'"},
 	{"auth", "Manage host-only OAuth sign-ins for user-scope [auth_services.<name>]: 'login', 'status'"},

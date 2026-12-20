@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -122,6 +125,52 @@ func TestClaudeAuthStatusAndInspectNeverPrintAToken(t *testing.T) {
 		if !strings.Contains(text, "refresh token: PRESENT") || !strings.Contains(text, "expires:") {
 			t.Errorf("`yolo claude-auth %s` did not describe the login:\n%s", strings.Join(args, " "), text)
 		}
+	}
+}
+
+func TestClaudeAuthUsageDispatchesThroughSharedBrokerCache(t *testing.T) {
+	_, canonical, legacy := claudeAuthHome(t)
+	exp := time.Now().Add(7 * time.Hour).UnixMilli()
+	login := `{"claudeAiOauth":{"accessToken":"AT_SECRET","refreshToken":"RT_SECRET","expiresAt":` +
+		itoa64(exp) + `,"scopes":["user:inference"]}}`
+	writeCreds(t, canonical, login)
+	writeCreds(t, legacy, login)
+
+	// Seed a fresh shared usage-cache.json matching AT_SECRET so the call-site test
+	// exercises the real CLI -> oauthbroker.RunHostUsage -> flock + cache path offline.
+	sum := sha256.Sum256([]byte("AT_SECRET"))
+	cachePayload, err := json.Marshal(struct {
+		TokenHash  string    `json:"token_hash"`
+		Body       []byte    `json:"body"`
+		ObservedAt time.Time `json:"observed_at"`
+	}{
+		TokenHash:  hex.EncodeToString(sum[:]),
+		Body:       []byte(`{"five_hour":{"utilization":19}}`),
+		ObservedAt: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oauthbroker.BrokerDir(), "usage-cache.json"), cachePayload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	if rc := claudeAuthMain([]string{"usage"}, false, &out, &errOut); rc != 0 {
+		t.Fatalf("usage rc = %d, stderr=%s", rc, errOut.String())
+	}
+	if strings.TrimSpace(out.String()) != `{"five_hour":{"utilization":19}}` {
+		t.Fatalf("usage stdout = %q", out.String())
+	}
+	if strings.Contains(out.String()+errOut.String(), "AT_SECRET") || strings.Contains(out.String()+errOut.String(), "RT_SECRET") {
+		t.Fatalf("`yolo claude-auth usage` leaked a token:\n%s%s", out.String(), errOut.String())
+	}
+
+	// Refused in-jail with exit 2.
+	out.Reset()
+	errOut.Reset()
+	if rc := claudeAuthMain([]string{"usage"}, true, &out, &errOut); rc != 2 {
+		t.Fatalf("in-jail usage rc = %d, want 2", rc)
 	}
 }
 

@@ -23,7 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/oauthbroker"
 )
 
-const claudeAuthUsage = `Usage: yolo claude-auth <status|inspect|refresh|logout>
+const claudeAuthUsage = `Usage: yolo claude-auth <status|inspect|refresh|logout|usage>
        yolo claude-auth token
 
 Manage this machine's Claude subscription login: the ONE login the host broker
@@ -38,6 +38,10 @@ Subcommands:
                       before expiry to renew through the shared Claude broker.
                       No refresh token.
                       Exit 0: JSON; 1: unavailable/login needed; 2: usage error.
+  usage               Print Anthropic subscription usage JSON on the host through
+                      claude-oauth-broker's flock-serialized cache and 429 backoff
+                      (no tokens exposed). Exit 0: usage JSON; 1: 429 cooldown
+                      JSON on stdout or unavailable; 2: usage error / in-jail.
   status              The machine's login (field names, expiry, fingerprints), the
                       shared file interception jails read, and every workspace's
                       credential view, including any a jail's /logout signed out.
@@ -88,6 +92,8 @@ func claudeAuthMain(args []string, inJail bool, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	case "usage":
+		return oauthbroker.RunHostUsage(args[1:], inJail, stdout, stderr)
 	case "inspect":
 		if len(args) != 2 {
 			fmt.Fprintln(stderr, "usage: yolo claude-auth inspect <file>")
