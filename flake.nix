@@ -2318,6 +2318,21 @@
         # humans can assert lib discovery (e.g. that a "foo.dev" package
         # spec still lands libfoo.so in /lib) without building an image.
         packages.binPathLinks = binPathLinksMinimal;
+        # Read-only input to `yolo check`: reuse the package resolver, but keep
+        # explicit output selections intact. This does not alter the image farm.
+        packageLibraryDiagnostics = {
+          farm_path = toString binPathLinks;
+          outputs = builtins.concatLists (pkgs.lib.imap0 (index: r:
+            let
+              spec = builtins.elemAt extraPackageSpecs index;
+              selected = if r.outputs == null then [ (imagePkgs.lib.getLib r.drv) ]
+                else map (output: r.drv.${output}) r.outputs;
+            in map (output: {
+              package = if builtins.isString spec then spec else spec.name;
+              store_path = toString output;
+            }) selected
+          ) resolvedPackageSpecs);
+        };
         # Exercise the installed script, substituting only its absolute exec target
         # for argv inspection. Also run the untouched wrapper against real glibc.
         checks = pkgs.lib.optionalAttrs (system == "x86_64-linux") {

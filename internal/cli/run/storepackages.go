@@ -33,12 +33,14 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -424,4 +426,72 @@ func storeProfileRootLink(packages []any) string {
 	}
 	sum := sha256.Sum256([]byte(key))
 	return filepath.Join(paths.PackageRootsDir(), "jail-"+hex.EncodeToString(sum[:])[:16])
+}
+
+// PackageLibraryOutput identifies one selected output, not a merged buildEnv.
+// The flake resolves package specs; callers must not reinterpret dotted names.
+type PackageLibraryOutput struct {
+	Package   string `json:"package"`
+	StorePath string `json:"store_path"`
+}
+
+// PackageLibraries describes expected outputs and the image's symlink farm.
+// These paths need not be realized: the diagnostic never builds them.
+type PackageLibraries struct {
+	FarmPath string                 `json:"farm_path"`
+	Outputs  []PackageLibraryOutput `json:"outputs"`
+}
+
+// ResolvePackageLibraries evaluates the launch's package specs without realizing
+// outputs, registering roots, or changing the flake lock. Explicit output selectors
+// remain selected; only bare packages use lib.getLib in the shared flake resolver.
+func ResolvePackageLibraries(repoRoot string, packages []any) (PackageLibraries, error) {
+	systemArch := runtime.GOARCH
+	if systemArch == "amd64" {
+		systemArch = "x86_64"
+	} else if systemArch == "arm64" {
+		systemArch = "aarch64"
+	}
+	argv, env, err := packageLibrariesEvalRequest(repoRoot, packages, systemArch+"-"+runtime.GOOS)
+	if err != nil {
+		return PackageLibraries{}, err
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir, cmd.Env = repoRoot, env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := nixchildren.Run(cmd); err != nil {
+		return PackageLibraries{}, fmt.Errorf("package library resolution: %s (%w)", strings.TrimSpace(stderr.String()), err)
+	}
+	var result PackageLibraries
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		return result, fmt.Errorf("package library resolution: %w", err)
+	}
+	if !filepath.IsAbs(result.FarmPath) {
+		return result, errors.New("package library resolution returned no absolute farm path")
+	}
+	for _, output := range result.Outputs {
+		if output.Package == "" || !filepath.IsAbs(output.StorePath) {
+			return result, errors.New("package library resolution returned an invalid output")
+		}
+	}
+	return result, nil
+}
+
+func packageLibrariesEvalRequest(repoRoot string, packages []any, system string) ([]string, []string, error) {
+	encoded, err := jsonx.DumpsCompact(packages)
+	if err != nil {
+		return nil, nil, err
+	}
+	argv := append([]string{"nix"}, image.NixFlakeFlags()...)
+	argv = append(argv, "eval", "--impure", "--json", "--read-only", "--offline", "--no-write-lock-file", ".#packageLibraryDiagnostics."+system)
+	argv = reporoot.FlakeArgv(repoRoot, argv)
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "YOLO_EXTRA_PACKAGES=") {
+			env = append(env, entry)
+		}
+	}
+	env = append(env, "YOLO_EXTRA_PACKAGES="+encoded)
+	return argv, env, nil
 }

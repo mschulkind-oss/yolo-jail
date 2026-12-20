@@ -271,6 +271,7 @@ func Check(opts Options) int {
 
 	// --- Image & Containers ---
 	builtStorePath, imageBuildSkipped := o.sectionImageBuild(r, merged, repoRoot, repoRootOK, isNativeRuntime)
+	o.sectionPackageLibraries(r, merged, repoRoot, isNativeRuntime)
 	notLoadedHint := "Run 'yolo' once to build and load the image"
 	if imageBuildSkipped {
 		notLoadedHint = "This host can't build the image (needs a Linux builder — see the " +

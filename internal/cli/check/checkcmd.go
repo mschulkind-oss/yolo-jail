@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/banner"
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -249,6 +250,9 @@ type Options struct {
 	// and returns (storePath, stderrTail). storePath is "" on failure. nil =>
 	// real implementation.
 	BuildImage func(repoRoot string, extraPackages []any) (string, []string)
+	// ResolvePackageLibraries is a read-only evaluation, never a package build.
+	// nil uses run.ResolvePackageLibraries.
+	ResolvePackageLibraries func(string, []any) (run.PackageLibraries, error)
 	// Writable reports whether this process may write path — access(2) W_OK, which answers
 	// EROFS for a read-only bind and is consulted by the macOS sandbox. Read for the in-jail
 	// workspace-config lock line. nil => real syscall.
