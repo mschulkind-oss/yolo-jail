@@ -330,6 +330,32 @@ func TestAccessAppleContainerEmitsUnreachableReadout(t *testing.T) {
 	}
 }
 
+// A withheld authority read is said in the text readout, with the warnings for skipped packs, so a
+// standing grant printed below it is not read as still in force.
+func TestAccessStatusTextSaysWhenAuthorityIsWithheld(t *testing.T) {
+	out, _ := accessFiles(t)
+	renderAccessStatus(out, []byte(`{"schema":"yolo.access/1","source":"git","state":"running","read":"granted","next":"fix it",`+
+		`"repositories":["github.com/o/r"],"scope_grants":[{"kind":"branch","repo":"github.com/o/r","name":"main"}],`+
+		`"authority_error":"bad user config","authority_warnings":["pack skipped"],`+
+		`"requests":[],"grants":[],"working_set":[],"limits":{"pending":0,"pending_cap":3}}`))
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{
+		"authority withheld: could not read allow.git in user config: bad user config\n",
+		"authority warning: pack skipped\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("readout missing %q:\n%s", want, text)
+		}
+	}
+}
+
 // GW-D80: a scope grant the gate approved as a pattern is live, and one an older build recorded on
 // the same spelling is inert. The readout spells the marked one as the gate does (`pattern:`), so
 // the two never read alike.

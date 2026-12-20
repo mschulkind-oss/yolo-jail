@@ -10,6 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
@@ -23,10 +24,15 @@ type gitAccessStatus struct {
 	Next         string                `json:"next"`
 	Repositories []string              `json:"repositories"`
 	ScopeGrants  []gitAccessScopeGrant `json:"scope_grants"`
-	Requests     []gitAccessRequest    `json:"requests"`
-	Grants       []gitAccessGrant      `json:"grants"`
-	WorkingSet   []gitAccessWorking    `json:"working_set"`
-	Limits       gitAccessLimits       `json:"limits"`
+	// AuthorityError is why live user-config authority (`allow.git`) could not be read, so
+	// the standing grants above do not apply. AuthorityWarnings names each selected pack that
+	// was skipped for this read.
+	AuthorityError    string             `json:"authority_error,omitempty"`
+	AuthorityWarnings []string           `json:"authority_warnings,omitempty"`
+	Requests          []gitAccessRequest `json:"requests"`
+	Grants            []gitAccessGrant   `json:"grants"`
+	WorkingSet        []gitAccessWorking `json:"working_set"`
+	Limits            gitAccessLimits    `json:"limits"`
 }
 
 type gitAccessScopeGrant struct {
@@ -80,6 +86,13 @@ func (b *Broker) accessStatus(ctx context.Context, jail string) (gitAccessStatus
 	if f.Form != brokerscope.FormRemoteURL {
 		return out, errors.New("this launch has no remote-url scope")
 	}
+	_, _, skipped, authorityErr := config.BrokeredGrantKindsWithNotes(Source)
+	for _, note := range skipped {
+		out.AuthorityWarnings = append(out.AuthorityWarnings, termsafe.Visible(note))
+	}
+	if authorityErr != nil {
+		out.AuthorityError = termsafe.Visible(authorityErr.Error())
+	}
 	invalidRemote := false
 	if brokerscope.HoldsRead(f.Grants) {
 		out.Read = "granted"
@@ -97,6 +110,8 @@ func (b *Broker) accessStatus(ctx context.Context, jail string) (gitAccessStatus
 	} else {
 		out.Read = "not-granted"
 	}
+	// A repository named by more than one remote is listed once, in the order first seen.
+	seenRepo := make(map[string]bool, len(f.Repos))
 	for _, remote := range f.Repos {
 		repo, err := gitproto.Identity(remote)
 		if err != nil {
@@ -104,7 +119,12 @@ func (b *Broker) accessStatus(ctx context.Context, jail string) (gitAccessStatus
 			// The configured remote may include user-info. Never echo an invalid URL.
 			repo = "invalid remote (run `yolo check` on the host)"
 		}
-		out.Repositories = append(out.Repositories, termsafe.Visible(repo))
+		visible := termsafe.Visible(repo)
+		if seenRepo[visible] {
+			continue
+		}
+		seenRepo[visible] = true
+		out.Repositories = append(out.Repositories, visible)
 	}
 	if invalidRemote {
 		out.Next = "run `yolo check` on the host, then correct the repository URL with `git remote set-url <remote> <url>` and relaunch"
@@ -114,6 +134,14 @@ func (b *Broker) accessStatus(ctx context.Context, jail string) (gitAccessStatus
 		out.Next = "ask the human to run `yolo allow git fetch` on the host in this workspace; this jail's running broker takes the grant at its next call"
 		if !f.LiveScope {
 			out.Next = "ask the human to run `yolo allow git fetch` on the host in this workspace, then restart the jail and approve the grant at the launch's config-change gate"
+		}
+	}
+	if authorityErr != nil {
+		authorityNext := "standing grants do not apply until yolo can read `allow.git` in your user config: run `yolo check` on the host to see what is wrong with it; if a newer yolo on the host wrote it, run `yolo stop` for this workspace and start the jail again"
+		if out.Next == "" {
+			out.Next = authorityNext
+		} else {
+			out.Next = authorityNext + "; then " + out.Next
 		}
 	}
 	for _, g := range f.Grants {

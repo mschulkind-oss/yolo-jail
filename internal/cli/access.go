@@ -451,13 +451,21 @@ func renderAccessStatus(out *os.File, body []byte) {
 			PendingCap    int    `json:"pending_cap"`
 			CooldownUntil string `json:"cooldown_until"`
 		} `json:"limits"`
-		Next string `json:"next"`
+		AuthorityError    string   `json:"authority_error"`
+		AuthorityWarnings []string `json:"authority_warnings"`
+		Next              string   `json:"next"`
 	}
 	if json.Unmarshal(body, &r) != nil {
 		fmt.Fprintln(out, "Access readout unavailable: unsupported response")
 		return
 	}
 	fmt.Fprintf(out, "%s broker: %s; read: %s\n", termsafe.Visible(r.Source), termsafe.Visible(r.State), termsafe.Visible(r.Read))
+	if r.AuthorityError != "" {
+		fmt.Fprintf(out, "  authority withheld: could not read allow.git in user config: %s\n", termsafe.Visible(r.AuthorityError))
+	}
+	for _, w := range r.AuthorityWarnings {
+		fmt.Fprintf(out, "  authority warning: %s\n", termsafe.Visible(w))
+	}
 	for _, repo := range r.Repositories {
 		fmt.Fprintf(out, "  repository: %s\n", termsafe.Visible(repo))
 	}
