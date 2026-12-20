@@ -70,6 +70,11 @@ const (
 	serviceReceivePack = "git-receive-pack"
 )
 
+// auditWriteBudget bounds one audit append made after a client's context may already be canceled.
+// The append runs on context.WithoutCancel, so a jail disconnect or daemon stop never reaches
+// brokeraudit as a context error; the budget only stops a wedged write from holding the call.
+const auditWriteBudget = 2 * time.Second
+
 // reasonNeedsApproval marks a ref no grant or working-set entry covers, which its push asks
 // approval for (approval.go); it is the ref's whole refusal only when the push cannot ask.
 const reasonNeedsApproval = "needs approval"
@@ -150,7 +155,7 @@ func (b *Broker) checkPredictionDivergence(ctx context.Context, jail, repo strin
 	if !diverged {
 		return
 	}
-	auditCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 250*time.Millisecond)
 	defer cancel()
 	b.audit.AppendContext(auditCtx, brokeraudit.Event{
 		Event:            "prediction-diverged",
@@ -399,9 +404,11 @@ func (b *Broker) Handle(s *hostservice.Session) {
 			InputsDigest  string `json:"inputs_digest"`
 		}
 		_ = json.Unmarshal(answer, &verdict)
-		b.audit.AppendContext(bounded, brokeraudit.Event{Event: "evaluate", Service: Source, Jail: s.JailID,
+		auditCtx, stopAudit := context.WithTimeout(context.WithoutCancel(bounded), auditWriteBudget)
+		b.audit.AppendContext(auditCtx, brokeraudit.Event{Event: "evaluate", Service: Source, Jail: s.JailID,
 			Workspace: b.bound.Workspace, Remote: req.Proposal.URL, Outcome: verdict.Verdict,
 			CommandDigest: verdict.CommandDigest, InputsDigest: verdict.InputsDigest})
+		stopAudit()
 		s.StdoutBytes(answer)
 		s.Exit(0)
 		_ = s.Conn().SetReadDeadline(time.Now())
@@ -473,7 +480,9 @@ func (b *Broker) serveRequest(ctx context.Context, req request, jail string, in 
 		ev.Exit = &code
 		ev.BytesOut = out.n
 		ev.ElapsedMs = b.now().Sub(started).Milliseconds()
-		b.audit.AppendContext(ctx, ev)
+		auditCtx, stopAudit := context.WithTimeout(context.WithoutCancel(ctx), auditWriteBudget)
+		b.audit.AppendContext(auditCtx, ev)
+		stopAudit()
 		service := "an unknown service"
 		if req.Service == serviceUploadPack || req.Service == serviceReceivePack {
 			service = req.Service
