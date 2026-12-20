@@ -2,10 +2,12 @@
 title: "yolo's own config: a project's file"
 status: current
 stage: CURRENT
-verified: 2026-12-03
-verified_commit: d6e0b8df6
+verified: 2026-12-20
+verified_commit: d4170e8d1
 covers:
   - internal/config/schema.go
+  - internal/config/workspacescope.go
+  - internal/config/validate_httpproxy.go
   - internal/config/readablevalidate.go
   - internal/config/removals.go
   - internal/config/mounts.go
@@ -29,7 +31,7 @@ summary: "A project's yolo-jail.toml and yolo-jail.local.toml: what a project in
 
 # yolo's own config: a project's file
 
-**Status:** Verified 2026-12-03 against `d6e0b8df6`.
+**Status:** Verified 2026-12-20 against `d4170e8d1`.
 
 A project's file says what the project needs, inside what the user's config allows. It is
 `yolo-jail.toml` at the workspace root, committed, with `yolo-jail.local.toml` beside it for this
@@ -72,6 +74,12 @@ repo = "github.com/acme/shared"
 
 ## The sections
 
+- **`packs`** may name packs yolo ships, by bare name, when everything the pack and its `needs`
+  add stays inside the jail; the config-change prompt shows what each one installs, and the user's
+  `workspace_packs` setting can veto it ([workspace-packs.md](../workspace-packs.md)). A source form
+  (a `git+` or `file://` URL, a local path, or a table entry) is refused; those belong in the user
+  config. A bare name this build does not ship, or whose pack reaches outside the jail, is an error
+  in `yolo config check` and is skipped with a warning at launch.
 - **`mounts`** is one top-level list, so it sits before the first `[section]` (in TOML a bare key
   after a heading belongs to that table). An entry is a path, or a table with `host`, `at`,
   `write`, `optional` and `mode`. How a mount reaches each backend is
@@ -92,7 +100,11 @@ repo = "github.com/acme/shared"
   names or patterns), `push_tags` and `new_branches`; `github` takes `create_pr`, `create_issue`,
   `runs` (workflow files), `dispatch_workflows` and `approve_runs` (actors). A loophole pack with
   grant kinds takes its own: `[requests.journal]`. A request outside the user's ceiling is reported
-  and skipped, naming the `yolo allow` line that would allow it; the jail runs without it.
+  and skipped, naming the `yolo allow` line that would allow it; the jail runs without it. An
+  HTTP auth proxy pack's `[requests.<pack>]` may also request `allowed_routes` and
+  `allowed_methods`; those are refused, not skipped, when the user's `[allow.<pack>]` table is
+  missing or does not cover them (`validate_httpproxy.go`; the keys are in
+  [loophole-system.md](../loophole-system.md#declarative-httpsse-auth-proxies-http_proxy-and-allowpack)).
 
 Every key and its type is `yolo config-ref`.
 
@@ -156,9 +168,9 @@ stays inert. `sameRepo` itself remains exact (such as for run head-repository ch
 **Scoped user ceilings.** A user `[repos.<name>.allow.<broker>]` table adds to `[allow.<broker>]`
 for every repository its `repo` admits (by host and whole-segment match, so a literal segment never
 admits a wildcard) and never narrows it; names meet only at the repository identity. The broker
-checks the live identity-aware ceiling (`BrokeredGrantKindsForRepo` in
-`internal/ghbroker/workingset.go`), so removing a scoped table withdraws its authority at relaunch
-or `yolo config apply`. Scoped read policy (`SBP-D3`) is supported in config (`35524a7f4`) and
+checks the live identity-aware ceiling (`config.BrokeredGrantKindsForRepo` in
+`internal/config/readableallow.go`, called from `internal/ghbroker/workingset.go`), so removing a
+scoped table withdraws its authority at relaunch or `yolo config apply`. Scoped read policy (`SBP-D3`) is supported in config (`35524a7f4`) and
 mediated by `github-broker` (`1a8f86dda`); `yolo allow repos.<alias>.<broker>` still refuses `read`
 and points to `yolo allow <broker> always read`.
 
@@ -213,14 +225,14 @@ resources = { memory = "32g" }
 ## What a project file may not say
 
 A project file is the agent's to edit, so nothing that decides where inference goes or what a jail
-may do with the user's logins is accepted in it. A user-only key there is refused naming the user
-config as its home ("user-scope only; move this key to the user config", or the verb that writes
-it; `readablevalidate.go`). The user-only keys are the top-level keys
-`config.WorkspaceUserScopeOnlyKey` lists (among them `packs`, `programs`, `setup`,
-`cache_relocations`, `perf_logging` and the `host_*` keys), the readable schema's `pack_sources`,
-`allow` and `active_provider`, and a provider's selection and routing keys (`name`, `alias`,
-`model`, `via`, `variants`, `endpoints` and their kin; `readableProviderScope`). A provider's model
-facts may be written in either scope.
+may do with the user's logins is accepted in it. A user-only key there is refused with the
+`yolo config set <key> <value> --user` line that writes it in the user config, or a key's own verb
+(`readablevalidate.go`). The user-only keys are the top-level keys
+`config.WorkspaceUserScopeOnlyKey` lists in `workspacescope.go` (among them `programs`, `setup`,
+`setups`, `cache_relocations`, `perf_logging`, `workspace_packs` and the `host_*` keys), the
+readable schema's `pack_sources`, `allow` and `active_provider`, and a provider's selection and
+routing keys (`name`, `alias`, `model`, `via`, `variants`, `endpoints` and their kin;
+`readableProviderScope`). A provider's model facts may be written in either scope.
 
 Some keys a project might want stay refused for a structural reason a consent cannot answer:
 
@@ -239,12 +251,13 @@ alternatives it replaced are [rulings.md](rulings.md#a-writable-mount-from-a-wor
 ## Where the code lives
 
 - Scope of each key and the refusal: `internal/config/schema.go` (`ReadableSchemaKeys`,
-  `readableProviderScope`), `workspacescope.go`, `readablevalidate.go`.
+  `readableProviderScope`), `workspacescope.go`, `readablevalidate.go`. Workspace-selected packs:
+  `internal/config/workspacepacks.go`.
 - Mounts and the writable request: `internal/config/mounts.go`, `mountsrequest.go`,
   `mountsrequestbind.go`. Ports: `portforwards.go`, and `readablemerge.go`'s `PublishPortSpec`. Env: `envsets.go`,
   `envsources.go`.
 - Requests, skips and named repositories: `internal/config/readableallow.go`, `brokeredskipped.go`,
-  `readablenamed.go`, `workspacebrokergrants.go`; pattern grants: `internal/brokerscope/grant.go`;
+  `validate_httpproxy.go`, `readablenamed.go`, `workspacebrokergrants.go`; pattern grants: `internal/brokerscope/grant.go`;
   broker matching and live ceiling: `internal/ghbroker/scope.go`, `workingset.go`; migration:
   `internal/configmigrate/reposbinding.go`; verbs: `internal/cli/requestrepos.go`, `allowrepos.go`.
 - The off switches: `internal/cli/run/offswitch.go`.
