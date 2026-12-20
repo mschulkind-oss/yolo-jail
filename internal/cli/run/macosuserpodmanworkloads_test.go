@@ -25,11 +25,13 @@ func pmwGranted() grantStandings {
 // pmwLaunch is one Run() of a macos-user-arm launch with the podman-workloads grant, recording
 // what the verifier and the backend saw.
 type pmwLaunch struct {
-	rc, verifierCalls int
-	reached           bool
-	hostCtx           macosuser.HostContext
-	env               *jsonx.OrderedMap
-	out               string
+	rc, verifierCalls   int
+	releaseCalls        int
+	releaseAfterBackend bool
+	reached             bool
+	hostCtx             macosuser.HostContext
+	env                 *jsonx.OrderedMap
+	out                 string
 }
 
 // runPodmanWorkloadsLaunch drives Run() directly for the named setup, with the verifier replaced
@@ -50,7 +52,7 @@ func runPodmanWorkloadsLaunch(t *testing.T, setupName string, mode macosuser.Mod
 	o.EnsurePodmanWorkloads = func() (macosuser.PodmanWorkloadsReady, error) {
 		got.verifierCalls++
 		if verify == nil {
-			return macosuser.PodmanWorkloadsReady{Socket: pmwTestSocket, PodmanBin: pmwTestBin}, nil
+			return macosuser.PodmanWorkloadsReady{Socket: pmwTestSocket, PodmanBin: pmwTestBin, Release: func() error { got.releaseCalls++; got.releaseAfterBackend = got.reached; return nil }}, nil
 		}
 		return verify()
 	}
@@ -79,6 +81,9 @@ func pmwSelfProbes() macosuser.LaunchProbes {
 // CONTAINER_HOST in the launch env, and prints the trust disclosure before MacosUserRun.
 func TestGrantedSeatbeltSelfVerifiesAndReachesTheBackend(t *testing.T) {
 	got := runPodmanWorkloadsLaunch(t, "seatbelt-self", macosuser.ModeSelf, true, nil)
+	if got.releaseCalls != 1 || !got.releaseAfterBackend {
+		t.Fatalf("lease release: calls=%d afterBackend=%v", got.releaseCalls, got.releaseAfterBackend)
+	}
 	if got.verifierCalls != 1 {
 		t.Fatalf("verifier called %d times, want 1: Run() must verify a granted seatbelt-self launch", got.verifierCalls)
 	}

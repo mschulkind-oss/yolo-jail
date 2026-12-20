@@ -65,6 +65,7 @@ type podmanHost struct {
 	goarch       string
 	lockPath     string
 	onWait       func(pid int)
+	alive        func(int) bool
 }
 
 // PodmanWorkloadsReady is a machine that passed the zero-mount proof and is running.
@@ -73,6 +74,8 @@ type PodmanWorkloadsReady struct {
 	Socket string
 	// PodmanBin is the resolved host client binary, not a PATH directory containing other tools.
 	PodmanBin string
+	// Release drops this session’s lease after its jail and keeper have finished.
+	Release func() error
 }
 
 // PodmanWorkloadsState is the read-only view yolo check and yolo stores render (PMW-D5). It never
@@ -150,7 +153,7 @@ func resolveWorkloadsPodman(h podmanHost) (string, error) {
 	return bin, nil
 }
 
-func ensurePodmanWorkloads(h podmanHost) (PodmanWorkloadsReady, error) {
+func ensurePodmanWorkloads(h podmanHost) (ready PodmanWorkloadsReady, err error) {
 	bin, err := resolveWorkloadsPodman(h)
 	if err != nil {
 		return PodmanWorkloadsReady{}, err
@@ -160,6 +163,17 @@ func ensurePodmanWorkloads(h podmanHost) (PodmanWorkloadsReady, error) {
 		return PodmanWorkloadsReady{}, fmt.Errorf("could not take the podman-workloads lock: %w", err)
 	}
 	defer lock.Release()
+	if _, err := pruneWorkloadsLeases(h); err != nil {
+		return PodmanWorkloadsReady{}, fmt.Errorf("cannot check podman-workloads leases: %w", err)
+	}
+	started := false
+	defer func() {
+		if err != nil && started {
+			if stopErr := stopIdleWorkloads(h, bin); stopErr != nil {
+				err = fmt.Errorf("%w; %v", err, stopErr)
+			}
+		}
+	}()
 
 	insp, err := inspectWorkloads(h, bin)
 	if err != nil {
@@ -197,6 +211,7 @@ func ensurePodmanWorkloads(h podmanHost) (PodmanWorkloadsReady, error) {
 			}
 			return PodmanWorkloadsReady{}, fmt.Errorf("podman machine start %s failed: %w; inspect it with: podman machine inspect %s, then retry the launch", PodmanWorkloadsMachine, err, PodmanWorkloadsMachine)
 		}
+		started = true
 	default:
 		return PodmanWorkloadsReady{}, fmt.Errorf("%s reports state %q, which is not a recognized state (running or stopped); refusing to start it", PodmanWorkloadsMachine, insp.State)
 	}
@@ -204,7 +219,11 @@ func ensurePodmanWorkloads(h podmanHost) (PodmanWorkloadsReady, error) {
 	if err != nil {
 		return PodmanWorkloadsReady{}, err
 	}
-	return PodmanWorkloadsReady{Socket: sock, PodmanBin: bin}, nil
+	release, err := acquireWorkloadsLease(h, bin)
+	if err != nil {
+		return PodmanWorkloadsReady{}, err
+	}
+	return PodmanWorkloadsReady{Socket: sock, PodmanBin: bin, Release: release}, nil
 }
 
 func podmanWorkloadsStatus(h podmanHost) PodmanWorkloadsState {

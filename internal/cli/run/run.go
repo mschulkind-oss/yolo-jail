@@ -700,11 +700,12 @@ func Run(opts Options) (rc int) {
 	// arm and an attach print it from here (sharednetwork.go).
 	o.noteSharedNetwork(cfg, rt)
 	o.notePodmanMacHostNetwork(cfg, rt)
-	// The podman-workloads grant (PMW-D2/D3/D4), decided before any arm: a refusal stops the
-	// launch here, before MacosUserRun is ever called.
-	pmwReady, pmwActive, pmwRefused := o.podmanWorkloadsForLaunch(rt, cfg)
-	if pmwRefused {
-		return 1
+	// Non-native setups disclose the inert grant without touching a machine.
+	if rt != "macos-user" { // parity: NotApplicable — podman-workloads is inert outside Seatbelt; the native gate runs under its signal arm
+		_, _, refused := o.podmanWorkloadsForLaunch(rt, cfg)
+		if refused {
+			return 1
+		}
 	}
 
 	// THE JAIL-DAEMON PAYLOAD, composed once here — the fourth B-0 hoist, after the pack
@@ -923,6 +924,18 @@ func Run(opts Options) (rc int) {
 		unifySpan.End()
 		arm, disarm := o.armMacosUser()
 		defer disarm()
+		// Acquire after arming signals; release after session/keeper teardown and before disarm.
+		pmwReady, pmwActive, pmwRefused := o.podmanWorkloadsForLaunch(rt, cfg)
+		if pmwRefused {
+			return 1
+		}
+		if pmwReady.Release != nil {
+			defer func() {
+				if err := pmwReady.Release(); err != nil {
+					o.pr(o.Stderr).print(err.Error())
+				}
+			}()
+		}
 		// THIS ARM'S TIMING REPORT (docs/reference/perf-logging.md): once the backend has
 		// returned and every teardown deferred below has run, so their shutdown spans are in
 		// it, as the container arm reports after its own chain. Only for a launch that reached
