@@ -2255,6 +2255,51 @@ three desktops by hand before [§6.1](#61-linux)'s table is claimed as yolo's be
 installs from the tap on an Apple-silicon Mac running macOS 14 or later before [§6.2](#62-macos)'s
 is.
 
+### 11.7 Combined verification and stage advancement
+
+<a id="task-p4-combined-verification-and-stage-advancement"></a>
+The implementation plan that carried this task as its slice `p4` was retired on trunk in
+`a8dd41f53` (2026-12-17), after its slices `p1` (`169502fa8`), `p2` (`1f2835bae`) and `p3`
+(`f9137d4d5`) and the [BB-D114](#BB-D114) watch timeout (`85288e1c5`) had landed. The task now
+lives here, settled by [BB-D115](#BB-D115):
+
+1. **No stage advancement yet.** This document stays `status: accepted`, `stage: DECIDED` until
+   [BB-D18](#BB-D18), [BB-D71](#BB-D71), [BB-D84](#BB-D84)'s `approvals.buttons` key,
+   [BB-D87](#BB-D87) and the `yolo notify` ping
+   ([`agent-event-watchers.md`](agent-event-watchers.md)) are built. A green combined
+   verification records evidence; it does not set `stage: BUILT`.
+2. **Combined verification** is these three commands run on one commit of `main`, all green:
+
+   ```bash
+   go test -short ./internal/ghbroker/... ./internal/gitbroker/... ./internal/brokercore/... ./internal/brokerstore/... ./internal/brokeraudit/... ./internal/callbroker/... ./internal/approvalnotify/... ./internal/approvalqueue/... ./internal/approvalwait/... ./internal/cli/...
+   ```
+
+   ```bash
+   go test -run 'TestGitHubBroker|TestGitBroker' ./integration
+   ```
+
+   ```bash
+   scripts/vantage-check.sh docs/design/boundary-broker.md
+   ```
+
+   The integration run needs a jail image that matches the tree (the suite refuses a stale one).
+3. **Every Built cell still resolves.** Each path, Go symbol and test name that a
+   [§15](#15-decision-ledger) Built cell or [§2](#2-what-exists-today) row cites exists at that
+   commit, checked with `rg` over `cmd`, `internal`, `integration` and `packs`. A post-gate review
+   of this task raised eight objections against this document. Five named ten references that did
+   not resolve: two pack file paths, four Go symbols, and four test names that no test in the
+   tree carries. One named an evidence claim that gave a commit and a date but no command or
+   result, the form step 4 replaces. Two named stale status, in [BB-D6](#BB-D6)'s Built cell and
+   in [§2](#2-what-exists-today). At `8afab5ca8` (2026-12-20), none of the ten references or the
+   evidence claim appears in this document, [BB-D6](#BB-D6) marks the bounded 30-second wait and
+   exit 75 built, and [§2](#2-what-exists-today) marks desktop notifications partly built and the git source built.
+4. **The record.** On green, the verifier replaces the Status paragraph's `Evidence audited
+   against` sentence, [§2](#2-what-exists-today)'s `Verified against` line and the
+   [§11](#11-the-build-in-the-maintainers-five-steps) table's `Exists at` header with
+   the commit, the date, and each command with its result. A bare commit and date is not enough.
+   On red, the verifier records nothing here and reports the failing command and test; the fix
+   is a build item, not an edit to this document.
+
 ## 12. What done looks like
 
 1. With the pack enabled and no GitHub token in the jail, `gh pr view 32 -R o/r` in the jail
@@ -2514,6 +2559,7 @@ None. Every question filed in this design has been ruled and compacted into
 | <a id="BB-D113"></a><a id="OQ-BB24"></a>[`BB-D113`](#15-decision-ledger) | **Ruled 2026-11-13 ([OQ-BB24](#OQ-BB24)), A then B, delegated by the owner to Fable 5.2:** `yolo approve --json` gains an opt-in `--ended` flag listing the requests, grants and working-set entries ended within the store's 7 days, with answer kind, `until`, `via`, end reason and denial note. Reasons: the store already persists those fields (`internal/brokerstore/store.go`), the prune keeps decided requests and ended grants 7 days and `Store.Snapshot()` already returns them, so the flag is a filter in the CLI's JSON view with no new storage or write path; the queue model already carries an ended grant's state (`internal/approvalqueue/model/views.go`). Audit events for ends, revokes, expiries and working-set changes follow as a separate audit-completeness item that does not block the flag; alone they would need new synced writes on every end path and inherit the machine-wide audit file's cross-workspace filtering. Option C, neither, was rejected: it leaves a gap the flag closes cheaply. Conditions: (1) opt-in and additive within schema 1, default output unchanged; (2) an ended request is masked as pending detail is ([RH-D6](../reference/request-history-and-privacy.md#RH-D6)), and the queue persists nothing and never claims complete history; (3) each ended record carries its workspace, and the output states the 7-day horizon and that a record a live grant or working-set entry references can be kept longer; (4) the build confirms ended working-set entries get the same 7-day retention before the flag promises them | 2026-11-13 | [Past requests](#past-requests-what-the-surface-does-not-list), [§8](#8-audit) | built for Option A and Option B: `yolo approve --json --ended` and `--web --ended` (`internal/cli/approve.go`, `internal/brokerstore/watch.go`, `internal/approvalqueue/queue_ended_test.go`), pinned by `TestApproveJSONEndedFlagValidationAndOutput`, `TestStateViewWithEndedIncludesDecidedEndedAndHorizon`, and `internal/brokerstore/working_test.go` (7-day working-set retention); Option B lifecycle audit events (`grant-ended`, `working-set-joined`, `working-set-ended`, with `kind` and `resource` on `brokeraudit.Event`) built in `1f2835bae` (`internal/brokeraudit/brokeraudit.go`, `internal/brokerstore/store.go`, `internal/brokerstore/working.go`, `internal/brokerstore/workingresource.go`, `internal/brokercore/audit.go`, `internal/callbroker/audit.go`, `internal/cli/audit.go`), pinned by `TestGrantEndAuditEventsAreEmittedAtMostOnce`, `TestWorkingSetAuditEventsAreEmittedAtMostOnce`, `TestEndWorkingResourceAuditsAtMostOnce`, `TestStoreAuditRecordsLifecycleEvents`, and `TestAuditRendersAndFiltersLifecycleEvents` |
 | <a id="OQ-BB23"></a>[`OQ-BB23`](#15-decision-ledger) | **Ruled 2026-12-07, Option B:** uniform TOML `allow.<source>.always` / write-ceiling configuration model across all sources — keep TOML `allow.<source>.always` as built for yes/no write capabilities (`new_branches`, `create_pr`, `create_issue`), still shown at each workspace's approval gate, with named-target capabilities (`push`) staying ceilings; leave legacy JSONC read-only for the migration window | 2026-12-07 | [§5.8](#58-long-lived-access-and-temporary-access) | built (`internal/config/readableallow.go`, pinned by `TestReadableAlwaysPushNeedsNamedTargetAndAlwaysNewBranchesNeedsRead`) |
 | <a id="BB-D114"></a>[`BB-D114`](#15-decision-ledger) | *Implementation decision (from the operator's request, reversible by the owner).* Extend the broker call timeout from 300 seconds (`CallTimeout`) to a fixed 30 minutes (`WatchCallTimeout = 30 * time.Minute`) exclusively for the two standing read-only watch forms in `gh`'s grammar: `gh run watch` (canonical command path `run watch`) and `gh pr checks --watch` (canonical command path `pr checks` with `--watch` present). Keep the 5-minute (`CallTimeout = 300 * time.Second`) cap for every other `gh` call, including `gh pr checks` without `--watch`, all other read-only commands, and all write commands, with no per-command timeout configuration key or schema. Determine watch status from the classifier's parsed canonical `Decision` (never by re-parsing raw argv). Preserve exit code 124 (`ExitTimeout`) with `github-broker: gh ran past <timeout> and was stopped\n` naming the applied timeout, audit logging, the 16 MiB `OutputCap`, and `Runner.Shutdown` process-group termination ([BB-D51](#BB-D51)). Revises [BB-D2](#BB-D2) | 2026-12-10 | [§3.5](#35-failure-paths), [§4.1](#41-how-the-broker-runs-gh) | built: `ghbroker.Decision.Watch`, `ghbroker.WatchCallTimeout`, `ghbroker.Runner.TimeoutFor`, `ghbroker.Runner.RunWithTimeout` (`internal/ghbroker/classify.go`, `internal/ghbroker/runner.go`, `internal/ghbroker/daemon.go`), pinned by `TestClassifyWatchForms`, `TestRunnerWatchTimeoutAndDiagnostics`, and `TestServeAppliesWatchTimeoutAndAudits` |
+| <a id="BB-D115"></a>[`BB-D115`](#15-decision-ledger) | *Implementation decision (the designer's, reversible by the owner),* replacing the retired plan's slice `p4`. Combined verification of the built slices is the three commands in [§11.7](#117-combined-verification-and-stage-advancement), plus a check that every path, symbol and test a Built cell cites still exists, recorded with commit, date, command and result. It does not advance this document's stage: the document reaches `stage: BUILT` only when [BB-D18](#BB-D18), [BB-D71](#BB-D71), [BB-D84](#BB-D84), [BB-D87](#BB-D87) and the `yolo notify` ping are built. Rejected: advancing to `BUILT` once `p1`–`p3` landed, which would mark five unbuilt items built | 2026-12-20 | [§11.7](#117-combined-verification-and-stage-advancement) | — |
 
 ## Appendix A — prior art: unYOLO, re-analyzed from source (2026-08-12)
 
