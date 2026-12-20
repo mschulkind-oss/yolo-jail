@@ -30,6 +30,8 @@ import (
 // pipeline is testable without a real nix/podman. Zero fields get real
 // implementations.
 type AutoLoadOptions struct {
+	// Invocation is the shell-quoted host command, for refusal hints only.
+	Invocation string
 	// Runtime is "podman" or "container".
 	Runtime string
 	// RepoRoot is the nix build cwd.
@@ -685,7 +687,7 @@ func AutoLoadImage(opts AutoLoadOptions) LoadResult {
 		if buildFailed {
 			title, remedy := o.DiagnoseFailure(buildTail)
 			staleOK := o.staleImageAllowed()
-			fmt.Fprint(out, buildFailureReport(title, remedy, buildTail, staleOK))
+			fmt.Fprint(out, buildFailureReport(title, remedy, buildTail, staleOK, opts.Invocation))
 			if !staleOK {
 				_ = os.Remove(outLink)
 				return LoadResult{}
@@ -902,7 +904,7 @@ func AutoLoadImage(opts AutoLoadOptions) LoadResult {
 			// still applies to the image already loaded, which is why this reports
 			// through the same path rather than inventing a second failure shape.
 			title, remedy := o.DiagnoseFailure(copierTail)
-			fmt.Fprint(out, buildFailureReport(title, remedy, copierTail, false))
+			fmt.Fprint(out, buildFailureReport(title, remedy, copierTail, false, opts.Invocation))
 			fmt.Fprintln(out, "Cannot start jail: the image copier ("+ImageCopierAttr+
 				") could not be built, so the image cannot be delivered.")
 			_ = os.Remove(outLink)

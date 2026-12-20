@@ -168,7 +168,7 @@ func TestOrdinaryPreparationRefusalPrintsItsOwnBlock(t *testing.T) {
 		"    yolo\n" +
 		"\n" +
 		"Start anyway:\n" +
-		"  YOLO_USE_INSTALLED=probe yolo    run the prepared 1.0.0\n"
+		"  run the prepared 1.0.0:\n  YOLO_USE_INSTALLED=probe yolo\n"
 	if argv != nil || !strings.Contains(printed, want) {
 		t.Fatalf("the launch did not stop on the preparation's refusal block: %v\n%s", argv, printed)
 	}

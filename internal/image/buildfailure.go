@@ -57,7 +57,11 @@ const buildTailTextLimit = 30
 // staleAllowed picks the closing section: refusing (the default) or continuing
 // with the staleness stated. Kept pure so both variants are pinned by tests
 // without a nix, a runtime, or a container in sight.
-func buildFailureReport(title, remedy string, buildTail []string, staleAllowed bool) string {
+func buildFailureReport(title, remedy string, buildTail []string, staleAllowed bool, invocation ...string) string {
+	command := "yolo"
+	if len(invocation) > 0 && invocation[0] != "" {
+		command = invocation[0]
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s — the jail image was NOT rebuilt from this source tree.\n\n",
 		BuildFailedMarker)
@@ -108,7 +112,7 @@ func buildFailureReport(title, remedy string, buildTail []string, staleAllowed b
 	b.WriteString("  symptom two layers from its cause is what this refusal prevents.\n")
 	fmt.Fprintf(&b, "  If the loaded image is knowingly fine (offline, out of disk, bisecting\n"+
 		"  a host-side-only change), launch on it deliberately:\n"+
-		"      %s=1 <your yolo command>\n", StaleImageEnv)
+		"      %s=1 %s\n", StaleImageEnv, command)
 	return b.String()
 }
 

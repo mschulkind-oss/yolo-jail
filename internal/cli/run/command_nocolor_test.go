@@ -70,7 +70,7 @@ func TestFinalInternalCmdIsTheGoldenWhenColorIsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := goldenOptions("/ws", t.TempDir())
+	o := goldenOptions("/workspace", t.TempDir())
 	firstSession := func() string { return o.provisionStage() + "; " + o.sessionCmd("bash") }
 	if got := firstSession(); got != string(want) {
 		t.Errorf("NO_COLOR unset: the launch's command is not the golden\n got: %q\nwant: %q", got, want)

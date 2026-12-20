@@ -100,7 +100,8 @@ func Run(opts Options) (rc int) {
 			"session's agent settings.[/bold red]")
 		o.pr(o.Stderr).print("[dim]Launch from any other directory, for example: " +
 			"mkdir -p /tmp/yolo-nested && cd /tmp/yolo-nested && yolo\n" +
-			"To launch here anyway, set YOLO_ALLOW_LIVE_WORKSPACE=1.[/dim]")
+			"To launch here anyway (overwriting this session’s settings):[/dim]\n  " +
+			richtext.Escape("YOLO_ALLOW_LIVE_WORKSPACE=1 "+o.retryInvocation()))
 		return 1
 	}
 
@@ -1652,6 +1653,9 @@ func Run(opts Options) (rc int) {
 			// The host podman client reaches the verified machine through this socket (PMW-D2);
 			// a user's own CONTAINER_HOST is left alone when the grant is inactive.
 			launchEnv.Set("CONTAINER_HOST", "unix://"+pmwReady.Socket)
+		}
+		if o.Invocation != nil {
+			launchEnv.Set(paths.LaunchInvocationEnv, o.retryInvocation())
 		}
 		rc = o.MacosUserRun(cfg, o.Workspace, config.SelectedAgents(cfg), agentArgv,
 			repoRoot, staged.root, homeOverlay, hostCtx, o.DryRun,
@@ -4584,6 +4588,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// And this invocation's YOLO_USE_INSTALLED, the hatch a launcher's update refusal names, which
 	// the same reasoning makes this invocation's rather than the launch's (attachUseInstalledArgs).
 	execFlags = append(execFlags, o.attachUseInstalledArgs(envLines)...)
+	if o.Invocation != nil {
+		execFlags = append(execFlags, "-e", paths.LaunchInvocationEnv+"="+o.retryInvocation())
+	}
 	// THIS SESSION'S NAME in the jail, which its signal arm hands back to end its processes
 	// there (sessionhangup.go); none for a jail that cannot hang a session up. Minted above, with
 	// the delivery.

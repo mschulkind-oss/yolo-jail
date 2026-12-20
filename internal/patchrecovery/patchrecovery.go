@@ -12,7 +12,7 @@
 // (`pi-fork/pi`), its pack (`pi-fork`) or its bin or extension name (`pi`). An empty value is unset.
 //
 // THE OUTPUT SHAPE (Section), ruled 2026-10-16: a blank line, a heading, then one copyable command
-// per line with a few words of label. No justification prose.
+// per line, with its label on the preceding line. No justification prose.
 package patchrecovery
 
 import (
@@ -230,22 +230,14 @@ func mergeScope(current, requested string) string {
 // StartAnyway is the heading the hatches stand under.
 const StartAnyway = "Start anyway:"
 
-// Lines is the hatch list as lines, without the heading: each command padded to one column, its
-// label after it, the command in bold cyan and the label dim when color is on.
+// Lines puts each explanation above its copyable command, never on the command line.
 func Lines(hatches []Hatch, color bool) []string {
-	width := 0
+	out := make([]string, 0, 2*len(hatches))
 	for _, h := range hatches {
-		width = max(width, len(h.Text()))
-	}
-	out := make([]string, 0, len(hatches))
-	for _, h := range hatches {
-		text := h.Text()
-		pad := strings.Repeat(" ", width-len(text)+4)
-		line := "  [bold cyan]" + richtext.Escape(text) + "[/bold cyan]"
 		if h.Label != "" {
-			line += pad + "[dim]" + richtext.Escape(h.Label) + "[/dim]"
+			out = append(out, richtext.Render("  [dim]"+richtext.Escape(h.Label)+":[/dim]", color))
 		}
-		out = append(out, richtext.Render(line, color))
+		out = append(out, richtext.Render("  [bold cyan]"+richtext.Escape(h.Text())+"[/bold cyan]", color))
 	}
 	return out
 }

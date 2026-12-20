@@ -206,7 +206,7 @@ type Options struct {
 	// recordingPinned makes timingRecording answer recordingPin and nothing else: a keeper's gate
 	// is its plan's (the launcher's frozen one), never its own environment's.
 	recordingPinned, recordingPin bool
-	// Invocation is yolo's argv as typed (os.Args[1:]), for the launch log's header alone
+	// Invocation is yolo's argv as typed (os.Args[1:]), for the launch log and display-only refusal hints
 	// (launchlog.go's writeHeader, launchcontext.go's formatInvocation): nothing decides
 	// anything from it. Set by the front door (internal/cli's runRun); nil for a launch yolo
 	// starts itself (a capture or build jail), which the header says.

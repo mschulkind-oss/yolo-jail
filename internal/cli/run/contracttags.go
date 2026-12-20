@@ -11,6 +11,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -415,6 +416,7 @@ func (o *Options) settleAttachSkew(cname, rt string, skew attachSkew) skewDispos
 			err.print("[bold red]Refusing to attach: the running jail cannot take this launch's settings, and you chose not to restart it.[/bold red]")
 			err.printf("[dim]When its sessions are done, run %s and launch again. To attach anyway without the new "+
 				"settings, set %s=1.[/dim]", stopRemedy(rt, cname), AllowAttachSkewEnv)
+			err.print(richtext.Escape("  " + AllowAttachSkewEnv + "=1 " + o.retryInvocation()))
 			return skewRefused
 		}
 		if !o.restartJailForAttach(cname, rt) {
@@ -463,6 +465,7 @@ func (o *Options) refuseAttachSkew(cname, rt string, skew attachSkew) {
 		"fresh, and the stop ends %s.[/dim]", stopRemedy(rt, cname), o.jailSessionsPhrase(rt, cname))
 	out.printf("[dim]To attach without it anyway, set %s=1. This session then gets none of its "+
 		"provider or profile settings, and the jail keeps the settings it started with.[/dim]", AllowAttachSkewEnv)
+	out.print(richtext.Escape("  " + AllowAttachSkewEnv + "=1 " + o.retryInvocation()))
 }
 
 // askToRestartJail is the terminal arm: what differs, what a restart ends, and the question.

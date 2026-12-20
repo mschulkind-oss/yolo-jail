@@ -249,7 +249,11 @@ func readinessChecks(e *Env) string {
 		if e.Getenv(paths.LaunchUpdateEnv) == "1" && p.inst.Kind != packdecl.InstallKindSource && p.inst.Kind != packdecl.InstallKindBrew {
 			mode = "1"
 		}
-		calls[i] = "_yolo_ready " + shquote.Quote(p.Bin) + " " + shquote.Quote(p.Who) + " " + mode
+		host := "0"
+		if p.inst.Kind == packdecl.InstallKindSource {
+			host = "1"
+		}
+		calls[i] = "_yolo_ready " + shquote.Quote(p.Bin) + " " + shquote.Quote(p.Who) + " " + mode + " " + host
 	}
 	lanes := readyLanes(progs)
 	if len(lanes) <= 1 || e.Getenv(SerialProvisionEnv) == "1" {
@@ -559,4 +563,12 @@ func pathIsWithin(root, path string) bool {
 
 func pathWithinRel(rel string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+// launchInvocation is a host-provided display hint, never shell source to execute.
+func launchInvocation(e *Env) string {
+	if invocation := e.Getenv(paths.LaunchInvocationEnv); invocation != "" {
+		return invocation
+	}
+	return "yolo"
 }

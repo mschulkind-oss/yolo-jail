@@ -1486,7 +1486,7 @@ func stageCommandsNameEnvValue(cmds [][]string, content, key string) bool {
 // source-built program's launcher runs. The run pipeline drops them from the composition
 // (packChannel.launchEnv); the session env file's YOLO_ lines never reach the bootstrap at all.
 func LauncherOwnedEnvNames() []string {
-	return []string{durable.EnvVar, paths.AllowMissingProgramsEnv, paths.NoProgramReadinessEnv,
+	return []string{durable.EnvVar, paths.LaunchInvocationEnv, paths.AllowMissingProgramsEnv, paths.NoProgramReadinessEnv,
 		entrypoint.ForkBuildsEnv, entrypoint.PatchedTreesEnv, paths.MacosUserTmpdirContextEnv,
 		paths.HomeStateEnv, claudeSecurityCompatEnv, jailtrace.Env}
 }
@@ -1575,6 +1575,9 @@ func buildBootstrapEnv(workspace string, cfg, gitIdentity, sandboxEnv *jsonx.Ord
 		}
 		// The missing-program bypass is the launcher's decision, read by readiness in the
 		// bootstrap (JR-D3). It is forwarded from the host, never inferred from env sources.
+		if v, ok := sandboxEnv.Get(paths.LaunchInvocationEnv); ok {
+			bootstrapEnv.Set(paths.LaunchInvocationEnv, v)
+		}
 		if v, ok := sandboxEnv.Get(paths.AllowMissingProgramsEnv); ok {
 			bootstrapEnv.Set(paths.AllowMissingProgramsEnv, v)
 		}

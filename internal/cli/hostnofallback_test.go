@@ -54,7 +54,7 @@ func TestAHostLaunchRefusesWhenANewerVersionOfADeclaredProgramFailsToInstall(t *
 	for _, want := range []string{
 		"ERROR: othercli 1.0.0 → 2.0.0: the update failed\n",
 		"Repair:\n  fix what the error names, then retry it:\n    yolo host --update -- othercli\n",
-		"Start anyway:\n  YOLO_USE_INSTALLED=othercli yolo host -- sometool    run the installed 1.0.0\n",
+		"Start anyway:\n  run the installed 1.0.0:\n  YOLO_USE_INSTALLED=othercli yolo host -- sometool\n",
 		"yolo host: refusing to launch: a newer version of a program could not be installed\n",
 	} {
 		if !strings.Contains(errw.String(), want) {

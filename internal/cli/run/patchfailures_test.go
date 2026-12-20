@@ -69,7 +69,7 @@ func TestAPatchFailureWithABuildToRunRefusesTheLaunch(t *testing.T) {
 			"ERROR: fork forkpack/tool: patch series does not apply to upstream v1.2.0 (c5c0f6bd)\n",
 			"  Patch: 0001-ten.patch\n  Conflict: f.txt\n\nRepair:\n",
 			"    git rebase " + pfCommit + "\n",
-			"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo    run v1.1.0 (0a1b2c3d) + 1 patch\n",
+			"\nStart anyway:\n  run v1.1.0 (0a1b2c3d) + 1 patch:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo\n",
 		} {
 			if !strings.Contains(printed, w) {
 				t.Errorf("args %q: the launch lacks %q:\n%s", args, w, printed)
@@ -111,8 +111,8 @@ func TestAFailedNewerBuildRefusesTheLaunch(t *testing.T) {
 		"ERROR: fork forkpack/tool: the build failed at upstream v1.2.0 (c5c0f6bd)\n",
 		"  Build: the capture jail exited 2\n\nRepair:\n",
 		"    yolo capture tool\n",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo    run v1.1.0 (0a1b2c3d) + 1 patch\n",
-		"  YOLO_USE_CACHED_GOOD=forkpack/tool yolo         run the last good build",
+		"\nStart anyway:\n  run v1.1.0 (0a1b2c3d) + 1 patch:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo\n",
+		"  run the last good build:\n  YOLO_USE_CACHED_GOOD=forkpack/tool yolo",
 	} {
 		if !strings.Contains(printed, w) {
 			t.Errorf("the launch lacks %q:\n%s", w, printed)
@@ -185,7 +185,7 @@ func TestAPatchFailureWithOnlyAnOlderGoodBuildOffersCachedGood(t *testing.T) {
 	if argv != nil {
 		t.Fatalf("a launch with no build of its series started its jail:\n%s", printed)
 	}
-	if !strings.Contains(printed, "\nStart anyway:\n  YOLO_USE_CACHED_GOOD=forkpack/tool yolo    run the older build v1.0.0 (99aa88bb) + 1 patch\n") ||
+	if !strings.Contains(printed, "\nStart anyway:\n  run the older build v1.0.0 (99aa88bb) + 1 patch:\n  YOLO_USE_CACHED_GOOD=forkpack/tool yolo\n") ||
 		strings.Contains(printed, "YOLO_ALLOW_PATCH_FAILURES=") {
 		t.Errorf("the block does not offer cached-good recovery alone:\n%s", printed)
 	}

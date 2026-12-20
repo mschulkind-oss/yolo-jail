@@ -82,8 +82,9 @@ func (o *Options) imageLoadOptions(cfg *jsonx.OrderedMap, rt, repoRoot string, s
 	}
 	remedy := nixdiag.LinuxBuilderRemedy()
 	opts := image.AutoLoadOptions{
-		Runtime:  rt,
-		RepoRoot: repoRoot,
+		Invocation: o.retryInvocation(),
+		Runtime:    rt,
+		RepoRoot:   repoRoot,
 		// The call site that makes the image load's phases individually visible.
 		// nil on a non-timing launch, where every span is a no-op.
 		Perf: o.Perf,

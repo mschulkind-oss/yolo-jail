@@ -1687,3 +1687,6 @@ func WorkspaceAccessDir(workspace string) string {
 func WorkspaceAccessSnapshotPath(workspace, launchID string) string {
 	return filepath.Join(WorkspaceAccessDir(workspace), launchID+".json")
 }
+
+// LaunchInvocationEnv carries a shell-quoted host invocation for display in refusal hints only.
+const LaunchInvocationEnv = "YOLO_LAUNCH_INVOCATION"

@@ -60,7 +60,7 @@ func TestHostFloorRefusesThePreparedGenerationPastAFailedNewerPreparation(t *tes
 		"ERROR: probe 1.0.0 → 2.0.0: preparing the newer version failed\n",
 		"synthetic install of the candidate failed",
 		"Repair:\n  fix what the error names, then retry it:\n    yolo host --update -- probe\n",
-		"Start anyway:\n  YOLO_USE_INSTALLED=probe yolo host -- probe    run the prepared 1.0.0\n",
+		"Start anyway:\n  run the prepared 1.0.0:\n  YOLO_USE_INSTALLED=probe yolo host -- probe\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, out)

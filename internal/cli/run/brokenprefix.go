@@ -73,7 +73,7 @@ func (o *Options) diagnoseBrokenPrefix(rt, cname string, rc int) string {
 		// at one would put a confident explanation on top of an unrelated error.
 		return ""
 	}
-	return brokenPrefixMessage(src, o.pathExists(filepath.Join(src, "yolo-entrypoint")))
+	return strings.ReplaceAll(brokenPrefixMessage(src, o.pathExists(filepath.Join(src, "yolo-entrypoint"))), "<rerun the same yolo command>", o.retryInvocation())
 }
 
 // brokenPrefixMessage is the pure text, split out so the two host verdicts are
@@ -105,7 +105,8 @@ func brokenPrefixMessage(src string, hostHasEntrypoint bool) string {
 	}
 	b.WriteString("\n[dim]A running container's mounts cannot be repaired from outside it. " +
 		"Restart the jail:[/dim]\n" +
-		"[dim]  yolo stop      # from this workspace, finishing its running sessions[/dim]\n" +
+		"[dim]From this workspace, finish its running sessions:[/dim]\n" +
+		"[dim]  yolo stop[/dim]\n" +
 		"[dim]  <rerun the same yolo command>[/dim]\n" +
 		"[dim]Any session still live inside the jail keeps working; only new entries fail.[/dim]")
 	return b.String()

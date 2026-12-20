@@ -131,7 +131,7 @@ func TestOrdinaryNewerFailureRefusesTheLaunchWithTheRecoveryBlock(t *testing.T) 
 		"    yolo\n" +
 		"\n" +
 		"Start anyway:\n" +
-		"  YOLO_USE_INSTALLED=probe yolo    run the prepared 1.0.0\n"
+		"  run the prepared 1.0.0:\n  YOLO_USE_INSTALLED=probe yolo\n"
 	if text := refusal.Render(false); text != want {
 		t.Fatalf("refusal block:\n%s\nwant:\n%s", text, want)
 	}

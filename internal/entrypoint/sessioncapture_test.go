@@ -348,3 +348,30 @@ func TestManySessionStraysAreSummarizedAndNamePrune(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionHomeStrayWarningGroupsSharedReasonsAndKeepsDistinctOnes(t *testing.T) {
+	home, shared := t.TempDir(), t.TempDir()
+	for _, name := range []string{"a.json", "b.json"} {
+		writeTestFile(t, filepath.Join(home, name), "x")
+	}
+	for _, dir := range []string{filepath.Join(home, "collision"), filepath.Join(shared, "collision")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	e := NewEnv(nil)
+	e.Stderr = &out
+	noteSessionHomeStrays(e, []sessionCaptureHome{{home: home, decl: sessionDecl{shared: shared}}})
+	text := out.String()
+	for _, reason := range []string{"a file may be a rendered file the program renamed", "the shared directory already holds that name"} {
+		if strings.Count(text, reason) != 1 {
+			t.Errorf("reason %q must appear once: %s", reason, text)
+		}
+	}
+	for _, want := range []string{"session homes hold 3 entries", "a.json, " + filepath.Join(home, "b.json"), "collision", "yolo prune --session-strays", "yolo prune --apply --session-strays"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q: %s", want, text)
+		}
+	}
+}

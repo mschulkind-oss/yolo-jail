@@ -130,7 +130,9 @@ func (o *Options) scriptColor() bool { return !tty.NoColor(o.Getenv) }
 // first session. The launch calls THIS, never buildProvisionStage directly —
 // TestTheLaunchBuildsItsCommandsThroughTheColorDecision pins that, so the color decision
 // cannot be dropped at the call site while the function below stays green.
-func (o *Options) provisionStage() string { return buildProvisionStage(o.scriptColor()) }
+func (o *Options) provisionStage() string {
+	return buildProvisionStage(o.scriptColor(), o.Workspace)
+}
 
 // sessionCmd is buildSessionCmd with this launch's two decisions made: the timing report
 // (timingReporting, the PRINT gate) and the script's color. It is the first session's command
@@ -165,7 +167,10 @@ func executingBanner(targetCmd string, color bool) string {
 // container's own command, and the bytes did not change when it moved: the stage and
 // buildSessionCmd's command, joined by "; ", are exactly that old command
 // (TestFirstSessionBytesAreTheGolden).
-func buildProvisionStage(color bool) string {
+func buildProvisionStage(color bool, workspace ...string) string {
+	if len(workspace) > 0 && workspace[0] != "" {
+		return provisioningLine(color) + provision.ScriptWithDisplayLog(startupLog, provision.StartupLog(workspace[0]), setupScript(color), color)
+	}
 	return provisioningLine(color) + provisionScript(color)
 }
 

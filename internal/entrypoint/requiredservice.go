@@ -133,7 +133,7 @@ func startJailDaemons(b *bootRun) {
 		e.warn(requiredServiceOverrideNotice(who, req))
 		return
 	}
-	e.warn(requiredServiceRefusal(who, req))
+	e.warn(requiredServiceRefusal(who, req, launchInvocation(e)))
 	e.refuseService(who+" did not start: "+req.cause, true)
 }
 
@@ -201,13 +201,17 @@ func capitalized(s string) string {
 // requiredServiceRefusal is the verdict, printed where the wait ended. Like the witness's
 // (unusableServicesMessage) it MUST name the hatch: the shell a user would fix the daemon
 // from is in the jail that just refused to start.
-func requiredServiceRefusal(who string, r *requiredServiceError) string {
+func requiredServiceRefusal(who string, r *requiredServiceError, invocation ...string) string {
+	command := "yolo"
+	if len(invocation) > 0 {
+		command = invocation[0]
+	}
 	it := pronoun(r.names)
 	return "Error: the " + who + " did not start inside the jail, so yolo did not start the jail.\n" +
 		"  Why: " + r.cause + "\n" +
 		"  " + capitalized(r.logs) + "\n" +
 		"  If you only need a shell, to fix this from inside or because you can do without " + it + ", launch anyway:\n" +
-		"      " + paths.AllowUnreachableServicesEnv + "=1 <your yolo command>"
+		"      " + paths.AllowUnreachableServicesEnv + "=1 " + command
 }
 
 // requiredServiceOverrideNotice is the hatch being honoured. It says what it let through and

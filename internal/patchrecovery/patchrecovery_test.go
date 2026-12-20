@@ -176,9 +176,9 @@ func TestSectionGolden(t *testing.T) {
 	want := strings.Join([]string{
 		"",
 		"Start anyway:",
-		"  YOLO_ALLOW_PATCH_FAILURES=pi-fork/pi yolo    run v1.1.0 + 2 patches",
-		"  YOLO_ALLOW_OLDER_UPSTREAM=pi-fork/pi yolo    build on an older release",
-		"  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo           start without it",
+		"  run v1.1.0 + 2 patches:\n  YOLO_ALLOW_PATCH_FAILURES=pi-fork/pi yolo",
+		"  build on an older release:\n  YOLO_ALLOW_OLDER_UPSTREAM=pi-fork/pi yolo",
+		"  start without it:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo",
 		"",
 	}, "\n")
 	if got := Section(StartAnyway, hatches, false); got != want {

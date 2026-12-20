@@ -1470,7 +1470,7 @@ func TestReachabilityRecordLandsAfterTheFindingsItSummarises(t *testing.T) {
 		t.Fatalf("no summary recorded:\n%s", out)
 	}
 	// The explanation is the last thing the witness says about a broken service.
-	explain := strings.LastIndex(out, "<your yolo command>")
+	explain := strings.LastIndex(out, paths.AllowUnreachableServicesEnv+"=1 yolo")
 	if explain < 0 {
 		t.Fatalf("no explanation emitted for a broken service:\n%s", out)
 	}

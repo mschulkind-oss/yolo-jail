@@ -1141,3 +1141,15 @@ esac
 	}
 	return console.String()
 }
+
+func TestBootstrapEnvCarriesDisplayInvocation(t *testing.T) {
+	sandbox := jsonx.NewOrderedMap()
+	invocation := "custom-yolo -p 'a profile' -- tool"
+	sandbox.Set(paths.LaunchInvocationEnv, invocation)
+	cfg := jsonx.NewOrderedMap()
+	env := buildBootstrapEnv(t.TempDir(), cfg, jsonx.NewOrderedMap(), sandbox,
+		"", "", "", "", HostContext{}, t.TempDir(), t.TempDir(), nil, nil, config.MergeMiseTools(cfg))
+	if got, ok := env.Get(paths.LaunchInvocationEnv); !ok || got != invocation {
+		t.Fatalf("bootstrap hint = %v, present=%v", got, ok)
+	}
+}

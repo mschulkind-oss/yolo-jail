@@ -203,7 +203,8 @@ func homeStrays(h sessionCaptureHome) []string {
 // directory already holds, or something nested inside a rendered directory. The ones it can move
 // are reported when they move (retireSessionHomes), so no entry is named twice.
 func noteSessionHomeStrays(e *Env, homes []sessionCaptureHome) {
-	kept := map[string][]string{}
+	type stray struct{ path, reason string }
+	kept := map[string][]stray{}
 	for _, h := range homes {
 		if h.shared {
 			continue
@@ -217,7 +218,7 @@ func noteSessionHomeStrays(e *Env, homes []sessionCaptureHome) {
 			if why == "" {
 				continue // yolo moves this one into the shared directory when the home is retired
 			}
-			kept[spec.Shared] = append(kept[spec.Shared], filepath.Join(h.home, name)+" ("+why+")")
+			kept[spec.Shared] = append(kept[spec.Shared], stray{filepath.Join(h.home, name), why})
 		}
 	}
 	shared := make([]string, 0, len(kept))
@@ -228,18 +229,30 @@ func noteSessionHomeStrays(e *Env, homes []sessionCaptureHome) {
 	const maxStraysShown = 3
 	for _, dir := range shared {
 		names := kept[dir]
-		sort.Strings(names)
+		sort.Slice(names, func(i, j int) bool { return names[i].path < names[j].path })
 		shown := names
 		extra := ""
 		if len(names) > maxStraysShown {
 			shown = names[:maxStraysShown]
 			extra = fmt.Sprintf(" (+%d more)", len(names)-maxStraysShown)
 		}
+		var reasons []string
+		groups := map[string][]string{}
+		for _, entry := range shown {
+			if _, ok := groups[entry.reason]; !ok {
+				reasons = append(reasons, entry.reason)
+			}
+			groups[entry.reason] = append(groups[entry.reason], entry.path)
+		}
+		var descriptions []string
+		for _, reason := range reasons {
+			descriptions = append(descriptions, strings.Join(groups[reason], ", ")+" ("+reason+")")
+		}
 		pronoun := plural(len(names), "it is", "they are")
 		e.warn(fmt.Sprintf("Warning: session homes hold %d entr%s yolo neither linked nor rendered and "+
 			"cannot move into %s, so %s kept where %s: %s%s. "+
 			"Run 'yolo prune --session-strays' to preview or 'yolo prune --apply --session-strays' to remove stale session homes.",
-			len(names), plural(len(names), "y", "ies"), dir, pronoun, pronoun, strings.Join(shown, ", "), extra))
+			len(names), plural(len(names), "y", "ies"), dir, pronoun, pronoun, strings.Join(descriptions, "; "), extra))
 	}
 }
 

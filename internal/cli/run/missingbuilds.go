@@ -205,7 +205,7 @@ func (o *Options) refuseMissingBuilds(rt string) bool {
 		out.print("  [bold cyan]" + richtext.Escape("yolo capture "+m.capture) + "[/bold cyan]")
 	}
 	_, _ = out.rt.W.Write([]byte(patchrecovery.Section(patchrecovery.StartAnyway,
-		o.withContainerBackends(rt, missingRecovery(needed)), out.rt.Color)))
+		o.retryHatches(o.withContainerBackends(rt, missingRecovery(needed))), out.rt.Color)))
 	return true
 }
 

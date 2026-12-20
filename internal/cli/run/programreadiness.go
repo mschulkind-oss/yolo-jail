@@ -30,6 +30,9 @@ import (
 // host for a program yolo installs.
 func (o *Options) programReadinessArgs() []string {
 	var out []string
+	if o.Invocation != nil {
+		out = append(out, "-e", paths.LaunchInvocationEnv+"="+o.retryInvocation())
+	}
 	if o.Update {
 		out = append(out, "-e", paths.LaunchUpdateEnv+"=1")
 	}

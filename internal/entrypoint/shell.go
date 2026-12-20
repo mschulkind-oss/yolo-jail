@@ -386,6 +386,7 @@ func BootstrapScript(e *Env) string {
 		"__YOLO_LAUNCH_UPDATE__", boolFlag(e.Getenv(paths.LaunchUpdateEnv) == "1"),
 		"__YOLO_ALLOW_MISSING_PROGRAMS__", shquote.Quote(allowMissingPrograms(e)),
 		"__YOLO_ALLOW_MISSING_ENV__", paths.AllowMissingProgramsEnv,
+		"__YOLO_MISSING_RETRY__", shquote.Quote("          "+paths.AllowMissingProgramsEnv+"=1 "+launchInvocation(e)),
 		// The one status the stage's wrapper passes through as a refusal. Spelled by
 		// provision, the package that tests for it, and never here.
 		"__YOLO_REFUSED_STATUS__", strconv.Itoa(provision.RefusedStatus),
@@ -546,6 +547,8 @@ __YOLO_NODE_FLOOR_CHECKS__
 _YOLO_ALLOW_MISSING_PROGRAMS=__YOLO_ALLOW_MISSING_PROGRAMS__
 _yolo_ready_failed=""
 _yolo_ready_refused=""
+_yolo_ready_install_failed=""
+_yolo_ready_host_failed=""
 # The words by which a line of an install's output says what failed and why, and, weaker, the
 # ones by which it only names an error.
 _yolo_ready_why='[Ff]ail|FAIL|reason:|not available|[Rr]efus|[Dd]enied|[Cc]annot|[Cc]ould not'
@@ -585,7 +588,7 @@ _yolo_ready_error() {
 # QUIET and writes only files: its output to $dir/SLOT.out and its failure summary to
 # $dir/SLOT.fail, which the parent replays in declaration order (_yolo_ready_replay).
 _yolo_ready() {
-    local _bin="$1" _who="$2" _update="${3:-0}" _slot="${4:-}" _out _rc=0 _err="" _line _f="" _t0
+    local _bin="$1" _who="$2" _update="${3:-0}" _host="${4:-0}" _slot="${5:-}" _out _rc=0 _err="" _line _f="" _t0
     _yolo_now_ms; _t0=$_NOW_MS
     _yolo_phase_perf readiness "$_bin" start foreground 0 pending
     if [ -n "$_slot" ] && [ -n "${_yolo_ready_dir:-}" ]; then
@@ -612,6 +615,11 @@ _yolo_ready() {
         _err=$(_yolo_ready_error "$_out")
         if [ -z "$_slot" ]; then rm -f "$_out"; fi
     fi
+    if [ "$_host" = 1 ]; then
+        if [ -n "$_slot" ]; then touch "$_yolo_ready_dir/$_slot.host"; else _yolo_ready_host_failed=1; fi
+    else
+        if [ -n "$_slot" ]; then touch "$_yolo_ready_dir/$_slot.install"; else _yolo_ready_install_failed=1; fi
+    fi
     _f="      $_who: its install exited $_rc"$'\n'
     if [ -n "$_err" ]; then
         while IFS= read -r _line; do
@@ -632,6 +640,8 @@ YOLO_READY_EOF
 _yolo_ready_replay() {
     local _d="$1" _i=0 _n="$2"
     while [ "$_i" -lt "$_n" ]; do
+        if [ -f "$_d/$_i.host" ]; then _yolo_ready_host_failed=1; fi
+        if [ -f "$_d/$_i.install" ]; then _yolo_ready_install_failed=1; fi
         if [ -f "$_d/$_i.out" ]; then cat "$_d/$_i.out" >&2; fi
         if [ -f "$_d/$_i.fail" ]; then _yolo_ready_failed="${_yolo_ready_failed}$(cat "$_d/$_i.fail"; printf x)"; _yolo_ready_failed="${_yolo_ready_failed%x}"; fi
         _i=$((_i + 1))
@@ -643,17 +653,31 @@ if [ -n "$_yolo_ready_failed" ]; then
     if [ "$_YOLO_ALLOW_MISSING_PROGRAMS" = 1 ] && [ "__YOLO_LAUNCH_UPDATE__" != 1 ]; then
         echo "  ⚠ __YOLO_ALLOW_MISSING_ENV__ is set, so this jail starts without these programs:" >&2
         printf '%s' "$_yolo_ready_failed" >&2
-        echo "    Each one installs the first time you run it. Its install output is above." >&2
+        if [ -n "$_yolo_ready_host_failed" ]; then
+            echo "    Host-built programs need a successful build on the host; see each program's retry command above." >&2
+        fi
+        if [ -n "$_yolo_ready_install_failed" ]; then
+            echo "    Each program whose in-jail install failed installs the first time you run it. Its install output is above." >&2
+        fi
     else
         # REFUSAL, not a warning: a jail started without a program its own config selected is
         # not the environment that config promised.
         echo "yolo: yolo did not start this jail, because it could not install a program a pack you selected needs." >&2
         printf '%s' "$_yolo_ready_failed" >&2
-        echo "      The full install output is above. Fix what it names (installs need the network), then launch again." >&2
+        if [ -n "$_yolo_ready_host_failed" ]; then
+            echo "      Repair the failed host build using each program's retry command and host build log above, then launch again." >&2
+        fi
+        if [ -n "$_yolo_ready_install_failed" ]; then
+            echo "      The full in-jail install output is above. Fix what it names (installs need the network), then launch again." >&2
+        fi
         echo "      Or stop using the pack, naming the one above:" >&2
         echo "          yolo pack remove <pack>" >&2
-        echo "      Or start the jail without the program, which then installs the first time you run it:" >&2
-        echo "          __YOLO_ALLOW_MISSING_ENV__=1 yolo <your command>" >&2
+        if [ -n "$_yolo_ready_host_failed" ]; then
+            echo "      Or start the jail without these programs:" >&2
+        else
+            echo "      Or start the jail without the program, which then installs the first time you run it:" >&2
+        fi
+        printf '%s\n' __YOLO_MISSING_RETRY__ >&2
         if [ "__YOLO_LAUNCH_UPDATE__" = 1 ]; then
             echo "      An explicit update cannot use a missing-program bypass: repair and retry --update," >&2
             echo "      or launch without --update." >&2

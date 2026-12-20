@@ -219,9 +219,9 @@ func TestAMacosUserLaunchRefusesAPatchedForkWithNoBuild(t *testing.T) {
 		// PF-D97: the container backends, which build it for linux, before starting without it, in
 		// the hatch list's own one-column format (patchrecovery.Lines).
 		"\nStart anyway:\n" +
-			"  YOLO_SETUP=apple-container-self yolo    launch on Apple Container\n" +
-			"  YOLO_SETUP=podman-self yolo             launch on podman\n" +
-			"  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo      start without it\n"} {
+			"  launch on Apple Container:\n  YOLO_SETUP=apple-container-self yolo\n" +
+			"  launch on podman:\n  YOLO_SETUP=podman-self yolo\n" +
+			"  start without it:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo\n"} {
 		if !strings.Contains(r.out, w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, r.out)
 		}
@@ -249,9 +249,9 @@ func TestAMacosUserPatchFailureWithNoBuildNamesTheContainerBackends(t *testing.T
 		t.Fatalf("Run() = %d, backend ran %v: a patch failure with no build did not refuse:\n%s", r.rc, r.ran, r.out)
 	}
 	for _, w := range []string{"ERROR: fork forkpack/tool: patch series does not apply",
-		"  YOLO_SETUP=apple-container-self yolo    launch on Apple Container\n" +
-			"  YOLO_SETUP=podman-self yolo             launch on podman\n" +
-			"  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo      start without it\n"} {
+		"  launch on Apple Container:\n  YOLO_SETUP=apple-container-self yolo\n" +
+			"  launch on podman:\n  YOLO_SETUP=podman-self yolo\n" +
+			"  start without it:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo\n"} {
 		if !strings.Contains(r.out, w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, r.out)
 		}

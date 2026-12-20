@@ -1031,7 +1031,7 @@ func genFailuresError(e *Env) error {
 	}
 	var sections []string
 	if len(svcs) > 0 {
-		sections = append(sections, serviceRefusalsSection(svcs, len(fails) == 0))
+		sections = append(sections, serviceRefusalsSection(svcs, len(fails) == 0, launchInvocation(e)))
 	}
 	if len(fails) > 0 {
 		head := "1 start-up step failed:"
@@ -1057,14 +1057,18 @@ func genFailuresError(e *Env) error {
 		}
 	} else if len(fails) > 0 {
 		msg += "\nFix what each error names, then launch again. To look inside the failed jail first, launch with " +
-			paths.HoldOnRefusalEnv + "=1."
+			paths.HoldOnRefusalEnv + "=1:\n      " + paths.HoldOnRefusalEnv + "=1 " + launchInvocation(e)
 	}
 	return fmt.Errorf("%s%s%s", msg, aclHint(e, fails), stopped)
 }
 
 // serviceRefusalsSection is genFailuresError's service heading and its list. alone says
 // no config generator failed, which is half of whether the hatch line is offered.
-func serviceRefusalsSection(svcs []serviceRefusal, alone bool) string {
+func serviceRefusalsSection(svcs []serviceRefusal, alone bool, invocation ...string) string {
+	command := "yolo"
+	if len(invocation) > 0 {
+		command = invocation[0]
+	}
 	head := "the jail cannot use a service it needs:"
 	if len(svcs) > 1 {
 		head = "the jail cannot use services it needs:"
@@ -1078,7 +1082,7 @@ func serviceRefusalsSection(svcs []serviceRefusal, alone bool) string {
 	}
 	if hatchable {
 		b.WriteString("\n  If you only need a shell, or this jail can do without what is listed, launch " +
-			"anyway:\n      " + paths.AllowUnreachableServicesEnv + "=1 <your yolo command>")
+			"anyway:\n      " + paths.AllowUnreachableServicesEnv + "=1 " + command)
 	}
 	return b.String()
 }

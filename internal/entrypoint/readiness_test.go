@@ -202,7 +202,7 @@ func TestReadinessRefusesAProgramItCannotInstallOfflineIncluded(t *testing.T) {
 		"the program": "program " + readyBin + " (pack " + readyPack + ")",
 		"the error":   "getaddrinfo ENOTFOUND registry.npmjs.org",
 		"the status":  "its install exited 1",
-		"the hatch":   paths.AllowMissingProgramsEnv + "=1 yolo <your command>",
+		"the hatch":   paths.AllowMissingProgramsEnv + "=1 yolo",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not name %s (%q):\n%s", what, want, out)
@@ -801,5 +801,62 @@ func TestResolveIncomingLayoutPathLinksBelowHome(t *testing.T) {
 	}
 	if _, err := resolveIncomingLayoutPath(home, final, sidecar); err == nil {
 		t.Fatal("a final account-home link was accepted outside workspace-home mode")
+	}
+}
+
+func TestReadinessHostBuildFailuresDoNotPromiseAnInJailInstall(t *testing.T) {
+	for _, mixed := range []bool{false, true} {
+		for _, allow := range []bool{false, true} {
+			t.Run(fmt.Sprintf("mixed=%v/allow=%v", mixed, allow), func(t *testing.T) {
+				root := forkPackTree(t)
+				if mixed {
+					writeTestFile(t, filepath.Join(root, readyPack, "pack.json"), readyManifest)
+				}
+				invocation := shquote.Join([]string{"my-yolo", "-p", "profile with spaces", "--", "bash", "-lc", "echo '$HOME'; echo \"hi\""})
+				vars := map[string]string{"YOLO_PACK_ROOT": root, ForkBuildsEnv: `{"pi":{"reason":"pack pi-matt's build failed on the host — its log: /host/build.log — retry: yolo pack build pi-matt on the host"}}`, paths.LaunchInvocationEnv: invocation}
+				if allow {
+					vars[paths.AllowMissingProgramsEnv] = "1"
+				}
+				h := newReadyHome(t, nil, vars)
+				rc, out, _ := h.run(t, "FAKE_NPM_OFFLINE=1")
+				wantRC := provision.RefusedStatus
+				if allow {
+					wantRC = 0
+				}
+				if rc != wantRC {
+					t.Fatalf("rc=%d want %d: %s", rc, wantRC, out)
+				}
+				for _, forbidden := range []string{"The full install output is above", "without the program, which then installs", "Each one installs the first time"} {
+					if strings.Contains(out, forbidden) {
+						t.Errorf("host build refusal promises %q: %s", forbidden, out)
+					}
+				}
+				if !strings.Contains(out, "/host/build.log") || !strings.Contains(out, "yolo pack build pi-matt") {
+					t.Errorf("host repair detail lost: %s", out)
+				}
+				if !allow && strings.Contains(out, "installs need the network") != mixed {
+					t.Errorf("network hint must apply only to failed in-jail installs: %s", out)
+				}
+				if !allow && !strings.Contains(out, "\n          "+paths.AllowMissingProgramsEnv+"=1 "+invocation+"\n") {
+					t.Errorf("missing exact copyable retry: %s", out)
+				}
+			})
+		}
+	}
+}
+
+func TestServiceRefusalsUseTheHostInvocation(t *testing.T) {
+	invocation := shquote.Join([]string{"custom-yolo", "--", "bash", "-c", "echo 'a b'"})
+	e := NewEnv(map[string]string{paths.LaunchInvocationEnv: invocation})
+	var out bytes.Buffer
+	e.Stderr = &out
+	reportUnusableServices(e, dispositionRequested, []string{"fixture"})
+	want := paths.AllowUnreachableServicesEnv + "=1 " + invocation
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("reachability retry lost invocation: %s", &out)
+	}
+	e.refuseService("fixture failed", true)
+	if err := genFailuresError(e); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("boot refusal lost invocation: %v", err)
 	}
 }

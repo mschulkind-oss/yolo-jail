@@ -51,7 +51,7 @@ func TestTheMissingBuildRefusalGolden(t *testing.T) {
 		"  yolo capture treepack/tree-ext\n" +
 		"\n" +
 		"Start anyway:\n" +
-		"  YOLO_SKIP_EXTENSIONS=treepack/tree-ext yolo    start agentpack without it\n"
+		"  start agentpack without it:\n  YOLO_SKIP_EXTENSIONS=treepack/tree-ext yolo\n"
 	if !strings.HasSuffix(printed, want) {
 		t.Errorf("the refusal is not the golden text, ending the launch's output.\ngot:\n%s\nwant suffix:\n%s", printed, want)
 	}
@@ -99,8 +99,8 @@ func TestTheMissingBuildRefusalPrintsTheAdvancesRecovery(t *testing.T) {
 		}
 	})
 	want := "\nStart anyway:\n" +
-		"  YOLO_ALLOW_OLDER_UPSTREAM=treepack/tree-ext yolo    build on an older release\n" +
-		"  YOLO_SKIP_PATCHES=treepack/tree-ext yolo            run upstream without the patches\n"
+		"  build on an older release:\n  YOLO_ALLOW_OLDER_UPSTREAM=treepack/tree-ext yolo\n" +
+		"  run upstream without the patches:\n  YOLO_SKIP_PATCHES=treepack/tree-ext yolo\n"
 	if !strings.HasSuffix(printed, want) || strings.Contains(printed, patchrecovery.SkipExtensionsEnv+"=") {
 		t.Errorf("the refusal does not list the advance's hatches alone, in order:\n%s", printed)
 	}
@@ -136,8 +136,8 @@ func TestAPatchFailurePrintsTheAdvancesRecovery(t *testing.T) {
 		}
 	})
 	want := "\nStart anyway:\n" +
-		"  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo    run v1.1.0 + 1 patch\n" +
-		"  YOLO_SKIP_PATCHES=forkpack/tool yolo            run upstream without the patches\n"
+		"  run v1.1.0 + 1 patch:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo\n" +
+		"  run upstream without the patches:\n  YOLO_SKIP_PATCHES=forkpack/tool yolo\n"
 	if !strings.Contains(printed, want) {
 		t.Errorf("the block does not print the advance's hatches as is:\n%s", printed)
 	}

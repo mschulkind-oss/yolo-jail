@@ -140,6 +140,10 @@ func (o *Options) refusePatchFailures(rt string) bool {
 		// refuseMissingBuilds' warning line says.
 		startsWithout := f.runs == "" && !f.unneeded && o.Getenv(paths.AllowMissingProgramsEnv) != ""
 		b := f.bypass
+		b.Command = o.retryInvocation()
+		if b.Hatches != nil {
+			b.Hatches = o.retryHatches(b.Hatches)
+		}
 		if continuing || startsWithout {
 			// The hatch is already set: no list, one line instead.
 			b = packsrc.PatchBypass{}

@@ -122,7 +122,7 @@ func TestAMissingPatchedForkRefusesTheLaunch(t *testing.T) {
 		"\n  fork forkpack/tool: upstream v1.1.0 does not take fork forkpack/tool's patch series\n",
 		"\n  Rebase: yolo pack series check\n",
 		"\n\nRetry:\n  yolo capture tool\n",
-		"\n\nStart anyway:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo    start without it\n",
+		"\n\nStart anyway:\n  start without it:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo\n",
 	} {
 		if !strings.Contains(printed, w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, printed)
@@ -154,7 +154,7 @@ func TestAMissingForksPatchFailureNamesItsOwnBypass(t *testing.T) {
 	}
 	for _, w := range []string{
 		"ERROR: fork forkpack/tool: patch series does not apply to upstream v1.2.0 (c5c0f6bd)\n",
-		"\nStart anyway:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo    start without it\n",
+		"\nStart anyway:\n  start without it:\n  YOLO_ALLOW_MISSING_PROGRAMS=1 yolo\n",
 	} {
 		if !strings.Contains(printed, w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, printed)

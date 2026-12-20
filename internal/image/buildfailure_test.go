@@ -116,3 +116,11 @@ func TestRemedyEchoesTail(t *testing.T) {
 		t.Error("the last-10 join must count as an echo")
 	}
 }
+
+func TestBuildFailureReportUsesTheLaunchInvocation(t *testing.T) {
+	invocation := "custom-yolo -p 'a profile' -- bash -lc 'echo hi'"
+	report := buildFailureReport("failed", "", nil, false, invocation)
+	if !strings.Contains(report, "\n      "+StaleImageEnv+"=1 "+invocation+"\n") {
+		t.Fatalf("missing copyable invocation: %s", report)
+	}
+}

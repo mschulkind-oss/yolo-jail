@@ -295,6 +295,11 @@ func StageBypassingShims(steps, bootstrap []string) string {
 // wire a writer, and whoever does not should delete the clause (the container's golden
 // moves with it).
 func Script(logPath, setup string, color bool) string {
+	return ScriptWithDisplayLog(logPath, logPath, setup, color)
+}
+
+// ScriptWithDisplayLog writes inside the jail but names the host-visible log on stderr.
+func ScriptWithDisplayLog(logPath, displayLog, setup string, color bool) string {
 	// Only generated shell opens this in-jail path; the host renderer never does.
 	appendLog := "yolo internal log-append " + shquote.Quote(startupLogWorkspace(logPath)) + " " + StartupLogName
 	refused := strconv.Itoa(RefusedStatus)
@@ -304,27 +309,27 @@ func Script(logPath, setup string, color bool) string {
 	}
 	return "" +
 		`printf "=== yolo provisioning %s ===\n" "$(date "+%Y-%m-%dT%H:%M:%S%z")" ` +
-		"| " + appendLog + " --reset || { " + logFailure(logPath) + "; }; " +
+		"| " + appendLog + " --reset || { " + logFailure(displayLog) + "; }; " +
 		"(export " + PerfLogEnv + "=" + shquote.Quote(filepath.Join(filepath.Dir(logPath), ProvisionPerfLogName)) +
 		"; " + setup + ") 2>&1 | " + appendLog + " --tee >&2; " +
 		`_pstatus=("${PIPESTATUS[@]}"); _prc="${_pstatus[0]}"; _plog="${_pstatus[1]}"; ` +
 		`if [ "$_prc" -ne 0 ]; then ` +
 		`_pmark=0; printf "` + FailedMarker + ` (exit %s)\n" "$_prc" | ` + appendLog + ` || _pmark=1; ` +
 		`if [ "$_prc" -eq ` + refused + ` ]; then ` +
-		`printf "` + red + `✗ Provisioning refused the launch (exit %s): the reason is above — log: ` +
-		dquoteEscape(logPath) + reset + `\n" "$_prc" >&2; ` +
+		`printf "` + red + `✗ Provisioning refused the launch (exit %s): the reason is above — log: %s` +
+		reset + `\n" "$_prc" ` + shquote.Quote(displayLog) + ` >&2; ` +
 		"exit " + strconv.Itoa(StageRefusedStatus) + "; fi; " +
-		`if [ "$_pmark" -ne 0 ]; then ` + logFailure(logPath) + "; fi; " +
+		`if [ "$_pmark" -ne 0 ]; then ` + logFailure(displayLog) + "; fi; " +
 		`if [ "$_plog" -ne 0 ]; then ` + logInterrupted() + "; fi; " +
-		`printf "` + red + `✗ Provisioning failed (exit %s) — log: ` +
-		dquoteEscape(logPath) + reset + `\n" "$_prc" >&2; ` +
+		`printf "` + red + `✗ Provisioning failed (exit %s) — log: %s` +
+		reset + `\n" "$_prc" ` + shquote.Quote(displayLog) + ` >&2; ` +
 		`if [ -t 0 ] && [ "${YOLO_PROVISION_PROMPT:-1}" != "0" ]; then ` +
 		`printf "Provisioning failed — continue anyway? [Y/n] " >&2; ` +
 		`read -r _ans; case "$_ans" in [nN]*) exit ` + strconv.Itoa(StageAbortedStatus) + ";; esac; " +
 		"fi; fi; " +
 		`if [ "$_plog" -ne 0 ]; then ` +
 		`if printf "PROVISIONING INTERRUPTED (writer exit %s)\n" "$_plog" | ` + appendLog + `; then ` +
-		logInterrupted() + `; else ` + logFailure(logPath) + `; fi; fi`
+		logInterrupted() + `; else ` + logFailure(displayLog) + `; fi; fi`
 }
 
 // logInterrupted reports that provisioning was interrupted while the log remained writable,

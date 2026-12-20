@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
@@ -58,7 +59,7 @@ func (o *Options) refuseOnSourceSkew(repoRoot string) bool {
 			"`mkdir /home/agent/.yolo: read-only file system`).\n\n" +
 			"[bold]Fix:[/bold]  " + fix + "\n\n" +
 			ifRan +
-			"To launch anyway and own the mismatch: [bold]" + AllowSourceSkewEnv + "=1[/bold]")
+			"To launch anyway and own the mismatch: [bold]" + AllowSourceSkewEnv + "=1 " + richtext.Escape(o.retryInvocation()) + "[/bold]")
 	return true
 }
 

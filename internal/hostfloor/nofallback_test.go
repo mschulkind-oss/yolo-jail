@@ -65,7 +65,7 @@ func TestAFailedUpdateRefusalNamesTheVersionsTheRepairAndTheHatch(t *testing.T) 
 		"    yolo host --update -- opencode\n" +
 		"\n" +
 		"Start anyway:\n" +
-		"  YOLO_USE_INSTALLED=opencode yolo host -- opencode    run the installed 1.0.0\n"
+		"  run the installed 1.0.0:\n  YOLO_USE_INSTALLED=opencode yolo host -- opencode\n"
 	if block != want {
 		t.Errorf("the refusal block is\n%s\nwant\n%s", block, want)
 	}

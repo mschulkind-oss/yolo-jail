@@ -29,8 +29,8 @@ func TestPatchFailureBlockGolden(t *testing.T) {
 		want.WriteString("  " + l + "\n")
 	}
 	want.WriteString("\nStart anyway:\n")
-	want.WriteString("  YOLO_ALLOW_PATCH_FAILURES=pi-fork/pi yolo    run v1.1.0 + 2 patches\n")
-	want.WriteString("  YOLO_SKIP_PATCHES=pi-fork/pi yolo            run upstream without the patches\n")
+	want.WriteString("  run v1.1.0 + 2 patches:\n  YOLO_ALLOW_PATCH_FAILURES=pi-fork/pi yolo\n")
+	want.WriteString("  run upstream without the patches:\n  YOLO_SKIP_PATCHES=pi-fork/pi yolo\n")
 	if got := f.Block("fork pi-fork/pi", recipe, bypass); got != want.String() {
 		t.Fatalf("Block =\n%s\nwant\n%s", got, want.String())
 	}
