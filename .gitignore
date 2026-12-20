@@ -32,6 +32,7 @@ build/
 /yolo-journalctl
 /yolo-log
 /yolo-ps
+/yolo-sandbox
 /yolo-serial
 /yolo-telemetry
 /broker-fixture
