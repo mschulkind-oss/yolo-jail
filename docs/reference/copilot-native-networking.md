@@ -18,6 +18,20 @@ summary: "Native Mac controls prove certificate validation via SecTrust and URLS
 
 **Reads with:** [`macos-native-tls.md`](macos-native-tls.md) (mise's rustls fix, the 2026-10-29 Mac evidence, and the remaining open witness [`OQ-MT6`](macos-native-tls.md#OQ-MT6)), [`copilot-keychain-boundary.md`](../research/copilot-keychain-boundary.md) (the 2026-10-30 Mac witness results and deeper securityd analysis), [`macos-native-comparison-runbook.md`](../plans/macos-native-comparison-runbook.md) (commands for remaining native witnesses), [`macos-user-model.md`](../design/macos-user-model.md) (run-as-you vs dedicated-account boundaries), and [`BACKLOG.md`](../plans/BACKLOG.md#account-mode-copilot-tls) (the separate account-mode Copilot TLS follow-up after Slice 12a moved `seatbelt-yolo-account` onto `DenyDefaultProfile`).
 
+**Graduation is complete; there is no graduation work left on this page.** Commit `398af22bf`
+(`docs: graduate copilot-native-networking to a reference`) moved this page here from
+`docs/research/copilot-native-networking.md`, gave it reference frontmatter, rewrote the inbound
+links, and linked it from [`docs/plans/roadmap.md`](../plans/roadmap.md). No superseded source is
+left to retire: `docs/research/copilot-native-networking.md` was moved by that commit, and
+`docs/design/copilot-native-networking.md` never existed. The repository has no
+`docs/tillr/roadmap.md`; the plans roadmap is the only roadmap a graduation updates. The native
+witnesses that remain open stay named on this page in
+[Next native verification](#next-native-verification-not-run-here) and in
+[`OQ-MT6`](macos-native-tls.md#OQ-MT6); closing the graduation does not close them. A later change
+to this page is a re-verification against newer code, which moves `verified` and
+`verified_commit` and names the sections it re-checked, and it is filed as its own item, not as a
+graduation. *(Recorded 2026-12-20 by the design seat, from the tree; the owner may overturn it.)*
+
 ## Answer and boundary
 
 **No: native TLS does not inherently require password access.** `SecTrustCreateWithCertificates` + `SecTrustEvaluateWithError` evaluated a public certificate chain under the unchanged yolo deny and rejected a self-signed chain. URLSession also fetched public HTTPS under that deny; curl and Node worked via their own CA inputs. Those native Mac counterexamples are **not** a Copilot fix. The failing path is the particular legacy SecureTransport `SSLHandshake` API used by Rust `native-tls`: its peer-key/CDSA setup contacts `com.apple.SecurityServer` even though the application asks to verify the *server certificate*, not to fetch an owner password. Seatbelt permits or denies that service by name, not by the caller's certificate-only intent. Client certificate/mTLS and private-key authentication are different operations. There is still **no demonstrated fix for current Copilot CLI native HTTPS under yolo's same-UID, SecurityServer-denied profile**. There are, however, transferable paths worth testing rather than waiting passively for an upstream release: identify the failing client and its verifier; select a *supported* verifier that works with the existing trust source, or build a licensed client with a different TLS feature if the implementation permits it; validate both accepted peers and rejected peers in the actual profile. [Mise has one measured example](macos-native-tls.md#measured-on-the-maintainers-mac-2026-10-23), not a Copilot fix. A separate-account design isolates the owner's keychain by UID but does not make same-UID service access safe. Do not treat an HTTPS proxy as a TLS relocation when the sandboxed client still opens a CONNECT tunnel and verifies the peer itself.
