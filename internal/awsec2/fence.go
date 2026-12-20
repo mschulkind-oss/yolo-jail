@@ -128,6 +128,10 @@ func enforceRunInstances(ctx context.Context, fence config.AWSEC2Fence, args []s
 	if runner == nil {
 		return Result{}, errors.New("host AWS runner unavailable for pre-flight quota check")
 	}
+	args, callerTags, err := takeTagSpecifications(args, fence)
+	if err != nil {
+		return Result{}, err
+	}
 	var (
 		instanceType    string
 		count           = 1
@@ -135,7 +139,6 @@ func enforceRunInstances(ctx context.Context, fence config.AWSEC2Fence, args []s
 		sgIDs           []string
 		iamProfile      string
 		shutdownBehav   string
-		hasTagSpecs     bool
 		blockDeviceVals []string
 	)
 	for i := 0; i < len(args); i++ {
@@ -203,13 +206,6 @@ func enforceRunInstances(ctx context.Context, fence config.AWSEC2Fence, args []s
 			shutdownBehav = v
 		case "block-device-mappings":
 			blockDeviceVals = append(blockDeviceVals, readList()...)
-		case "tag-specifications":
-			hasTagSpecs = true
-			for _, spec := range readList() {
-				if err := checkForbiddenTagKeys(spec, fence.Tags); err != nil {
-					return Result{}, err
-				}
-			}
 		}
 	}
 
@@ -277,21 +273,7 @@ func enforceRunInstances(ctx context.Context, fence config.AWSEC2Fence, args []s
 	// 7. Mandatory ownership tags + ExpiresAt TTL injected on host for both instance and volume.
 	expiresAt := now.UTC().Add(fence.MaxTTL).Format(time.RFC3339)
 	mandatoryTags := buildMandatoryTags(fence.Tags, expiresAt)
-	if hasTagSpecs {
-		// Append host-enforced tag-specifications for instance and volume; AWS merges/applies them,
-		// and we already refused any jail tag-specifications containing ownership keys or ExpiresAt.
-		out = append(out,
-			"--tag-specifications", formatTagSpec("instance", mandatoryTags),
-			formatTagSpec("volume", mandatoryTags),
-		)
-	} else {
-		out = append(out,
-			"--tag-specifications",
-			formatTagSpec("instance", mandatoryTags),
-			formatTagSpec("volume", mandatoryTags),
-		)
-	}
-	return Result{Argv: out}, nil
+	return withMandatoryTagSpecifications(out, callerTags, []string{"instance", "volume"}, mandatoryTags)
 }
 
 func enforceStartInstances(ctx context.Context, fence config.AWSEC2Fence, args []string, runner Runner) (Result, error) {
@@ -440,6 +422,10 @@ func enforceCreateTags(ctx context.Context, fence config.AWSEC2Fence, args []str
 }
 
 func enforceCreateImage(ctx context.Context, fence config.AWSEC2Fence, args []string, runner Runner, now time.Time) (Result, error) {
+	args, callerTags, err := takeTagSpecifications(args, fence)
+	if err != nil {
+		return Result{}, err
+	}
 	var instanceID, imageName string
 	for i := 0; i < len(args); i++ {
 		if !strings.HasPrefix(args[i], "--") {
@@ -461,19 +447,7 @@ func enforceCreateImage(ctx context.Context, fence config.AWSEC2Fence, args []st
 			instanceID = readOne()
 		case "name":
 			imageName = readOne()
-		case "tag-specifications":
-			if hasEq {
-				if err := checkForbiddenTagKeys(val, fence.Tags); err != nil {
-					return Result{}, err
-				}
-			} else {
-				for i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-					i++
-					if err := checkForbiddenTagKeys(args[i], fence.Tags); err != nil {
-						return Result{}, err
-					}
-				}
-			}
+
 		}
 	}
 	if len(fence.AMINamePrefixes) == 0 {
@@ -488,12 +462,7 @@ func enforceCreateImage(ctx context.Context, fence config.AWSEC2Fence, args []st
 	expiresAt := now.UTC().Add(fence.MaxTTL).Format(time.RFC3339)
 	mandatoryTags := buildMandatoryTags(fence.Tags, expiresAt)
 	out := append([]string{"ec2", "create-image"}, args...)
-	out = append(out,
-		"--tag-specifications",
-		formatTagSpec("image", mandatoryTags),
-		formatTagSpec("snapshot", mandatoryTags),
-	)
-	return Result{Argv: out}, nil
+	return withMandatoryTagSpecifications(out, callerTags, []string{"image", "snapshot"}, mandatoryTags)
 }
 
 func enforceDeregisterImage(ctx context.Context, fence config.AWSEC2Fence, args []string, runner Runner) (Result, error) {
@@ -765,16 +734,18 @@ func checkRequiredTags(resourceID string, actual []awsTag, required map[string]s
 	return nil
 }
 
-func checkForbiddenTagKeys(raw string, ownership map[string]string) error {
-	forbidden := func(k string) error {
-		if k == "ExpiresAt" {
-			return errors.New("jail may not set or modify reserved TTL tag \"ExpiresAt\"")
-		}
-		if _, isOwn := ownership[k]; isOwn {
-			return fmt.Errorf("jail may not set or modify host-enforced ownership tag %q", k)
-		}
-		return nil
+func checkFenceTagKey(k string, ownership map[string]string) error {
+	if k == "ExpiresAt" {
+		return errors.New("jail may not set or modify reserved TTL tag \"ExpiresAt\"")
 	}
+	if _, isOwn := ownership[k]; isOwn {
+		return fmt.Errorf("jail may not set or modify host-enforced ownership tag %q", k)
+	}
+	return nil
+}
+
+func checkForbiddenTagKeys(raw string, ownership map[string]string) error {
+	forbidden := func(k string) error { return checkFenceTagKey(k, ownership) }
 	trimmed := strings.TrimSpace(raw)
 	if strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{") {
 		var parsed any
@@ -1115,11 +1086,15 @@ func blockDeviceSnapshotIDs(raw string) ([]string, error) {
 }
 
 func enforceRegisterImage(ctx context.Context, fence config.AWSEC2Fence, args []string, runner Runner, now time.Time) (Result, error) {
+	args, callerTags, err := takeTagSpecifications(args, fence)
+	if err != nil {
+		return Result{}, err
+	}
 	var snapshots []string
 	// Do not split equals-form JSON/shorthand on commas: each mapping must be parsed whole.
 	for i := 0; i < len(args); i++ {
 		key, value, eq := strings.Cut(args[i], "=")
-		if key != "--block-device-mappings" && key != "--tag-specifications" {
+		if key != "--block-device-mappings" {
 			continue
 		}
 		var values []string
@@ -1132,12 +1107,6 @@ func enforceRegisterImage(ctx context.Context, fence config.AWSEC2Fence, args []
 			}
 		}
 		for _, value := range values {
-			if key == "--tag-specifications" {
-				if err := checkForbiddenTagKeys(value, fence.Tags); err != nil {
-					return Result{}, err
-				}
-				continue
-			}
 			if err := checkBlockDeviceVolumeCap(value, fence.MaxVolumeGB); err != nil {
 				return Result{}, err
 			}
@@ -1155,6 +1124,5 @@ func enforceRegisterImage(ctx context.Context, fence config.AWSEC2Fence, args []
 		return Result{}, err
 	}
 	out := append([]string{"ec2", "register-image"}, args...)
-	out = append(out, "--tag-specifications", formatTagSpec("image", MandatoryTags(fence, now)))
-	return Result{Argv: out}, nil
+	return withMandatoryTagSpecifications(out, callerTags, []string{"image"}, MandatoryTags(fence, now))
 }

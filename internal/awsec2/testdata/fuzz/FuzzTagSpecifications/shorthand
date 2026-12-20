@@ -1,0 +1,2 @@
+go test fuzz v1
+string("ResourceType=instance,Tags=[{Key=expiration_date,Value=2026-12-21},{Key=Name,Value=my-box}]")

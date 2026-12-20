@@ -1,0 +1,2 @@
+go test fuzz v1
+string("Tags=[{Value='my, box [a] = \\'ok\\'',Key=Name},{Key=empty,Value=}],ResourceType=instance")

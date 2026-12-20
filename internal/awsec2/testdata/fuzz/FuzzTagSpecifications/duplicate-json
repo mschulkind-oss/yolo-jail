@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"ResourceType\":\"instance\",\"Tags\":[{\"Key\":\"ManagedBy\",\"Key\":\"Name\",\"Value\":\"spoofed\"}]}")

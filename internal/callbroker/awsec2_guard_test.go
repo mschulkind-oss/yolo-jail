@@ -101,6 +101,37 @@ echo '{"Instances":[{"InstanceId":"i-new12345"}]}'
 		}
 	}
 
+	// Caller tags must reach the pinned host CLI in the same single flag as fence tags.
+	runCall.Argv = append(runCall.Argv, "--tag-specifications=ResourceType=instance,Tags=[{Key=expiration_date,Value=2026-12-21},{Key=Name,Value=my-box}]")
+	res, err = h.runProgramWithFences(context.Background(), runCall, nil)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("expected caller tags to merge, got res=%+v err=%v", res, err)
+	}
+	mergedLog, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invocation := string(mergedLog[len(logBytes):])
+	if strings.Count(invocation, "--tag-specifications") != 1 {
+		t.Fatalf("expected one merged tag flag: %s", invocation)
+	}
+	for _, want := range []string{`"Key":"expiration_date","Value":"2026-12-21"`, `"Key":"Name","Value":"my-box"`, `"Key":"ManagedBy","Value":"yolo-jail"`, `"Key":"ExpiresAt","Value":"2026-12-18T02:00:00Z"`, `"ResourceType":"volume"`} {
+		if !strings.Contains(invocation, want) {
+			t.Fatalf("merged tag missing %q: %s", want, invocation)
+		}
+	}
+	for _, raw := range []string{"malformed", `ResourceType=instance,Tags=[{Key=ManagedBy,Value=spoofed}]`} {
+		badCall := runCall
+		badCall.Argv = append(append([]string(nil), runCall.Argv[:len(runCall.Argv)-1]...), "--tag-specifications", raw)
+		if _, err := h.runProgramWithFences(context.Background(), badCall, nil); err == nil {
+			t.Fatalf("expected host fence refusal for %q", raw)
+		}
+		after, err := os.ReadFile(logPath)
+		if err != nil || string(after) != string(mergedLog) {
+			t.Fatalf("refused tag specs must not execute even preflight: log=%s err=%v", after, err)
+		}
+	}
+
 	// 2. terminate-instances on an unowned instance must be REFUSED before terminate runs.
 	termCall := Classification{
 		Argv: []string{"ec2", "terminate-instances", "--instance-ids", "i-99999999"},
