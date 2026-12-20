@@ -42,18 +42,9 @@ func TestTheSuiteClearsAnOuterJailsSetupSelection(t *testing.T) {
 }
 
 // Exercise TestMain itself: a helper-only test would stay green if runSuite
-// stopped calling the common matched-bundle builder. The Python probe stops
+// stopped calling the common matched-bundle builder. The probe shim stops
 // before any compilation or jail setup, keeping this regression in the short gate.
 func TestMatchedHarnessBuildDoesNotRequireJust(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Fatal("the matched-bundle build requires python3; provide it on PATH to run this regression")
-	}
-	pythonPath, err := exec.Command(python, "-c", "import sys; print(sys.executable)").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	python = strings.TrimSpace(string(pythonPath))
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -64,17 +55,23 @@ func TestMatchedHarnessBuildDoesNotRequireJust(t *testing.T) {
 	}
 	dir := resolvedTempDir(t)
 	capture := filepath.Join(dir, "build-call.json")
-	// Only python3 is on this child's PATH: the recipe runner is absent even
-	// on developer machines that have just installed. Use the real interpreter
-	// to record the build call's arguments and environment without building.
-	probe := "#!" + python + "\n" + `import json, os, sys
-with open(os.environ["MATCHED_BUILD_CAPTURE"], "w") as out:
-    json.dump({"args": sys.argv[1:], "cwd": os.getcwd(), "home": os.environ["HOME"],
-               "selector": os.environ.get("YOLO_REPO_ROOT")}, out)
-print("matched build probe reached", flush=True)
-sys.exit(17)
+	// Only our fake `go` is on this child's PATH: the recipe runner is absent even
+	// on developer machines that have just installed. Record the build call's
+	// arguments and environment without building.
+	probe := `#!/bin/sh
+{
+  printf '{"cwd":"%s","home":"%s","selector":"%s","args":[' "$(pwd)" "$HOME" "${YOLO_REPO_ROOT:-}"
+  first=1
+  for a in "$@"; do
+    if [ "$first" = 1 ]; then first=0; else printf ','; fi
+    printf '"%s"' "$a"
+  done
+  printf ']}\n'
+} > "$MATCHED_BUILD_CAPTURE"
+echo "matched build probe reached"
+exit 17
 `
-	if err := os.WriteFile(filepath.Join(dir, "python3"), []byte(probe), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(probe), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -89,7 +86,7 @@ sys.exit(17)
 		}
 	}
 	cmd.Env = append(env,
-		"PATH="+dir, "HOME="+dir, "YOLO_REPO_ROOT=/obsolete/checkout",
+		"PATH="+dir+":/usr/bin:/bin", "HOME="+dir, "YOLO_REPO_ROOT=/obsolete/checkout",
 		"YOLO_TEST_REPO_ROOT="+root, "MATCHED_BUILD_CAPTURE="+capture)
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "building matched yolo bundle: exit status 17") ||
@@ -104,13 +101,13 @@ sys.exit(17)
 		Args     []string `json:"args"`
 		Cwd      string   `json:"cwd"`
 		Home     string   `json:"home"`
-		Selector *string  `json:"selector"`
+		Selector string   `json:"selector"`
 	}
 	if err := json.Unmarshal(data, &call); err != nil {
 		t.Fatal(err)
 	}
-	wantArgs := []string{"scripts/matched-bundle.py", "build-dev", "--repo", root, "--home", dir}
-	if !slices.Equal(call.Args, wantArgs) || call.Cwd != root || call.Home != dir || call.Selector != nil {
+	wantArgs := []string{"run", "./tools/deploy", "bundle", "build-dev", "--repo", root, "--home", dir}
+	if !slices.Equal(call.Args, wantArgs) || call.Cwd != root || call.Home != dir || call.Selector != "" {
 		t.Fatalf("build call = %+v, want args %v, source cwd, inherited HOME, and no obsolete selector", call, wantArgs)
 	}
 }
