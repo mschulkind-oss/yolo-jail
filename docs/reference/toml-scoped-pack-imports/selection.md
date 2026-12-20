@@ -1,11 +1,12 @@
 ---
 title: "Scoped imports: inputs and selection"
 status: accepted
-stage: GRADUATED
-verified: 2026-11-17
-verified_commit: 35055d92094c248c1cde87dfe3273fc3a5255e29
+stage: CURRENT
+verified: 2026-12-20
+verified_commit: 81367a706
 covers: [internal/config/readablepacks.go, internal/config/packs.go, internal/config/schema.go, internal/config/packprojection.go, internal/packsrc/scoping.go, internal/packload/skillprojection.go, internal/packload/skilldirectories.go]
 tags: [packs, skills, toml, selection]
+summary: "TOML syntax, typed and raw candidate enumeration, selector grammar and refusal rules, root confinement, naming, tuple identity, and effective declaration construction for user-level scoped pack imports."
 ---
 
 # Scoped imports: inputs and selection
@@ -29,8 +30,19 @@ The last entry imports a whole relocated pack. It is not skills-only.
 The first entry uses typed mode; the second uses raw mode. Paths are relative to the entry's
 existing source root, with `skills.dir` relative to the relocated pack root if `subdir` exists.
 
+| Key | Type | Meaning |
+| :--- | :--- | :--- |
+| `subdir` | String | Pack root relative to the entry's existing root: repository root for `git`, handle directory for `pack`. Alone, whole-pack semantics at that root. |
+| `skills` | Table | Presence makes the import skills-only. At least one of `dir`, `only`, `exclude` is required. |
+| `skills.dir` | String | Raw-mode directory relative to the pack root; `.` means that root. |
+| `skills.only` | String array | Candidate-name selectors to retain; omission means all candidates. |
+| `skills.exclude` | String array | Candidate-name selectors removed after inclusion. |
+
 `skills` must contain `dir`, `only` or `exclude`; an empty table refuses.
 `[[packs]]` is the same TOML table-list model. Strings cannot carry selection.
+Three-component handles remain refused, with a suggestion to write
+`{ pack = "corp/skills", subdir = "core-tools" }`. `pack_sources` gains no keys, and
+per-entry format dispatch keeps legacy-origin items on the unchanged legacy reader.
 Shipped entries permit typed selectors, not `subdir` or `skills.dir`.
 The conventional automatically appended user `local` pack is not an authored scoped entry.
 

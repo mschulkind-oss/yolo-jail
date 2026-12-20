@@ -284,9 +284,7 @@ These are source routes, not additional counted release records. Every document 
 51. [Linux approval notifier : an opt-in D-Bus doorbell over the host approval CLI](../reference/linux-approval-notifier.md) · [R023 scope](milestone-reset-audit-2026-12-19.md#r023).
 52. [What approval toasts look like today, and the fixture set that lets us prove it](../design/approval-experience/native-notification-gallery.md) · [R023 scope](milestone-reset-audit-2026-12-19.md#r023).
 53. [Managed MCP sign-in : the agent's own sign-in first, then capture, delivery, status and recovery](../reference/managed-mcp-sign-in.md) · [R023 scope](milestone-reset-audit-2026-12-19.md#r023).
-54. [Build hand-off for direct user-level TOML pack scoping](../design/toml-scoped-pack-imports-plan.md) · [R024 scope](milestone-reset-audit-2026-12-19.md#r024).
-55. [Direct user-level scoped pack imports in TOML](../design/toml-scoped-pack-imports.md) · [R024 scope](milestone-reset-audit-2026-12-19.md#r024).
-56. [Direct user TOML scoped pack imports](../reference/toml-scoped-pack-imports/README.md) · [R024 scope](milestone-reset-audit-2026-12-19.md#r024).
+54. [Direct user TOML scoped pack imports](../reference/toml-scoped-pack-imports/README.md) · [R024 scope](milestone-reset-audit-2026-12-19.md#r024).
 57. [Workspace-selected packs : which shipped packs a repository's config may select](../reference/workspace-packs.md) · [R025 scope](milestone-reset-audit-2026-12-19.md#r025).
 58. [Workspace Git skill imports](../reference/workspace-git-skills/README.md) · [R025 scope](milestone-reset-audit-2026-12-19.md#r025).
 59. [The wire bridge as the jail's model gateway](../design/wire-bridge-gateway.md) · [R026 scope](milestone-reset-audit-2026-12-19.md#r026).

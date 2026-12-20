@@ -3,7 +3,7 @@ title: "Direct TOML pack scoping needs a contribution projection"
 status: accepted
 stage: CURRENT
 planning-actions: none
-next: "Use the companion design and plan for direct user-level imports"
+next: "Graduated; see docs/reference/toml-scoped-pack-imports/README.md for the live reference"
 tags: [packs, skills, toml, research]
 ---
 
@@ -14,8 +14,8 @@ This is a baseline survey, **not evidence that scoped imports are implemented**.
 Yolo manages the coding environment per workspace; this feature concerns which user-selected
 skills reach that environment, not new confinement or credential authority.
 
-**Reads with:** [the behavioral design](../design/toml-scoped-pack-imports.md) and
-[the build hand-off](../design/toml-scoped-pack-imports-plan.md).
+**Reads with:** [the graduated reference](../reference/toml-scoped-pack-imports/README.md) (the
+superseded design and build hand-off live in git history).
 
 ## Present grammar and naming
 
@@ -107,7 +107,7 @@ Two confirmed adaptation seams:
 2. Ordinary typed directories may lack a marker, but existing `SkillRequest` has only
    label/source/license and `validateSkillRow` requires marker bytes. Registration currently
    always authors a marker. Reusing it unchanged would silently narrow typed parity. The accepted
-   [row-kind contract](../design/toml-scoped-pack-imports.md#row-kinds-and-typed-directory-eligibility)
+   [row-kind contract](../reference/toml-scoped-pack-imports/delivery.md#explicit-kind-and-marker-state)
    requires resolver-produced directory rows, no invented marker, explicit request/record state
    and strict hydration/downgrade validation, sharing the existing payload rather than another cache.
 
@@ -159,7 +159,8 @@ Result: `ok github.com/mschulkind-oss/yolo-jail/internal/packsrc 0.005s`.
 Caches: `/home/agent/.cache/go-build`, `/home/agent/go/pkg/mod`; GOENV:
 `/home/agent/.config/go/env`. HOME, TMPDIR and GOENV were not globally changed.
 
-The [plan](../design/toml-scoped-pack-imports-plan.md) maps producer, closure, host composer,
+[The permanent acceptance map](../reference/toml-scoped-pack-imports/inspection.md#permanent-acceptance-map)
+maps producer, closure, host composer,
 immutable payload, refresh failure, staged reload, editing and migration tests. Future manual
 fixtures belong in owned durable scratch, never a literal temporary root. Synthetic launcher
 probes disable **both** program readiness and automatic installer capture; no real agent or

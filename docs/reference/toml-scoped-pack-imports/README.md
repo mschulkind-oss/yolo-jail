@@ -1,11 +1,12 @@
 ---
 title: "Direct user TOML scoped pack imports"
 status: accepted
-stage: GRADUATED
-verified: 2026-11-17
-verified_commit: 35055d92094c248c1cde87dfe3273fc3a5255e29
+stage: CURRENT
+verified: 2026-12-20
+verified_commit: 81367a706
 covers: [internal/config/packprojection.go, internal/config/packselection.go, internal/packload/skillprojection.go, internal/cli/run/packs.go]
 tags: [packs, skills, toml, delivery]
+summary: "How user-level TOML pack entries select only named skills (in typed or raw mode) before dependency closure, deliver them through shared carriers and recorded staged rows, and inspect or edit them without side effects."
 ---
 
 # Direct user TOML scoped pack imports
@@ -14,14 +15,27 @@ Yolo manages a workspace's coding environment, including selected skills and the
 files they read. A jail is the default delivery environment; host apply uses the same selection.
 A user TOML pack entry can select skills for every workspace without creating a wrapper pack.
 
-**Status:** Core runtime mechanisms verified against `35055d92094c248c1cde87dfe3273fc3a5255e29`;
-reviewed refusal repairs are in `f7ac0336cfed659cf25bbae1d81470167d9db004`.
-MEASURED: synthetic Linux nested Podman delivery, including a user fragment across workspaces,
-typed markerless folders and local Git sourced rows. UNMEASURED: native macOS, rootless-only
-behavior, real agent discovery and provider integration. These observations do not establish
-the primary-tree landing or full launch-suite gates. The accepted design and plan remain live
-until [remaining presentation and verification](../../design/toml-scoped-pack-imports-plan.md#remaining-presentation-and-verification)
-are closed.
+**Status:** Verified 2026-12-20 against `81367a706`. Core runtime mechanisms landed in `492dab7fa`
+(reviewed refusal repairs in `f7ac0336c`); the three presentation repairs landed in `18a5b356a`
+(markerless host reporting), `e5de9ea49` (unpublished manifest-sourced commit attribution), and
+`04490cf25` (inspection audience printing). MEASURED: targeted unit tests verified at `81367a706`
+across `internal/config`, `internal/packload`, `internal/entrypoint`, `internal/configmigrate`,
+`internal/cli`, and `internal/cli/check`, plus earlier synthetic Linux nested Podman delivery across
+user fragments, typed markerless folders, and local Git sourced rows. See [Unmeasured](#unmeasured)
+for native macOS, real-rootless, real-agent, and full-suite boundaries.
+
+**Graduation record.** This four-page reference constellation is the graduated evergreen authority.
+The superseded design and companion build hand-off (`docs/design/toml-scoped-pack-imports.md` and
+`docs/design/toml-scoped-pack-imports-plan.md`) were deleted on graduation and live in git history:
+
+```console
+$ git log --diff-filter=D -- docs/design/toml-scoped-pack-imports.md docs/design/toml-scoped-pack-imports-plan.md
+```
+
+[The baseline research](../../research/toml-scoped-pack-imports.md) preserves the pre-implementation
+source survey. Remaining external witnesses and unmeasured checks are tracked through this
+repository's roadmap, [`docs/plans/roadmap.md`](../../plans/roadmap.md) (this repository has no
+`docs/tillr/roadmap.md`).
 
 ## Selection before activation
 
@@ -84,8 +98,8 @@ and [manifest sourced registrations](../git-sourced-skills.md).
 5. Legacy reader, wire filters and withholding are unchanged.
 6. Generic core has no source/framework/agent switch.
 7. Directory kind is resolver-produced only, with no authored or entry-wire knob.
-8. No synthesized marker. Inspection labels markerless rows as folders; host-apply counting
-   and invocation reporting still have the limitation below.
+8. No synthesized marker. Inspection and host apply label markerless rows as folders and
+   exclude them from skill counts and invocation advice.
 9. Failed advanced-pin projection never publishes, widens or reuses prior selection.
 10. Author-directory lint and footprint are unchanged and never resolve configured scope.
 11. Explain never reports fewer import tuples than the handle has, and no surface prints counts it did not read.
@@ -106,19 +120,73 @@ Host apply and jail composition share the resolver and registration machinery. B
 mapping differs; the selection, naming, licenses and recorded row constraints do not.
 Linux fixtures cannot prove native Mac path delivery or rootless host network/ID mapping.
 
-## Known limitations
+## Unmeasured
 
-The [tracked remaining work](../../design/toml-scoped-pack-imports-plan.md#remaining-presentation-and-verification)
-owns three deferred presentation defects: host apply still counts markerless folders and advertises
-invocation; unpublished manifest-sourced inspection can attribute the enclosing pack's commit;
-and scoped inspection omits the retained audience. These are defects against the accepted contract,
-not permission to change selection or discovery. The reference does not claim those paths already
-satisfy every reporting invariant.
+- **Native macOS and real-rootless Podman:** Linux nested-Podman fixtures cannot prove native
+  macOS path delivery or real rootless host network and ID-mapping behavior.
+- **Real agent discovery and provider integration:** acceptance fixtures use inert destination
+  readers, synthetic local Git repositories, and no live agent execution or provider API calls.
+- **Multiple materialized sourced repositories in one inspection pass:** unpublished
+  manifest-sourced commit attribution is pinned with one cached enclosing pack and one distinct
+  unfetched repository (`TestSectionPacksUnpublishedSourcedRowNeverShowsTheEnclosingCommit`);
+  two distinct materialized sourced repositories in one pass are not yet separately covered.
+- **Full launch-suite inert producer fixtures:** running the full `integration/` launch suite
+  without resolving shipped NPM programs still depends on private inert producer/registry
+  fixtures. The pre-existing preparation startup/probe `worker.lock` race remains outside this
+  feature.
 
 ## Ownership
 
-`PackEntry` in `internal/config` owns modern authored selection and tuple identity.
-`SkillProjection` in `internal/packload` owns resolved rows and effective declaration.
-The shared payload/registration machinery in `internal/packsrc` and `internal/hostskills`
-owns validated carrier content and private registration writes.
-The run pipeline and entrypoint consume the same versioned staged record for replay.
+| Responsibility | Lives in |
+| :--- | :--- |
+| Modern authored selection, schema, readable lowering, and tuple identity | `internal/config` (`PackEntry`, `readablepacks.go`, `packs.go`, `schema.go`, `packselection.go`, `packprojection.go`) |
+| Offline selector and literal root path validation | `internal/packsrc` (`SkillSelection`, `ScopedPath`, `scoping.go`) |
+| Candidate enumeration, effective declaration, and recorded staged replay | `internal/packload` (`SkillProjection`, `ProjectSkills`, `LoadRecordedScopedPack`, `skillprojection.go`, `skilldirectories.go`, `scopedrecord.go`) |
+| Validated carrier payloads, private registration composition, and shared inspection printer | `internal/packsrc` (`skillpayload.go`), `internal/hostskills` (`sourcedregistration.go`, `scopedinspection.go`, `sourcedprojection.go`) |
+| Host refresh, staging, replay adoption, and restart diff | `internal/cli/run` (`packs.go`, `packtree.go`, `gitskillcopy.go`) |
+| In-jail recorded pack hydration | `internal/entrypoint` (`LoadJailPacks`, `packsurfaces.go`) |
+| Table-aware editing, explain, check, and host apply reporting | `internal/cli` (`scopedpackexplain.go`, `scopedpackediting.go`, `applyhostskills.go`), `internal/cli/check` (`packs.go`) |
+
+## Why it's this way
+
+### Alternatives rejected
+
+| Alternative | Why rejected |
+| :--- | :--- |
+| Reuse legacy file globs | Pre-load path filters do not reliably remove typed executable declarations, and legacy inclusion withholds manifest sourced rows. |
+| Wrapper manifest only | Fails direct user-level narrowing and raw collection/root cases without authoring a separate pack. |
+| Raw collection only | Omits real-pack typed skills, audience metadata, and manifest sourced rows. |
+| New filtered payload store | Selection must never key or mutate shared mirror, checkout, or payload identities. |
+
+### Settled decisions
+
+Decisions [`D-01`](#D-01)–[`D-25`](#D-25) were settled in the graduated behavioral design
+(2026-11-17) and built across `492dab7fa`, `18a5b356a`, `e5de9ea49`, and `04490cf25`:
+
+| ID | Decision | Date | Settled in |
+| :--- | :--- | :--- | :--- |
+| <a id="D-01"></a>D-01 | User TOML entry keys `subdir` and `skills` only | 2026-11-17 | [Inputs and selection](selection.md#whole-typed-and-raw-modes) |
+| <a id="D-02"></a>D-02 | `subdir` alone preserves whole-pack semantics | 2026-11-17 | [Inputs and selection](selection.md#whole-typed-and-raw-modes) |
+| <a id="D-03"></a>D-03 | Presence of `skills` is skills-only | 2026-11-17 | [Effective declaration](selection.md#effective-declaration) |
+| <a id="D-04"></a>D-04 | Name selectors, not legacy file globs | 2026-11-17 | [Selectors and refusal](selection.md#selectors-and-refusal) |
+| <a id="D-05"></a>D-05 | Typed and raw candidate modes | 2026-11-17 | [Typed candidates](selection.md#typed-candidates) / [Raw candidates](selection.md#raw-candidates) |
+| <a id="D-06"></a>D-06 | Include then exclude; strict empty/stale/conflict refusal | 2026-11-17 | [Selectors and refusal](selection.md#selectors-and-refusal) |
+| <a id="D-07"></a>D-07 | No non-skill contribution or dependency widening | 2026-11-17 | [Effective declaration](selection.md#effective-declaration) |
+| <a id="D-08"></a>D-08 | Modern selected sourced rows never withheld | 2026-11-17 | [Effective declaration](selection.md#effective-declaration) |
+| <a id="D-09"></a>D-09 | Raw root marker allowed; manifest root remains refused | 2026-11-17 | [Raw candidates](selection.md#raw-candidates) |
+| <a id="D-10"></a>D-10 | Existing entry naming, no config per-skill alias | 2026-11-17 | [Names and tuple identity](selection.md#names-and-tuple-identity) |
+| <a id="D-11"></a>D-11 | Shared Git payload/local staged carrier, explicit marker/directory kinds | 2026-11-17 | [Recorded delivery](delivery.md#shared-carriers-private-registrations) |
+| <a id="D-12"></a>D-12 | Persist projection/rows, no reload enumeration | 2026-11-17 | [Recorded replay](delivery.md#recorded-replay) |
+| <a id="D-13"></a>D-13 | Unselected content never staged in discovery roots | 2026-11-17 | [Recorded replay](delivery.md#recorded-replay) |
+| <a id="D-14"></a>D-14 | No new store/stamp; selection in staged/diff identity | 2026-11-17 | [Names and tuple identity](selection.md#names-and-tuple-identity) |
+| <a id="D-15"></a>D-15 | Tuple import identity; same handle shares ref | 2026-11-17 | [Names and tuple identity](selection.md#names-and-tuple-identity) |
+| <a id="D-16"></a>D-16 | Table-aware add/remove/edit/why; shared printer for configured explain/check/dry-run | 2026-11-17 | [Inspection and verification](inspection.md#editing-and-removal) |
+| <a id="D-17"></a>D-17 | Legacy reader/wire/withholding unchanged | 2026-11-17 | [Four distinct input channels](#four-distinct-input-channels) |
+| <a id="D-18"></a>D-18 | No legacy filter migration; manual modern rewrite | 2026-11-17 | [Editing and removal](inspection.md#editing-and-removal) |
+| <a id="D-19"></a>D-19 | Source validation never fetches on pure readers | 2026-11-17 | [Explain and check](inspection.md#explain-and-check) |
+| <a id="D-20"></a>D-20 | No broker authority or workspace-rule change | 2026-11-17 | [Four distinct input channels](#four-distinct-input-channels) |
+| <a id="D-21"></a>D-21 | Typed ordinary directory variant: absent marker accepted, present marker fully validated, none synthesized | 2026-11-17 | [Explicit kind and marker state](delivery.md#explicit-kind-and-marker-state) |
+| <a id="D-22"></a>D-22 | Resolver-only kind authority; request/record/hydration eligibility and downgrade rejection | 2026-11-17 | [Explicit kind and marker state](delivery.md#explicit-kind-and-marker-state) |
+| <a id="D-23"></a>D-23 | Preserve lock-first refresh; invalid new projection refuses/no publication, unchanged running tree, tested recovery | 2026-11-17 | [Lock-first refresh and recovery](delivery.md#lock-first-refresh-and-recovery) |
+| <a id="D-24"></a>D-24 | Author lint/footprint unchanged; scoped inspection lives in explain/check; all same-handle tuples shown; side-effect-free cached inspection or honest unverified | 2026-11-17 | [Explain and check](inspection.md#explain-and-check) |
+| <a id="D-25"></a>D-25 | Purity is per scoped entry and for explain; check keeps its existing whole-entry readiness pass; no readiness-reader migration | 2026-11-17 | [Explain and check](inspection.md#explain-and-check) |

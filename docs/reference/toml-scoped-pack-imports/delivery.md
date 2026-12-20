@@ -1,11 +1,12 @@
 ---
 title: "Scoped imports: carriers and recorded delivery"
 status: accepted
-stage: GRADUATED
-verified: 2026-11-17
-verified_commit: 35055d92094c248c1cde87dfe3273fc3a5255e29
+stage: CURRENT
+verified: 2026-12-20
+verified_commit: 81367a706
 covers: [internal/config/projectedcarriers.go, internal/packload/projectedcarriers.go, internal/packload/scopedrecord.go, internal/packload/packtreerecord.go, internal/packsrc/skillpayload.go, internal/hostskills/sourcedregistration.go, internal/cli/run/gitskillcopy.go, internal/cli/run/packtree.go, internal/entrypoint/packsurfaces.go]
 tags: [packs, skills, carriers, replay]
+summary: "Shared payload and staged-directory carriers, explicit marker and directory row kinds, license and support-omission handling, versioned staged-record replay, and lock-first refresh recovery."
 ---
 
 # Scoped imports: carriers and recorded delivery
@@ -45,10 +46,10 @@ root, governed source and child name as eligibility evidence.
 An absent marker is an explicit `absent` state, not an unchecked fallback.
 A present regular marker has state `present` and receives full marker validation.
 A marker symlink, directory or other nonregular entry refuses; it is never treated as absent.
-The composer creates no marker for an absent state. Inspection labels such a delivered folder
-as not discoverable. Host apply still counts it and advertises invocation, a
-[tracked reporting defect](../../design/toml-scoped-pack-imports-plan.md#remaining-presentation-and-verification),
-not a discovery or carrier guarantee.
+The composer creates no marker for an absent state. Inspection and host apply both label
+such a delivered folder as `"folder, no SKILL.md"`, keep it out of skill counts, and omit
+invocation advice (`hostskills.Result.Folder` in `internal/hostskills/sourcedregistration.go`
+and `printSkillResult` in `internal/cli/applyhostskills.go`).
 
 Directory kind has no authored TOML, manifest, legacy, CLI or environment option.
 Requests and records carry it only after typed enumeration; hydration rechecks its immediate

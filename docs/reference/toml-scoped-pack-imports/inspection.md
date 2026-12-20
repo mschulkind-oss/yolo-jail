@@ -1,11 +1,12 @@
 ---
 title: "Scoped imports: inspection and verification"
 status: accepted
-stage: GRADUATED
-verified: 2026-11-17
-verified_commit: 35055d92094c248c1cde87dfe3273fc3a5255e29
+stage: CURRENT
+verified: 2026-12-20
+verified_commit: 81367a706
 covers: [internal/config/packresolve.go, internal/hostskills/scopedinspection.go, internal/packload/skillinspection.go, internal/cli/scopedpackexplain.go, internal/cli/scopedpackediting.go, internal/cli/check/packs.go, integration/scopedpacks_test.go]
 tags: [packs, skills, inspection, verification]
+summary: "Pure read-only inspection states (verified, unverified, refused), explain and check behavior, table-aware CLI editing and removal, and the permanent acceptance test map (A-01 through A-33)."
 ---
 
 # Scoped imports: inspection and verification
@@ -17,10 +18,13 @@ publication. [The overview](README.md) defines projection, row, carrier and regi
 
 A verified group names its read basis: local directory, shipped content or matching cached full
 commit. It reports roots/mode, candidates, selected/excluded names, registration names, origin,
-row kind, marker state, governor and safely established carrier/license facts. Audience is retained
-in rows but omitted by this inspection branch; unpublished manifest-sourced rows can also show
-the enclosing pack's commit instead of their own. Both are [tracked defects](../../design/toml-scoped-pack-imports-plan.md#remaining-presentation-and-verification),
-not verified reporting behavior.
+row kind, marker state, governor, audience, and safely established carrier/license facts.
+Inspection and delivery rows share one `rowAudience` spelling (`audience=<agents>` or
+`audience=all selected destinations` in `internal/hostskills/sourcedprojection.go`). A
+manifest-sourced row reports its own repository, directory, and resolved commit — or
+`unresolved (ref <ref>, payload not published)` when not yet published — never the enclosing
+pack's commit. (Two distinct materialized sourced repositories in one pass remain listed under
+[Unmeasured](README.md#unmeasured).)
 
 If reading needs transport or materialization, the group prints authored facts followed by:
 
@@ -45,10 +49,10 @@ Whole Explain calculates that body without staging; absent content is unverified
 
 Scoped Explain, Check and add dry-run share pure inspection. They fetch nothing, create no
 mirror/stamp/lock/checkout, extract no embedded tree, and copy/publish no selected carrier.
-Directory rows with absent marker are labeled folders, not discoverable skills, and excluded
-from the inspection skill counts. Host apply still counts these folders and advertises invocation;
-its [remaining reporting repair](../../design/toml-scoped-pack-imports-plan.md#remaining-presentation-and-verification)
-is separate from correct absent-marker delivery. Scoped imports have no author-footprint counts.
+Directory rows with absent marker are labeled folders (`"folder, no SKILL.md"`), not
+discoverable skills, and excluded from skill counts on both inspection and host apply
+(`hostskills.Result.Folder` and `printSkillResult` in `internal/cli/applyhostskills.go`, which
+also omits `"invoke as /<name>"`). Scoped imports have no author-footprint counts.
 
 Check's **readiness pass** is the existing whole-entry throwaway staging used by ordinary physical
 readers. Its tree remains available to later sections and is cleaned when the command returns,
@@ -131,6 +135,13 @@ The reviewed refusal repairs have additional actual caller controls in
 transactions validate selected source versus delivered roots; inaccessible scoped local sources
 permit unrelated jail edits with honest unchecked coverage; cached payload license refusals
 propagate through Explain and Check without writes.
+
+The three presentation repairs are pinned through production callers in
+[host-apply folder reporting](../../../internal/cli/applyhostskillsfolder_test.go)
+(`TestHostApplyMarkerlessFolderIsDeliveredButNeverCountedOrAdvertisedASkill`) and
+[scoped presentation check regressions](../../../internal/cli/check/scopedpackpresentation_test.go)
+(`TestSectionPacksScopedInspectionPrintsRetainedAudience` and
+`TestSectionPacksUnpublishedSourcedRowNeverShowsTheEnclosingCommit`).
 
 ## What verification cannot infer
 

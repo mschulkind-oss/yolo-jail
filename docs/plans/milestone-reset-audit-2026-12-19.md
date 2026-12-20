@@ -3336,7 +3336,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-90330` · census ordinal 60.
 
 Scoped TOML imports graduation wrapper. Verify existing reference/plan state; no new runtime build unless a concrete delta is found.
 
-[Owning source](../design/toml-scoped-pack-imports.md).
+[Owning source](../reference/toml-scoped-pack-imports/README.md).
 
 ### item-design-design-approval-experience-readme
 
@@ -5207,7 +5207,7 @@ Close-or-Defer scoped-import graduation/acceptance reconciliation (#60). The imp
     [implemented reference](../reference/toml-scoped-pack-imports/README.md).
 ````
 
-Sources: [Direct user-level scoped TOML pack imports](../design/toml-scoped-pack-imports-plan.md); [the behavioral design](../design/toml-scoped-pack-imports.md); [implemented reference](../reference/toml-scoped-pack-imports/README.md).
+Sources: [Direct user TOML scoped pack imports](../reference/toml-scoped-pack-imports/README.md) (graduated from retired `docs/design/toml-scoped-pack-imports.md` and `docs/design/toml-scoped-pack-imports-plan.md`).
 
 ### R025
 
