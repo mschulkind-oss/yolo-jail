@@ -280,6 +280,7 @@ func verifyProcessPackPayload(root string, expected []string, content string) er
 	if err != nil {
 		return err
 	}
+	slices.Sort(files)
 	if !slices.Equal(files, expected) {
 		return fmt.Errorf("staged packs: changed file set at %s; run yolo prune", root)
 	}
