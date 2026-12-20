@@ -390,6 +390,12 @@ func TestResolvePackForProcessSharesLocalCloneSnapshotsAndKeepsOriginFallbackInP
 		return res
 	}
 	first := resolve()
+	if first.Pack.SourceRoot != clone {
+		t.Fatalf("snapshot source = %s, want stable clone %s", first.Pack.SourceRoot, clone)
+	}
+	if got := first.Pack.SourcePath(filepath.Join(first.Pack.Root, "note.md")); got != filepath.Join(clone, "note.md") {
+		t.Fatalf("snapshot edit path = %s", got)
+	}
 	for range 20 {
 		got := resolve()
 		if got.Pack.Root != first.Pack.Root || got.WorkingTree.Root != first.Pack.Root {
@@ -417,5 +423,30 @@ func TestResolvePackForProcessSharesLocalCloneSnapshotsAndKeepsOriginFallbackInP
 	}
 	if strings.HasPrefix(fallback.Pack.Root, packload.StagedPacksDir()+string(filepath.Separator)) {
 		t.Fatalf("unfiltered origin copied into process store: %s", fallback.Pack.Root)
+	}
+}
+
+func TestResolvePackForProcessLocalCloneSourceIncludesSubdir(t *testing.T) {
+	useProfileKeysHome(t)
+	entry, clone := localClonePack(t, "", "")
+	nested := filepath.Join(clone, "nested")
+	if err := os.Mkdir(nested, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "pack.json"), []byte(`{"name":"loc"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	entry.Subdir = "nested"
+	packload.ReleaseEmbedded()
+	t.Cleanup(packload.ReleaseEmbedded)
+	result, err := ResolvePackForProcess(entry, ResolvePackSpec{ReadOnlyStore: true, Getenv: noPackRoot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Pack.SourceRoot != nested {
+		t.Fatalf("snapshot source = %s, want clone subdir %s", result.Pack.SourceRoot, nested)
+	}
+	if _, err := os.Stat(filepath.Join(result.Pack.SourceRoot, "pack.json")); err != nil {
+		t.Fatalf("returned source provenance is not readable: %v", err)
 	}
 }

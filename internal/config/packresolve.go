@@ -186,6 +186,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	filtered := len(entry.Only) > 0 || len(entry.Exclude) > 0
 	var out ResolvedPack
 	var root string
+	var workingTreeSource string
 	var commit string
 	cacheable := entry.Embedded()
 	var tail io.WriteCloser // this pack's stream of the progress tail; nil is none
@@ -321,6 +322,10 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			}
 		}
 		if wt != nil {
+			workingTreeSource = filepath.Join(entry.Local, filepath.FromSlash(addr.Path), filepath.FromSlash(entry.Subdir))
+			if physical, err := filepath.EvalSymlinks(workingTreeSource); err == nil {
+				workingTreeSource = physical
+			}
 			res = &packsrc.Resolved{Root: wt.Root}
 			out.WorkingTree = wt
 		} else if entry.AllowDefaultRef && addr.Ref == "" {
@@ -467,6 +472,11 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	}
 	if out.Pack != nil && loadFrom != root {
 		out.Pack.SourceRoot = root
+	}
+	if out.Pack != nil && workingTreeSource != "" {
+		// The snapshot scratch is retired before return. Relative patch-branch
+		// references and edit diagnostics must keep naming the real clone.
+		out.Pack.SourceRoot = workingTreeSource
 	}
 	if out.Pack != nil {
 		// A staged or filtered copy of an embedded pack is still yolo's own
