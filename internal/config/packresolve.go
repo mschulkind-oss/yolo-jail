@@ -88,7 +88,8 @@ type ResolvePackSpec struct {
 	// uses disk-backed scratch and publishes a shared snapshot before that scratch is removed.
 	WorkingTreeDir func() (string, error)
 	// ProcessStage selects the shared leased store instead of Dest, even without filters.
-	ProcessStage bool
+	ProcessStage  bool
+	processReader bool
 	// Stage, when non-nil, replaces packstage.Stage in STAGE mode so a launch can populate Dest
 	// from a cached immutable snapshot (docs/design/host-launch-coalescing.md HLC-D4). Nil stages
 	// directly. It must honor packstage.Stage's contract: Dest's contents cleared, the same Result.
@@ -279,10 +280,10 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 				// Both STAGE mode (copies into spec.Dest) and DECLARATION mode (reads the manifest
 				// only) need the working-tree snapshot only for this call's lifetime — never the
 				// process pack tree, where long-lived daemons would leak one copy per request.
-				// Callers that keep reading Pack.Root after return (ResolvePackForProcess) pass
-				// WorkingTreeDir explicitly.
+				// ResolvePackForProcess uses disk-backed scratch here and publishes its shared
+				// snapshot before this call releases the scratch.
 				wtDir = func() (string, error) {
-					if spec.ProcessStage {
+					if spec.ProcessStage || spec.processReader {
 						dir, cleanup, err := packload.ProcessPackTemp()
 						if err == nil {
 							wtCleanup = cleanup
@@ -390,7 +391,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	}
 	var err error
 	switch {
-	case spec.ProcessStage:
+	case spec.ProcessStage || (spec.processReader && out.WorkingTree != nil):
 		identity := ""
 		if cacheable {
 			identity = commit
@@ -438,7 +439,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	if err != nil {
 		return fail(err)
 	}
-	if spec.ProcessStage && out.WorkingTree != nil && loadFrom != root {
+	if (spec.ProcessStage || spec.processReader) && out.WorkingTree != nil && loadFrom != root {
 		out.WorkingTree.Root = loadFrom
 	}
 	// A USE READ (packload.LoadDirForUse): every notch and verb acts on what this resolves, so a
@@ -529,7 +530,8 @@ func followsSymlinks(entry PackEntry) bool {
 // daemon outlives the verb that resolved the pack.
 func ResolvePackForProcess(entry PackEntry, spec ResolvePackSpec) (ResolvedPack, error) {
 	spec.Dest = ""
-	spec.ProcessStage = len(entry.Only) > 0 || len(entry.Exclude) > 0 || entry.Local != ""
+	spec.ProcessStage = len(entry.Only) > 0 || len(entry.Exclude) > 0
+	spec.processReader = true
 	if entry.Skills == nil {
 		return ResolvePack(entry, spec)
 	}
@@ -561,6 +563,8 @@ func ResolvePackForProcess(entry PackEntry, spec ResolvePackSpec) (ResolvedPack,
 		if err := packload.BindProjectedLocalCarrier(resolved.Pack, filepath.Join(dir, packload.ScopedCarrierDir)); err != nil {
 			return ResolvedPack{}, err
 		}
+	} else if !os.IsNotExist(err) {
+		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
 	}
 	return resolved, nil
 }

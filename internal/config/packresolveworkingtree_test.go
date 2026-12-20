@@ -373,3 +373,49 @@ func TestResolvePackDeclarationModeDoesNotLeakIntoProcessPackDir(t *testing.T) {
 		t.Fatalf("ResolvePackForProcess did not lease working tree in process pack tree")
 	}
 }
+
+func TestResolvePackForProcessSharesLocalCloneSnapshotsAndKeepsOriginFallbackInPlace(t *testing.T) {
+	useProfileKeysHome(t)
+	entry, clone := localClonePack(t, "", "")
+	packload.ReleaseEmbedded()
+	t.Cleanup(packload.ReleaseEmbedded)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	resolve := func() ResolvedPack {
+		t.Helper()
+		res, err := ResolvePackForProcess(entry, ResolvePackSpec{ReadOnlyStore: true, Getenv: noPackRoot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	first := resolve()
+	for range 20 {
+		got := resolve()
+		if got.Pack.Root != first.Pack.Root || got.WorkingTree.Root != first.Pack.Root {
+			t.Fatalf("duplicate local-clone staging: %+v", got)
+		}
+	}
+	if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+		t.Fatalf("local-clone TMPDIR writes: %v, %v", entries, err)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "note.md"), []byte("edited snapshot"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	edited := resolve()
+	if edited.Pack.Root == first.Pack.Root {
+		t.Fatal("local-clone edit reused stale snapshot")
+	}
+	// If the clone cannot run, the unfiltered origin stays in its stable checkout;
+	// it must not acquire a process-lifetime copy a spawned host daemon could outlive.
+	if err := os.Symlink(filepath.Join(t.TempDir(), "missing"), filepath.Join(clone, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	fallback := resolve()
+	if fallback.WorkingTree != nil || fallback.WorkingTreeFallback == "" {
+		t.Fatalf("expected origin fallback: %+v", fallback)
+	}
+	if strings.HasPrefix(fallback.Pack.Root, packload.StagedPacksDir()+string(filepath.Separator)) {
+		t.Fatalf("unfiltered origin copied into process store: %s", fallback.Pack.Root)
+	}
+}

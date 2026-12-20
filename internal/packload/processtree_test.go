@@ -209,3 +209,32 @@ func TestProcessPackDirRejectsDamagedSharedSnapshot(t *testing.T) {
 		t.Fatal("adopted damaged shared content")
 	}
 }
+
+func TestProcessPackDirCommitIdentityIsStableAcrossSourcePaths(t *testing.T) {
+	ReleaseEmbedded()
+	t.Cleanup(ReleaseEmbedded)
+	firstSource, secondSource := t.TempDir(), t.TempDir()
+	for _, root := range []string{firstSource, secondSource} {
+		if err := os.WriteFile(filepath.Join(root, "file"), []byte("commit content"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, _, err := ProcessPackDir(packstage.Spec{Root: firstSource}, "pinned", "repository/subdir", "commit-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := ProcessPackDir(packstage.Spec{Root: secondSource}, "pinned", "repository/subdir", "commit-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Fatalf("same immutable source staged twice: %s, %s", first, second)
+	}
+	changed, _, err := ProcessPackDir(packstage.Spec{Root: secondSource}, "pinned", "repository/subdir", "commit-two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed == first {
+		t.Fatal("commit identity did not affect key")
+	}
+}

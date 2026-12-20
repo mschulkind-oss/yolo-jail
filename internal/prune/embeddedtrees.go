@@ -276,7 +276,7 @@ func PruneEmbeddedPackTrees(base, current string, hashKnown, apply bool, now tim
 	return r
 }
 
-// PruneStagedPackTrees reaps every unleased configured-pack snapshot. Unlike
+// PruneStagedPackTrees reaps configured-pack snapshots with free leases. Unlike
 // embedded trees, no hash is pinned to this build: a held lease is the live set.
 func PruneStagedPackTrees(base string, apply bool, now time.Time) EmbeddedReap {
 	return PruneEmbeddedPackTrees(base, "", true, apply, now)
