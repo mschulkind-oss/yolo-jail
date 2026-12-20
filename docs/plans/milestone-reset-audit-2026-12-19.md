@@ -3326,7 +3326,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-90320` · census ordinal 59.
 
 Overlaps the explicitly scoped confinement graduation #45. Keep #45 as canonical; do not run two writers over the same source.
 
-[Owning source](../design/confinement-mode-strategies.md).
+[Owning source](../reference/confinement-mode-strategies.md).
 
 ### item-graduate-design-toml-scoped-pack-imports
 
@@ -5715,13 +5715,13 @@ Later, roadmap-only operational work packet: Darwin floor-cache warm-floor hold 
 Close-or-Defer overlapping confinement graduations (#45/#59), preserving any remaining posture wording/control criteria. Runtime posture foundation is already on main; not a new confinement architecture release.
 
 ````text
-30. [Confinement mode strategies — explicit boundaries and posture-change control](../design/confinement-mode-strategies.md) —
+30. [Confinement mode strategies — explicit boundaries and posture-change control](../reference/confinement-mode-strategies.md) —
     posture surfaces and locks landed (`dea0fe0eb`, `8670c000e`, `55e859437`, `4fbc1b080`); finish remaining
     strategy documentation, explicit non-goals, and posture-change control across `podman-self`,
     `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account`, and `yolo host`.
 ````
 
-Sources: [Confinement mode strategies : explicit boundaries and posture-change control](../design/confinement-mode-strategies.md).
+Sources: [Confinement mode strategies : explicit boundaries and posture-change control](../reference/confinement-mode-strategies.md).
 
 ### R077
 

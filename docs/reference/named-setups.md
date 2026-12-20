@@ -55,7 +55,9 @@ meaning by OS.
 unified workspace home plus per-setup slices),
 [`loophole-grants.md`](loophole-grants.md) (grants stay per project across every setup),
 [`settings-per-setup.md`](../../userguide/reference/settings-per-setup.md) (user-facing per-setup
-matrix), [`macos-user-model.md`](../design/macos-user-model.md) (the two ways of running Seatbelt).
+matrix), [`confinement-mode-strategies.md`](confinement-mode-strategies.md) (per-setup threat
+boundaries, intentional non-goals, and the posture-change control rule),
+[`macos-user-model.md`](../design/macos-user-model.md) (the two ways of running Seatbelt).
 
 | Part | Lives in |
 | :--- | :--- |

@@ -255,7 +255,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 
 // hostYoloAccountConfigKeys classifies every LIVE top-level config key for the `host-yolo-account`
 // setup: a macos-user launch in account mode with `Unconfined: true` (SUP-D5), which runs the
-// account plan with no Seatbelt profile (CMS-D2, docs/design/confinement-mode-strategies.md).
+// account plan with no Seatbelt profile (CMS-D2, docs/reference/confinement-mode-strategies.md#CMS-D2).
 // It is the same launch pipeline as the confined macos-user setup minus the profile, so a key
 // is KeyHonored when its reader is not the profile, and KeyNotApplicable when the profile (or a
 // container, or Linux) was the only thing that gave it meaning. Retired spellings are absent for

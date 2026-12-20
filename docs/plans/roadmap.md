@@ -312,7 +312,7 @@ These are source routes, not additional counted release records. Every document 
 82. [Keep interactive shells and agents responsive during bulk in-jail builds](v0.23-followups.md#interactive-job-priority) · [R065 scope](milestone-reset-audit-2026-12-19.md#r065).
 83. [Batch Go fork-builds from the same pack/module into one `go build` invocation](../design/batched-go-fork-builds.md) · [R073 scope](milestone-reset-audit-2026-12-19.md#r073).
 84. [Implementation plan: batch Go fork-builds from the same pack/module](../design/batched-go-fork-builds-plan.md) · [R073 scope](milestone-reset-audit-2026-12-19.md#r073).
-85. [Confinement mode strategies](../design/confinement-mode-strategies.md) · [R076 scope](milestone-reset-audit-2026-12-19.md#r076).
+85. [Confinement mode strategies](../reference/confinement-mode-strategies.md) · [R076 scope](milestone-reset-audit-2026-12-19.md#r076).
 86. [One home per workspace, shared by every setup](../design/unified-workspace-home.md) · [R077 scope](milestone-reset-audit-2026-12-19.md#r077).
 87. [Plan: the unified workspace home, slices 1 and 3 to 5 and the Mac follow-ups](../design/unified-workspace-home-plan.md) · [R077 scope](milestone-reset-audit-2026-12-19.md#r077).
 88. [The jail home : how `/home/agent` is composed](../reference/jail-home.md) · [R077 scope](milestone-reset-audit-2026-12-19.md#r077).

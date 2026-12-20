@@ -1,10 +1,10 @@
 package run
 
-// THE POSTURE LOCK (confinement-mode-strategies.md CMS-D1). One checked-in Go table per posture
+// THE POSTURE LOCK (docs/reference/confinement-mode-strategies.md#CMS-D1). One checked-in Go table per posture
 // surface — a value set whose change alters what a setup enforces. A mismatch is a deliberate
 // posture change or an accident; the test cannot tell which, so it fails either way and the
 // author must update the code, the strategy doc, userguide/ and the locked row together, with a
-// `// why:` comment on every row that changes (design §4, the posture-change control rule).
+// `// why:` comment on every row that changes (docs/reference/confinement-mode-strategies.md#posture-change-control-rule).
 //
 // Each surface has a `live...` function that reads the production value and renders it as
 // key → string, and a `locked...` literal beside it. posturelockCompare reports every
@@ -28,7 +28,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/setupcensus"
 )
 
-const postureRule = "docs/design/confinement-mode-strategies.md#4-posture-change-control-rule " +
+const postureRule = "docs/reference/confinement-mode-strategies.md#posture-change-control-rule " +
 	"(a deliberate posture change updates the code, the strategy doc, userguide/ and this lock row together, " +
 	"with a `// why:` comment on the row)"
 
@@ -353,7 +353,7 @@ func TestPostureLockMismatchNamesEverything(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("one flipped value should give one mismatch, got %d: %v", len(msgs), msgs)
 	}
-	for _, want := range []string{"setup.Buildable", key, `locked "refused"`, `live "built"`, "#4-posture-change-control-rule"} {
+	for _, want := range []string{"setup.Buildable", key, `locked "refused"`, `live "built"`, "docs/reference/confinement-mode-strategies.md#posture-change-control-rule"} {
 		if !strings.Contains(msgs[0], want) {
 			t.Errorf("mismatch message lacks %q: %s", want, msgs[0])
 		}
@@ -361,7 +361,8 @@ func TestPostureLockMismatchNamesEverything(t *testing.T) {
 }
 
 // ---- the locked values ------------------------------------------------------------------
-// Recorded from the tree as built (2026-12-05). Changing a row needs a `// why:` comment (design §4).
+// Recorded from the tree as built (2026-12-05). Changing a row needs a `// why:` comment
+// (docs/reference/confinement-mode-strategies.md#posture-change-control-rule).
 
 var lockedBuildable = map[string]string{
 	"apple-container-self@darwin":  "built",
