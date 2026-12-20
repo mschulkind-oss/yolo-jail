@@ -305,6 +305,7 @@ These are source routes, not additional counted release records. Every document 
 76. [Unserializing concurrent fork preparation checks within a launch](../design/fork-check-concurrency.md) · [R050 scope](milestone-reset-audit-2026-12-19.md#r050).
 77. [yolo has an editor, and it should not : neovim is baked into every jail on every backend](../design/baked-editor-preference.md) · [R051 scope](milestone-reset-audit-2026-12-19.md#r051).
 78. [Pack brokers: a third-party pack brokers its own service through core's grants, approvals and dry run](../reference/pack-brokers.md) · [R052 scope](milestone-reset-audit-2026-12-19.md#r052).
+    - [Scoped broker policy](../reference/scoped-broker-policy/README.md) · graduated system reference (`R052`; follow-up seam: switch production generic call-broker launch inputs in `internal/cli/run/launchinput.go` from `yolo.call-broker-launch/2` to `yolo.call-broker-launch/3` snapshots — first step: wire `applySnapshotScope` and daemon `SnapshotConsumer` publication into `selectedCallBrokerLaunchInput`).
 79. [Test suite speed : budgets, sharding, measurement recipes, and settled rulings](../reference/test-suite-speed.md) · [R055 scope](milestone-reset-audit-2026-12-19.md#r055).
 80. [Patched forks : a patch series that follows its upstream](../reference/patched-forks.md) · [R056 scope](milestone-reset-audit-2026-12-19.md#r056).
 81. [The pack system : how a jail gets everything in it](../reference/pack-system.md) · [R056 scope](milestone-reset-audit-2026-12-19.md#r056).

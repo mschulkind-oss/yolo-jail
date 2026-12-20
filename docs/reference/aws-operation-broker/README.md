@@ -21,11 +21,9 @@ through a call broker to the host's pinned AWS CLI and configured login. It admi
 exact S3 rows and read-only Cost Explorer queries, not arbitrary AWS operations.
 The independent `aws-auth` credential service and Bedrock behavior are unchanged.
 
-[Scoped broker policy](../../design/scoped-broker-policy.md) is the accepted, unbuilt contract for fine-grained
-read approvals and host-owned S3 profile routing. Its [declaration-owned contexts](../../design/scoped-broker-policy.md#71-model)
-and [declaration-only gate behavior](../../design/scoped-broker-policy.md#8-authority-state-concurrency-withdrawal-failure)
-are target behavior, not implementation changes. It supersedes broad-read-only policy as the target contract,
-not the verified behavior described here, and leaves `aws-auth` unchanged.
+[Scoped broker policy](../scoped-broker-policy/README.md) owns the shared fine-grained
+read/write policy, segment scope matching, [declaration-owned execution contexts](../scoped-broker-policy/lifecycle-and-routing.md#execution-contexts-and-routing),
+and [declaration-change gate behavior](../scoped-broker-policy/lifecycle-and-routing.md#declaration-changes-at-the-config-gate), leaving `aws-auth` unchanged.
 
 ## Reading map
 

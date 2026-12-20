@@ -170,7 +170,7 @@ for every repository its `repo` admits (by host and whole-segment match, so a li
 admits a wildcard) and never narrows it; names meet only at the repository identity. The broker
 checks the live identity-aware ceiling (`config.BrokeredGrantKindsForRepo` in
 `internal/config/readableallow.go`, called from `internal/ghbroker/workingset.go`), so removing a
-scoped table withdraws its authority at relaunch or `yolo config apply`. Scoped read policy (`SBP-D3`) is supported in config (`35524a7f4`) and
+scoped table withdraws its authority at relaunch or `yolo config apply`. Scoped read policy ([`SBP-D3`](../scoped-broker-policy/README.md#SBP-D3)) is supported in config (`35524a7f4`) and
 mediated by `github-broker` (`1a8f86dda`); `yolo allow repos.<alias>.<broker>` still refuses `read`
 and points to `yolo allow <broker> always read`.
 

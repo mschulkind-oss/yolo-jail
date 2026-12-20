@@ -67,7 +67,7 @@ inactive capability prompts. It does not authorize bypassing the gate or fixing 
 
 The design contrasts inactive/empty capability, active metadata change with unchanged admitted roots,
 and a true root addition, each with an already-approved control. It must record the actual gate
-outcome at the capture commit. The [scoped broker design](../design/scoped-broker-policy.md) owns the
+outcome at the capture commit. [Scoped broker policy](../reference/scoped-broker-policy/README.md) owns the
 separate permission contract; this gallery supplies no new assertion that a prompt must appear.
 
 ## 3. Rendering, width and streams are separate evidence

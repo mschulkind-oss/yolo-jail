@@ -9,7 +9,7 @@ A literal prefix declared by a source using segment scope nesting; every scope o
 exactly one anchor. The anchor alone is a valid scope. Not an approved root or permission to access resources
 outside approved roots.
 
-**Origin:** Coined by the source-scope closure author in [scoped broker policy](design/scoped-broker-policy.md#38-scope-matching), 2026-11-17.
+**Origin:** Coined by the source-scope closure author in [scoped broker policy](reference/scoped-broker-policy/policy-and-scopes.md#declaration-owned-scope-matching), 2026-11-17.
 
 ## Callback lease
 
@@ -30,7 +30,7 @@ Not a general port publication or an outbound permission.
 The finite set of cells an operation may turn out to be before a provider fact is read. Not permission to
 run an unresolved refused candidate: no exact or timed answer overrides a hard deny.
 
-**Origin:** Coined in [scoped broker policy](design/scoped-broker-policy.md#41-fact-reads), 2026-11-17.
+**Origin:** Coined in [scoped broker policy](reference/scoped-broker-policy/approvals-and-facts.md#fact-reads-and-candidate-cells), 2026-11-17.
 
 ## Capturable
 
@@ -46,7 +46,7 @@ The host-side environment a brokered call runs in, with fields and set/unset rul
 declaration; for AWS, which host profile. Not permission, resource admission or a verified account binding,
 and not a context the workspace or agent may select.
 
-**Origin:** Defined in [scoped broker policy](design/scoped-broker-policy.md#7-execution-contexts-and-routing-proposed), 2026-11-17.
+**Origin:** Defined in [scoped broker policy](reference/scoped-broker-policy/lifecycle-and-routing.md#execution-contexts-and-routing), 2026-11-17.
 
 ## Implicit read
 
@@ -54,7 +54,7 @@ The unnamed shipped read derived for a generic broker declaration with no read c
 grant kind. It is decided by `read` lines without adding anything to the declaration hash or gate disclosure.
 Not newly granted authority: with neither read cells nor a read grant kind the source has no reads.
 
-**Origin:** Defined by the contract-repair author in [scoped broker policy](design/scoped-broker-policy.md#39-read-cells-zero-one-or-many), 2026-11-17.
+**Origin:** Defined by the contract-repair author in [scoped broker policy](reference/scoped-broker-policy/policy-and-scopes.md#read-cells-and-classifier-protocol-upgrade), 2026-11-17.
 
 ## Managed sign-in point
 
@@ -68,7 +68,7 @@ The shipped source-scope read grant without which an operation broker refuses ev
 The proposed independent read/write policy retires it only through a marked gate approval; a legacy record
 keeps its old behavior. Not a new permission switch.
 
-**Origin:** Coined in [scoped broker policy](design/scoped-broker-policy.md#37-read-and-write-are-independent), 2026-11-17.
+**Origin:** Coined in [scoped broker policy](reference/scoped-broker-policy/policy-and-scopes.md#combining-ceiling-and-ask), 2026-11-17.
 
 ## Outcome note
 
@@ -90,16 +90,15 @@ lease, capture source, delivery route or rendered client identity.
 
 The capability word a native manifest ships for its read (`fetch` for git); that word and literal `read`
 are one internal read token in lists and ask keys at every scope. Not a new verb or a write capability;
-writing both words for one scope in one layer is a load error unless baseline already accepts that pair,
-in which case its baseline result is retained and only a pair involving `never` is an error ([V6 fallback](design/scoped-broker-policy.md#13-unverified-claims-this-design-relies-on)).
+writing both words for one scope in one layer is a load error.
 
-**Origin:** Coined by the native-cap closure author in [scoped broker policy](design/scoped-broker-policy.md#36-spelling), 2026-11-17.
+**Origin:** Coined by the native-cap closure author in [scoped broker policy](reference/scoped-broker-policy/policy-and-scopes.md#toml-spelling-and-validation), 2026-11-17.
 
 ## Route (broker policy)
 
 A host-only line mapping a scope to an execution context. Not a permission rule or an MCP delivery route.
 
-**Origin:** Defined in [scoped broker policy](design/scoped-broker-policy.md#7-execution-contexts-and-routing-proposed), 2026-11-17.
+**Origin:** Defined in [scoped broker policy](reference/scoped-broker-policy/lifecycle-and-routing.md#execution-contexts-and-routing), 2026-11-17.
 
 ## Scope nesting
 
@@ -107,7 +106,7 @@ How a source's declaration says a scope string is matched: `exact` uses byte ide
 ID; `segment` uses byte prefixes on a declared separator under declared anchors. Not admission, normalization
 or cross-source matching; only the approved-root proof admits an operation.
 
-**Origin:** Coined by the source-scope closure author in [scoped broker policy](design/scoped-broker-policy.md#38-scope-matching), 2026-11-17.
+**Origin:** Coined by the source-scope closure author in [scoped broker policy](reference/scoped-broker-policy/policy-and-scopes.md#declaration-owned-scope-matching), 2026-11-17.
 
 ## Sign-in bundle
 
@@ -135,7 +134,7 @@ The smallest cap among all entries one timed answer would write: asking reads, a
 candidates. Not a shortened duration or a change to a stored entry's expiry; an above-limit answer is refused,
 subject to the write-only baseline fallback recorded with V5.
 
-**Origin:** Coined by the native-cap closure author in [scoped broker policy](design/scoped-broker-policy.md#51-timed-caps), 2026-11-17.
+**Origin:** Coined by the native-cap closure author in [scoped broker policy](reference/scoped-broker-policy/approvals-and-facts.md#role-based-timed-caps), 2026-11-17.
 
 ## Usable record
 

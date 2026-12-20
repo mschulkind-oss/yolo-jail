@@ -13,7 +13,7 @@ Yolo manages the selected coding environment and its permissions; confinement is
 
 **Source-read grounding, checked 2026-11-17**, against supplied baseline `a97a0e055f20de4524063b70729595ea8794bef8`. HEAD and cleanliness were supplied for the source-read round, not independently verified by that reader. Original source and manifest reads were supplemented by a read-only inventory. **No tests, builds, API calls, agents, installers, config commands or credential-store reads support this packet.** Test descriptions are inspected assertions, not fresh passing receipts.
 
-**Reads with:** [Scoped broker policy](../design/scoped-broker-policy.md) (the proposed contract; this grounding does not grant build authority).
+**Reads with:** [Scoped broker policy](../reference/scoped-broker-policy/README.md) (the graduated system reference; this historical grounding packet predates implementation).
 
 Evidence notation: **Observed** means source or manifest read; **Interpretation** means consequences of those explicit branches; **Proposal** means architecture for the new requirement. Code anchors are repository-relative filenames and symbols; selected line ranges were observed in source inventory. No web research was necessary for this repository-contract inventory.
 

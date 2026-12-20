@@ -1,0 +1,94 @@
+---
+title: "Scoped broker policy: lifecycle, snapshots, and routing"
+status: accepted
+stage: CURRENT
+verified: 2026-12-20
+verified_commit: 81367a706
+covers:
+  - internal/callbroker/daemon.go
+  - internal/callbroker/hold.go
+  - internal/callbroker/authority.go
+  - internal/callbroker/snapshot_reader.go
+  - internal/callbroker/context.go
+  - internal/callbroker/executor.go
+  - internal/callbroker/httpfront.go
+  - internal/brokerscope/
+  - internal/callbrokerinput/
+  - internal/cli/run/launchinput.go
+  - internal/cli/run/snapshotapply.go
+  - internal/cli/run/liveapplyplan.go
+tags: [brokers, lifecycle, snapshots, live-apply, routing, contexts]
+summary: "Unified broker approval lifecycle and budgets, live policy snapshot and consumer-proof mechanics, declaration gate rules, and declaration-owned host execution routing."
+---
+
+# Scoped broker policy: lifecycle, snapshots, and routing
+
+**Status:** Verified 2026-12-20 against `81367a706`.
+
+All four operation brokers share one request, notification, in-call hold, and shutdown lifecycle. Generic brokers additionally support declaration-owned host execution contexts and a launch-bound live policy snapshot protocol (`yolo.broker-policy/1` / `yolo.call-broker-launch/3`) that decouples gate-approved workspace asks from immutable launch inputs.
+
+## Unified broker lifecycle and budgets
+
+`callbroker.Main` (serving both CLI and HTTP fronts), `gitbroker`, and `ghbroker` implement the same observable lifecycle:
+
+- **Filing and notifications:** an asking call files one durable request or joins an identical pending one. The user's `on_request` hook (`brokerhook.Runner`, started via `StartOnRequest`) runs once per filed request; a join never notifies. Hook failure or stdout is recorded and never grants consent. Publication failures are reported (`PublishFailed`) and are never authoritative.
+- **In-call hold outside the lock:** every broker holds an asking call briefly for an in-place answer while **not** holding the source lock, so concurrent calls on the same source proceed normally. If answered within the hold, the broker reacquires the source lock, revalidates under fresh authority, spends, and dispatches with a fresh execution budget (preventing a late answer from starving execution).
+- **Outcomes:** client timeout returns pending with the request ID (the request persists for `approvalwait.Wait`); client disconnect ends the hold with no dispatch while keeping the request pending; two identical calls holding on one joined request let one exact answer run one call while the other receives once-used; broker shutdown calls `Store.End`, closing that launch's pending requests as refused and waking waiters while preserving workspace-held grants.
+- **Host program placement:** at pin time, after symlink resolution, the generic CLI executor applies `brokercore.PlacementRefusal` against the approved workspace. A host binary residing inside the workspace (outside native exemptions) refuses the source.
+
+## Live policy snapshots and `config apply`
+
+To deliver narrowed or widened workspace asks to a running generic broker without relaunching — and without reading raw workspace files — the snapshot architecture splits mutable asks from immutable launch contracts:
+
+- **Immutable launch input (`/3`):** `callbrokerinput.SnapshotLaunchVersion` freezes only the declaration hash, program and classifier identities, and host environment names; it carries no workspace cell values. `/2` and `/3` inputs never pair across mismatched versions.
+- **Private policy snapshot (`internal/brokerscope`):** gate-approved workspace asks (source-scope `read`, cell requests, and `[scopes]` requests) plus approved roots and policy model live in a private sidecar file (`0600`) bound to launch ID, source, workspace, declaration hash, input digest, and a monotonic sequence number. `brokerscope.ReplacePolicyContext` writes the immutable sidecar first and commits its locator and mirrored roots into the scope file atomically under the source lock.
+- **Exclusive reader (`callbroker/snapshot_reader.go`):** a `/3` daemon reads its workspace asks solely from the committed snapshot at every effect boundary (`snapshotPolicy`, `currentSnapshot`) and never consults legacy grant files for snapshot-held asks. User ceilings, contexts, and routes are never stored in the snapshot; they are read fresh from host user config in one generation per boundary.
+- **Daemon-authored consumer proof (`brokerscope/consumer.go`):** `yolo config apply` never assumes a running broker reads snapshots (older brokers decode scope files leniently and ignore unknown keys). A consuming daemon publishes its own private `SnapshotConsumer` record bound to its live lease and PID. Before applying any changed ask, `verifySnapshotConsumer` proves that record under the source lock; without proof, apply changes nothing for that source (roots included), classifies the step as pending (`outcomeSnapshotPending` / `outcomeOlderAskPending`), and exits nonzero naming the jail to stop. Roots-only changes on legacy non-consuming brokers keep the baseline root-apply path.
+- **Failure semantics:** if snapshot or ancillary grant installation fails, apply writes a sequence-aware refusal marker under the same lock so the broker refuses every call for that source until repaired or relaunched; if the marker itself cannot be written, apply exits nonzero and states that the old policy remains live.
+
+### Unactivated production producer
+
+> [!WARNING]
+> **Specified seam not yet activated in production launches:** While `/3` validation (`internal/callbrokerinput`), snapshot/consumer storage (`internal/brokerscope`), `/3` consumption (`internal/callbroker/snapshot_reader.go`), and atomic apply (`applySnapshotScope` in `internal/cli/run/snapshotapply.go`) are implemented and tested, `selectedCallBrokerLaunchInput` and `launchInputProducers` in `internal/cli/run/launchinput.go` currently emit `yolo.call-broker-launch/2` with frozen `EffectiveCells` and `NeverAware: true`. Until the production launcher is switched to emit `/3` snapshots and publish daemon consumer proofs, live generic brokers rely on frozen launch cells plus the source-wide `never` fallback ([Policy model and scope matching](policy-and-scopes.md#combining-ceiling-and-ask)), and scoped workspace ask changes take effect at relaunch.
+
+## Declaration changes at the config gate
+
+A source with no approved root and no requested root is **inactive**: selection alone raises no scope prompt, writes no scope record, and starts no classifier or host binary on any call. When an inactive source receives its first root, one prompt discloses both the roots and the declaration together. When an **active** source's declaration hash changes with roots unchanged, the gate presents a dedicated declaration-change prompt listing removed and added disclosure lines (with no `.git/config` origin or added/removed root counts) and refuses the source under both old and new declarations until approved. Origin wording matches root mode (declaring file for declared roots; `.git/config` for remote-derived roots), and pack read/exec trust disclosures remain unchanged.
+
+## Execution contexts and routing
+
+A CLI-front `[call_broker]` manifest may declare a `[call_broker.context]` block (`loopholedecl.CallBrokerContext`, hashed with the declaration) specifying nonsecret string fields, the host environment variable each field sets, host variables to unset on routed calls, and `route_anchors` (required non-empty subset of `anchors` in `segment` mode; omitted in `exact` mode where every scope is routable). Declaring a context block on an HTTP-front manifest is a load error.
+
+- **Host-only config:** users define `[contexts.<name>]` (`source` + declared fields) and attach `context = "<name>"` to `[scopes.<alias>]` in user config only. Workspace files cannot declare contexts or routes, classifiers never receive field or environment values, and jail flags (`--profile`, `AWS_PROFILE`, etc.) remain refused.
+- **Selection (`callbroker.routedContextFor`):** among applying scopes carrying `context`, the most specific scope selects the context using the shared `ScopeMatcher` order (a rule and a route may match different scopes). Absent a matching route, the pinned default host environment runs. Two routes at one scope fail at load; a multi-operation call selecting differing contexts is refused; a broken matched context fails the call and **never falls back** to the default context.
+- **Environment application and redaction (`callbroker/context.go`):** core copies the pin-time captured environment per call, unsets declared names (for AWS, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` so static credentials never override `AWS_PROFILE`), sets declared field variables byte-for-byte without trimming, and redacts field values from output.
+- **Approval binding (`brokerstore.ContextIdentity`):** hashes source, declaration hash (including set/unset rules), context name, field names/values, and matched scope resource. The default context adds nothing to digests or timed keys. Editing a route or context changes the identity live (user config is re-read per boundary), invalidating pending requests, unspent answers, and timed entries. Approvers see only the context **name**, never field values. Profile names are trusted host selectors: changing what a profile resolves to inside host AWS config is neither detected nor bound, and `aws-auth` stays a separate boundary.
+
+## What lifecycle and routing do not do
+
+The launcher never writes a consumer proof on a daemon's behalf, routed execution never retries in the default environment, user config changes after launch never mutate the pin-time captured base environment, and `aws-auth` credentials are never constrained by broker routes or rules.
+
+## Current values
+
+| Value | Setting | Defined in |
+| :--- | :--- | :--- |
+| Classifier per-process / whole-call budget | `2s` / `30s` (`64 KiB` reply cap) | `callbroker.classifierDeadline`, `classificationBudget`, `classifierLimit` |
+| Generic decide / hold / fresh execute budgets | `30s` / `30s` / `30s` (`20ms` poll) | `callbroker.decideBudget`, `holdBudget`, `executeBudget`, `holdPollInterval` |
+| Generic front connection / dial / HTTP seal | `100s` (10s margin) / `5s` / `30s` | `callbroker.connectionBudget`, `forwardDialBudget`, `httpFrontSealTimeout` |
+| AWS EBS upload execution budget override | `4h` | `callbroker.ebsUploadBudget` (`internal/callbroker`) |
+| Generic front exit codes | `64` refused, `72` once-used, `75` pending | `callbroker.verdictExit` (`internal/callbroker`) |
+| `approvalwait.Wait` exit codes | `0` allow, `72` used, `75` pending, `77` deny, `78` expired, `79` closed | `internal/approvalwait` |
+| Launch input versions | `yolo.call-broker-launch/2` (active), `/3` (`SnapshotLaunchVersion`) | `internal/callbrokerinput` (`launch.go`) |
+| Snapshot / consumer / scope file versions | `yolo.broker-policy/1`, `yolo.snapshot-consumer/1`, `FileVersion = 1` | `internal/brokerscope` (`policy.go`, `consumer.go`, `file.go`) |
+| Snapshot & consumer bounds and modes | `<= 1 MiB` payload, `<= 4096` roots, `<= 4096` scopes; dirs `0700`, files `0600` | `internal/brokerscope` (`validatePolicy`, `consumer.go`) |
+| Context field bounds (config vs. store) | Config load: `<= 1024 B`; store `ContextIdentity`: `<= 8192 B`/field, `<= 65536 B` total, `<= 64` fields | `brokerpolicy.ValidateText`; `brokerstore.ContextIdentity` |
+
+## Where the code lives
+
+| Component | Package and anchors |
+| :--- | :--- |
+| Generic daemon, hold loop, budgets, placement, HTTP front | `internal/callbroker` (`Main`, `hold.go`, `authority.go`, `executor.go`, `httpfront.go`) |
+| Snapshot reader and live policy seam | `internal/callbroker` (`snapshotPolicy`, `currentSnapshot`, `snapshotReadTransaction`) |
+| Context selection, env copy, redaction | `internal/callbroker` (`routedContextFor`, `context.go`) |
+| Snapshot/consumer storage and atomic replacement | `internal/brokerscope` (`PolicySnapshot`, `SnapshotConsumer`, `ReplacePolicyContext`) |
+| Launch input contract and production producer | `internal/callbrokerinput` (`Launch`), `internal/cli/run` (`selectedCallBrokerLaunchInput`, `applySnapshotScope`) |

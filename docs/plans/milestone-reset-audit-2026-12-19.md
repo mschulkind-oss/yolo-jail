@@ -3316,7 +3316,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-90310` · census ordinal 58.
 
 Umbrella graduation for scoped broker policy; no second implementation. Verify evergreen reference and retire the wrapper if complete.
 
-[Owning source](../design/scoped-broker-policy.md).
+[Owning source](../reference/scoped-broker-policy/README.md).
 
 ### item-graduate-design-confinement-mode-strategies
 

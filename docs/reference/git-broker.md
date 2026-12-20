@@ -600,6 +600,6 @@ lock. BSR-D4 and BSR-D5 widen the accepted residual window of ID-14: an unreadab
 and the pre-edit user config during a live broker read, can be read where a strict read would have
 refused. Neither applies to a cold launch, `yolo check` or `yolo config check`.
 
-## Scoped broker policy (status)
+## Scoped broker policy
 
-[Scoped broker policy](../design/scoped-broker-policy.md) is not graduated. Native git keeps `repos` and its own grants, not `[scopes]`; the credentialed-fetch scope work in that design's U10 is unbuilt, so every statement above describes shipped behavior. The generic hold, bundle decision and lifecycle code does not change how a push is asked or answered here. Integration coverage for the shared contract is `integration/scoped_broker_policy_test.go`; the Git fakes remain in `integration/gitbroker_test.go`.
+[Scoped broker policy](scoped-broker-policy/sources-and-inspection.md#native-git-internalgitbroker) owns native Git's credentialed-fetch policy (`internal/gitbroker/fetchpolicy.go`), keeping `[repos.<alias>]` identity matching and exact-URL / equivalent-endpoint admission rather than `[scopes]`. Under [`OQ-SBP1`](scoped-broker-policy/README.md#why-its-this-way), an explicit read refusal withholds host credentials on HTTPS fetch and workspace skill imports without blocking anonymous public HTTPS fetch, while SSH refuses before spawning `ssh`. Push policy stays independent of fetch. Integration coverage for the shared contract is `integration/scoped_broker_policy_test.go`; the Git fakes remain in `integration/gitbroker_test.go`.

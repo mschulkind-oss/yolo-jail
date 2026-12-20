@@ -28,14 +28,11 @@ and `integration/circleci_broker_test.go`. UNMEASURED: live third-party authenti
 `circleci auth login` on a host) and positive real CircleCI grants are not established by any recorded
 run, so they are not claimed here. The HTTP front and executor are owned by
 [pack-brokers-http.md](../design/pack-brokers-http.md), and the shared scoped model by
-[scoped-broker-policy.md](../design/scoped-broker-policy.md); both are separately owned work.
+[Scoped broker policy](scoped-broker-policy/README.md).
 
-**Policy boundary:** [Scoped broker policy](../design/scoped-broker-policy.md) owns the accepted, unbuilt
-shared scoped-read/write model and approval-lifecycle parity. Its [spelling](../design/scoped-broker-policy.md#36-spelling),
-[budgets](../design/scoped-broker-policy.md#61-budgets), [declaration-owned contexts](../design/scoped-broker-policy.md#71-model),
-and [live authority and declaration gate](../design/scoped-broker-policy.md#8-authority-state-concurrency-withdrawal-failure)
-are the target contract. Read-only cells and per-operation read approvals supersede this design's write-only
-call-cell constraint, but are not built. This document retains the generic broker extension point;
+**Policy boundary:** [Scoped broker policy](scoped-broker-policy/README.md) owns the shared scoped-read/write model and approval-lifecycle parity, including [TOML spelling](scoped-broker-policy/policy-and-scopes.md#toml-spelling-and-validation),
+[lifecycle budgets](scoped-broker-policy/lifecycle-and-routing.md#unified-broker-lifecycle-and-budgets), [declaration-owned contexts](scoped-broker-policy/lifecycle-and-routing.md#execution-contexts-and-routing),
+and [live policy snapshots and declaration gating](scoped-broker-policy/lifecycle-and-routing.md#live-policy-snapshots-and-config-apply). Read cells and per-operation read approvals supersede this document's original write-only call-cell constraint. This document retains the generic broker extension point;
 credential-sharing services remain outside the operation-policy layer.
 
 > **In short.** A pack knows how to read a call; only core may decide one. So the extension point
@@ -724,6 +721,6 @@ that its implementation is built.
 | <a id="BX-D19"></a>BX-D19 | A timed pack answer is one working-set entry per write, of kind `call:<cell>` on the write's whole resource chain (`brokerstore.CallResourceKey`, such as `task:"a1" < project:"team:alpha"`). It covers exactly that cell on that chain until it expires, answers an ask, and never overrides a table that refuses. A call is covered when every write is; a subset of an answered call runs, a write outside it asks. A broker built before this refuses a `call:` entry it cannot read, failing closed until relaunched. An implementation decision | 2026-11-06 | [§6](#6-the-decision-is-cores) | Built (`TestTimedCallEntryNeverOverridesARefusingTable`) |
 | <a id="BX-D20"></a>BX-D20 | A classifier spelled with `yolo` runs the host's own yolo, so it may be only `yolo internal call-broker-classify <name>`; any other `yolo` argv is refused at load, naming the `{program:<bin>}` form a pack's own classifier uses. This closes a gate line that would show a host verb such as `yolo approve` as a core-looking classifier. An implementation decision, from the combined-tree review (2026-11-12) | 2026-11-12 | [§7.1](#71-the-block) | Built (`TestCallBrokerYoloClassifierIsOnlyTheShippedClassifyVerb`) |
 
-## Scoped policy: as built so far
+## Scoped policy
 
-The shared model is built for the generic CLI and HTTP fronts (bundle decisions, the hold, lifecycle through the real `Main`, the connection budget) and for the `aws` CLI front's declared context. Declaration-owned scope rows, the producer that lets a real `Main` carry scoped asks, and native GitHub and Git scoping are not built. [Scoped broker policy](../design/scoped-broker-policy.md) stays the owner of the model; the fake-executable witness is `integration/scoped_broker_policy_test.go`.
+The shared scoped policy model is built across the generic CLI and HTTP fronts (declaration-owned scopes, `/1`→`/2` typed reads and withheld-lookup negotiation, bundle decisions, the 30s hold, `Main` lifecycle parity, and CLI execution contexts) as well as native Git and GitHub adapters; only the production launcher's switch from `yolo.call-broker-launch/2` to `yolo.call-broker-launch/3` live snapshots remains unactivated ([Scoped broker policy](scoped-broker-policy/lifecycle-and-routing.md#unactivated-production-producer)). The fake-executable integration witness is `integration/scoped_broker_policy_test.go`.

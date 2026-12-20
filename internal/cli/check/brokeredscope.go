@@ -120,7 +120,7 @@ func (o *Options) printRetiredBrokeredMoves(r *reporter) {
 }
 
 // reportScopedPolicy is `yolo check`'s section for authored scoped broker policy
-// (docs/design/scoped-broker-policy.md): scopes and contexts whose source is not selected and so
+// (docs/reference/scoped-broker-policy/README.md): scopes and contexts whose source is not selected and so
 // are inert, capabilities a selected source declares that nothing executes yet, and writes an
 // ask still names after its read is gone. It prints names and rules only, never a context's field
 // values. It prints nothing for a config with no scopes and no contexts, so a workspace that never

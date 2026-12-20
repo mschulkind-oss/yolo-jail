@@ -11,7 +11,7 @@ vantage:
 depends-on:
   - generalized-service-sign-in.md#OQ-GS2
   - generic-mcp-elicitation.md
-  - scoped-broker-policy.md
+  - ../reference/scoped-broker-policy/README.md
 ---
 
 # Fine-grained per-workspace filtering for external Model Context Protocol tools and writes
@@ -74,7 +74,7 @@ owner rulings and designer decisions.
 (default-off per-workspace `[auth_services.*]` grants and consumer bindings),
 [`generic-mcp-elicitation.md`](generic-mcp-elicitation.md#generic-mcp-form-and-url-elicitation-across-host-approvals-and-mcp-proxies)
 (planned host-side MCP proxy `internal/mcpproxy` and Layer-1 approval broker),
-[`scoped-broker-policy.md`](scoped-broker-policy.md#scoped-broker-policy-one-allow--ask--deny-contract-with-resource-scopes-for-every-operation-broker)
+[Scoped broker policy](../reference/scoped-broker-policy/README.md)
 (shared `run`, `ask`, and `refuse` policy model, ceiling vs. request layers, and `30s` hold
 lifecycle),
 [`agent-bundled-connector-filtering.md`](agent-bundled-connector-filtering.md#filtering-agent-bundled-third-party-connectors-that-piggyback-on-provider-inference-auth)
@@ -94,7 +94,7 @@ Borrowed project terms keep their definitions from
 [`generalized-service-sign-in.md` §2](generalized-service-sign-in.md#2-vocabulary) (**service
 grant**), [`loophole-grants.md` §1](../reference/loophole-grants.md#1-the-verdict-in-four-words)
 (**ceiling**, **request**, **gate**),
-[`scoped-broker-policy.md` §1](scoped-broker-policy.md#1-terms) (**operation broker**, **cell**,
+[Scoped broker policy: vocabulary](../reference/scoped-broker-policy/README.md#vocabulary) (**operation broker**, **cell**,
 **decision**), and
 [`agent-bundled-connector-filtering.md` §1](agent-bundled-connector-filtering.md#1-the-gap--bundled-connectors-bypass-mcp_servers)
 (**agent-bundled third-party connector**).
@@ -147,7 +147,7 @@ decisions recorded in [§6](#6-decision-ledger).
 - **User scope is the ceiling** ([`EF-D1`](#EF-D1), designer decision, 2026-12-16, reversible by
   the owner; following
   [`loophole-grants.md` §4.2](../reference/loophole-grants.md#42-the-approval-in-two-layers) and
-  [`scoped-broker-policy.md` §3.3](scoped-broker-policy.md#33-how-the-two-layers-combine),
+  [Scoped broker policy: combining ceiling and ask](../reference/scoped-broker-policy/policy-and-scopes.md#combining-ceiling-and-ask),
   accepted 2026-11-17). Untrusted workspace config (`yolo-jail.toml` and `yolo-jail.local.toml`,
   defined by `WorkspaceConfigTOMLName` and `WorkspaceLocalConfigTOMLName` in
   `internal/paths/paths.go`) may never silently widen beyond the user's host-scope ceiling; when
@@ -157,8 +157,8 @@ decisions recorded in [§6](#6-decision-ledger).
   designer decision [`EF-D7`](#EF-D7) ([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)).
 - **One verdict vocabulary and approval lifecycle** ([`EF-D4`](#EF-D4), designer decision,
   2026-12-16, reversible by the owner; reusing
-  [`scoped-broker-policy.md` §1](scoped-broker-policy.md#1-terms) and
-  [§6](scoped-broker-policy.md#6-one-lifecycle-for-every-broker-proposed), accepted 2026-11-17).
+  [Scoped broker policy: vocabulary](../reference/scoped-broker-policy/README.md#vocabulary) and
+  [lifecycle](../reference/scoped-broker-policy/lifecycle-and-routing.md#unified-broker-lifecycle-and-budgets), accepted 2026-11-17).
   Filter verdicts `allow`, `ask`, and `deny` map onto the broker decisions `run`, `ask`, and
   `refuse`, reusing `internal/brokerstore` for pending requests, one-use or timed approvals, and
   the `30s` hold window.
@@ -182,7 +182,7 @@ auth, only MCP tool calls lack fine-grained per-workspace filtering today:
 | **Remote MCP servers** (Streamable HTTP and SSE under `mcp_servers`) | `onceServersAndWithheldOf` in `internal/cli/run/mcpauthshare.go` withholds ungranted `auth_service`-bound servers; host proxy `internal/mcpproxy` is designed in [`generic-mcp-elicitation.md` §4](generic-mcp-elicitation.md#4-layer-2a-host-side-mcp-proxy-elicitationcreate-mediation) (`GME-D5`), not yet built | All-or-nothing per server (`"off"` or granted). Ordinary `sign_in = "once"` servers without an explicit `auth_service` binding are not yet gated through `AuthServiceGrantResult` in `mcpauthshare.go` | **Yes (primary v1 target)** |
 | **Local `stdio` MCP servers** (in-jail subprocesses under `mcp_servers`) | Spawned inside the jail from derived agent config; no host JSON-RPC boundary | Whole-server `"off"` only | **Ruled in [OQ-EF3](#OQ-EF3)** |
 | **Declarative HTTP proxies** (`[http_proxy.<name>]`) | `PackFreeHTTPProxySpec` and `PackFreeHTTPProxyStanding` in `internal/config/httpproxy.go`, served by `internal/httpauthproxy/` | Already has user-ceiling and workspace-narrowing (`[requests.http_proxy.<name>]`) `allowed_routes` and `allowed_methods` | **No ([`EF-D2`](#EF-D2))**: HTTP route and method ceilings already own this surface |
-| **HTTP pack operation brokers** (`pack-brokers-http`) | `internal/callbroker/` | Already has classified `read` and `write` cells and scoped ceilings ([`scoped-broker-policy.md` §3](scoped-broker-policy.md#3-the-policy-model-proposed)) | **No ([`EF-D2`](#EF-D2))**: operation brokers already own this surface |
+| **HTTP pack operation brokers** (`pack-brokers-http`) | `internal/callbroker/` | Already has classified `read` and `write` cells and scoped ceilings ([Scoped broker policy: policy model](../reference/scoped-broker-policy/policy-and-scopes.md)) | **No ([`EF-D2`](#EF-D2))**: operation brokers already own this surface |
 | **Agent-bundled third-party connectors** (riding on inference login) | Bypasses `mcp_servers` | None yet | **No**: owned by [`agent-bundled-connector-filtering.md`](agent-bundled-connector-filtering.md#filtering-agent-bundled-third-party-connectors-that-piggyback-on-provider-inference-auth) |
 
 Two properties of MCP make tool filtering distinct from HTTP routes or command-line classifiers:
@@ -247,7 +247,7 @@ reversible by the owner):
 | State or effect | Single owner | Boundary |
 | :--- | :--- | :--- |
 | Live `tools/call` (and opt-in `tools/list` stripping per [OQ-EF3](#OQ-EF3)) JSON-RPC interception | Planned host MCP proxy (`internal/mcpproxy`, composed with `internal/httpauthproxy/` per [`GME-D5`](generic-mcp-elicitation.md#GME-D5)) | Host only; jail never holds upstream bearer token or bypasses the proxy ([`EF-D5`](#EF-D5)) |
-| Pending `ask` requests, one-use or timed approvals, and wait lifecycle (reusing the standard broker lifecycle per [OQ-EF4](#OQ-EF4)) | `internal/brokerstore` (reusing [`scoped-broker-policy.md` §5](scoped-broker-policy.md#5-approvals-what-is-bound-what-is-reused) and [§6](scoped-broker-policy.md#6-one-lifecycle-for-every-broker-proposed)) | Host only; answered via `yolo approve`, desktop notification, or browser queue |
+| Pending `ask` requests, one-use or timed approvals, and wait lifecycle (reusing the standard broker lifecycle per [OQ-EF4](#OQ-EF4)) | `internal/brokerstore` (reusing [Scoped broker policy: approvals](../reference/scoped-broker-policy/approvals-and-facts.md) and [lifecycle](../reference/scoped-broker-policy/lifecycle-and-routing.md#unified-broker-lifecycle-and-budgets)) | Host only; answered via `yolo approve`, desktop notification, or browser queue |
 | User-scope ceiling config | Host-only `yolo allow` (extended for tool-filter rules per [`config/editing.md`](../reference/config/editing.md#the-commands)) | `~/.config/yolo-jail/config.toml`; refused inside a jail |
 | Workspace-scope filter rules | `yolo request` (extended for tool-filter rules) | `yolo-jail.toml` and `yolo-jail.local.toml`; untrusted until gated |
 | Per-workspace host approval records | Host config-change gate writing under `paths.ApprovalsDir()` (alongside `ApprovalAuthServicesPath`) | Host only, mode `0600`; never mounted into any jail |
@@ -267,7 +267,7 @@ reversible by the owner):
 - **Concurrent calls to an `ask`-ruled tool:** Each call checks `internal/brokerstore` for an
   active timed approval; if none covers it, each call files under the broker's existing per-jail
   cap of three pending requests
-  ([`scoped-broker-policy.md` §5](scoped-broker-policy.md#5-approvals-what-is-bound-what-is-reused)),
+  ([Scoped broker policy: approvals](../reference/scoped-broker-policy/approvals-and-facts.md#current-values)),
   refusing excess concurrent asks explicitly rather than flooding the human. Unattended `ask` calls
   follow the exact same broker lifecycle with no separate path ([OQ-EF4](#OQ-EF4)).
 - **Forbidden behavior:** Core must never name a vendor or service, never read or trust an in-jail
@@ -333,7 +333,7 @@ matching pack default) and `W` (workspace). It then works in four steps:
    ([`EF-D1`](#EF-D1)), so an admitted request never passes a user rule. With no matching user rule,
    user scope adds nothing beyond the [`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2) grant. An
    absent ceiling does not mean `deny` here, unlike operation brokers
-   ([`scoped-broker-policy.md` §3.3](scoped-broker-policy.md#33-how-the-two-layers-combine)),
+   ([Scoped broker policy: combining ceiling and ask](../reference/scoped-broker-policy/policy-and-scopes.md#combining-ceiling-and-ask)),
    because that reading would contradict the [OQ-EF2](#OQ-EF2) ruling that unmatched reads are
    allowed by default.
 
@@ -402,7 +402,7 @@ outcomes:
 | <a id="OQ-EF1"></a>[`OQ-EF1`](#OQ-EF1) | **Owner ruling:** Option A — external tool-filter rules match on exact tool names, globs, and write class (`read` vs. `write`), with exact names taking precedence over globs and globs over write-class fallbacks, and unannotated tools failing closed as `write`. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt |
 | <a id="OQ-EF2"></a>[`OQ-EF2`](#OQ-EF2) | **Owner ruling:** By default, unmatched tools on an approved server allow `read` (`readOnlyHint = true`) and require explicit config/approval for `write` and unannotated tools; provide a config option to disable that read-only escape hatch so every tool (including read-only ones) requires explicit config rules. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3), [§4.3](#43-degenerate-inputs-failure-paths-concurrency-and-forbidden-behavior) | Unbuilt |
 | <a id="OQ-EF3"></a>[`OQ-EF3`](#OQ-EF3) | **Owner ruling:** Leave `tools/list` untouched by default (do not rewrite tool catalogs or descriptions; enforce on `tools/call` for remote servers first in v1), and provide an opt-in config option to hide/remove denied tools from `tools/list`. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3), [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4) | Unbuilt |
-| <a id="OQ-EF4"></a>[`OQ-EF4`](#OQ-EF4) | **Owner ruling:** Reuse the exact same established broker lifecycle ([`scoped-broker-policy.md` §5](scoped-broker-policy.md#5-approvals-what-is-bound-what-is-reused)–[§6](scoped-broker-policy.md#6-one-lifecycle-for-every-broker-proposed): hold briefly and leave a pending request in `yolo approve`) with no separate unattended path. | 2026-12-18 | [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4), [§4.3](#43-degenerate-inputs-failure-paths-concurrency-and-forbidden-behavior) | Unbuilt |
+| <a id="OQ-EF4"></a>[`OQ-EF4`](#OQ-EF4) | **Owner ruling:** Reuse the exact same established broker lifecycle ([Scoped broker policy: approvals](../reference/scoped-broker-policy/approvals-and-facts.md) and [lifecycle](../reference/scoped-broker-policy/lifecycle-and-routing.md#unified-broker-lifecycle-and-budgets): hold briefly and leave a pending request in `yolo approve`) with no separate unattended path. | 2026-12-18 | [§4.2](#42-effectful-shell-and-one-writer-ownership-ef-d4), [§4.3](#43-degenerate-inputs-failure-paths-concurrency-and-forbidden-behavior) | Unbuilt |
 | <a id="OQ-EF5"></a>[`OQ-EF5`](#OQ-EF5) | **Owner ruling:** Option A — packs may ship default tool-filter rules (such as write holds), and repositories may request loosening a pack default at the host launch approval gate, strictly within the user's host ceiling. | 2026-12-18 | [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt |
 | <a id="EF-D1"></a>`EF-D1` | *Designer decision (reversible by the owner).* User scope is the hard ceiling for external tool filters: workspace rules may tighten verdicts (`allow -> ask -> deny`) and never silently widen beyond the user ceiling; when layers specify conflicting verdicts, the stricter verdict wins (`deny > ask > allow`). An admitted workspace request may loosen a pack default (the owner's [OQ-EF5](#OQ-EF5) ruling) or the baseline (designer decision [`EF-D7`](#EF-D7)), never past a matching user rule. | 2026-12-16 | [§2](#2-settled-constraints), [§4.1](#41-pure-evaluation-separated-from-effectful-mediation-ef-d3) | Unbuilt |
 | <a id="EF-D2"></a>`EF-D2` | *Designer decision (reversible by the owner).* Declarative `[http_proxy.<name>]` loopholes (covered by route and method ceilings) and `pack-brokers-http` operation brokers (covered by `callbroker` cells) stay outside MCP tool filtering; this design governs MCP `tools/list` and `tools/call` mediation only. | 2026-12-16 | [§3](#3-consumer-scope-and-where-this-gap-lives) | Unbuilt |
@@ -444,7 +444,7 @@ is a concrete companion implementation plan so builders never guess, and a truth
   and [`item-idea-81b353896c.txt`](../intake/item-idea-81b353896c.txt).
 - **Where:**
   [this design document](#fine-grained-per-workspace-filtering-for-external-model-context-protocol-tools-and-writes),
-  [the roadmap](../plans/roadmap.md#v022-remaining-v0221-follow-ups-post-v0220--wave-1), and a new
+  [the roadmap](../plans/roadmap.md#v0260--later-ranked-backlog-and-external-witnesses), and a new
   companion implementation plan written beside this design (named in the directive fence below).
 - **Verify:**
 
@@ -458,4 +458,4 @@ sh ~/.pi/agent/skills/design-doc/references/status-lines.sh docs/design/external
 
 - **c1:** Compact the owner's rulings on [OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5) into the normative body and [Decision Ledger](#6-decision-ledger) of [this design document](#fine-grained-per-workspace-filtering-for-external-model-context-protocol-tools-and-writes), remove the answered question scaffolds, and set frontmatter `status: accepted` and `stage: DECIDED`.
 - **c2:** Author the new companion implementation plan beside this design with ordered build tasks covering the pure rule evaluator (including the [§4.4](#44-layer-resolution-order-ef-d6-ef-d7) resolution order, strict mode, and opt-in `tools/list` hiding), host MCP proxy enforcement and `ask` lifecycle, pack manifest default rules, user and workspace config schema and editing verbs, and call-site regression tests.
-- **c3:** Update [the roadmap](../plans/roadmap.md#v022-remaining-v0221-follow-ups-post-v0220--wave-1) so the external-tool filtering entry links the settled design and companion plan, and verify `vantage-check` passes with zero errors and reports zero open questions on the design document.
+- **c3:** Update [the roadmap](../plans/roadmap.md#v0260--later-ranked-backlog-and-external-witnesses) so the external-tool filtering entry links the settled design and companion plan, and verify `vantage-check` passes with zero errors and reports zero open questions on the design document.

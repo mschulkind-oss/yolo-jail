@@ -43,7 +43,7 @@ It does not:
 - authorize building the gallery now, or reordering the broker/MCP priorities;
 - settle the open taste questions the [message-shape rules](../reference/plain-language-principle.md#message-shape) leave;
 - publish anything. The gallery is a local development tool: the page is generated into an ignored directory and served on loopback. Putting it on the public docs site is separate future work with its own design;
-- choose broker permission semantics. The [scoped broker design](scoped-broker-policy.md) owns that separate contract. The gallery records what the code does.
+- choose broker permission semantics. [Scoped broker policy](../reference/scoped-broker-policy/README.md) owns that separate contract. The gallery records what the code does.
 
 ## What already exists, and why it is not enough
 
