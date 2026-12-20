@@ -2,8 +2,8 @@
 title: "Apple Container CI runner — self-hosted arm64 Mac setup and launchd dispatcher"
 status: accepted
 stage: CURRENT
-verified: 2026-12-03
-verified_commit: 778ad9aa8
+verified: 2026-12-20
+verified_commit: d4170e8d1
 covers:
   - .github/workflows/apple-container.yml
   - scripts/mac-runner-dispatch.sh
@@ -11,19 +11,25 @@ covers:
   - integration/selfhostedtriggers_test.go
   - integration/applecontainer_test.go
 tags: [ci, macos, apple-container, self-hosted, runbook]
-next: "Ask the maintainer what changed on the runner Mac before backend-parity.md's #10 held on 2026-10-03 (apple-container.yml run 37133569003), and add it to this procedure if it was a Local Network grant"
+next: "Owner-held fact, tracked in docs/plans/roadmap.md (the maintainer's own commits and launches): record what changed on the runner Mac before backend-parity.md's #10 held on 2026-10-03 (apple-container.yml run 37133569003), and add it to this procedure if it was a Local Network grant"
 summary: "How a maintainer's arm64 Mac runs apple-container.yml as a self-hosted GitHub Actions runner: the account decision forced by launchd, Apple Container's per-user apiserver, runner registration and its one custom label, image realization via Cachix and the Apple Container Linux builder, the optional launchd dispatcher that replaced a cron plus an admin PAT, and non-ephemeral runner housekeeping."
 ---
 
 # Apple Container CI runner — self-hosted arm64 Mac setup and launchd dispatcher
 
-**Status:** Verified 2026-12-03 against `778ad9aa8`. A maintainer's Mac was registered by this
-procedure on 2026-09-14: [`apple-container.yml`](../../.github/workflows/apple-container.yml) had
-its first green run on 2026-09-14T18:03Z (`c72aeb6e`), 69 runs (52 green) by 2026-09-18, and has
-run continuously since. One runner-side fact remains unrecorded: what changed on the runner Mac
-before [`backend-parity.md`](backend-parity.md)'s #10 held on 2026-10-03
-(`apple-container.yml` run `37133569003`) — if it was a macOS Local Network permission grant, add
-that step here.
+**Status:** Graduated and current. This page replaced the runbook that lived at
+`docs/plans/runbooks/mac-actions-runner.md`, which is deleted; no design doc preceded it, every
+inbound link points here, and [the roadmap](../plans/roadmap.md) links here from its entry for the
+maintainer's own commits and launches. Re-verified 2026-12-20 against `d4170e8d1`: since the
+previous verification at `778ad9aa8`, the covered files changed only in comments that repoint
+links to graduated reference pages. Nothing about graduation is outstanding.
+
+A maintainer's Mac was registered by this procedure on 2026-09-14:
+[`apple-container.yml`](../../.github/workflows/apple-container.yml) had its first green run on
+2026-09-14T18:03Z (`c72aeb6e`), 69 runs (52 green) by 2026-09-18, and has run continuously since.
+One runner-side fact remains unrecorded: what changed on the runner Mac before
+[`backend-parity.md`](backend-parity.md)'s #10 held on 2026-10-03 (`apple-container.yml` run
+`37133569003`) — if it was a macOS Local Network permission grant, add that step here.
 
 **Audience:** the maintainer, at the Mac, setting up a replacement machine, a second runner, or a
 rebuild after a wipe, or diagnosing a runner that has stopped dialling. **Time:** ~20 minutes,
