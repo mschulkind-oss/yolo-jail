@@ -32,6 +32,7 @@ Options:
   --net MODE          Network namespace: inherit (default) or none
   --env-keep VAR      Keep VAR even if scrubbed by default or --env-clear (repeatable)
   --env-clear         Start with a minimal environment (PATH, TERM, LANG, LC_ALL, USER, certs)
+  --transcripts-dir   Durable root directory for persisted agent transcripts (default: $YOLO_DURABLE_DIR/sandbox-sessions or ~/.local/share/yolo-jail/sandbox-sessions)
   -h, --help          Show this help
 
 Examples:
@@ -56,6 +57,7 @@ func main() {
 	homeMode := fs.String("home-mode", "auth-only", "home mode: empty, auth-only, or inherit")
 	netMode := fs.String("net", "inherit", "network mode: inherit or none")
 	envClear := fs.Bool("env-clear", false, "minimal environment")
+	transcriptsDir := fs.String("transcripts-dir", "", "durable root directory for persisted agent transcripts")
 	var roSpecs, rwSpecs, envKeep stringList
 	fs.Var(&roSpecs, "ro", "read-only bind mount SRC:DST")
 	fs.Var(&rwSpecs, "rw", "read-write bind mount SRC:DST")
@@ -78,12 +80,13 @@ func main() {
 	}
 
 	cfg := sandbox.Config{
-		Workdir:  *workdir,
-		HomeMode: *homeMode,
-		NetMode:  *netMode,
-		EnvKeep:  envKeep,
-		EnvClear: *envClear,
-		Command:  args,
+		Workdir:        *workdir,
+		HomeMode:       *homeMode,
+		NetMode:        *netMode,
+		EnvKeep:        envKeep,
+		EnvClear:       *envClear,
+		TranscriptsDir: *transcriptsDir,
+		Command:        args,
 	}
 	for _, raw := range roSpecs {
 		m, err := sandbox.ParseBindSpec(raw)

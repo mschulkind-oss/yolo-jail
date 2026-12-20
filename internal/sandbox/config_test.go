@@ -117,3 +117,41 @@ func TestBuildEnv(t *testing.T) {
 		t.Fatal("env-clear kept unrequested YOLO_VERSION")
 	}
 }
+
+func TestDefaultTranscriptsRoot(t *testing.T) {
+	durable := filepath.Join(t.TempDir(), "durable")
+	t.Setenv("YOLO_DURABLE_DIR", durable)
+	if got := DefaultTranscriptsRoot(); got != filepath.Join(durable, "sandbox-sessions") {
+		t.Fatalf("DefaultTranscriptsRoot with YOLO_DURABLE_DIR = %q, want %q", got, filepath.Join(durable, "sandbox-sessions"))
+	}
+
+	fakeHome := filepath.Join(t.TempDir(), "fake-home")
+	t.Setenv("YOLO_DURABLE_DIR", "")
+	t.Setenv("HOME", fakeHome)
+	want := filepath.Join(fakeHome, ".local", "share", "yolo-jail", "sandbox-sessions")
+	if got := DefaultTranscriptsRoot(); got != want {
+		t.Fatalf("DefaultTranscriptsRoot without YOLO_DURABLE_DIR = %q, want %q", got, want)
+	}
+}
+
+func TestAgentSessionRelPathsCoversKnownAgents(t *testing.T) {
+	got := AgentSessionRelPaths()
+	want := []string{
+		filepath.Join(".pi", "agent", "sessions"),
+		filepath.Join(".claude", "projects"),
+		filepath.Join(".codex", "sessions"),
+		filepath.Join(".gemini", "tmp"),
+	}
+	for _, w := range want {
+		found := false
+		for _, g := range got {
+			if g == w {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("AgentSessionRelPaths() = %v, missing %q", got, w)
+		}
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 const (
@@ -21,14 +23,56 @@ type BindMount struct {
 
 // Config configures an isolated empty-directory sub-sandbox.
 type Config struct {
-	Workdir  string      `json:"workdir"`
-	RO       []BindMount `json:"ro,omitempty"`
-	RW       []BindMount `json:"rw,omitempty"`
-	HomeMode string      `json:"home_mode"`
-	NetMode  string      `json:"net_mode"`
-	EnvKeep  []string    `json:"env_keep,omitempty"`
-	EnvClear bool        `json:"env_clear,omitempty"`
-	Command  []string    `json:"command"`
+	Workdir        string      `json:"workdir"`
+	RO             []BindMount `json:"ro,omitempty"`
+	RW             []BindMount `json:"rw,omitempty"`
+	HomeMode       string      `json:"home_mode"`
+	NetMode        string      `json:"net_mode"`
+	EnvKeep        []string    `json:"env_keep,omitempty"`
+	EnvClear       bool        `json:"env_clear,omitempty"`
+	TranscriptsDir string      `json:"transcripts_dir,omitempty"`
+	// RunDir is the resolved per-run durable directory created by Run for agent
+	// session transcripts in non-inherit home modes.
+	RunDir  string   `json:"run_dir,omitempty"`
+	Command []string `json:"command"`
+}
+
+// RunMetadata records workspace attribution and lineage alongside persisted
+// sandbox agent transcripts (sandbox-meta.json).
+type RunMetadata struct {
+	SchemaVersion int      `json:"schema_version"`
+	RunID         string   `json:"run_id"`
+	StartedAt     string   `json:"started_at"`
+	Workdir       string   `json:"workdir"`
+	OuterCWD      string   `json:"outer_cwd,omitempty"`
+	HomeMode      string   `json:"home_mode"`
+	Command       []string `json:"command"`
+	SessionDirs   []string `json:"session_dirs"`
+}
+
+// AgentSessionRelPaths returns relative paths under $HOME where coding agents
+// write durable session transcripts and usage logs. Each path is bind-mounted
+// read-write from a per-run durable directory in non-inherit home modes so
+// transcripts survive sandbox teardown and SIGKILL without breaking blind-trial
+// isolation between runs.
+func AgentSessionRelPaths() []string {
+	return []string{
+		filepath.Join(".pi", "agent", "sessions"),
+		filepath.Join(".claude", "projects"),
+		filepath.Join(".codex", "sessions"),
+		filepath.Join(".gemini", "tmp"),
+	}
+}
+
+// DefaultTranscriptsRoot returns the default durable host directory under which
+// per-run sandbox agent transcripts are persisted. Inside a yolo jail it uses
+// $YOLO_DURABLE_DIR/sandbox-sessions (host-mounted and persistent across
+// container restarts); outside a jail it uses paths.GlobalStorage()/sandbox-sessions.
+func DefaultTranscriptsRoot() string {
+	if durable := strings.TrimSpace(os.Getenv("YOLO_DURABLE_DIR")); durable != "" {
+		return filepath.Join(durable, "sandbox-sessions")
+	}
+	return filepath.Join(paths.GlobalStorage(), "sandbox-sessions")
 }
 
 // IsChild reports whether the current process is the stage-2 namespace child.

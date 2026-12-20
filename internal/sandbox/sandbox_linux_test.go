@@ -3,11 +3,14 @@
 package sandbox_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/sandbox"
 )
 
 func buildSandboxBin(t *testing.T) string {
@@ -144,5 +147,105 @@ echo "OK:$YOLO_SANDBOX"
 	envCmd.Env = append(os.Environ(), "YOLO_DROP_ME=x", "FLAPBOARD_DROP=y", "YOLO_KEEP_ME=kept")
 	if out, err := envCmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "::kept" {
 		t.Fatalf("env scrub failed: %v\n%s", err, out)
+	}
+}
+
+func TestSandboxPreservesAgentTranscriptsOnExit(t *testing.T) {
+	bin := buildSandboxBin(t)
+	tmp := t.TempDir()
+	transcriptsRoot := filepath.Join(tmp, "sandbox-sessions")
+	fakeHome := filepath.Join(tmp, "fake-home")
+	if err := os.MkdirAll(filepath.Join(fakeHome, ".pi", "agent"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fakeHome, ".pi", "agent", "auth.json"), []byte(`{"ok":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, mode := range []string{"auth-only", "empty"} {
+		t.Run(mode, func(t *testing.T) {
+			modeRoot := filepath.Join(transcriptsRoot, mode)
+			trialDir := filepath.Join(tmp, "trial-"+mode)
+			script := `
+set -eu
+mkdir -p "$HOME/.pi/agent/sessions/ws" "$HOME/.claude/projects/ws" "$HOME/.codex/sessions/2026" "$HOME/.gemini/tmp/chat"
+printf '{"turn":1,"mode":"` + mode + `"}\n' > "$HOME/.pi/agent/sessions/ws/session.jsonl"
+printf '{"claude":true}\n' > "$HOME/.claude/projects/ws/run.jsonl"
+printf '{"codex":true}\n' > "$HOME/.codex/sessions/2026/rollout.jsonl"
+printf '{"gemini":true}\n' > "$HOME/.gemini/tmp/chat/log.json"
+`
+			cmd := exec.Command(bin,
+				"--workdir", trialDir,
+				"--home-mode", mode,
+				"--transcripts-dir", modeRoot,
+				"--", "sh", "-c", script,
+			)
+			cmd.Env = append(os.Environ(), "HOME="+fakeHome)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("sandbox run (%s) failed: %v\n%s", mode, err, out)
+			}
+
+			// Remove the ephemeral trial workdir to confirm transcripts and attribution survive teardown.
+			if err := os.RemoveAll(trialDir); err != nil {
+				t.Fatal(err)
+			}
+
+			entries, err := os.ReadDir(modeRoot)
+			if err != nil {
+				t.Fatalf("read transcripts root: %v", err)
+			}
+			if len(entries) != 1 || !entries[0].IsDir() {
+				t.Fatalf("expected 1 persisted run dir under %s, got %d", modeRoot, len(entries))
+			}
+			runDir := filepath.Join(modeRoot, entries[0].Name())
+
+			for _, rel := range []string{
+				filepath.Join(".pi", "agent", "sessions", "ws", "session.jsonl"),
+				filepath.Join(".claude", "projects", "ws", "run.jsonl"),
+				filepath.Join(".codex", "sessions", "2026", "rollout.jsonl"),
+				filepath.Join(".gemini", "tmp", "chat", "log.json"),
+			} {
+				data, err := os.ReadFile(filepath.Join(runDir, rel))
+				if err != nil {
+					t.Fatalf("persisted transcript %s missing after sandbox exit: %v", rel, err)
+				}
+				if len(strings.TrimSpace(string(data))) == 0 {
+					t.Fatalf("persisted transcript %s is empty", rel)
+				}
+			}
+
+			rawMeta, err := os.ReadFile(filepath.Join(runDir, "sandbox-meta.json"))
+			if err != nil {
+				t.Fatalf("sandbox-meta.json missing: %v", err)
+			}
+			var meta sandbox.RunMetadata
+			if err := json.Unmarshal(rawMeta, &meta); err != nil {
+				t.Fatalf("parse sandbox-meta.json: %v", err)
+			}
+			if meta.SchemaVersion != 1 || meta.HomeMode != mode || meta.Workdir == "" || meta.RunID == "" {
+				t.Fatalf("unexpected sandbox metadata: %+v", meta)
+			}
+
+			// Blind-trial isolation: a second sandbox run must NOT see the first run's transcripts,
+			// and a non-LLM command that writes no transcripts must not leave an empty run dir.
+			trialDir2 := filepath.Join(tmp, "trial-"+mode+"-second")
+			checkCmd := exec.Command(bin,
+				"--workdir", trialDir2,
+				"--home-mode", mode,
+				"--transcripts-dir", modeRoot,
+				"--", "sh", "-c", `[ ! -e "$HOME/.pi/agent/sessions/ws/session.jsonl" ] && echo ISOLATED_OK`,
+			)
+			checkCmd.Env = append(os.Environ(), "HOME="+fakeHome)
+			if out, err := checkCmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "ISOLATED_OK" {
+				t.Fatalf("second sandbox saw first run's transcripts or failed: %v\n%s", err, out)
+			}
+			entriesAfter, err := os.ReadDir(modeRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entriesAfter) != 1 {
+				t.Fatalf("expected empty non-LLM run dir pruned (still 1 dir), got %d", len(entriesAfter))
+			}
+		})
 	}
 }

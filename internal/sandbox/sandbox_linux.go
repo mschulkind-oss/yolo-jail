@@ -3,14 +3,18 @@
 package sandbox
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -49,6 +53,15 @@ func Run(cfg Config) (int, error) {
 		return 1, err
 	}
 
+	var runDir string
+	if cfg.HomeMode != "inherit" {
+		runDir, err = prepareTranscriptRunDir(cfg)
+		if err != nil {
+			return 1, fmt.Errorf("prepare sandbox transcripts dir: %w", err)
+		}
+		cfg.RunDir = runDir
+	}
+
 	rawCfg, err := json.Marshal(cfg)
 	if err != nil {
 		return 1, fmt.Errorf("encode sandbox config: %w", err)
@@ -76,6 +89,9 @@ func Run(cfg Config) (int, error) {
 	}
 
 	err = cmd.Run()
+	if runDir != "" {
+		pruneEmptyTranscriptRunDir(runDir)
+	}
 	if err == nil {
 		return 0, nil
 	}
@@ -200,6 +216,18 @@ func RunChild() error {
 		}
 	}
 
+	// Bind-mount per-run durable agent session directories read-write into $HOME
+	// for non-inherit modes so transcripts survive sandbox exit and SIGKILL.
+	if cfg.HomeMode != "inherit" && cfg.RunDir != "" {
+		for _, rel := range AgentSessionRelPaths() {
+			src := filepath.Join(cfg.RunDir, rel)
+			dst := filepath.Join(homeDst, rel)
+			if err := bindPath(src, dst, false); err != nil {
+				return fmt.Errorf("bind agent session dir %s: %w", rel, err)
+			}
+		}
+	}
+
 	oldRoot := filepath.Join(newRoot, ".old-root")
 	if err := os.MkdirAll(oldRoot, 0o755); err != nil {
 		return err
@@ -312,4 +340,84 @@ func setEnvValue(env []string, key, val string) []string {
 		}
 	}
 	return append(env, prefix+val)
+}
+
+func prepareTranscriptRunDir(cfg Config) (string, error) {
+	root := strings.TrimSpace(cfg.TranscriptsDir)
+	if root == "" {
+		root = DefaultTranscriptsRoot()
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", fmt.Errorf("create transcripts root %q: %w", root, err)
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve transcripts root %q: %w", root, err)
+	}
+	var rnd [4]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return "", fmt.Errorf("generate run id: %w", err)
+	}
+	now := time.Now().UTC()
+	runID := fmt.Sprintf("%s-%d-%s", now.Format("20060102-150405Z"), os.Getpid(), hex.EncodeToString(rnd[:]))
+	runDir := filepath.Join(resolvedRoot, runID)
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		return "", fmt.Errorf("create run dir %q: %w", runDir, err)
+	}
+	relPaths := AgentSessionRelPaths()
+	for _, rel := range relPaths {
+		if err := os.MkdirAll(filepath.Join(runDir, rel), 0o755); err != nil {
+			return "", fmt.Errorf("create session dir %q: %w", rel, err)
+		}
+	}
+	outerCWD, _ := os.Getwd()
+	meta := RunMetadata{
+		SchemaVersion: 1,
+		RunID:         runID,
+		StartedAt:     now.Format(time.RFC3339Nano),
+		Workdir:       cfg.Workdir,
+		OuterCWD:      outerCWD,
+		HomeMode:      cfg.HomeMode,
+		Command:       append([]string(nil), cfg.Command...),
+		SessionDirs:   relPaths,
+	}
+	rawMeta, err := json.MarshalIndent(meta, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("encode sandbox metadata: %w", err)
+	}
+	rawMeta = append(rawMeta, '\n')
+	metaTmp := filepath.Join(runDir, ".sandbox-meta.json.tmp")
+	metaDst := filepath.Join(runDir, "sandbox-meta.json")
+	if err := os.WriteFile(metaTmp, rawMeta, 0o644); err != nil {
+		return "", fmt.Errorf("write sandbox metadata: %w", err)
+	}
+	if err := os.Rename(metaTmp, metaDst); err != nil {
+		_ = os.Remove(metaTmp)
+		return "", fmt.Errorf("commit sandbox metadata: %w", err)
+	}
+	return runDir, nil
+}
+
+// pruneEmptyTranscriptRunDir removes runDir after a normal exit if no files
+// were written under any agent session directory, avoiding empty-directory
+// clutter for non-LLM shell commands while keeping all transcripts and
+// sandbox-meta.json intact whenever any transcript file exists.
+func pruneEmptyTranscriptRunDir(runDir string) {
+	for _, rel := range AgentSessionRelPaths() {
+		found := false
+		_ = filepath.WalkDir(filepath.Join(runDir, rel), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if !d.IsDir() {
+				found = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+		if found {
+			return
+		}
+	}
+	_ = os.RemoveAll(runDir)
 }
