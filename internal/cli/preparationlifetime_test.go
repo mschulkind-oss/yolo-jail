@@ -192,15 +192,6 @@ func TestPreparationScopedWorkingTreeSnapshotsRetireOwnedCopies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	baseline, err := os.ReadDir(packload.ProcessTreeLocation())
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous := map[string]bool{}
-	for _, e := range baseline {
-		previous[e.Name()] = true
-	}
-
 	for i := 0; i < 4; i++ {
 		resolver, release := preparationScopedResolver(context.Background())
 		p, err := resolver(entry)
@@ -212,18 +203,23 @@ func TestPreparationScopedWorkingTreeSnapshotsRetireOwnedCopies(t *testing.T) {
 			release()
 			t.Fatalf("iteration %d: unexpected pack %+v", i, p)
 		}
+		snapDir := p.Dir
+		if _, err := os.Stat(snapDir); err != nil {
+			release()
+			t.Fatalf("iteration %d: snapshot %s missing before release: %v", i, snapDir, err)
+		}
+		snapParent := filepath.Dir(snapDir)
 		release()
+		if _, err := os.Stat(snapDir); !os.IsNotExist(err) {
+			t.Fatalf("iteration %d: release retained working-tree snapshot %s (err=%v)", i, snapDir, err)
+		}
+		if strings.HasPrefix(filepath.Base(snapParent), ".tmp-snapshot-") {
+			if _, err := os.Stat(snapParent); !os.IsNotExist(err) {
+				t.Fatalf("iteration %d: release retained working-tree snapshot temp dir %s (err=%v)", i, snapParent, err)
+			}
+		}
 		if _, err := os.Stat(unrelated); err != nil {
 			t.Fatalf("release removed unrelated process pack dir: %v", err)
-		}
-	}
-	after, err := os.ReadDir(packload.ProcessTreeLocation())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range after {
-		if !previous[e.Name()] {
-			t.Fatalf("leaked working-tree preparation snapshot %q in %s", e.Name(), packload.ProcessTreeLocation())
 		}
 	}
 }
