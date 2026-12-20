@@ -314,7 +314,7 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 	reportGateMisses(errw, survey, bin)
 	if surveyNeedsPrompt(survey) {
 		// THE LINKS ARE WRITTEN ONLY AFTER THE USER CONFIRMS (c1): a decline or a refusal leaves zero writes.
-		if !hostApplyGateApplyInteractive(errw, stdin, bin) {
+		if !hostApplyGateApplyInteractive(errw, stdin, home, bin) {
 			return false
 		}
 		linkHostLaunchTrees(errw, treeBin, home)
@@ -325,7 +325,7 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 	// A BRIEFING OR SKILLS ADOPTION ON A TERMINAL is answered inline, where the user can see it
 	// (JHL-D1). Off a terminal the buffered write below declines it and leaves that kind alone.
 	if canPrompt && len(blocking) > 0 {
-		return hostApplyGateApplyInteractive(errw, stdin, bin)
+		return hostApplyGateApplyInteractive(errw, stdin, home, bin)
 	}
 
 	// ZERO-PROMPT AUTO-APPLY (docs/reference/host-apply-staleness.md OQ-2).
@@ -454,12 +454,14 @@ func surveyNeedsPrompt(survey *hostApplySurvey) bool {
 	return survey.FirstApply() && entries > 0
 }
 
-func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, bin string) bool {
+func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, home, bin string) bool {
 	wrote := &hostApplySurvey{gateLaunch: true}
 	rc := applyHostSurveyed(errw, errw, false, true, stdin, wrote)
 	// Retirements are disclosed before the result is read: a write that archived or removed and then
 	// failed still moved them (JHL-D2).
 	reportGateRetired(errw, wrote)
+	// A declined adoption is left unrendered and named, with the resume (JHL-D1), on every outcome.
+	reportSkippedAdoptions(errw, home, bin, wrote)
 	if rc != 0 {
 		// [OQ-HS17] here too: the report above already stated each failure with its fix, so an
 		// unrelated one only needs the launch to say it is going ahead.
@@ -493,11 +495,6 @@ func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) boo
 	// Retirements are disclosed before the result is read (JHL-D2): a write that archived or removed
 	// and then returned nonzero still moved them, and a refusal below must not hide that.
 	reportGateRetired(errw, wrote)
-	if len(blocking) > 0 {
-		// THE BLOCKED KIND IS ISOLATED (JHL-D1): its question was answered no (or never asked), so its
-		// paths were left alone, and every other kind rendered. Said here, not suppressible.
-		reportHostApplyGateSkipped(errw, bin, blocking)
-	}
 	if stdin.asked {
 		if len(blocking) == 0 {
 			// The pre-check missed a question: a bug, and reported as one rather than hidden.
@@ -511,6 +508,7 @@ func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) boo
 			reportHostApplyGateSynchronized(errw, home, wrote)
 			reportGateFilesRetires(errw, home, wrote)
 			reportGateRetired(errw, wrote)
+			reportGateBlocked(errw, bin, blocking)
 			return true
 		}
 	}
@@ -519,11 +517,12 @@ func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) boo
 		// rest of its work; what it could not write is another program's, so it is reported with
 		// its fix and the launch proceeds. Anything the gate cannot attribute to a pack, or that
 		// is in this program's own configuration, still refuses (OQ-HS14).
-		related, unrelated, blocking := splitLaunchFailures(wrote, bin)
-		if !blocking {
+		related, unrelated, refused := splitLaunchFailures(wrote, bin)
+		if !refused {
 			reportHostApplyGateSynchronized(errw, home, wrote)
 			reportGateFilesRetires(errw, home, wrote)
 			reportUnrelatedLaunchFailures(errw, home, bin, unrelated)
+			reportGateBlocked(errw, bin, blocking)
 			return true
 		}
 		if len(related) > 0 && !wrote.unattributedFailure() {
@@ -542,7 +541,32 @@ func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) boo
 	}
 	reportGateWriteOutcome(errw, home, bin, wrote)
 	reportGateFilesRetires(errw, home, wrote)
+	reportGateBlocked(errw, bin, blocking)
 	return true
+}
+
+// reportGateBlocked names the kinds this launch left unrendered because they need a decision. It is
+// called only on a path that actually launches, so it can never say "everything else was rendered"
+// over a write that failed (JHL-D1).
+func reportGateBlocked(errw io.Writer, bin string, blocking []string) {
+	if len(blocking) > 0 {
+		reportHostApplyGateSkipped(errw, bin, blocking)
+	}
+}
+
+// reportSkippedAdoptions names every adoption a launch's write declined, with the resume. Shared by
+// the off-terminal and the interactive write so both say the same thing.
+func reportSkippedAdoptions(errw io.Writer, home, bin string, wrote *hostApplySurvey) {
+	skipped := wrote.SkippedAdoptions()
+	if len(skipped) == 0 {
+		return
+	}
+	fmt.Fprintf(errw, "yolo host: left your own content unrendered at %d path(s) — adopting it needs "+
+		"your decision and this launch cannot ask it:\n", len(skipped))
+	for _, p := range skipped {
+		fmt.Fprintf(errw, "  • %s\n", prettyHomePath(home, p))
+	}
+	fmt.Fprintf(errw, "  → yolo host apply --assert   (asks each adoption), then launch again.\n")
 }
 
 // reportGateWriteOutcome is the success line of the launch gate's buffered write. An adoption the

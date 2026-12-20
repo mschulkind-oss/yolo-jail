@@ -199,19 +199,10 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		survey.noteRetired(fmt.Sprintf("%s archived (archive: %s); restore it by moving it back to %s",
 			o.Dest, at, o.Dest))
 	}
-	if krc := keys.commit(pr); krc != 0 {
+	// Each removal is disclosed by commit as it lands, so a failure on a later destination cannot hide
+	// an earlier one that already happened (JHL-D2).
+	if krc := keys.commit(pr, survey); krc != 0 {
 		rc = krc
-	} else if survey != nil && survey.LaunchGate() {
-		// Disclosed only once the keys are actually gone. Keys are not archived, so the restore is
-		// the pack itself: `packs` renders the key again on the next apply.
-		for _, k := range keys.Orphans {
-			survey.noteRetired(fmt.Sprintf("config key %q removed from %s (pack %s); keys are not archived, "+
-				"so restore it by putting pack %s back in `packs`", k.Key, k.Path, k.Pack, k.Pack))
-		}
-		for _, l := range keys.ListEntries {
-			survey.noteRetired(fmt.Sprintf("list entry %s removed from %s (pack %s); list entries are not "+
-				"archived, so restore it by putting pack %s back in `packs`", l.Entry, l.Path, l.Pack, l.Pack))
-		}
 	}
 	// Forget only what actually moved, and only AFTER it moved: a record dropped for a path
 	// still sitting in the home would make the next apply read that path as the user's own,

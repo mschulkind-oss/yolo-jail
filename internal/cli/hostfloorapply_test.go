@@ -72,8 +72,8 @@ func TestTheLaunchGatesApplyNeverTouchesTheFloor(t *testing.T) {
 		{"unattended", func(errw *bytes.Buffer, home string) bool {
 			return hostApplyGateApply(errw, "floorcli", home, nil)
 		}},
-		{"on a terminal", func(errw *bytes.Buffer, _ string) bool {
-			return hostApplyGateApplyInteractive(errw, strings.NewReader(""), "floorcli")
+		{"on a terminal", func(errw *bytes.Buffer, home string) bool {
+			return hostApplyGateApplyInteractive(errw, strings.NewReader(""), home, "floorcli")
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

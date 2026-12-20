@@ -26,6 +26,8 @@ package cli
 // shared prompt does.
 
 import (
+	"fmt"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packoverlay"
@@ -88,12 +90,18 @@ func (r overlayKeyRetirement) count() int { return len(r.Orphans) + len(r.ListEn
 // It re-runs the scan in assert posture rather than acting on the planned list, so the write
 // goes through exactly one code path (entrypoint.PruneHostOverlayKeys) instead of a second
 // remover that could drift from the one the plan measured with.
-func (r overlayKeyRetirement) commit(pr richtext.Printer) int {
+func (r overlayKeyRetirement) commit(pr richtext.Printer, survey *hostApplySurvey) int {
 	removed, err := entrypoint.PruneHostOverlayKeys(
 		r.candidates, r.configured, r.overlays, r.home, false)
 	for _, o := range removed {
 		pr.Printf("  [yellow]%-20s removed key %s (pack %s no longer configured)[/yellow]  "+
 			"[dim]%s[/dim]", o.Surface, o.Key, o.Pack, o.Path)
+		// Disclosed AS EACH REMOVAL LANDS (JHL-D2): a later destination failing must not hide the
+		// removals that already happened. Keys are not archived, so the restore is the pack itself.
+		if survey != nil && survey.LaunchGate() {
+			survey.noteRetired(fmt.Sprintf("config key %q removed from %s (pack %s); keys are not "+
+				"archived, so restore it by putting pack %s back in `packs`", o.Key, o.Path, o.Pack, o.Pack))
+		}
 	}
 	rc := 0
 	if err != nil {
@@ -106,6 +114,10 @@ func (r overlayKeyRetirement) commit(pr richtext.Printer) int {
 		for _, o := range withdrawn {
 			pr.Printf("  [yellow]%-20s removed list entry %s from %s (pack %s no longer "+
 				"configured)[/yellow]  [dim]%s[/dim]", o.Surface, o.Entry, o.Pointer, o.Pack, o.Path)
+			if survey != nil && survey.LaunchGate() {
+				survey.noteRetired(fmt.Sprintf("list entry %s removed from %s (pack %s); list entries are "+
+					"not archived, so restore it by putting pack %s back in `packs`", o.Entry, o.Path, o.Pack, o.Pack))
+			}
 		}
 		if lerr != nil {
 			pr.Printf("  [red]config-list prune failed[/red] — %v", lerr)

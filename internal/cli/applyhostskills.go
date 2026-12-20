@@ -264,6 +264,10 @@ func applyHostSkills(pr richtext.Printer, out io.Writer, stdin io.Reader,
 			pr.Printf("[dim]Re-run and answer `y`, or move them into %s yourself (yolo composes "+
 				"them back into every destination from there). Nothing was moved or "+
 				"written.[/dim]", req.LocalPackSkills)
+			// A DECLINE IS A SKIP, NAMED (JHL-D1): the launch reports these paths and the resume.
+			for _, a := range adoptions {
+				survey.noteSkippedAdoption(a.Path)
+			}
 			return rc
 		} else {
 			mres, merr := hostskills.MigrateHostSkills(adoptions, req, false)
