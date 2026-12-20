@@ -151,12 +151,18 @@ func TestAFailedPackTreeBuildRefusesAHostLaunchNamingItsLogAndRetry(t *testing.T
 	got := captureHostExec(t)
 	stubBins(t, "other")
 	var errw bytes.Buffer
-	rc := hostExec(nil, []string{"other"}, io.Discard, &errw, nil)
+	// Lazy first use (OQ-JHL1): an unrelated launch does not build x, so it runs and x is not built.
+	if rc := hostExec(nil, []string{"other"}, io.Discard, &errw, nil); rc != 0 || !got.execed || runs != 0 {
+		t.Fatalf("an unrelated launch: rc=%d execed=%v builds=%d, want it to run with no build\n%s", rc, got.execed, runs, errw.String())
+	}
+	got = captureHostExec(t)
+	errw.Reset()
+	rc := hostExec(nil, []string{"x"}, io.Discard, &errw, nil)
 	if rc == 0 || got.execed {
 		t.Fatalf("rc=%d execed=%v, want a refusal\n%s", rc, got.execed, errw.String())
 	}
-	for _, want := range []string{"program x (pack fx)", "building x from pack fx's tools/x", "its log: ",
-		"yolo pack build fx --setup host-self", paths.AllowMissingProgramsEnv + "=1 yolo host -- other"} {
+	for _, want := range []string{"could not install x", "building x from pack fx's tools/x", "its log: ",
+		"yolo pack build fx --setup host-self"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, errw.String())
 		}

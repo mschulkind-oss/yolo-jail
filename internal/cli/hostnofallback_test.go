@@ -27,7 +27,8 @@ func failedUpdateHost(t *testing.T) *floortest.Dist {
 	dist, _ := twoProgramFixture(t, "")
 	captureHostExec(t)
 	var errw bytes.Buffer
-	if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 0 || !floorHolds("othercli") {
+	// othercli is installed on its own first use (OQ-JHL1): a launch of sometool no longer installs it.
+	if rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil); rc != 0 || !floorHolds("othercli") {
 		t.Fatalf("setup: the first launch: rc=%d\n%s", rc, errw.String())
 	}
 	dist.Publish("othercli-pkg", "2.0.0", "bin=othercli", "fail")
@@ -47,15 +48,15 @@ func TestAHostLaunchRefusesWhenANewerVersionOfADeclaredProgramFailsToInstall(t *
 	t.Setenv(paths.AllowMissingProgramsEnv, "1")
 	got := captureHostExec(t)
 	var errw bytes.Buffer
-	rc := hostExec(nil, []string{"sometool", "--x"}, io.Discard, &errw, nil)
-	if rc != 1 || got.execed {
+	rc := hostExec(nil, []string{"othercli", "--x"}, io.Discard, &errw, nil)
+	if rc == 0 || got.execed {
 		t.Fatalf("rc=%d execed=%v: the launch ran past a failed update\n%s", rc, got.execed, errw.String())
 	}
 	for _, want := range []string{
 		"ERROR: othercli 1.0.0 → 2.0.0: the update failed\n",
 		"Repair:\n  fix what the error names, then retry it:\n    yolo host --update -- othercli\n",
-		"Start anyway:\n  run the installed 1.0.0:\n  YOLO_USE_INSTALLED=othercli yolo host -- sometool\n",
-		"yolo host: refusing to launch: a newer version of a program could not be installed\n",
+		"Start anyway:\n  run the installed 1.0.0:\n  YOLO_USE_INSTALLED=othercli yolo host -- othercli\n",
+		"yolo host: could not install othercli: the update failed",
 	} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, errw.String())
@@ -75,7 +76,9 @@ func TestUseInstalledStartsAHostLaunchPastAFailedUpdate(t *testing.T) {
 			t.Setenv(patchrecovery.UseInstalledEnv, value)
 			got := captureHostExec(t)
 			var errw bytes.Buffer
-			if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
+			// Lazy first use (OQ-JHL1): the hatch is read for the program the launch runs, so the
+			// launch names the program the hatch names; an unrelated launch is not affected.
+			if rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
 				t.Fatalf("%s=%s: rc=%d execed=%v\n%s", patchrecovery.UseInstalledEnv, value, rc, got.execed, errw.String())
 			}
 			if !strings.Contains(errw.String(), "YOLO_USE_INSTALLED is set, so yolo runs the installed 1.0.0\n") {
@@ -88,7 +91,10 @@ func TestUseInstalledStartsAHostLaunchPastAFailedUpdate(t *testing.T) {
 		t.Setenv(patchrecovery.UseInstalledEnv, "floorcli")
 		got := captureHostExec(t)
 		var errw bytes.Buffer
-		if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 1 || got.execed {
+		// The launched program's own first-use install refuses (a nonzero exit, nothing run), and
+		// names its failed update: the hatch for another program does not waive it.
+		if rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil); rc == 0 || got.execed ||
+			!strings.Contains(errw.String(), "could not install othercli: the update failed") {
 			t.Fatalf("a hatch naming another program: rc=%d execed=%v, want the refusal\n%s", rc, got.execed, errw.String())
 		}
 	})

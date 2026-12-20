@@ -96,7 +96,7 @@ func TestHostReadinessActEnsuresSourceProgramAtMostOnce(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	t.Run("patched program succeeds and non-source todo program is ensured", func(t *testing.T) {
+	t.Run("an unrelated launch resolves and installs nothing of an unrelated fork or npm program", func(t *testing.T) {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 		t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
 		fx := newPatchedAdvanceFixture(t, "")
@@ -135,31 +135,26 @@ func TestHostReadinessActEnsuresSourceProgramAtMostOnce(t *testing.T) {
 		if rc != 0 {
 			t.Fatalf("hostReadinessAct failed (rc %d):\n%s", rc, errw.String())
 		}
-		if got := calls("tool"); got != 1 {
-			t.Errorf("ResolvePatched for tool called %d times, want 1", got)
+		// OQ-JHL1: an unrelated launch never resolves, installs or waits on another pack's fork or npm program.
+		if got := calls("tool"); got != 0 {
+			t.Errorf("ResolvePatched for the unrelated fork's tool called %d times, want 0", got)
 		}
-		if !r.settled["tool"] {
-			t.Errorf("tool was not marked settled")
-		}
-		if !r.settled["othercli"] || !floorHolds("othercli") {
-			t.Errorf("non-source todo program othercli was not ensured (settled=%v, floorHolds=%v):\n%s",
-				r.settled["othercli"], floorHolds("othercli"), errw.String())
+		if r.settled["tool"] || r.settled["othercli"] || floorHolds("othercli") {
+			t.Errorf("an unrelated launch settled or installed another pack's program (settled tool=%v othercli=%v, floorHolds=%v):\n%s",
+				r.settled["tool"], r.settled["othercli"], floorHolds("othercli"), errw.String())
 		}
 	})
 
-	t.Run("patched program fails without re-ensuring in todo", func(t *testing.T) {
+	t.Run("an unrelated fork's failing patch is read, never ensured, by an unrelated launch", func(t *testing.T) {
 		_, sel := refuseEarlyFixture(t, false, false)
 		calls := countPatchedResolves(t)
 		var errw strings.Builder
-		r, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+		_, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
 		if rc != 0 {
 			t.Fatalf("an unrelated launch was refused by tool's patch failure (rc %d):\n%s", rc, errw.String())
 		}
-		if got := calls("tool"); got != 1 {
-			t.Errorf("ResolvePatched for tool called %d times, want 1", got)
-		}
-		if !r.settled["tool"] {
-			t.Errorf("tool was not marked settled")
+		if got := calls("tool"); got != 0 {
+			t.Errorf("ResolvePatched for the unrelated fork called %d times, want 0", got)
 		}
 		// YOLO-JAIL-58: a launch that does not run the fork does not advance it, so a series failure
 		// only the advance would find is the fork's own launch's to report, never a wait here.
@@ -168,7 +163,7 @@ func TestHostReadinessActEnsuresSourceProgramAtMostOnce(t *testing.T) {
 		}
 	})
 
-	t.Run("patched program only without todo or brewTap", func(t *testing.T) {
+	t.Run("an unrelated fork is not ensured when it is the only patched program", func(t *testing.T) {
 		t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 		t.Setenv("YOLO_ALLOW_MISSING_PROGRAMS", "")
 		fx := patchedFloorFixture(t)
@@ -179,15 +174,12 @@ func TestHostReadinessActEnsuresSourceProgramAtMostOnce(t *testing.T) {
 		}
 		calls := countPatchedResolves(t)
 		var errw strings.Builder
-		r, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
+		_, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
 		if rc != 0 {
 			t.Fatalf("hostReadinessAct failed (rc %d):\n%s", rc, errw.String())
 		}
-		if got := calls("tool"); got != 1 {
-			t.Errorf("ResolvePatched for tool called %d times, want 1", got)
-		}
-		if !r.settled["tool"] {
-			t.Errorf("tool was not marked settled")
+		if got := calls("tool"); got != 0 {
+			t.Errorf("ResolvePatched for the unrelated fork called %d times, want 0", got)
 		}
 	})
 }

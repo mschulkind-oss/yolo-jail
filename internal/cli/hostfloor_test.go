@@ -306,23 +306,25 @@ func TestHostLaunchOfATargetGivenAsAPathRunsThatFile(t *testing.T) {
 	}
 }
 
-// TestHostChildPathIsTheCallersThenHostPathThenTheFloorsDeduplicated: the caller's PATH, then each
-// host_path folder not already on it (HE-D3), then the floor's bin/ (HE-D16), duplicates removed.
-func TestHostChildPathIsTheCallersThenHostPathThenTheFloorsDeduplicated(t *testing.T) {
+// TestHostChildPathIsTheCallersThenHostPathThenTheFirstUseLaunchersThenTheFloorsDeduplicated: the
+// caller's PATH, then each host_path folder not already on it (HE-D3), then the first-use launcher
+// dir (OQ-JHL1), then the floor's bin/ (HE-D16), duplicates removed with the first kept.
+func TestHostChildPathIsTheCallersThenHostPathThenTheFirstUseLaunchersThenTheFloorsDeduplicated(t *testing.T) {
 	sep := string(os.PathListSeparator)
+	lazy := paths.HostLazyBinDir()
 	ambient := strings.Join([]string{"/a", "", "/b", "/a", "/floor/bin"}, sep)
 	got := hostChildPath(hostpath.New(ambient, nil, nil, "/home/u"), "/floor/bin")
-	if want := strings.Join([]string{"/a", "/b", "/floor/bin"}, sep); got != want {
+	if want := strings.Join([]string{"/a", "/b", "/floor/bin", lazy}, sep); got != want {
 		t.Errorf("hostChildPath = %q, want %q", got, want)
 	}
 	got = hostChildPath(hostpath.New("/a"+sep+"/b", []string{"/tools", "/a", "/more"}, nil, "/home/u"), "/floor/bin")
-	if want := strings.Join([]string{"/a", "/b", "/tools", "/more", "/floor/bin"}, sep); got != want {
+	if want := strings.Join([]string{"/a", "/b", "/tools", "/more", lazy, "/floor/bin"}, sep); got != want {
 		t.Errorf("with host_path, hostChildPath = %q, want %q: host_path's new folders after the "+
 			"caller's PATH and before the floor", got, want)
 	}
 	// A caller with no PATH: the system baseline stands in for it, ahead of host_path's folders
 	// and the floor's bin/, so the agent's own commands still resolve (HP-D12).
-	baseline := strings.Join(append(hostfloor.BaselinePath(), "/tools", "/floor/bin"), sep)
+	baseline := strings.Join(append(hostfloor.BaselinePath(), "/tools", lazy, "/floor/bin"), sep)
 	for _, empty := range []string{"", sep, sep + sep} {
 		if got := hostChildPath(hostpath.New(empty, []string{"/tools"}, nil, "/home/u"), "/floor/bin"); got != baseline {
 			t.Errorf("caller PATH %q gives %q, want the baseline, host_path, then the floor: %q", empty, got, baseline)
@@ -332,7 +334,7 @@ func TestHostChildPathIsTheCallersThenHostPathThenTheFloorsDeduplicated(t *testi
 
 // TestAHostLaunchWithNoPATHHandsItsChildTheBaseline pins the same at the call site: a launcher
 // that passes no PATH at all (`env -i yolo host -- floorcli`) still runs the floor's copy, and the
-// child's PATH is the system baseline and then the floor's bin/ — not the floor's bin/ alone.
+// child's PATH is the system baseline, then the first-use launchers, then the floor's bin/.
 func TestAHostLaunchWithNoPATHHandsItsChildTheBaseline(t *testing.T) {
 	floorHostFixture(t, "")
 	baseline := hostfloor.BaselinePath()
@@ -352,7 +354,7 @@ func TestAHostLaunchWithNoPATHHandsItsChildTheBaseline(t *testing.T) {
 	if got.target != filepath.Join(floorBin, "floorcli") {
 		t.Errorf("exec'd %s, want the floor's copy", got.target)
 	}
-	want := strings.Join(append(baseline, floorBin), string(os.PathListSeparator))
+	want := strings.Join(append(baseline, paths.HostLazyBinDir(), floorBin), string(os.PathListSeparator))
 	if childPath := envValue(got.env, "PATH"); childPath != want {
 		t.Errorf("child PATH = %q, want the baseline then the floor's bin/: %q", childPath, want)
 	}

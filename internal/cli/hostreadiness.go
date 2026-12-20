@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
@@ -216,15 +215,6 @@ func hostFreshProgramPreparation(packs []*packload.Pack, cmd0 string, errw io.Wr
 	return rc
 }
 
-// hostReadinessConcurrency bounds how many independent program installs/captures
-// hostReadinessAct runs concurrently.
-const hostReadinessConcurrency = 3
-
-type hostReadinessResult struct {
-	settled bool
-	err     error
-}
-
 // hostReadinessAct runs the act for a launch of cmd. It returns what it settled and the launch's
 // exit code: nonzero when a program could not be installed and the bypass is not set, the refusal
 // already printed on errw.
@@ -238,35 +228,33 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 	// which is the user's own copy of it (HP-DIR4) and keys its composition the same way.
 	cmd0 := filepath.Base(cmd[0])
 	progs := floorPrograms(packs)
-	var todo, patched, brewTap []hostfloor.Program
+	// WHICH PROGRAMS THE ACT ENSURES (HNR-D1 narrowed by OQ-JHL1, lazy readiness): the launched
+	// command's own. Every other selected program is installed on its first use instead, by the
+	// launcher in lazy/ (hostlazy.go), so this launch never installs, rebuilds, refreshes or
+	// lock-waits for it. cmd0's own program is target resolution's (HNR-D3); cmd0's brew tap
+	// program is this act's `brew install`; cmd0's fork's patched resources are ensured here.
+	var patched, brewTap, unrelated []hostfloor.Program
 	for _, p := range progs {
 		switch p.Install.Kind {
-		case "npm", "native", packdecl.InstallKindSource:
 		case packdecl.InstallKindBrew:
-			// PT-D14: at the host notch, a tap program runs brew's own copy; when absent on the
-			// launch PATH, the host readiness act runs `brew install <formula>` (even when p is
-			// cmd0, because Outranking hands it to brew instead of the host floor).
-			brewTap = append(brewTap, p)
+			if p.Bin() == cmd0 {
+				brewTap = append(brewTap, p)
+			}
 			continue
+		case "npm", "native", packdecl.InstallKindSource:
 		default:
 			continue
 		}
 		if p.Bin() == cmd0 {
-			// A bare name's install is target resolution's, with its own refusal, which the bypass
-			// never reaches (HNR-D3); a path target runs as given, so the floor's copy is not needed
-			// to run it (HNR-D5).
 			continue
 		}
-		// A source program's check is quick and is where a refusal is found (a patch series that
-		// does not apply), so it goes first: the slow optional refreshes behind it (an npm poll, a
-		// capture past DefaultCaptureRefreshAge) then run only when nothing already refuses the launch.
-		if p.Install.Kind == packdecl.InstallKindSource {
+		if hostProvidedByLaunchedFork(progs, cmd0, p) {
 			patched = append(patched, p)
-			continue
+		} else if p.Install.IsPatchedFork() {
+			unrelated = append(unrelated, p)
 		}
-		todo = append(todo, p)
 	}
-	if len(patched) == 0 && len(todo) == 0 && len(brewTap) == 0 {
+	if len(patched) == 0 && len(brewTap) == 0 && len(unrelated) == 0 {
 		return r, 0
 	}
 	floor := newHostFloor(errw, progs)
@@ -327,110 +315,26 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 			pack: p.Pack, err: err})
 	}
 
-	// Source/patched programs run first so any early refusal (such as a patch series that does
-	// not apply) is known before any optional refresh in todo starts.
+	// cmd0's own fork resources first: a refusal (a patch series that does not apply) is known before
+	// anything else runs.
 	for _, p := range patched {
 		if floor.OutsideTheFloor(p) {
 			continue
 		}
-		if !hostProvidedByLaunchedFork(progs, cmd0, p) {
-			// A fork this launch does not run: its patch failure must not refuse an unrelated tool
-			// (YOLO-JAIL-58). Its error block is held, and one warning line says it instead.
-			var held strings.Builder
-			quiet := newHostFloor(&held, progs)
-			quiet.PatchBypassCommand = floor.PatchBypassCommand
-			quiet.HoldRefresh = holdRefresh.Load
-			// This launch does not run p, so it must not wait on p's fork rebuild (YOLO-JAIL-58):
-			// the check reads the series' standing failure, and the advance is the fork's own launch's.
-			quiet.NoAdvance = "this launch does not run " + p.Bin() + ", so it does not rebuild it"
-			// The bypass that serves an old copy of p continues past its patch failure: this launch
-			// says that one line too, not the block the held output would carry (YOLO-JAIL-58).
-			var continuing *packsrc.PatchFailure
-			quiet.ContinuingPatchFailure = func(_ hostfloor.Program, pf *packsrc.PatchFailure) { continuing = pf }
-			_, _, err := quiet.Ensure(ctx, p)
-			r.settled[p.Bin()] = true
-			if err != nil && errors.Is(err, hostfloor.ErrNoEntry) && strings.Contains(err.Error(), quiet.NoAdvance) {
-				// No copy of p yet, and this launch builds none: it is p's own launch that builds it.
-				continue
-			}
-			if err == nil && continuing != nil {
-				fmt.Fprintf(errw, "yolo host: ⚠ %s\n", hostUnrelatedPatchWarning(p, continuing))
-				continue
-			}
-			var pf *packsrc.PatchFailure
-			if err != nil && errors.As(err, &pf) {
-				fmt.Fprintf(errw, "yolo host: ⚠ %s\n", hostUnrelatedPatchWarning(p, pf))
-				continue
-			}
-			_, _ = io.WriteString(errw, held.String())
-			if err != nil {
-				recordErr(p, err)
-			}
+		_, _, err := floor.Ensure(ctx, p)
+		r.settled[p.Bin()] = true
+		if err != nil {
+			recordErr(p, err)
+		}
+	}
+	// An unrelated fork's standing patch failure is a disclosure, not a refusal (YOLO-JAIL-58): one
+	// warning line, read from the check record without any Ensure, advance or lock wait.
+	for _, p := range unrelated {
+		if floor.OutsideTheFloor(p) {
 			continue
 		}
-		_, _, err := floor.Ensure(ctx, p)
-		r.settled[p.Bin()] = true
-		if err != nil {
-			recordErr(p, err)
-		}
-	}
-
-	var activeTodo []hostfloor.Program
-	for _, p := range todo {
-		if !floor.OutsideTheFloor(p) {
-			activeTodo = append(activeTodo, p)
-		}
-	}
-
-	switch len(activeTodo) {
-	case 0:
-	case 1:
-		p := activeTodo[0]
-		_, _, err := floor.Ensure(ctx, p)
-		r.settled[p.Bin()] = true
-		if err != nil {
-			recordErr(p, err)
-		}
-	default:
-		ord := newOrderedOutput(io.Discard, errw, len(activeTodo))
-		sem := make(chan struct{}, hostReadinessConcurrency)
-		results := make([]hostReadinessResult, len(activeTodo))
-		var wg sync.WaitGroup
-		for i, p := range activeTodo {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				defer ord.end(i)
-				select {
-				case sem <- struct{}{}:
-				case <-ctx.Done():
-					return
-				}
-				defer func() { <-sem }()
-				_, progErrw := ord.writers(i)
-				progFloor := newHostFloor(progErrw, progs)
-				progFloor.PatchBypassCommand = floor.PatchBypassCommand
-				progFloor.HoldRefresh = holdRefresh.Load
-				_, _, err := progFloor.Ensure(ctx, p)
-				results[i] = hostReadinessResult{settled: true, err: err}
-				if err != nil {
-					var refusal *hostfloor.UpdateRefusal
-					var applicationFailure *packsrc.PatchFailure
-					if errors.As(err, &refusal) ||
-						(errors.As(err, &applicationFailure) && !errors.Is(err, hostfloor.ErrPatchFailureNothingRuns)) {
-						holdRefresh.Store(true)
-					}
-				}
-			}()
-		}
-		wg.Wait()
-		for i, p := range activeTodo {
-			if results[i].settled {
-				r.settled[p.Bin()] = true
-			}
-			if results[i].err != nil {
-				recordErr(p, results[i].err)
-			}
+		if ps := floorPatchedState(p); ps.PatchFailure != nil {
+			fmt.Fprintf(errw, "yolo host: ⚠ %s\n", hostUnrelatedPatchWarning(p, ps.PatchFailure))
 		}
 	}
 	if len(failed) == 0 {

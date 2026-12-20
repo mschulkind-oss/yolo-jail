@@ -263,11 +263,11 @@ func testMCPProgramCannotBeInstalledOn(t *testing.T, newDist func(*testing.T) *f
 		name, extra, want string
 		bypass, refused   bool
 	}{
-		{name: "install fails", want: "yolo host: refusing to launch: yolo could not install a program that one of your packs needs.\n" +
-			"      program chrome-devtools-mcp (pack chrome-devtools): ", refused: true},
-		{name: "install fails, bypass set", bypass: true, want: "yolo host: ⚠ YOLO_ALLOW_MISSING_PROGRAMS is set, " +
-			"so this launch starts WITHOUT what a selected pack declares:\n      program chrome-devtools-mcp " +
-			"(pack chrome-devtools): "},
+		// An MCP server's program is ensured eagerly (OQ-JHL1), but a failure never refuses the agent:
+		// the agent starts without that server and the line names what then happens.
+		{name: "install fails", want: "could not install chrome-devtools-mcp, which MCP server chrome-devtools runs (" +
+			"npm install chrome-devtools-mcp@latest: npm exited 1"},
+		{name: "install fails, bypass set", bypass: true, want: "could not install chrome-devtools-mcp, which MCP server chrome-devtools runs ("},
 		{name: "floor leaves it out", extra: `,"host_floor":{"chrome-devtools":false}`, want: "yolo has no copy of chrome-devtools-mcp on this {machine} (the user config's `host_floor` leaves pack " +
 			"chrome-devtools out of yolo host), which MCP server chrome-devtools runs; the server looks for " +
 			"it on the agent's PATH"},
@@ -291,13 +291,15 @@ func testMCPProgramCannotBeInstalledOn(t *testing.T, newDist func(*testing.T) *f
 			if !strings.Contains(errw.String(), tc.want) {
 				t.Errorf("no line %q:\n%s", tc.want, errw.String())
 			}
-			if tc.refused && !strings.Contains(errw.String(), "YOLO_ALLOW_MISSING_PROGRAMS=1 yolo host -- floorcli") {
-				t.Errorf("the refusal names no way to launch anyway:\n%s", errw.String())
+			if !tc.refused && strings.Contains(errw.String(), "refusing to launch") {
+				t.Errorf("an MCP server's failed install refused the agent:\n%s", errw.String())
 			}
-			if tc.bypass {
-				if !strings.Contains(errw.String(), "The next `yolo host` launch tries each install again") {
-					t.Errorf("the bypass names no next step:\n%s", errw.String())
+			if strings.Contains(tc.want, "could not install") {
+				if !strings.Contains(errw.String(), "the next `yolo host` launch tries the install again") {
+					t.Errorf("the MCP failure names no next step:\n%s", errw.String())
 				}
+			}
+			if strings.Contains(tc.want, "could not install") {
 				if n := strings.Count(errw.String(), "installing chrome-devtools-mcp for yolo host"); n != 1 {
 					t.Errorf("one launch tried the server's program %d times, want once (the act, not the MCP step "+
 						"again):\n%s", n, errw.String())

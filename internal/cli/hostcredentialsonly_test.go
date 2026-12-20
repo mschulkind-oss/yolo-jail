@@ -40,10 +40,11 @@ package = "broken-npm-pkg"
 		}
 	}
 
-	// First confirm the normal launch (without --credentials-only) fails on the broken host_floor pack.
+	// Lazy first use (OQ-JHL1): the normal launch runs bash without installing broken-tool, which
+	// bash does not need, so it execs; only launching broken-tool would reach its failing install.
 	rcNormal, envNormal, errsNormal := hostGateRunIn(t, cfg, wcShell(nil), []string{"--with-credentials", "all"}, "bash", prepare)
-	if rcNormal == 0 || envNormal != nil {
-		t.Fatalf("expected normal launch without --credentials-only to fail on broken host_floor pack, got rc=%d\n%s",
+	if rcNormal != 0 || envNormal == nil {
+		t.Fatalf("expected the normal launch of bash to exec with no first-use install, got rc=%d\n%s",
 			rcNormal, errsNormal)
 	}
 

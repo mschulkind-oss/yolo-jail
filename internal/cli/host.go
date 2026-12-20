@@ -1073,6 +1073,10 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	if rc != 0 {
 		return rc
 	}
+	// The first-use launchers the child's PATH carries (hostlazy.go): written before it is handed over.
+	if err := syncHostLazyLaunchers(launch.packs); err != nil {
+		fmt.Fprintf(errw, "yolo host: could not write the first-use launchers in %s: %v\n", paths.HostLazyBinDir(), err)
+	}
 	lp := hostLaunchPath()
 	childPath := hostChildPath(lp, hostFloorBinDir())
 	var resolved hostTarget

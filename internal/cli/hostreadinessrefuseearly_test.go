@@ -112,13 +112,14 @@ func TestAnotherForksPatchFailureDoesNotHoldAnUnrelatedLaunchsRefresh(t *testing
 			polls := len(dist.NpmCalls("view"))
 			var errw strings.Builder
 			_, rc := hostReadinessAct(sel.packs, []string{"other-command"}, &errw, &run.ActInterrupt{})
-			// YOLO-JAIL-58: the launch is unrelated to the broken fork, so it is warned, not refused,
-			// and the other program's refresh is not held back by it.
+			// YOLO-JAIL-58 and OQ-JHL1: the launch is unrelated to the broken fork, so it is warned, not
+			// refused, and it does not touch the other program at all: othercli is installed on its own
+			// first use, so this launch makes no registry poll for it.
 			if rc != 0 {
 				t.Fatalf("an unrelated launch was refused (rc %d):\n%s", rc, errw.String())
 			}
-			if got := len(dist.NpmCalls("view")) - polls; got == 0 {
-				t.Errorf("the unrelated launch did not refresh othercli:\n%s", errw.String())
+			if got := len(dist.NpmCalls("view")) - polls; got != 0 {
+				t.Errorf("the unrelated launch polled othercli %d time(s), want none (lazy first use):\n%s", got, errw.String())
 			}
 			if !strings.Contains(errw.String(), "yolo host: ⚠ fork forkpack/tool: patch series does not apply") {
 				t.Errorf("the one-line warning is missing:\n%s", errw.String())

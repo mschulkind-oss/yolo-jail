@@ -1369,7 +1369,9 @@ func homeTilde(p string) string {
 
 // hostChildPath is the PATH a host launch hands its child (OQ-HE10, ruled (c), and HE-D16): the
 // launch PATH — the caller's own PATH, then each `host_path` folder not already on it (HE-D3) —
-// then the floor's bin/, duplicates removed with the first kept. The caller's PATH comes first
+// then the first-use launcher dir (hostlazy.go, OQ-JHL1), then the floor's bin/, duplicates removed
+// with the first kept. The launchers come before the floor's bin/ so an unprovisioned or stale
+// selected command is reached through its launcher, which installs or updates it on first use. The caller's PATH comes first
 // because the commands a host agent runs see the user's own environment, mise included (OQ-HP7);
 // `host_path`'s folders follow it, so they fill in for a launcher that lacks them and never shadow
 // what the caller's PATH finds; the floor's bin/ comes last because it holds agent names only, so
@@ -1383,7 +1385,7 @@ func homeTilde(p string) string {
 func hostChildPath(lp *hostpath.Launch, floorBin string) string {
 	var out []string
 	seen := map[string]bool{}
-	for _, d := range append(hostChildLaunch(lp).Entries(), floorBin) {
+	for _, d := range append(hostChildLaunch(lp).Entries(), paths.HostLazyBinDir(), floorBin) {
 		if d == "" || seen[d] {
 			continue
 		}

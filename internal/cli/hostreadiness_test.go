@@ -8,13 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
-	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
@@ -72,56 +69,6 @@ func TestHostFreshProgramSetIsOwnerScopedAndIncludesProjectedMCPProgram(t *testi
 	}
 }
 
-// HNR-D1 at the call site: a launch whose command no pack declares still installs every program the
-// selected packs declare, before it runs the command, and the command runs from the PATH as before.
-// Delete the act's call in hostLaunch and neither program is installed.
-func TestEveryHostLaunchInstallsEveryDeclaredProgramBeforeTheCommand(t *testing.T) {
-	_, sometool := twoProgramFixture(t, "")
-	got := captureHostExec(t)
-	var errw bytes.Buffer
-	if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 0 || got.target != sometool {
-		t.Fatalf("rc=%d target=%s, want the PATH's %s\n%s", rc, got.target, sometool, errw.String())
-	}
-	for _, bin := range []string{"floorcli", "othercli"} {
-		if !floorHolds(bin) {
-			t.Errorf("the launch did not install %s, which a selected pack declares:\n%s", bin, errw.String())
-		}
-		if !strings.Contains(errw.String(), "installing "+bin+" for yolo host") {
-			t.Errorf("the install of %s was not said:\n%s", bin, errw.String())
-		}
-	}
-	// The act comes before the hand-over: the starting line is the last thing said.
-	if i, j := strings.Index(errw.String(), "installed othercli"), strings.Index(errw.String(), "yolo host: starting sometool"); i < 0 || j < i {
-		t.Errorf("the command was handed over before the act finished:\n%s", errw.String())
-	}
-}
-
-// The agent's own launch installs the OTHER declared programs too, and its own once, by target
-// resolution: the act does not install it a second time.
-func TestAnAgentLaunchInstallsTheOtherDeclaredProgramsAndItselfOnce(t *testing.T) {
-	dist, _ := twoProgramFixture(t, "")
-	got := captureHostExec(t)
-	var errw bytes.Buffer
-	if rc := hostExec(nil, []string{"floorcli"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
-		t.Fatalf("rc=%d execed=%v\n%s", rc, got.execed, errw.String())
-	}
-	if got.target != filepath.Join(paths.HostFloorDir(), "bin", "floorcli") {
-		t.Errorf("exec'd %s, want the floor's floorcli", got.target)
-	}
-	if !floorHolds("othercli") {
-		t.Errorf("othercli, which a selected pack declares, was not installed:\n%s", errw.String())
-	}
-	n := 0
-	for _, call := range dist.NpmCalls("install") {
-		if strings.Contains(call, "floorcli-pkg") {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("floorcli's package was installed %d times on one launch, want once", n)
-	}
-}
-
 // A declared program that cannot be installed REFUSES the launch, before the command, naming the
 // program, its pack, the error, the ways to fix it and the hatch.
 func TestAHostLaunchRefusesWhenADeclaredProgramCannotBeInstalled(t *testing.T) {
@@ -129,24 +76,22 @@ func TestAHostLaunchRefusesWhenADeclaredProgramCannotBeInstalled(t *testing.T) {
 	dist.Publish("othercli-pkg", "1.0.0", "bin=othercli", "fail")
 	got := captureHostExec(t)
 	var errw bytes.Buffer
-	rc := hostExec(nil, []string{"sometool", "--x"}, io.Discard, &errw, nil)
-	if rc == 0 || got.execed {
-		t.Fatalf("rc=%d execed=%v: the launch ran without a program its config selects\n%s", rc, got.execed, errw.String())
+	// A launch of othercli itself: its failed install is the launch's own target, not an unrelated
+	// program, so it is named and the command does not run (exit 127, nothing exec'd).
+	rc := hostExec(nil, []string{"othercli", "--x"}, io.Discard, &errw, nil)
+	if rc != 127 || got.execed {
+		t.Fatalf("rc=%d execed=%v: the launch ran without the program it runs\n%s", rc, got.execed, errw.String())
 	}
 	for _, want := range []string{
-		"yolo host: refusing to launch: yolo could not install a program that one of your packs needs.\n",
-		"yolo pack remove floorpack",
-		"      program othercli (pack floorpack): ",
+		"yolo host: could not install othercli: npm install othercli-pkg@latest: npm exited 1",
 		"npm ERR! 404",
-		"yolo config set host_floor.floorpack false --user",
-		"          YOLO_ALLOW_MISSING_PROGRAMS=1 yolo host -- sometool --x\n",
 	} {
 		if !strings.Contains(errw.String(), want) {
-			t.Errorf("the refusal lacks %q:\n%s", want, errw.String())
+			t.Errorf("the failure lacks %q:\n%s", want, errw.String())
 		}
 	}
 	if strings.Contains(errw.String(), "program floorcli (pack") {
-		t.Errorf("the refusal listed a program that installed:\n%s", errw.String())
+		t.Errorf("the failure listed a program that installed:\n%s", errw.String())
 	}
 }
 
@@ -167,41 +112,17 @@ func TestAHostLaunchSaysItWillNotInstallOverANewerYolosCopy(t *testing.T) {
 	dist.Publish("othercli-pkg", "1.0.0", "bin=othercli")
 	got := captureHostExec(t)
 	var errw bytes.Buffer
-	rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil)
-	if rc != 1 || got.execed {
-		t.Fatalf("rc=%d execed=%v, want the refusal (1) and no exec\n%s", rc, got.execed, errw.String())
+	rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil)
+	if rc == 0 || got.execed {
+		t.Fatalf("rc=%d execed=%v, want the refusal and no exec\n%s", rc, got.execed, errw.String())
 	}
-	for _, want := range []string{"will not install over a newer yolo's copy", "yolo update"} {
+	for _, want := range []string{"will not install othercli over a copy a newer yolo installed", "yolo update"} {
 		if !strings.Contains(errw.String(), want) {
 			t.Errorf("the refusal lacks %q:\n%s", want, errw.String())
 		}
 	}
 	if after, err := os.ReadFile(rec); err != nil || !bytes.Equal(after, newer) {
 		t.Errorf("the newer record changed: err=%v\n%s", err, after)
-	}
-}
-
-// HNR-D3: with YOLO_ALLOW_MISSING_PROGRAMS set the launch goes on and lists what it could not install.
-func TestTheBypassStartsTheLaunchAndListsWhatIsMissing(t *testing.T) {
-	dist, sometool := twoProgramFixture(t, "")
-	dist.Publish("othercli-pkg", "1.0.0", "bin=othercli", "fail")
-	t.Setenv(paths.AllowMissingProgramsEnv, "yes")
-	got := captureHostExec(t)
-	var errw bytes.Buffer
-	if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 0 || got.target != sometool {
-		t.Fatalf("rc=%d target=%s, want %s\n%s", rc, got.target, sometool, errw.String())
-	}
-	for _, want := range []string{
-		"yolo host: ⚠ YOLO_ALLOW_MISSING_PROGRAMS is set, so this launch starts WITHOUT what a selected pack declares:\n",
-		"      program othercli (pack floorpack): ",
-		"The next `yolo host` launch tries each install again.",
-	} {
-		if !strings.Contains(errw.String(), want) {
-			t.Errorf("the bypass line lacks %q:\n%s", want, errw.String())
-		}
-	}
-	if !floorHolds("floorcli") {
-		t.Errorf("the bypass skipped a program that installs:\n%s", errw.String())
 	}
 }
 
@@ -252,8 +173,9 @@ func TestAPathTargetsOwnProgramIsNotInstalledByTheAct(t *testing.T) {
 			t.Errorf("the act installed the floor's copy of a program given as a path: %q", call)
 		}
 	}
-	if !floorHolds("othercli") {
-		t.Errorf("othercli was not installed:\n%s", errw.String())
+	// c1: the launch of another command does not install othercli eagerly; it is installed on first use.
+	if floorHolds("othercli") {
+		t.Errorf("the launch of the path target installed othercli eagerly")
 	}
 }
 
@@ -359,13 +281,14 @@ func TestAHostLaunchRefusesNoFloorEntryWithoutRedundantPrefixOrNetworkHint(t *te
 
 	got := captureHostExec(t)
 	var errw bytes.Buffer
-	rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil)
+	rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil)
 	if rc == 0 || got.execed {
 		t.Fatalf("rc=%d execed=%v, want refusal\n%s", rc, got.execed, errw.String())
 	}
 	out := errw.String()
-	if !strings.Contains(out, "      program othercli (pack floorpack): pack floorpack ships no tools/other") {
-		t.Errorf("expected stripped no-floor-entry line, got:\n%s", out)
+	// A launch of othercli itself names its no-copy reason without the redundant "no floor entry" prefix.
+	if !strings.Contains(out, "yolo has no copy of othercli on this machine (pack floorpack ships no tools/other") {
+		t.Errorf("expected the no-copy line for the launched program, got:\n%s", out)
 	}
 	if strings.Contains(out, "no floor entry") {
 		t.Errorf("refusal still has redundant 'no floor entry' prefix:\n%s", out)
@@ -424,158 +347,4 @@ func admitTestCapture(bin, body string) error {
 		Platform: capture.Platform(), Act: entrypoint.ReceiptActRecord, Time: time.Now(),
 	}.Line()
 	return entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), line)
-}
-
-func TestHostReadinessRunsIndependentCapturesConcurrentlyAndBounded(t *testing.T) {
-	_, pack := floorHostFixtureWith(t,
-		`{"kind":"program","bin":"prog1","via":"installer","url":"https://example.invalid/prog1/install.sh"},`+
-			`{"kind":"program","bin":"prog2","via":"installer","url":"https://example.invalid/prog2/install.sh"},`+
-			`{"kind":"program","bin":"prog3","via":"installer","url":"https://example.invalid/prog3/install.sh"},`+
-			`{"kind":"program","bin":"prog4","via":"installer","url":"https://example.invalid/prog4/install.sh"}`, "")
-	selected, problems := packload.LoadDir(pack, "floorpack")
-	if len(problems) != 0 {
-		t.Fatalf("load pack: %v", problems)
-	}
-	selected.Local = true
-
-	origFloor := newHostFloor
-	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
-		f := productionHostFloor(out, progs)
-		f.GOOS = "linux"
-		f.Node.BaseURL = "http://127.0.0.1:1/test-guard-no-node-download"
-		return f
-	}
-	t.Cleanup(func() { newHostFloor = origFloor })
-	t.Setenv("YOLO_SETUP", "podman-self")
-	stubBins(t, "podman")
-
-	var inFlight, maxInFlight atomic.Int32
-	barrier := make(chan struct{})
-	var closeOnce sync.Once
-	origAct := hostFloorCaptureAct
-	hostFloorCaptureAct = func(args []string, out, errw io.Writer, color bool) int {
-		cur := inFlight.Add(1)
-		for {
-			prev := maxInFlight.Load()
-			if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
-				break
-			}
-		}
-		if cur >= hostReadinessConcurrency {
-			closeOnce.Do(func() { close(barrier) })
-		}
-		select {
-		case <-barrier:
-		case <-time.After(10 * time.Second):
-			inFlight.Add(-1)
-			fmt.Fprintf(errw, "timed out waiting for %d concurrent captures\n", hostReadinessConcurrency)
-			return 1
-		}
-		defer inFlight.Add(-1)
-		if err := admitTestCapture(args[0], "#!/bin/sh\necho "+args[0]+"\n"); err != nil {
-			fmt.Fprintf(errw, "admit %s: %v\n", args[0], err)
-			return 1
-		}
-		return 0
-	}
-	t.Cleanup(func() { hostFloorCaptureAct = origAct })
-
-	var errw bytes.Buffer
-	ready, rc := hostReadinessAct([]*packload.Pack{selected}, []string{"sometool"}, &errw, &run.ActInterrupt{})
-	if rc != 0 {
-		t.Fatalf("hostReadinessAct rc=%d:\n%s", rc, errw.String())
-	}
-	if got := maxInFlight.Load(); got != hostReadinessConcurrency {
-		t.Fatalf("max concurrent captures = %d, want %d", got, hostReadinessConcurrency)
-	}
-	for _, bin := range []string{"prog1", "prog2", "prog3", "prog4"} {
-		if !ready.done(bin) {
-			t.Errorf("%s not marked settled", bin)
-		}
-		if !floorHolds(bin) {
-			t.Errorf("%s not installed on floor", bin)
-		}
-	}
-}
-
-func TestHostReadinessSerializesOutputAndAggregatesFailuresDeterministically(t *testing.T) {
-	_, pack := floorHostFixtureWith(t,
-		`{"kind":"program","bin":"prog1","via":"installer","url":"https://example.invalid/prog1/install.sh"},`+
-			`{"kind":"program","bin":"prog2","via":"installer","url":"https://example.invalid/prog2/install.sh"},`+
-			`{"kind":"program","bin":"prog3","via":"installer","url":"https://example.invalid/prog3/install.sh"}`, "")
-	selected, problems := packload.LoadDir(pack, "floorpack")
-	if len(problems) != 0 {
-		t.Fatalf("load pack: %v", problems)
-	}
-	selected.Local = true
-
-	origFloor := newHostFloor
-	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
-		f := productionHostFloor(out, progs)
-		f.GOOS = "linux"
-		f.Node.BaseURL = "http://127.0.0.1:1/test-guard-no-node-download"
-		return f
-	}
-	t.Cleanup(func() { newHostFloor = origFloor })
-	t.Setenv("YOLO_SETUP", "podman-self")
-	stubBins(t, "podman")
-
-	var finished23 atomic.Int32
-	done23 := make(chan struct{})
-	var closeOnce sync.Once
-	origAct := hostFloorCaptureAct
-	hostFloorCaptureAct = func(args []string, out, errw io.Writer, color bool) int {
-		bin := args[0]
-		if bin == "prog1" {
-			select {
-			case <-done23:
-			case <-time.After(10 * time.Second):
-				fmt.Fprintf(errw, "timed out waiting for prog2/prog3\n")
-				return 1
-			}
-			fmt.Fprintf(errw, "capture-line-%s\n", bin)
-			return 1
-		}
-		defer func() {
-			if finished23.Add(1) == 2 {
-				closeOnce.Do(func() { close(done23) })
-			}
-		}()
-		fmt.Fprintf(errw, "capture-line-%s\n", bin)
-		if bin == "prog3" {
-			return 1
-		}
-		if err := admitTestCapture(bin, "#!/bin/sh\necho "+bin+"\n"); err != nil {
-			fmt.Fprintf(errw, "admit %s: %v\n", bin, err)
-			return 1
-		}
-		return 0
-	}
-	t.Cleanup(func() { hostFloorCaptureAct = origAct })
-
-	var errw bytes.Buffer
-	ready, rc := hostReadinessAct([]*packload.Pack{selected}, []string{"sometool"}, &errw, &run.ActInterrupt{})
-	if rc != 1 {
-		t.Fatalf("hostReadinessAct rc=%d, want 1:\n%s", rc, errw.String())
-	}
-	for _, bin := range []string{"prog1", "prog2", "prog3"} {
-		if !ready.done(bin) {
-			t.Errorf("%s not marked settled", bin)
-		}
-	}
-	out := errw.String()
-	i1 := strings.Index(out, "capture-line-prog1\n")
-	i2 := strings.Index(out, "capture-line-prog2\n")
-	i3 := strings.Index(out, "capture-line-prog3\n")
-	if i1 < 0 || i2 < 0 || i3 < 0 || !(i1 < i2 && i2 < i3) {
-		t.Fatalf("capture output not serialized in declaration order (i1=%d i2=%d i3=%d):\n%s", i1, i2, i3, out)
-	}
-	f1 := strings.Index(out, "      program prog1 (pack floorpack): ")
-	f3 := strings.Index(out, "      program prog3 (pack floorpack): ")
-	if f1 < 0 || f3 < 0 || !(f1 < f3) {
-		t.Fatalf("failure lines not aggregated in declaration order (f1=%d f3=%d):\n%s", f1, f3, out)
-	}
-	if strings.Contains(out, "      program prog2 (pack floorpack): ") {
-		t.Fatalf("succeeding prog2 appeared in failure lines:\n%s", out)
-	}
 }

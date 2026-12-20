@@ -255,8 +255,8 @@ func TestTheExecReadsHostPathAndMissesWithTheMissLine(t *testing.T) {
 	}
 	floorBin := filepath.Join(paths.HostFloorDir(), "bin")
 	childPath := envValue(got.env, "PATH")
-	if want := os.Getenv("PATH") + pathSep + tools + pathSep + floorBin; childPath != want {
-		t.Errorf("child PATH =\n  %s\nwant the caller's, then host_path's folder, then the floor's bin/:\n  %s",
+	if want := os.Getenv("PATH") + pathSep + tools + pathSep + paths.HostLazyBinDir() + pathSep + floorBin; childPath != want {
+		t.Errorf("child PATH =\n  %s\nwant the caller's, then host_path's folder, then the first-use launchers, then the floor's bin/:\n  %s",
 			childPath, want)
 	}
 	errw.Reset()

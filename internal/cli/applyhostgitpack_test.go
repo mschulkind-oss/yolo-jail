@@ -140,6 +140,10 @@ func hashTree(t *testing.T, root string) string {
 	// Nor is the previous host launch's record its launch log compares against
 	// (run.HostLaunchStateDir), which every `yolo host --` that composes rewrites.
 	launches := filepath.Join(paths.GlobalStorage(), "host-launches")
+	// Nor are the first-use launchers a launch writes for the commands it does not run
+	// (hostlazy.go): generated per launch, not the host configuration a render writes.
+	lazy := paths.HostLazyBinDir()
+	genBin := paths.GeneratedBinDir()
 	// Nor is the host-run audit log (US-D7), which every `yolo host --` appends to before
 	// launching or refusing.
 	hostRunsLog := paths.HostRunsLogPath()
@@ -148,8 +152,12 @@ func hashTree(t *testing.T, root string) string {
 		if err != nil {
 			return err
 		}
-		if (p == store || p == logs || p == launches) && d.IsDir() {
+		if (p == store || p == logs || p == launches || p == lazy) && d.IsDir() {
 			return filepath.SkipDir
+		}
+		if p == genBin && d.IsDir() {
+			// The directory a launch creates for its launchers is not itself a render; its contents are.
+			return nil
 		}
 		if p == hostRunsLog {
 			return nil
