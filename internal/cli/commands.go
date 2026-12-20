@@ -687,6 +687,9 @@ func runStores(args []string) int {
 // source's answer from `yolo ps`'s discovery (named-setups.md §12.5), narrowed by --setup to one
 // technology (§12.6). rc is non-zero, with the reason on errw, when --setup is refused.
 func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
+	if errw == nil {
+		errw = io.Discard
+	}
 	rest, only, rc := setupFlag("stores", args, errw)
 	if rc != 0 {
 		return stores.Options{}, rc

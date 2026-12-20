@@ -241,6 +241,10 @@ esac
 `
 
 func TestRunPackConformanceLoadsManifestAndVerifiesDeterminismVerdictsAndLookups(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	dir := writeConformanceTestPack(t, deterministicDemoClassifier, true)
 	report, err := RunPackConformance(context.Background(), ConformanceOptions{
 		PackDir: dir,
@@ -274,6 +278,10 @@ func TestRunPackConformanceLoadsManifestAndVerifiesDeterminismVerdictsAndLookups
 }
 
 func TestRunPackConformanceDetectsNondeterministicClassifier(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	counterFile := filepath.Join(shortCallBrokerTempDir(t), "count.txt")
 	script := fmt.Sprintf(`#!/bin/sh
 input=$(cat)
@@ -310,6 +318,10 @@ printf '{"version":"yolo.call-broker-classifier/1","classification":{"argv":["ge
 }
 
 func TestRunPackConformanceDetectsLookupClassifiedAsWrite(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	script := `#!/bin/sh
 input=$(cat)
 sha=$(printf '%s' "$input" | sed -n 's/.*"stdin_sha256":"\([^"]*\)".*/\1/p')
@@ -339,6 +351,10 @@ esac
 }
 
 func TestRunPackConformanceRejectsPackWithoutCallBroker(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	dir := filepath.Join(shortCallBrokerTempDir(t), "plain-pack")
 	if err := os.MkdirAll(filepath.Join(dir, "skills", "demo"), 0o755); err != nil {
 		t.Fatal(err)
@@ -353,6 +369,10 @@ func TestRunPackConformanceRejectsPackWithoutCallBroker(t *testing.T) {
 }
 
 func TestRunPackConformanceHTTPFront(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	dir := filepath.Join(shortCallBrokerTempDir(t), "demo-http-pack")
 	loopholeDir := filepath.Join(dir, "loopholes", "demo-http")
 	toolsDir := filepath.Join(dir, "tools", "http-classifier")

@@ -171,6 +171,8 @@ func TestPackUpgradeAtomicSwapPreservesOpenInode(t *testing.T) {
 func TestPackUpgradeCaptureCacheHitAndSealedBuildFallback(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 
 	capturesDir := t.TempDir()
 	liveDir := t.TempDir()
@@ -347,6 +349,7 @@ func TestPackUpgradeDaemonAndClientRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	shortDir, err := os.MkdirTemp(testtmp.ShortDir(), "pkup-*")
 	if err != nil {
 		t.Fatal(err)
