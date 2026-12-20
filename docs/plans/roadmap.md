@@ -299,9 +299,8 @@ These are source routes, not additional counted release records. Every document 
 66. [Implementation plan: live in-jail pack program upgrades (`yolo pack upgrade`)](../design/live-pack-program-upgrade-plan.md) · [R030 scope](milestone-reset-audit-2026-12-19.md#r030).
 67. [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces) · [R030 scope](milestone-reset-audit-2026-12-19.md#r030).
 68. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) · [R031 scope](milestone-reset-audit-2026-12-19.md#r031).
-69. [macOS Seatbelt Podman Workloads (`yolo-workloads` machine)](../design/seatbelt-podman-workloads.md) · [R032 scope](milestone-reset-audit-2026-12-19.md#r032).
-70. [Implementation plan: macOS Seatbelt Podman Workloads (`yolo-workloads` machine)](../design/seatbelt-podman-workloads-plan.md) · [R032 scope](milestone-reset-audit-2026-12-19.md#r032).
-71. [Yielding the CPU : default-on idle CPU priority for Linux Podman jails](../design/background-cpu-priority.md) · [R034 scope](milestone-reset-audit-2026-12-19.md#r034).
+69. [macOS Seatbelt Podman Workloads (`yolo-workloads` machine)](../design/seatbelt-podman-workloads.md) · [R032 scope](milestone-reset-audit-2026-12-19.md#r032) (implementation slices `pmw3`/`pmw4` promoted to top of `v0.23.0`).
+70. [Yielding the CPU : default-on idle CPU priority for Linux Podman jails](../design/background-cpu-priority.md) · [R034 scope](milestone-reset-audit-2026-12-19.md#r034).
 72. [interactive job priority](BACKLOG.md#interactive-job-priority) · [R034 scope](milestone-reset-audit-2026-12-19.md#r034).
 73. [build scratch](BACKLOG.md#build-scratch) · [R034 scope](milestone-reset-audit-2026-12-19.md#r034).
 74. [Disk footprint : reclamation that runs without a human](../reference/disk-footprint.md) · [R036 scope](milestone-reset-audit-2026-12-19.md#r036).
