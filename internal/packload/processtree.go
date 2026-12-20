@@ -166,6 +166,18 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		delete(processPackLeases, final)
 	}
 	for range embeddedAdoptTries {
+		// Match embedded adoption's trust rule before opening a lease: never
+		// follow a planted final-directory or lease symlink into another tree.
+		if info, err := os.Lstat(final); err == nil {
+			if !info.IsDir() || !ownedByEuid(info) {
+				return "", nil, fmt.Errorf("staged packs: unsafe tree %s; run yolo prune", final)
+			}
+			if info, err := os.Lstat(filepath.Join(final, EmbeddedLeaseName)); err == nil && !info.Mode().IsRegular() {
+				return "", nil, fmt.Errorf("staged packs: unsafe lease at %s; run yolo prune", final)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", nil, err
+		}
 		lease, err := holdLease(filepath.Join(final, EmbeddedLeaseName))
 		if err == nil {
 			if !leaseNamesTree(lease, final) {
