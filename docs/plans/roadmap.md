@@ -134,7 +134,7 @@ Choose one bounded theme after v0.24.0 experience. This is a parking order, not 
 40. [Finish artifact pre-copy validation and tar.zst alignment (t1)](../design/shared-data-artifacts-plan.md#task-t1-core-host-artifact-store-hardened-extraction-trust-classification-and-fail-closed-cow-slice-1) · `item-shared-data-artifacts-t1`.
 41. [Finish private artifact grants and storage tier roots (t2)](../design/shared-data-artifacts-plan.md#task-t2-config-schema-tier-roots-and-private-artifact-approval-integration-slice-2) · `item-shared-data-artifacts-t2`.
 42. [Finish automatic artifact broker/pins and native Mac wiring (t3)](../design/shared-data-artifacts-plan.md#task-t3-host-artifact-broker-jail-mounts-yolo-artifacts-cli-and-yolo-storesyolo-prune-integration-slice-3) · `item-shared-data-artifacts-t3`.
-43. [Route github-broker public repo view design into build items](../design/github-broker-public-repo-view.md#route-github-broker-public-repo-view-design-into-build-items) · `item-design-github-broker-public-repo-view`.
+43. [Completed the github-broker public-repository design](../design/github-broker-public-repo-view.md) · `item-design-github-broker-public-repo-view`. [Tasks `gpr1` then `gpr2`](../design/github-broker-public-repo-view-plan.md) specify the pending implementation; document triage must declare them as separate runnable build items.
 44. [Route host pre-staging and fresh-launch phases through the startup DAG](../design/concurrent-startup-dag.md#route-host-pre-staging-and-fresh-launch-phases-through-the-startup-dag) · `item-build-startup-dag-wiring`.
 45. [Test concurrent startup DAG overlap, refusal precedence, and cancellation](../design/concurrent-startup-dag.md#test-concurrent-startup-dag-overlap-refusal-precedence-and-cancellation) · `item-test-startup-dag-concurrency`.
 46. [Mac capture run, M-1 to M-13](../design/approval-experience/native-notification-gallery-plan.md#task-6-mac-capture-run-m-1-to-m-13) · `item-approval-experience-native-notification-gallery-6`.
@@ -273,7 +273,7 @@ These are source routes, not additional counted release records. Every document 
 40. [the build progress readout](BACKLOG.md#build-progress-readout) · [R016 scope](milestone-reset-audit-2026-12-19.md#r016).
 41. [verification comparison](BACKLOG.md#verification-cost) · [R017 scope](milestone-reset-audit-2026-12-19.md#r017).
 42. [GitHub broker read-only view for uncreated or public repositories: boundary and refusal guidance](../design/github-broker-public-repo-view.md) · [R019 scope](milestone-reset-audit-2026-12-19.md#r019).
-43. [GitHub broker read-only view for uncreated or public repositories : implementation plan seed](../design/github-broker-public-repo-view-plan.md) · [R019 scope](milestone-reset-audit-2026-12-19.md#r019).
+43. [GitHub broker read-only view for uncreated or public repositories: completed Option A implementation plan](../design/github-broker-public-repo-view-plan.md) · [R019 scope](milestone-reset-audit-2026-12-19.md#r019).
 44. [Empty per-side shadow mounts on repo migration: busy on rm, and when to mount them](../design/per-side-shadow-mounts.md) · [R021 scope](milestone-reset-audit-2026-12-19.md#r021).
 45. [Empty per-side shadow mounts on repo migration : implementation plan seed](../design/per-side-shadow-mounts-plan.md) · [R021 scope](milestone-reset-audit-2026-12-19.md#r021).
 46. [JIT pack resolution : eliminating every requirement for `yolo pack install`](../design/jit-pack-resolution.md) · [R022 scope](milestone-reset-audit-2026-12-19.md#r022).
