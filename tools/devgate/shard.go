@@ -21,8 +21,6 @@ import (
 
 var (
 	shardResultRe = regexp.MustCompile(`^(?:\S+Z )?--- (?:PASS|FAIL|SKIP): (Test\S+) \(([0-9.]+)s\)\s*$`)
-	failTopRe     = regexp.MustCompile(`^--- FAIL:\s+(Test\S+)`)
-	failAnyRe     = regexp.MustCompile(`^\s*--- FAIL:\s+(\S+)`)
 )
 
 func readDurationTable(path string) (map[string]int, error) {

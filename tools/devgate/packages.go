@@ -50,7 +50,7 @@ func gitGoFiles(root string) ([]string, error) {
 		"--", "*.go", ":(exclude)vendor/**")
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("Git-aware Go package selection failed in a Git checkout: %w", err)
+		return nil, fmt.Errorf("git-aware Go package selection failed in a Git checkout: %w", err)
 	}
 	var files []string
 	for _, part := range bytes.Split(out, []byte{0}) {

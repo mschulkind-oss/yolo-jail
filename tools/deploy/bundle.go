@@ -1085,7 +1085,7 @@ func bundleCommand(opts bundleOpts) (string, error) {
 
 	case "install":
 		if os.Getenv("YOLO_VERSION") != "" {
-			return "", errors.New("'just install' is host-only — refusing inside a jail (YOLO_VERSION set).")
+			return "", errors.New("'just install' is host-only — refusing inside a jail (YOLO_VERSION set)")
 		}
 		version, commit := sourceStamps(opts.repo)
 		state := filepath.Join(opts.home, ".local", "share", "yolo-jail")
