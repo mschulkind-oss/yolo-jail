@@ -323,3 +323,28 @@ func TestPiCrashesJSONIsLinkedAndProducesNoStrayWarning(t *testing.T) {
 		t.Errorf("the boot kept session A's home after crashes.json was written: %v", err)
 	}
 }
+
+func TestManySessionStraysAreSummarizedAndNamePrune(t *testing.T) {
+	j := newSessionHomeJail(t)
+	j.cleanPass(t, "", "acme", false)
+	j.cleanPass(t, sessionA, "beta", true)
+	for _, name := range []string{"extra-1.jsonl", "extra-2.jsonl", "extra-3.jsonl", "extra-4.jsonl", "extra-5.jsonl"} {
+		stray := filepath.Join(j.sessionHome(t, sessionA), name)
+		if err := os.WriteFile(stray, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, errw := j.pass(t, sessionB, "acme", true)
+	mustBootClean(t, e, errw)
+	out := errw.String()
+	for _, want := range []string{
+		"session homes hold 5 entries",
+		"so they are kept where they are:",
+		"(+2 more)",
+		"yolo prune --apply --session-strays",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("warning missing %q in:\n%s", want, out)
+		}
+	}
+}

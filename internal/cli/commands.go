@@ -305,6 +305,7 @@ Flags:
   --cache-age <days>       Only consider caches older than <days> (default 30;
                            0 skips the pass entirely).
   --purge-heavy-caches     Also purge the heavy tool caches (npm, go, cargo, …).
+  --session-strays         Remove stale .yolo-sessions/* directories left by stopped jails.
   --no-hardlink            Do not hardlink-dedup identical cache files.
   --dedup-global           Dedup across every workspace, not just this one.
   --nix-gc                 Run the bounded host nix store GC. Opt-in, host-only,
@@ -410,7 +411,7 @@ var pruneKnownFlags = []string{
 	"--apply", "--cache-age", "--dedup-global", "--go-cache", "--go-cache-max",
 	"--image-cache-keep", "--nix-gc", "--nix-gc-max", "--no-build-roots",
 	"--no-containers", "--no-hardlink", "--no-image-cache", "--no-image-roots", "--no-images",
-	"--no-shadowed-home", "--no-embedded-packs", "--purge-heavy-caches",
+	"--no-shadowed-home", "--no-embedded-packs", "--purge-heavy-caches", "--session-strays",
 	"--workspace-durable-age", "--workspace-setups-age", "--workspace-unified-home-age",
 	"--format", "--json", "--help", "-h", "prune",
 }
@@ -557,6 +558,8 @@ func pruneOptions(args []string) prune.Options {
 			opts.CacheAge = nextInt(opts.CacheAge)
 		case a == "--purge-heavy-caches":
 			opts.PurgeHeavyCaches = true
+		case a == "--session-strays":
+			opts.SessionStrays = true
 		case a == "--nix-gc":
 			opts.NixGC = true
 		case a == "--nix-gc-max":

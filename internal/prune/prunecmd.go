@@ -89,9 +89,10 @@ type Options struct {
 	// WorkspaceDurableAge / WorkspaceSetupsAge / WorkspaceUnifiedHomeAge are STRICTLY
 	// OPT-IN retention thresholds in days for per-workspace .yolo/{durable,setups,unified-home}.
 	// Zero (the default) means NEVER touch these directories.
-	WorkspaceDurableAge     int // --workspace-durable-age (days; 0 = off)
-	WorkspaceSetupsAge      int // --workspace-setups-age (days; 0 = off)
-	WorkspaceUnifiedHomeAge int // --workspace-unified-home-age (days; 0 = off)
+	WorkspaceDurableAge     int  // --workspace-durable-age (days; 0 = off)
+	WorkspaceSetupsAge      int  // --workspace-setups-age (days; 0 = off)
+	WorkspaceUnifiedHomeAge int  // --workspace-unified-home-age (days; 0 = off)
+	SessionStrays           bool // --session-strays: remove stale .yolo-sessions/* dirs for stopped jails
 	// Format is the output format: "" / "text" (the human report, unchanged) or
 	// outfmt.JSON. The CLI front door resolves the flag family; see jsonreport.go
 	// for what the document carries and what it deliberately leaves to the text.
@@ -2077,6 +2078,52 @@ func Run(opts Options) int {
 			" (home.fresh-* and prism preserved)", opts.WorkspaceSetupsAge, PruneWorkspaceSetups)
 		renderOptInWorkspace("Workspace unified-home dirs (.yolo/unified-home)", "workspace_unified_home", "workspace unified-home files",
 			" (Claude transcripts preserved)", opts.WorkspaceUnifiedHomeAge, PruneWorkspaceUnifiedHome)
+	}
+
+	// --- Opt-in stale .yolo-sessions/* cleanup ---
+	if opts.SessionStrays {
+		p.line("")
+		p.line("[bold]Session home strays (.yolo-sessions)[/bold]")
+		wsList := append([]string(nil), workspaces...)
+		if opts.Workspace != "" {
+			resolvedWS := resolvePath(opts.Workspace)
+			if !slices.Contains(wsList, resolvedWS) {
+				wsList = append(wsList, resolvedWS)
+			}
+		}
+		runningWS, runningKnown := runningWorkspaceMap(rt, opts.Exec, macosUser)
+		totalFound := 0
+		var totalBytes int64
+		totalRemoved := 0
+		anySkippedRunning := false
+		for _, ws := range wsList {
+			isRunning := !runningKnown || runningWS[resolvePath(ws)]
+			res := ReapWorkspaceSessionStrays(ws, isRunning, apply)
+			totalFound += len(res.Found)
+			totalBytes += res.Bytes
+			totalRemoved += len(res.Removed)
+			if res.SkippedRunning {
+				anySkippedRunning = true
+				p.line(fmt.Sprintf("  [yellow]skipped %s (%d stale session home(s), %s) — jail is running or state unknown; run 'yolo stop' first[/yellow]",
+					ws, len(res.Found), FmtBytes(res.Bytes)))
+			}
+			for _, e := range res.Errors {
+				declinedSweep = true
+				declinedSteps = append(declinedSteps, "session-strays: "+e)
+				p.line(fmt.Sprintf("  [yellow]skipped — %s[/yellow]", e))
+			}
+		}
+		if totalFound == 0 {
+			p.line("  [dim]none found[/dim]")
+		} else if apply {
+			if totalRemoved > 0 {
+				ledger.add("session_strays", "stale session homes", totalBytes)
+				p.line(fmt.Sprintf("  removed %d stale session home(s) (%s)", totalRemoved, FmtBytes(totalBytes)))
+			}
+		} else if !anySkippedRunning {
+			p.line(fmt.Sprintf("  would remove %d stale session home(s) (%s)  [dim](re-run with --apply --session-strays to remove)[/dim]",
+				totalFound, FmtBytes(totalBytes)))
+		}
 	}
 
 	// --- Summary ---

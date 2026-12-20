@@ -225,12 +225,21 @@ func noteSessionHomeStrays(e *Env, homes []sessionCaptureHome) {
 		shared = append(shared, dir)
 	}
 	sort.Strings(shared)
+	const maxStraysShown = 3
 	for _, dir := range shared {
 		names := kept[dir]
 		sort.Strings(names)
+		shown := names
+		extra := ""
+		if len(names) > maxStraysShown {
+			shown = names[:maxStraysShown]
+			extra = fmt.Sprintf(" (+%d more)", len(names)-maxStraysShown)
+		}
+		pronoun := plural(len(names), "it is", "they are")
 		e.warn(fmt.Sprintf("Warning: session homes hold %d entr%s yolo neither linked nor rendered and "+
-			"cannot move into %s, so %s kept where it is: %s",
-			len(names), plural(len(names), "y", "ies"), dir, plural(len(names), "it is", "they are"), strings.Join(names, ", ")))
+			"cannot move into %s, so %s kept where %s: %s%s. "+
+			"Run 'yolo prune --session-strays' to preview or 'yolo prune --apply --session-strays' to remove stale session homes.",
+			len(names), plural(len(names), "y", "ies"), dir, pronoun, pronoun, strings.Join(shown, ", "), extra))
 	}
 }
 
