@@ -52,44 +52,49 @@ func adoptionHome(t *testing.T) (home, skill string) {
 	return home, skill
 }
 
-// THE MEASURED HANG AND THE MEASURED BLIND `y`, on a TTY and off one: nothing is rendered,
-// nothing is read from stdin, the skill stays where the user put it, and the question is printed
-// with the command that asks it properly.
+// THE MEASURED BLIND `y`, off a TTY: the skills adoption is isolated (JHL-D1) — nothing is read
+// from stdin, the skill stays where the user put it, the rest of the render still runs, and the
+// isolation is disclosed with the command that asks it properly.
+// On a TTY the same question is put to the user where they can see it (see the tty case below).
 func TestHostApplyGateNeverAsksThroughItsBuffer(t *testing.T) {
-	for _, tty := range []bool{true, false} {
-		name := "no-tty"
-		if tty {
-			name = "tty"
-		}
-		t.Run(name, func(t *testing.T) {
-			home, skill := adoptionHome(t)
-			setGateTTY(t, tty)
-			before := hashTree(t, home)
+	_, skill := adoptionHome(t)
+	setGateTTY(t, false)
 
-			stdin := &yesTrap{}
-			var errw bytes.Buffer
-			if !hostApplyGate(&errw, stdin, "claude") {
-				t.Fatalf("an apply needing a decision must not stop the launch:\n%s", errw.String())
-			}
-			report := errw.String()
-			if stdin.read {
-				t.Errorf("the hook read stdin — a question the user cannot see:\n%s", report)
-			}
-			if _, err := os.Stat(skill); err != nil {
-				t.Errorf("the user's skill was moved: %v\n%s", err, report)
-			}
-			if hashTree(t, home) != before {
-				t.Errorf("the hook rendered an apply that needed a decision:\n%s", report)
-			}
-			for _, want := range []string{"did not render", "local pack", "yolo host apply --assert"} {
-				if !strings.Contains(report, want) {
-					t.Errorf("the hook must say %q:\n%s", want, report)
-				}
-			}
-			if strings.Contains(report, "synchronized") {
-				t.Errorf("the hook reported a synchronization that did not happen:\n%s", report)
-			}
-		})
+	stdin := &yesTrap{}
+	var errw bytes.Buffer
+	if !hostApplyGate(&errw, stdin, "claude") {
+		t.Fatalf("an isolated kind must not stop the launch:\n%s", errw.String())
+	}
+	report := errw.String()
+	if stdin.read {
+		t.Errorf("the hook read stdin off a TTY — a question the user cannot see:\n%s", report)
+	}
+	if _, err := os.Stat(skill); err != nil {
+		t.Errorf("the user's skill was moved: %v\n%s", err, report)
+	}
+	for _, want := range []string{"left these host configuration parts unrendered", "yolo host apply --assert"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("the hook must say %q:\n%s", want, report)
+		}
+	}
+}
+
+// THE TTY POSTURE (JHL-D1): a skills adoption is put to the user on a terminal, and the answer
+// decides it.
+func TestHostApplyGatePromptsSkillsAdoptionOnATTY(t *testing.T) {
+	adoptionHome(t)
+	setGateTTY(t, true)
+
+	stdin := &yesTrap{}
+	var errw bytes.Buffer
+	if !hostApplyGate(&errw, stdin, "claude") {
+		t.Fatalf("an answered adoption must launch:\n%s", errw.String())
+	}
+	if !stdin.read {
+		t.Errorf("the TTY posture never put the adoption to the user:\n%s", errw.String())
+	}
+	if !strings.Contains(errw.String(), "moved into your local pack") {
+		t.Errorf("the answered yes did not move the skill:\n%s", errw.String())
 	}
 }
 
@@ -121,39 +126,42 @@ func TestHostExecLaunchesOverAnotherPacksMissingDependency(t *testing.T) {
 	if stdin.read {
 		t.Errorf("the hook asked about an install through a buffer:\n%s", report)
 	}
-	if hashTree(t, home) != before {
-		t.Errorf("the hook rendered past a missing dependency:\n%s", report)
+	// A MISSING DECLARED DEPENDENCY NO LONGER STOPS THE RENDER (JHL-D1): gateHostDeps is not run
+	// by the launch, so the write goes ahead and the miss is disclosed, not offered as an install.
+	if hashTree(t, home) == before {
+		t.Errorf("the launch did not render past another pack's missing dependency:\n%s", report)
 	}
-	for _, want := range []string{"did not render", "yolo-test-absent-bin", "yolo host apply --assert"} {
+	for _, want := range []string{"yolo-test-absent-bin"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("the hook must say %q:\n%s", want, report)
 		}
 	}
-	// THE MISS LINE BESIDE THE DECISION TEXT (host-agent-environment.md, HE-D17): a missing
-	// dependency beside pending changes — the first launch before any apply — is still a miss, so
-	// the gate's decision branch prints the line too, not only its in-sync branch. Delete the
-	// reportGateMisses call after reportHostApplyGateDecisions and this fails.
+	// THE MISS LINE IS DISCLOSED (host-agent-environment.md, HE-D17): a missing dependency beside
+	// pending changes is still a miss the launch names. Delete the reportGateMisses call in
+	// hostApplyGate and this fails.
 	if want := "yolo host: yolo-test-absent-bin (required by the needy pack) is not on this launch's PATH"; !strings.Contains(report, want) {
 		t.Errorf("the gate's decision branch lacks the miss line %q:\n%s", want, report)
 	}
 }
 
-// THE DEFENSE BEHIND THE PRE-CHECK. Should the observe pass ever miss a question, the buffered
-// apply reads noPromptStdin — never the user's terminal — which answers no; and the hook says so
-// instead of claiming a synchronization. Called directly, bypassing the pre-check that would
+// THE DEFENSE BEHIND THE PRE-CHECK. The buffered apply never reads the user's terminal: an
+// adoption it meets is declined without a prompt, and the hook names it instead of claiming a
+// synchronization. Called directly, bypassing the pre-check that would
 // otherwise stop this fixture first.
 func TestHostApplyGateApplyNeverClaimsDeclinedWork(t *testing.T) {
 	home, skill := adoptionHome(t)
 	var errw bytes.Buffer
-	if !hostApplyGateApply(&errw, "claude", home) {
+	if !hostApplyGateApply(&errw, "claude", home, nil) {
 		t.Fatalf("a declined question is not a failed apply:\n%s", errw.String())
 	}
 	report := errw.String()
 	if strings.Contains(report, "synchronized") {
 		t.Errorf("reported a synchronization for work that was declined:\n%s", report)
 	}
-	if !strings.Contains(report, "asked a question") {
-		t.Errorf("the missed question must be reported:\n%s", report)
+	// The adoption is declined without a prompt (JHL-D1, c4): the write names the path it left alone,
+	// and the launch does not print the bare success line for it.
+	if !strings.Contains(report, "left your own content unrendered") || !strings.Contains(report, "myskill") {
+		t.Errorf("the declined adoption must be named:\n%s", report)
 	}
 	if _, err := os.Stat(skill); err != nil {
 		t.Errorf("the user's skill was moved on an unanswered question: %v", err)

@@ -156,14 +156,13 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		return rc
 	}
 
-	if survey != nil && survey.deferRetire {
-		// THE LAUNCH GATE'S APPLY does not ask this question: nobody can see it, and the retire
-		// is no reason to leave the rest of the render undone. The home keeps everything, and
-		// the gate says so after it writes (reportGateDeferredRetire).
-		survey.noteDeclinedRetire(len(present), keys.count())
-		return rc
-	}
-	if !confirmDroppedPackRetire(pr, out, stdin, present, keys.Orphans, keys.ListEntries) {
+	if survey != nil && survey.LaunchGate() {
+		// THE LAUNCH GATE'S APPLY RETIRES DIRECTLY (JHL-D2): a dropped pack's output is not a question
+		// the launch can leave to `--assert`, and every path and key is disclosed by the gate
+		// (hostApplySurvey.Retired), not asked. Only reached with a complete pack set: the gate refuses
+		// an incomplete, malformed or skewed set before it writes.
+		// The keys are disclosed only once keys.commit below has removed them (see launchKeysRetired).
+	} else if !confirmDroppedPackRetire(pr, out, stdin, present, keys.Orphans, keys.ListEntries) {
 		// Declining is a legitimate answer, not a failure: nothing the user asked for was
 		// skipped — the files simply stay, and this run reports it the same way the next one
 		// will. So the rc is unchanged, which also keeps the fail-closed nil-stdin path from
@@ -197,9 +196,22 @@ func pruneDroppedPackOutput(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		pr.Printf("  [yellow]%-20s archived (pack no longer configured)[/yellow]  [dim]%s%s "+
 			"→ %s[/dim]", o.Pack+"/retire", o.Dest, namespacedNote(o), at)
 		forget = append(forget, o)
+		survey.noteRetired(fmt.Sprintf("%s archived (archive: %s); restore it by moving it back to %s",
+			o.Dest, at, o.Dest))
 	}
 	if krc := keys.commit(pr); krc != 0 {
 		rc = krc
+	} else if survey != nil && survey.LaunchGate() {
+		// Disclosed only once the keys are actually gone. Keys are not archived, so the restore is
+		// the pack itself: `packs` renders the key again on the next apply.
+		for _, k := range keys.Orphans {
+			survey.noteRetired(fmt.Sprintf("config key %q removed from %s (pack %s); keys are not archived, "+
+				"so restore it by putting pack %s back in `packs`", k.Key, k.Path, k.Pack, k.Pack))
+		}
+		for _, l := range keys.ListEntries {
+			survey.noteRetired(fmt.Sprintf("list entry %s removed from %s (pack %s); list entries are not "+
+				"archived, so restore it by putting pack %s back in `packs`", l.Entry, l.Path, l.Pack, l.Pack))
+		}
 	}
 	// Forget only what actually moved, and only AFTER it moved: a record dropped for a path
 	// still sitting in the home would make the next apply read that path as the user's own,

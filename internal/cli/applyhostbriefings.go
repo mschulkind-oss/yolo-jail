@@ -208,10 +208,9 @@ func applyHostBriefings(pr richtext.Printer, out io.Writer, stdin io.Reader,
 	if mv != nil {
 		if !write {
 			// NOT A PROMPT, BUT NOT PREVIEWABLE EITHER: what the --assert composes after the move
-			// (and whether it then asks to adopt a destination) is unknown here, so the launch
-			// hook must not run it unattended (hostApplySurvey.PendingDecisions).
-			survey.noteDecision("your local pack's AGENTS.md would move into briefing/, and the " +
-				"briefing destinations composed after that move cannot be previewed")
+			// (and whether it then asks to adopt a destination) is unknown here. The move itself asks
+			// nothing at any posture, so the launch gate performs it in its write pass rather than
+			// holding the render back for it (JHL-D1).
 			// The preview cannot compose what the move would make readable without making the
 			// move, and a preview composed WITHOUT it would report every destination the local
 			// pack feeds as losing the user's prose, or as an orphan to retire. Say so rather
@@ -241,6 +240,13 @@ func applyHostBriefings(pr richtext.Printer, out io.Writer, stdin io.Reader,
 				survey.note(tierLoss, string(packdecl.KindBriefing), r.Surface, r.Path, r.WouldChange)
 				pr.Printf("  [yellow]%-20s %s[/yellow]  [dim]%s[/dim]", r.Surface, r.Action, r.Path)
 			}
+		} else if survey.LaunchDeclinesAdoptions() {
+			// THE LAUNCH'S OFF-TERMINAL WRITE declines this adoption without asking (JHL-D1): a question
+			// put through its buffer would be one nobody sees. The briefing kind alone is left unrendered.
+			for _, a := range adoptions {
+				survey.noteSkippedAdoption(a.Path)
+			}
+			return rc
 		} else if !confirmBriefingAdoption(pr, out, stdin, adoptions, req.LocalPackBriefing) {
 			// Declining is a legitimate answer and leaves the destinations alone — including
 			// the render, since composing over prose the user just declined to migrate is the

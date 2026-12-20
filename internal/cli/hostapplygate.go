@@ -289,32 +289,38 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 	// The patched extensions this program loads are linked even so (PPX-D44): a link asks nothing,
 	// takes no path the user owns, and is the delivery of what this launch built.
 	//
-	// THE DROPPED-PACK RETIRE IS THE ONE QUESTION THAT DOES NOT STOP THE RENDER: declining it
-	// keeps every path and key where it is, so the rest of the render goes ahead and the launch
-	// says the retire is still waiting (reportGateDeferredRetire). Measured on the maintainer's
+	// PER KIND (JHL-D1, JHL-D2): a pending decision in one kind does not stop the render of the
+	// others. The dropped-pack retire is not a question at the launch: the write retires it and
+	// the launch discloses each path it moved (reportGateRetired). Measured on the maintainer's
 	// machine: one dropped pack's leftovers made every launch skip the render, so a
 	// repo_instructions replacement never reached the briefing `yolo host -- claude` reads.
-	if decisions := survey.BlockingDecisions(); len(decisions) > 0 && !surveyOnlyNeedsLossPrompt(survey) {
-		linkHostLaunchTrees(errw, treeBin, home)
-		reportHostApplyGateDecisions(errw, bin, decisions)
-		reportGateMisses(errw, survey, bin)
-		return true
-	}
-
 	canPrompt := hostGateCanPrompt()
+	// PER KIND (JHL-D1): a pending decision in one kind does not stop the render of the others. A
+	// missing declared dependency is disclosed (reportGateMisses) and skipped by the write; the
+	// rest are classified here and by the write below.
+	blocking := survey.BlockingDecisions()
 
 	// ONE-WAY DOOR EXCEPTION (confirmHostLosses):
 	// On a FIRST apply into an unmanaged home where undeclared servers exist,
-	// preserve the legacy adoption prompt if promptable, or refuse if non-interactive.
-	if surveyNeedsPrompt(survey) {
-		if canPrompt {
-			return hostApplyGateApplyInteractive(errw, stdin, bin)
-		}
+	// preserve the legacy adoption prompt if promptable, or refuse if non-interactive. Refusing
+	// here writes nothing: the refusal comes before any link or write below.
+	if surveyNeedsPrompt(survey) && !canPrompt {
 		fmt.Fprintf(errw, "yolo host: refusing to launch %s — first apply into this home would "+
 			"lose undeclared MCP servers and there is no terminal to confirm adoption.\n"+
 			"  Run `yolo host apply --assert` to review and adopt configuration interactively.\n",
 			bin)
 		return false
+	}
+	linkHostLaunchTrees(errw, treeBin, home)
+	reportGateMisses(errw, survey, bin)
+	if surveyNeedsPrompt(survey) {
+		return hostApplyGateApplyInteractive(errw, stdin, bin)
+	}
+
+	// A BRIEFING OR SKILLS ADOPTION ON A TERMINAL is answered inline, where the user can see it
+	// (JHL-D1). Off a terminal the buffered write below declines it and leaves that kind alone.
+	if canPrompt && len(blocking) > 0 {
+		return hostApplyGateApplyInteractive(errw, stdin, bin)
 	}
 
 	// ZERO-PROMPT AUTO-APPLY (docs/reference/host-apply-staleness.md OQ-2).
@@ -322,7 +328,7 @@ func hostApplyGate(errw io.Writer, stdin io.Reader, bin string) bool {
 	// `assert` retirement, OQ-CO14), apply changes automatically
 	// without prompting, emit a single stderr notice, and launch immediately. The user's stdin
 	// is NOT handed down: nothing above left a question for this apply to ask.
-	return hostApplyGateApply(errw, bin, home)
+	return hostApplyGateApply(errw, bin, home, blocking)
 }
 
 // refuseLaunchOverFailures is the refusal for a failure in the launched program's own
@@ -401,19 +407,6 @@ func reportHostApplyGateSkewedSet(errw io.Writer, bin string, skewed []unresolve
 	fmt.Fprintf(errw, "  Launching %s against the configuration your last apply left in place.\n", bin)
 }
 
-// reportHostApplyGateDecisions is the hook's refusal to run an apply that would ask something:
-// the questions, and the one command that asks them where the user can answer.
-func reportHostApplyGateDecisions(errw io.Writer, bin string, decisions []string) {
-	fmt.Fprintf(errw, "yolo host: did not render your host configuration — applying it needs "+
-		"a decision this launch cannot ask you:\n")
-	for _, d := range decisions {
-		fmt.Fprintf(errw, "  • %s\n", d)
-	}
-	fmt.Fprintf(errw, "  → yolo host apply --assert   (shows each question and asks it), then "+
-		"launch again.\n")
-	fmt.Fprintf(errw, "  Launching %s against the configuration your last apply left in place.\n", bin)
-}
-
 // reportGateMisses prints the miss line (host-agent-environment.md, HE-D17) for every declared
 // dependency the observe pass found missing on this launch's PATH: the program, the packs that
 // need it, the whole PATH searched and the `host_path` fix. Once per missing program: the one this
@@ -453,7 +446,7 @@ func surveyNeedsPrompt(survey *hostApplySurvey) bool {
 }
 
 func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, bin string) bool {
-	wrote := &hostApplySurvey{}
+	wrote := &hostApplySurvey{gateLaunch: true}
 	if rc := applyHostSurveyed(errw, errw, false, true, stdin, wrote); rc != 0 {
 		// [OQ-HS17] here too: the report above already stated each failure with its fix, so an
 		// unrelated one only needs the launch to say it is going ahead.
@@ -468,6 +461,7 @@ func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, bin string) 
 			rc, bin)
 		return false
 	}
+	reportGateRetired(errw, wrote)
 	return true
 }
 
@@ -479,18 +473,31 @@ func hostApplyGateApplyInteractive(errw io.Writer, stdin io.Reader, bin string) 
 // prediction: the two differ exactly when something was declined, and a notice naming work
 // that did not happen — on every launch, since the home never converges — is the measured
 // defect.
-func hostApplyGateApply(errw io.Writer, bin, home string) bool {
+func hostApplyGateApply(errw io.Writer, bin, home string, blocking []string) bool {
 	var buf bytes.Buffer
 	stdin := &noPromptStdin{}
-	wrote := &hostApplySurvey{deferRetire: true}
+	wrote := &hostApplySurvey{gateLaunch: true, declineAdoptions: true}
 	rc := hostApplyGateWrite(&buf, &buf, false, true, stdin, wrote)
+	if len(blocking) > 0 {
+		// THE BLOCKED KIND IS ISOLATED (JHL-D1): its question was answered no (or never asked), so its
+		// paths were left alone, and every other kind rendered. Said here, not suppressible.
+		reportHostApplyGateSkipped(errw, bin, blocking)
+	}
 	if stdin.asked {
-		// The pre-check missed a question: a bug, and reported as one rather than hidden.
-		io.Copy(errw, &buf)
-		fmt.Fprintf(errw, "yolo host: the host apply asked a question this launch could not "+
-			"show you (answered no) — run `yolo host apply --assert` to answer it. Launching %s.\n",
-			bin)
-		return true
+		if len(blocking) == 0 {
+			// The pre-check missed a question: a bug, and reported as one rather than hidden.
+			io.Copy(errw, &buf)
+			fmt.Fprintf(errw, "yolo host: the host apply asked a question this launch could not "+
+				"show you (answered no) — run `yolo host apply --assert` to answer it. Launching %s.\n",
+				bin)
+			return true
+		}
+		if rc == 0 {
+			reportHostApplyGateSynchronized(errw, home, wrote)
+			reportGateFilesRetires(errw, home, wrote)
+			reportGateRetired(errw, wrote)
+			return true
+		}
 	}
 	if rc != 0 {
 		// A FAILURE THIS PROGRAM DOES NOT READ DOES NOT STOP IT ([OQ-HS17]). The apply did the
@@ -518,21 +525,50 @@ func hostApplyGateApply(errw io.Writer, bin, home string) bool {
 			rc, bin)
 		return false
 	}
-	reportHostApplyGateSynchronized(errw, home, wrote)
+	reportGateWriteOutcome(errw, home, bin, wrote)
 	reportGateFilesRetires(errw, home, wrote)
-	reportGateDeferredRetire(errw, wrote)
+	reportGateRetired(errw, wrote)
 	return true
 }
 
-// reportGateDeferredRetire says the dropped-pack retire this launch's apply did not ask is still
-// waiting, with the command that asks it. Silent when nothing is waiting.
-func reportGateDeferredRetire(errw io.Writer, wrote *hostApplySurvey) {
-	paths, keys := wrote.DeclinedRetires()
-	if paths == 0 && keys == 0 {
-		return
+// reportGateWriteOutcome is the success line of the launch gate's buffered write. An adoption the
+// write declined (LaunchDeclinesAdoptions) is named, not suppressible, and it is never reported as a
+// synchronization: a write that changed nothing but declined an adoption says so instead.
+func reportGateWriteOutcome(errw io.Writer, home, bin string, wrote *hostApplySurvey) {
+	skipped := wrote.SkippedAdoptions()
+	if len(skipped) > 0 {
+		fmt.Fprintf(errw, "yolo host: left your own content unrendered at %d path(s) — adopting it needs "+
+			"your decision and this launch cannot ask it:\n", len(skipped))
+		for _, p := range skipped {
+			fmt.Fprintf(errw, "  • %s\n", prettyHomePath(home, p))
+		}
+		fmt.Fprintf(errw, "  → yolo host apply --assert   (asks each adoption), then launch again.\n"+
+			"  Launching %s; everything else was rendered.\n", bin)
 	}
-	fmt.Fprintf(errw, "yolo host: %d path(s) and %d config key(s) a dropped pack left behind are still "+
-		"in your home — `yolo host apply --assert` asks before retiring them.\n", paths, keys)
+	if len(skipped) == 0 || len(wrote.Changed) > 0 {
+		reportHostApplyGateSynchronized(errw, home, wrote)
+	}
+}
+
+// reportGateRetired discloses, one line each, every path a dropped pack left behind that this
+// launch archived, and every config key or list entry it removed, with where each one went (JHL-D2).
+// Never suppressed: the retire happened, and the restore location is the only way back.
+func reportGateRetired(errw io.Writer, wrote *hostApplySurvey) {
+	for _, line := range wrote.Retired() {
+		fmt.Fprintf(errw, "yolo host: retired %s\n", line)
+	}
+}
+
+// reportHostApplyGateSkipped names the kinds this launch did not render because they need a
+// decision, and the one command that asks it. Never suppressed (JHL-D1).
+func reportHostApplyGateSkipped(errw io.Writer, bin string, blocking []string) {
+	fmt.Fprintf(errw, "yolo host: left these host configuration parts unrendered — they need your "+
+		"decision and this launch cannot ask it:\n")
+	for _, d := range blocking {
+		fmt.Fprintf(errw, "  • %s\n", d)
+	}
+	fmt.Fprintf(errw, "  → yolo host apply --assert   (asks each question), then launch again.\n"+
+		"  Launching %s; everything else was rendered.\n", bin)
 }
 
 // reportGateFilesRetires prints, one line each, what the `files` retire did or declined to do

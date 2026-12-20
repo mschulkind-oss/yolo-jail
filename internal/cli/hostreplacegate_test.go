@@ -85,7 +85,7 @@ func TestHostLaunchGateDeliversTheReplacementAndFollowsIt(t *testing.T) {
 // A dropped pack's leftovers are a question the launch cannot ask, and used to stop the WHOLE
 // render: on the maintainer's machine 80 paths of one dropped pack made every launch skip the
 // briefing, so a replacement was never written. The retire is the one question that does not
-// block the rest of the render: declining it keeps everything, and the launch says it is waiting.
+// block the rest of the render. The launch retires it directly and discloses it (JHL-D2).
 func TestHostLaunchGateRendersTheReplacementPastAWaitingRetire(t *testing.T) {
 	home, packDir := dropFixture(t, dropPackJSON)
 	writeFile(t, filepath.Join(home, ".config", "yolo-jail", "config.jsonc"),
@@ -108,9 +108,12 @@ func TestHostLaunchGateRendersTheReplacementPastAWaitingRetire(t *testing.T) {
 	if got := hostClaudeBriefing(t, home); !strings.Contains(got, "The password is hamburger.") {
 		t.Fatalf("a waiting retire stopped the render:\n%s\n--- briefing:\n%s", report, got)
 	}
-	mustExist(t, skill, "the launch must not retire what it cannot ask about")
-	if !strings.Contains(report, "left behind are still in your home") || !strings.Contains(report, "yolo host apply --assert") {
-		t.Errorf("the launch must say the retire is waiting and name the command:\n%s", report)
+	// THE DROPPED PACK IS RETIRED DIRECTLY (JHL-D2), and the launch says so.
+	if _, err := os.Stat(skill); err == nil {
+		t.Errorf("the launch kept a dropped pack's skill it should have retired:\n%s", report)
+	}
+	if !strings.Contains(report, "retired") || !strings.Contains(report, "restore it") {
+		t.Errorf("the launch must disclose the retire and how to restore it:\n%s", report)
 	}
 	if strings.Contains(report, "did not render your host configuration") {
 		t.Errorf("the launch still refused to render:\n%s", report)

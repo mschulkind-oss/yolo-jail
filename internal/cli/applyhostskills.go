@@ -245,6 +245,14 @@ func applyHostSkills(pr richtext.Printer, out io.Writer, stdin io.Reader,
 			for _, r := range mres {
 				printSkillResult(pr, survey, r)
 			}
+		} else if survey.LaunchDeclinesAdoptions() {
+			// THE LAUNCH'S OFF-TERMINAL WRITE declines this adoption without asking: a question put
+			// through its buffer would be one nobody sees. The skills kind alone is left unrendered
+			// (JHL-D1); the launch names it (reportHostApplyGateSkipped).
+			for _, a := range adoptions {
+				survey.noteSkippedAdoption(a.Path)
+			}
+			return rc
 		} else if !confirmSkillAdoption(pr, out, stdin, adoptions, req.LocalPackSkills) {
 			// Declining is a legitimate answer and leaves the destinations alone — including the
 			// render, since composing over skills the user just declined to migrate is the data

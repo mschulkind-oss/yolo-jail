@@ -956,7 +956,7 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 	//
 	// --assert only. The dry run reports the same blockers through the tier-3 groups below,
 	// names them in its verdict, exits 0 and never prompts (OQ-RO5): its output IS the finding.
-	if write {
+	if write && !survey.LaunchGate() {
 		if grc := gateHostDeps(pr, out, stdin, deps, survey); grc != 0 {
 			depsSp.End()
 			return grc

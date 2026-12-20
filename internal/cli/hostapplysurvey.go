@@ -226,9 +226,19 @@ type hostApplySurvey struct {
 	// changes nothing in the home, so it is the one question the launch gate does not let stop the
 	// rest of a render (BlockingDecisions).
 	retireDecision string
-	// deferRetire is set on the survey the launch gate's WRITING apply fills: that apply does not
-	// ask the dropped-pack retire, it leaves it for `yolo host apply --assert`.
-	deferRetire bool
+	// gateLaunch is set on the survey the launch gate's WRITING apply fills. It makes two changes to
+	// that apply and no others: gateHostDeps is not run (a missing declared dependency is disclosed
+	// by reportGateMisses instead, JHL-D1), and the dropped-pack retire runs directly, archiving
+	// each path and removing each key, and recording each one in retired so the gate can disclose it
+	// (JHL-D2). Explicit `yolo host apply --assert` leaves it false and keeps every prompt.
+	gateLaunch bool
+	// retired is one disclosure line per path archived or key removed by a direct retire.
+	retired []string
+	// declineAdoptions is set on the launch gate's OFF-TERMINAL write: a briefing or skills adoption
+	// is declined before its confirmation runs (it would read the gate's buffer, which nobody sees),
+	// and each skipped path is recorded in skippedAdoptions for the non-suppressible disclosure.
+	declineAdoptions bool
+	skippedAdoptions []string
 	// retirePaths and retireKeys are the dropped-pack retire still waiting in a dry run: the paths
 	// and config keys a pack no longer in `packs` left in the home, each listed as `would archive`
 	// or `would remove key`, that an --assert asks before retiring (pruneDroppedPackOutput). The
@@ -736,18 +746,62 @@ func (s *hostApplySurvey) noteRetireDecision(what string) {
 	s.decisions = append(s.decisions, what)
 }
 
-// BlockingDecisions is PendingDecisions without the dropped-pack retire: the questions whose blind
-// answer could move or lose something, so an unattended apply must not run past them. The retire
-// is left out because its decline keeps every path and key where it is.
+// BlockingDecisions is PendingDecisions without the dropped-pack retire and without the missing
+// dependency: the questions whose blind answer could move or lose something, so an unattended apply
+// must not run past them. The retire is left out because its decline keeps every path and key
+// where it is; the missing dependency is left out because the launch gate does not run gateHostDeps
+// (JHL-D1), so it is disclosed rather than asked.
 func (s *hostApplySurvey) BlockingDecisions() []string {
 	var out []string
 	for _, d := range s.PendingDecisions() {
 		if s != nil && s.retireDecision != "" && d == s.retireDecision {
 			continue
 		}
+		if s != nil && s.gateLaunch && strings.Contains(d, "declared") && strings.Contains(d, "missing") {
+			continue
+		}
 		out = append(out, d)
 	}
 	return out
+}
+
+// noteRetired records one disclosure line for a direct retire (see the retired field).
+func (s *hostApplySurvey) noteRetired(line string) {
+	if s == nil {
+		return
+	}
+	s.retired = append(s.retired, line)
+}
+
+// Retired is what this apply's direct retire archived or removed, one line each.
+func (s *hostApplySurvey) Retired() []string {
+	if s == nil {
+		return nil
+	}
+	return s.retired
+}
+
+// LaunchGate reports whether this survey belongs to the launch gate's write (nil-safe).
+func (s *hostApplySurvey) LaunchGate() bool { return s != nil && s.gateLaunch }
+
+// LaunchDeclinesAdoptions reports whether an adoption confirmation must be declined without asking
+// (nil-safe): the gate's off-terminal write, where no question can reach anybody.
+func (s *hostApplySurvey) LaunchDeclinesAdoptions() bool { return s != nil && s.declineAdoptions }
+
+// noteSkippedAdoption records one path whose adoption the launch declined to take over.
+func (s *hostApplySurvey) noteSkippedAdoption(path string) {
+	if s == nil {
+		return
+	}
+	s.skippedAdoptions = append(s.skippedAdoptions, path)
+}
+
+// SkippedAdoptions is every path whose adoption the launch declined (nil-safe).
+func (s *hostApplySurvey) SkippedAdoptions() []string {
+	if s == nil {
+		return nil
+	}
+	return s.skippedAdoptions
 }
 
 // PendingDecisions is every question an --assert of this apply would put to a human, as one

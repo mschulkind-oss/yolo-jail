@@ -417,8 +417,8 @@ func TestAHostLaunchLinksTheTreeItBuiltWhenTheRenderNeedsADecision(t *testing.T)
 	if rc != 0 || !got.execed {
 		t.Fatalf("rc=%d, execed %v\n%s", rc, got.execed, errw.String())
 	}
-	if !strings.Contains(errw.String(), "applying it needs a decision") {
-		t.Fatalf("the gate did not take its decisions branch:\n%s", errw.String())
+	if !strings.Contains(errw.String(), "left these host configuration parts unrendered") {
+		t.Fatalf("the gate did not isolate the kind that needs a decision:\n%s", errw.String())
 	}
 	if !isDir(fx.link()) {
 		t.Errorf("the tree this launch built is not linked:\n%s", errw.String())
