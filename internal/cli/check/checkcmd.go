@@ -179,6 +179,9 @@ type Options struct {
 	// launch's three staging-root preconditions. nil => the launch's own probe
 	// (macosuser.RealLaunchProbes().StagingRoot).
 	MacosStagingRoot func(path string) macosuser.StagingRootFacts
+	// PodmanWorkloads is the read-only yolo-workloads probe the macOS Platform section renders
+	// (PMW-D5). nil => macosuser.PodmanWorkloadsStatus, which runs no lifecycle verb.
+	PodmanWorkloads func() macosuser.PodmanWorkloadsState
 	// MiseStoreMountProbe overrides the Linux statx+/proc/self/mountinfo probe
 	// for mise_store verification (STR-D2). nil => default platform probe.
 	MiseStoreMountProbe func(string) (storage.MiseStoreMountIdentity, error)
@@ -377,6 +380,9 @@ func fillDefaults(o *Options) {
 	if o.MacosStagingRoot == nil {
 		o.MacosStagingRoot = macosuser.RealLaunchProbes().StagingRoot
 	}
+	if o.PodmanWorkloads == nil {
+		o.PodmanWorkloads = defaultPodmanWorkloads
+	}
 	if o.RepoRoot == nil {
 		o.RepoRoot = func() (reporoot.Resolution, bool) { return resolveRepoRoot(o.Getenv) }
 	}
@@ -500,3 +506,7 @@ func NewDefaultOptions() Options {
 func DefaultBuildEnabled(getenv func(string) string) bool {
 	return !(&Options{Getenv: getenv}).inJail()
 }
+
+// defaultPodmanWorkloads is Options.PodmanWorkloads's production answer. A variable so TestMain
+// points it at nothing: a test that simulates macOS must never run the host's podman.
+var defaultPodmanWorkloads = macosuser.PodmanWorkloadsStatus

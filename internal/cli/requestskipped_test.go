@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	checkcmd "github.com/mschulkind-oss/yolo-jail/internal/cli/check"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -141,6 +142,9 @@ func TestBrokerAdviceCheckOnForcedMacOSUsesOwnedMachineInfoQuery(t *testing.T) {
 	options.IsMacOS = true
 	options.SkipEnsureStorage = true
 	options.Workspace = fx.workspace
+	// The yolo-workloads probe is its own podman query shape, pinned elsewhere; this test pins
+	// only the broker advice's query events, so the probe answers "no machine" without running podman.
+	options.PodmanWorkloads = func() macosuser.PodmanWorkloadsState { return macosuser.PodmanWorkloadsState{Missing: true} }
 	var out, errs bytes.Buffer
 	options.Stdout, options.Stderr = &out, &errs
 	checkcmd.Check(options)

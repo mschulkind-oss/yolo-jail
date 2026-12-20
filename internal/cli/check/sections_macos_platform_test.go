@@ -2,9 +2,12 @@ package check
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 )
 
 // TestMacOSPlatformAsksForNoHostImageTool: an Apple Container Mac with neither
@@ -62,5 +65,87 @@ func TestMacOSPlatformAsksForNoHostImageTool(t *testing.T) {
 			t.Errorf("the section looked up skopeo on PATH; image delivery never runs a " +
 				"PATH skopeo (image.ImageCopierBinary), so its presence decides nothing")
 		}
+	}
+}
+
+// TestPodmanWorkloadsRowGradesEveryProbeOutcome pins PMW-D5's `yolo check` block: a positively
+// absent machine warns, an unprovable inspect fails, stopped warns, running is clean, and a host
+// mount fails naming the offending mount and the one recovery command.
+func TestPodmanWorkloadsRowGradesEveryProbeOutcome(t *testing.T) {
+	const recovery = "podman machine rm -f yolo-workloads"
+	cases := []struct {
+		name     string
+		st       macosuser.PodmanWorkloadsState
+		wantWarn int
+		wantFail int
+		want     []string
+	}{
+		{name: "positively missing", st: macosuser.PodmanWorkloadsState{Missing: true},
+			wantWarn: 1, want: []string{"yolo-workloads: missing"}},
+		{name: "inspect error", st: macosuser.PodmanWorkloadsState{Err: errors.New("exit status 125")},
+			wantFail: 1, want: []string{"could not be inspected: exit status 125"}},
+		{name: "stopped", st: macosuser.PodmanWorkloadsState{State: "stopped", MountErr: nil,
+			CPUs: 4, MemoryMiB: 4096, DiskGiB: 60, Socket: "/var/folders/x/podman.sock"},
+			wantWarn: 1, want: []string{"yolo-workloads: stopped", "zero host mounts proven",
+				"4 CPUs, 4096 MiB memory, 60 GiB disk", "/var/folders/x/podman.sock"}},
+		{name: "running clean", st: macosuser.PodmanWorkloadsState{State: "running", CPUs: 4,
+			MemoryMiB: 4096, DiskGiB: 60, Socket: "/s.sock"},
+			want: []string{"yolo-workloads: running", "zero host mounts proven"}},
+		{name: "host mount", st: macosuser.PodmanWorkloadsState{State: "running",
+			MountErr: errors.New("inspect Mounts has a host mount /Users/me; yolo-workloads must have zero mounts. Recovery: " + recovery)},
+			wantFail: 1, want: []string{"zero-mount proof FAILED", "/Users/me", recovery}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			r := newReporter(&out, false)
+			renderPodmanWorkloads(r, tc.st)
+			got := out.String()
+			if r.warned != tc.wantWarn || r.failed != tc.wantFail {
+				t.Errorf("warn/fail = %d/%d, want %d/%d:\n%s", r.warned, r.failed, tc.wantWarn, tc.wantFail, got)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("output lacks %q:\n%s", w, got)
+				}
+			}
+		})
+	}
+}
+
+// TestMacOSPlatformRendersPodmanWorkloadsWhenPodmanIsOnPath pins the call site: the section asks
+// the injected probe once podman is on PATH, so deleting the call fails here.
+func TestMacOSPlatformRendersPodmanWorkloadsWhenPodmanIsOnPath(t *testing.T) {
+	var out bytes.Buffer
+	asked := false
+	o := &Options{IsMacOS: true, Stdout: &out, IsTTYStdout: func() bool { return false }}
+	fillDefaults(o)
+	o.Machine = "arm64"
+	o.LookPath = func(name string) (string, bool) { return "/opt/homebrew/bin/" + name, name == "podman" }
+	o.PathExists = func(string) bool { return false }
+	o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{Ran: false} }
+	o.PodmanWorkloads = func() macosuser.PodmanWorkloadsState {
+		asked = true
+		return macosuser.PodmanWorkloadsState{State: "running", CPUs: 4, MemoryMiB: 4096, DiskGiB: 60}
+	}
+	o.sectionMacOSPlatform(newReporter(&out, false), nil)
+	if !asked || !strings.Contains(out.String(), "yolo-workloads: running") {
+		t.Fatalf("the section did not render the yolo-workloads probe (asked=%v):\n%s", asked, out.String())
+	}
+}
+
+// TestPodmanWorkloadsNeverClaimsZeroMountsOnUnrecognizedState pins the false-success path: an
+// unrecognized machine state returns before the zero-mount proof runs, so no proof may be printed.
+func TestPodmanWorkloadsNeverClaimsZeroMountsOnUnrecognizedState(t *testing.T) {
+	var out bytes.Buffer
+	r := newReporter(&out, false)
+	renderPodmanWorkloads(r, macosuser.PodmanWorkloadsState{State: "wedged",
+		Err: errors.New("yolo-workloads reports unrecognized state \"wedged\"")})
+	got := out.String()
+	if strings.Contains(got, "zero host mounts proven") {
+		t.Fatalf("an unproven machine must not claim zero host mounts:\n%s", got)
+	}
+	if !strings.Contains(got, "zero-mount proof unavailable") || r.failed != 3 {
+		t.Errorf("want the proof reported unavailable as a failure, fail count 3; got fail=%d:\n%s", r.failed, got)
 	}
 }

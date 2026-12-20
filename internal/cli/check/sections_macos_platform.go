@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"path/filepath"
 	goruntime "runtime"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
@@ -32,6 +34,10 @@ func (o *Options) sectionMacOSPlatform(r *reporter, _ *jsonx.OrderedMap) {
 			r.warn("Podman Machine: not configured",
 				"Create and start it:\n  "+o.podmanMachineInit()+"\n  podman machine start\n"+recheckLine)
 		}
+	}
+
+	if _, ok := o.LookPath("podman"); ok {
+		o.checkPodmanWorkloads(r)
 	}
 
 	_, hasContainer := o.LookPath("container")
@@ -384,4 +390,69 @@ func (o *Options) loadWorkspaceConfigLoose() *jsonx.OrderedMap {
 		return jsonx.NewOrderedMap()
 	}
 	return cfg
+}
+
+// checkPodmanWorkloads is the `yolo check` yolo-workloads block (PMW-D5): the dedicated
+// zero-host-mount machine the podman-workloads loophole runs on. It only reads (PodmanWorkloads
+// runs no lifecycle verb), so a missing machine is reported, never created here.
+func (o *Options) checkPodmanWorkloads(r *reporter) {
+	probe := o.PodmanWorkloads
+	if probe == nil {
+		probe = defaultPodmanWorkloads
+	}
+	renderPodmanWorkloads(r, probe())
+}
+
+// renderPodmanWorkloads grades one probe result. Positive absence is a warning (the first launch
+// creates the machine); an inspect that could not prove anything is a failure; a host mount is a
+// failure that names the one recovery command.
+func renderPodmanWorkloads(r *reporter, st macosuser.PodmanWorkloadsState) {
+	const machine = macosuser.PodmanWorkloadsMachine
+	recovery := "podman machine rm -f " + machine
+	if st.Missing {
+		r.warn(machine+": missing",
+			"The machine is created on the first launch that uses the podman-workloads loophole.")
+		return
+	}
+	if st.State == "" {
+		r.fail(machine+": could not be inspected: "+errText(st.Err),
+			"Inspect it by hand: podman machine inspect "+machine+"\n"+recheckLine)
+		return
+	}
+	switch st.State {
+	case "running":
+		r.ok(machine + ": running")
+	case "stopped":
+		r.warn(machine+": stopped", "It starts on the next launch that uses the podman-workloads loophole.")
+	default:
+		r.fail(machine+": unrecognized state "+st.State, "Inspect it by hand: podman machine inspect "+machine)
+	}
+	switch {
+	case st.MountErr != nil:
+		r.fail(machine+": zero-mount proof FAILED: "+st.MountErr.Error(),
+			"A host mount is refused on every launch. Remove the machine: "+recovery)
+	case st.State == "running" || st.State == "stopped":
+		r.ok(machine + ": zero host mounts proven")
+	default:
+		// An unrecognized state is never proven: the mount proof did not run, so claim nothing.
+		r.fail(machine+": zero-mount proof unavailable: state "+st.State+" was not recognized",
+			"Inspect it by hand: podman machine inspect "+machine)
+	}
+	if st.Err != nil {
+		r.fail(machine+": socket unusable: "+st.Err.Error(),
+			"Inspect it by hand: podman machine inspect "+machine)
+	} else if st.Socket != "" {
+		r.ok(machine + " socket: " + st.Socket)
+	}
+	if st.CPUs > 0 || st.MemoryMiB > 0 || st.DiskGiB > 0 {
+		r.ok(fmt.Sprintf("%s resources: %d CPUs, %d MiB memory, %d GiB disk", machine, st.CPUs, st.MemoryMiB, st.DiskGiB))
+	}
+}
+
+// errText is an error's text, or "unknown error" for a probe that set neither.
+func errText(err error) string {
+	if err == nil {
+		return "unknown error"
+	}
+	return err.Error()
 }

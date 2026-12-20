@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/internaldaemon"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
@@ -29,6 +30,10 @@ func TestMain(m *testing.M) {
 	// runner starts `podman info` on whatever PATH the test process has. A test that reaches
 	// the gate says what podman answers (Options.PodmanReadiness, answeringPodman).
 	defaultPodmanAttempt = refusingPodmanAttempt
+	// THE YOLO-WORKLOADS PROBE IS ABSENT HERE: its real probe runs the host's podman, which a
+	// macOS-simulating test would otherwise reach. A test that wants a machine sets
+	// Options.PodmanWorkloads itself.
+	defaultPodmanWorkloads = func() macosuser.PodmanWorkloadsState { return macosuser.PodmanWorkloadsState{Missing: true} }
 	// A fixture's git reads no machine configuration (testsupport.HermeticGitEnv), and the
 	// tripwire makes one that does fail here and on CI, not only on a machine that signs.
 	testsupport.ArmGitConfigTripwire()
