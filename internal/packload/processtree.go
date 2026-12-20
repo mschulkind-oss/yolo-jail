@@ -91,6 +91,14 @@ func ProcessPackTemp() (string, func(), error) {
 	}, nil
 }
 
+var (
+	errPayloadFileSetChanged = errors.New("staged payload file set changed")
+	errPayloadContentChanged = errors.New("staged payload content changed")
+)
+
+// testBeforeProcessPackStage is an optional test hook called before staging into a temp dir.
+var testBeforeProcessPackStage func()
+
 // ProcessPackDir stages spec once per (format, source identity/content, filters, slug).
 // sourceID identifies the original tree (not a scratch path); empty uses spec.Root.
 // immutableID is a resolved commit/tree identity, empty for mutable local sources.
@@ -104,68 +112,71 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 	if slug == "" || slug == "." || slug == ".." || strings.ContainsAny(slug, `/\`) {
 		return "", nil, fmt.Errorf("invalid staged pack slug %q", slug)
 	}
-	result, err := packstage.Check(spec)
+	absRoot, err := filepath.Abs(spec.Root)
 	if err != nil {
 		return "", nil, err
 	}
-	content, err := selectedContentHash(spec.Root, result.Staged)
-	if err != nil {
-		return "", nil, err
-	}
-	root, err := filepath.Abs(spec.Root)
-	if err != nil {
-		return "", nil, err
-	}
+	root := absRoot
 	if sourceID != "" {
 		root = sourceID
 	}
-	fingerprint := immutableID
-	if fingerprint == "" {
-		fingerprint = content
-	}
-	keyInput, _ := json.Marshal(struct {
-		Format, Root, Identity, Slug string
-		Only, Exclude                []string
-		Follow                       bool
-	}{stagedPackFormat, root, fingerprint, slug, spec.Only, spec.Exclude, spec.FollowSymlinks})
-	h := sha256.Sum256(keyInput)
-	sum := hex.EncodeToString(h[:16])
 	base, err := stagedPackBase()
 	if err != nil {
 		return "", nil, err
 	}
-	final := filepath.Join(base, sum)
-	dest := filepath.Join(final, slug)
-	verify := func() error {
-		fi, err := os.Lstat(final)
-		if err != nil {
-			return err
-		}
-		if !fi.IsDir() || !ownedByEuid(fi) {
-			return fmt.Errorf("staged packs: unsafe tree %s; run yolo prune", final)
-		}
-		entries, err := os.ReadDir(final)
-		if err != nil {
-			return err
-		}
-		if len(entries) != 2 {
-			return fmt.Errorf("staged packs: unexpected entries at %s; run yolo prune", final)
-		}
-		return verifyProcessPackPayload(dest, result.Staged, content)
-	}
-	// A held lease memoizes the adoption, not the mutable source fingerprint above.
-	if lease, ok := processPackLeases[final]; ok {
-		if leaseNamesTree(lease, final) {
-			if _, err := os.Stat(dest); err == nil {
-				return dest, result, nil
-			}
-		}
-		if lease := processPackLeases[final]; lease != nil {
-			_ = lease.Close()
-		}
-		delete(processPackLeases, final)
-	}
+
+	sawSourceChange := false
 	for range embeddedAdoptTries {
+		result, err := packstage.Check(spec)
+		if err != nil {
+			return "", nil, err
+		}
+		content, err := selectedContentHash(spec.Root, result.Staged)
+		if err != nil {
+			return "", nil, err
+		}
+		fingerprint := immutableID
+		if fingerprint == "" {
+			fingerprint = content
+		}
+		keyInput, _ := json.Marshal(struct {
+			Format, Root, Identity, Slug string
+			Only, Exclude                []string
+			Follow                       bool
+		}{stagedPackFormat, root, fingerprint, slug, spec.Only, spec.Exclude, spec.FollowSymlinks})
+		h := sha256.Sum256(keyInput)
+		sum := hex.EncodeToString(h[:16])
+		final := filepath.Join(base, sum)
+		dest := filepath.Join(final, slug)
+		verify := func() error {
+			fi, err := os.Lstat(final)
+			if err != nil {
+				return err
+			}
+			if !fi.IsDir() || !ownedByEuid(fi) {
+				return fmt.Errorf("staged packs: unsafe tree %s; run yolo prune", final)
+			}
+			entries, err := os.ReadDir(final)
+			if err != nil {
+				return err
+			}
+			if len(entries) != 2 {
+				return fmt.Errorf("staged packs: unexpected entries at %s; run yolo prune", final)
+			}
+			return verifyProcessPackPayload(dest, result.Staged, content)
+		}
+		// A held lease memoizes the adoption, not the mutable source fingerprint above.
+		if lease, ok := processPackLeases[final]; ok {
+			if leaseNamesTree(lease, final) {
+				if _, err := os.Stat(dest); err == nil {
+					return dest, result, nil
+				}
+			}
+			if lease := processPackLeases[final]; lease != nil {
+				_ = lease.Close()
+			}
+			delete(processPackLeases, final)
+		}
 		// Match embedded adoption's trust rule before opening a lease: never
 		// follow a planted final-directory or lease symlink into another tree.
 		if info, err := os.Lstat(final); err == nil {
@@ -215,9 +226,17 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		}
 		copySpec := spec
 		copySpec.Dest = filepath.Join(tmp, slug)
+		if testBeforeProcessPackStage != nil {
+			testBeforeProcessPackStage()
+		}
 		_, err = packstage.Stage(copySpec)
 		if err == nil {
 			err = verifyProcessPackPayload(copySpec.Dest, result.Staged, content)
+			if errors.Is(err, errPayloadFileSetChanged) || errors.Is(err, errPayloadContentChanged) {
+				abandon()
+				sawSourceChange = true
+				continue
+			}
 		}
 		if err == nil {
 			err = sealEmbeddedTree(tmp)
@@ -236,6 +255,9 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		}
 		processPackLeases[final] = lease
 		return dest, result, nil
+	}
+	if sawSourceChange {
+		return "", nil, fmt.Errorf("staged packs: source %s changed while staging; retry once edits finish", root)
 	}
 	return "", nil, errors.New("staged packs changed repeatedly; rerun yolo host")
 }
@@ -282,14 +304,14 @@ func verifyProcessPackPayload(root string, expected []string, content string) er
 	}
 	slices.Sort(files)
 	if !slices.Equal(files, expected) {
-		return fmt.Errorf("staged packs: changed file set at %s; run yolo prune", root)
+		return fmt.Errorf("%w: changed file set at %s; run yolo prune", errPayloadFileSetChanged, root)
 	}
 	got, err := selectedContentHash(root, files)
 	if err != nil {
 		return err
 	}
 	if got != content {
-		return fmt.Errorf("staged packs: content changed at %s; rerun yolo host after edits finish, or run yolo prune to remove an unused damaged snapshot", root)
+		return fmt.Errorf("%w: content changed at %s; rerun yolo host after edits finish, or run yolo prune to remove an unused damaged snapshot", errPayloadContentChanged, root)
 	}
 	return nil
 }
