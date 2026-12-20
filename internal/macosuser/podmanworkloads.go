@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
@@ -55,6 +56,7 @@ func isPodmanExitFailure(err error) bool {
 type podmanHost struct {
 	lookPath     func(string) (string, error)
 	run          func(bin string, args ...string) ([]byte, error)
+	runBounded   func(time.Duration, string, ...string) ([]byte, error)
 	readFile     func(string) ([]byte, error)
 	evalSymlinks func(string) (string, error)
 	isSocket     func(string) bool
@@ -76,8 +78,9 @@ type PodmanWorkloadsReady struct {
 // PodmanWorkloadsState is the read-only view yolo check and yolo stores render (PMW-D5). It never
 // mutates the machine: an inspect failure that cannot be proven absent is Err, never Missing.
 type PodmanWorkloadsState struct {
-	Missing bool  // positively absent: list exited 0 with a valid array that lacks the machine
-	Err     error // the machine could not be inspected, or its socket is unusable
+	Conflict *PodmanWorkloadsConflict
+	Missing  bool  // positively absent: list exited 0 with a valid array that lacks the machine
+	Err      error // the machine could not be inspected, or its socket is unusable
 	// Present is true when inspect exited 0 and named this machine: the VM exists, whatever its
 	// State. Presence is what `yolo stores` lists; State only grades it.
 	Present   bool
@@ -100,13 +103,9 @@ func defaultPodmanHost() podmanHost {
 	return podmanHost{
 		lookPath: exec.LookPath,
 		run: func(bin string, args ...string) ([]byte, error) {
-			out, err := exec.Command(bin, args...).Output()
-			var ee *exec.ExitError
-			if errors.As(err, &ee) {
-				return out, podmanExitError{err}
-			}
-			return out, err
+			return runPodmanBounded(2*time.Minute, bin, args...)
 		},
+		runBounded:   runPodmanBounded,
 		readFile:     os.ReadFile,
 		evalSymlinks: filepath.EvalSymlinks,
 		isSocket:     isUnixSocket,
@@ -193,7 +192,10 @@ func ensurePodmanWorkloads(h podmanHost) (PodmanWorkloadsReady, error) {
 	case "running":
 	case "stopped":
 		if _, err := h.run(bin, "machine", "start", PodmanWorkloadsMachine); err != nil {
-			return PodmanWorkloadsReady{}, fmt.Errorf("podman machine start %s failed: %w", PodmanWorkloadsMachine, err)
+			if conflict := workloadsConflict(h, bin); conflict != nil {
+				return PodmanWorkloadsReady{}, fmt.Errorf("podman machine start %s failed: %w\n%s", PodmanWorkloadsMachine, err, conflict.Recovery())
+			}
+			return PodmanWorkloadsReady{}, fmt.Errorf("podman machine start %s failed: %w; inspect it with: podman machine inspect %s, then retry the launch", PodmanWorkloadsMachine, err, PodmanWorkloadsMachine)
 		}
 	default:
 		return PodmanWorkloadsReady{}, fmt.Errorf("%s reports state %q, which is not a recognized state (running or stopped); refusing to start it", PodmanWorkloadsMachine, insp.State)
@@ -220,7 +222,7 @@ func podmanWorkloadsStatus(h podmanHost) PodmanWorkloadsState {
 			return PodmanWorkloadsState{Err: fmt.Errorf("%w; and %v", err, lerr)}
 		}
 		if absent {
-			return PodmanWorkloadsState{Missing: true}
+			return PodmanWorkloadsState{Missing: true, Conflict: workloadsConflict(h, bin)}
 		}
 		return PodmanWorkloadsState{Err: err}
 	}
@@ -237,6 +239,9 @@ func podmanWorkloadsStatus(h podmanHost) PodmanWorkloadsState {
 		st.Err = fmt.Errorf("%s reports unrecognized state %q; run: podman machine inspect %s", PodmanWorkloadsMachine, insp.State, PodmanWorkloadsMachine)
 		sizeWorkloadsImage(h, &st, bestEffortImagePath(h, insp))
 		return st
+	}
+	if insp.State == "stopped" {
+		st.Conflict = workloadsConflict(h, bin)
 	}
 	imagePath, merr := proveZeroMounts(h, insp)
 	st.MountErr = merr

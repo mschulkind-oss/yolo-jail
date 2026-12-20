@@ -409,6 +409,9 @@ func (o *Options) checkPodmanWorkloads(r *reporter) {
 func renderPodmanWorkloads(r *reporter, st macosuser.PodmanWorkloadsState) {
 	const machine = macosuser.PodmanWorkloadsMachine
 	recovery := "podman machine rm -f " + machine
+	if st.Conflict != nil && (st.Missing || st.State == "stopped") {
+		r.warn(machine+": blocked by another Podman machine", st.Conflict.Recovery())
+	}
 	if st.Missing {
 		r.warn(machine+": missing",
 			"The machine is created on the first launch that uses the podman-workloads loophole.")

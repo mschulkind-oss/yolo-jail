@@ -454,7 +454,7 @@ func TestPodmanWorkloadsStatusIsReadOnly(t *testing.T) {
 		if st := podmanWorkloadsStatus(pwHost(t, f)); !st.Missing || st.Err != nil {
 			t.Fatalf("status = %+v, want Missing", st)
 		}
-		verbsAre(t, f, "inspect", "list")
+		verbsAre(t, f, "inspect", "list", "list")
 	})
 	t.Run("unexpected inspect failure is an error, not missing", func(t *testing.T) {
 		f := newFake(t, exited())
@@ -526,7 +526,7 @@ func TestPodmanWorkloadsLifecycleFailures(t *testing.T) {
 		{"new inspect fails", []fakeResult{exited(), exited()}, nil, nil, []string{"inspect", "list", "init", "inspect"}},
 		{"new inspect malformed", []fakeResult{exited(), ok(`null`)}, nil, nil, []string{"inspect", "list", "init", "inspect"}},
 		{"new machine mounted", []fakeResult{exited(), ok(pwInspect(t, "stopped", pwHostMnt, ""))}, nil, nil, []string{"inspect", "list", "init", "inspect"}},
-		{"start fails", []fakeResult{ok(pwInspect(t, "stopped", `[]`, ""))}, nil, pwExit, []string{"inspect", "start"}},
+		{"start fails", []fakeResult{ok(pwInspect(t, "stopped", `[]`, ""))}, nil, pwExit, []string{"inspect", "start", "list"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t, tc.inspects...)
@@ -794,13 +794,13 @@ func TestPodmanWorkloadsStatusConfigDirDiskUsage(t *testing.T) {
 	if st.Err != nil || st.MountErr != nil || st.State != "stopped" || st.ImageBytes != pwAllocated(t, st.ImagePath) {
 		t.Fatalf("config-backed disk status: %+v", st)
 	}
-	verbsAre(t, f, "inspect")
+	verbsAre(t, f, "inspect", "list")
 	h.stat = func(string) (os.FileInfo, error) { return nil, os.ErrPermission }
 	st = podmanWorkloadsStatus(h)
 	if st.Err != nil || st.MountErr != nil || st.ImageBytes != 0 {
 		t.Fatalf("unreadable image should be best-effort: %+v", st)
 	}
-	verbsAre(t, f, "inspect", "inspect")
+	verbsAre(t, f, "inspect", "list", "inspect", "list")
 }
 
 // TestPodmanWorkloadsImageBytesIsAllocatedNotApparent pins the disk figure to the blocks the

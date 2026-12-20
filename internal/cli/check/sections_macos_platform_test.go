@@ -3,6 +3,7 @@ package check
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -147,5 +148,25 @@ func TestPodmanWorkloadsNeverClaimsZeroMountsOnUnrecognizedState(t *testing.T) {
 	}
 	if !strings.Contains(got, "zero-mount proof unavailable") || r.failed != 3 {
 		t.Errorf("want the proof reported unavailable as a failure, fail count 3; got fail=%d:\n%s", r.failed, got)
+	}
+}
+
+func TestPodmanWorkloadsRowReportsConflictingMachine(t *testing.T) {
+	for _, missing := range []bool{false, true} {
+		t.Run(fmt.Sprint(missing), func(t *testing.T) {
+			n := 2
+			st := macosuser.PodmanWorkloadsState{Missing: missing, State: "stopped", Conflict: &macosuser.PodmanWorkloadsConflict{Name: "podman-machine-default", State: "running", RunningContainers: &n}}
+			var out bytes.Buffer
+			renderPodmanWorkloads(newReporter(&out, false), st)
+			got := out.String()
+			for _, want := range []string{"podman-machine-default is currently running (2 running containers)", "\n", "podman machine stop podman-machine-default\n", "Then retry the launch"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("missing %q: %s", want, got)
+				}
+			}
+			if !missing && strings.Contains(got, "yolo-workloads: missing") {
+				t.Fatal(got)
+			}
+		})
 	}
 }
