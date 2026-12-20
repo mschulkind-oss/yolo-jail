@@ -46,6 +46,16 @@ summary: "Every host-side loophole daemon is spawned by the launch that asked fo
 observation for `HD-D31`). See [Unmeasured](#unmeasured) for the real-host rootless podman,
 upgrade-coexistence, and post-`HD-R1` `macos-user` CI checks that remain.
 
+This is the as-built account of host-daemon ownership. The design and its plan sketch it
+graduated from were deleted when it graduated, and live in git history:
+
+```console
+$ git log --diff-filter=D -- docs/design/host-daemon-ownership.md docs/design/host-daemon-ownership-plan.md
+```
+
+Its unfinished work, the real-host checks under [Unmeasured](#unmeasured), is tracked in this
+repository's roadmap, [`docs/plans/roadmap.md`](../plans/roadmap.md).
+
 Every host-side loophole daemon belongs to the jail (or host launch) that asked for it
 ([`HD-R1`](#HD-R1)). `host_daemon.scope: "host"` — the machine-wide singleton model — is retired.
 The launch that wants a daemon spawns it, supervises it under a bounded restart policy
