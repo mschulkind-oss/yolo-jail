@@ -217,6 +217,7 @@ func Inventory(o Options) Report {
 	rep.Stores = append(rep.Stores, rescueStores(o)...)
 	rep.Stores = append(rep.Stores, freshHomeStores(o)...)
 	rep.Stores = append(rep.Stores, macosUserStores(o)...)
+	rep.Stores = append(rep.Stores, podmanWorkloadsStores(o)...)
 	rep.Stores = append(rep.Stores, nixStores(o, rt)...)
 	return rep
 }
@@ -1483,8 +1484,62 @@ func onMacosUserContainerPass(s *Store, pass, also string) {
 // staging root every launch stages its copies into, and the sandbox account's machine-tier stores.
 const SectionMacosUser = "macos-user sandbox account"
 
+// SectionPodmanWorkloads is the dedicated yolo-workloads Podman machine (docs/design/
+// seatbelt-podman-workloads.md). It is listed only when present, and is never yolo's to reclaim.
+const SectionPodmanWorkloads = "yolo-workloads podman machine (darwin)"
+
 // SectionMacosUserLegacy is the root-owned dir an older yolo staged into, listed only when present.
 const SectionMacosUserLegacy = "macos-user legacy state (older yolo)"
+
+// podmanWorkloadsStores lists the yolo-workloads VM's disk when the machine is PRESENT on darwin.
+//
+// PRESENCE IS NOT LIFECYCLE STATE: a VM whose inspect names it gets a row whatever its state, and
+// one yolo does not recognize (its State is neither running nor stopped) still does, with its disk
+// measured when the image can be read. Only a positive absence or an inspect that proves nothing
+// gets no row. The row is NOT yolo's to reclaim: yolo removes nothing here, and the note names the
+// one command the user runs by hand (PMW-D5). A VM yolo created is still the user's disk to remove.
+func podmanWorkloadsStores(o Options) []Store {
+	platform := o.hostPlatform
+	if platform == "" {
+		platform = hostcas.HostPlatform()
+	}
+	if !strings.HasPrefix(platform, "darwin/") {
+		return nil
+	}
+	st := o.PodmanWorkloads()
+	if !st.Present {
+		return nil
+	}
+	machine := macosuser.PodmanWorkloadsMachine
+	s := Store{
+		Key: "podman.yolo-workloads", Section: SectionPodmanWorkloads, Name: machine,
+		Path: st.ImagePath, Reclaimer: none(), Verdict: VerdictHuman,
+		Note: "the yolo-workloads podman machine (state " + stateLabel(st.State) + "); yolo does not " +
+			"reclaim it, and `yolo prune` never removes it. To remove it by hand, run: " +
+			"podman machine rm " + machine,
+	}
+	if s.Path == "" {
+		s.Path = "podman machine " + machine
+	}
+	if st.Err != nil {
+		s.Note += ". Its inspect reported: " + st.Err.Error()
+	}
+	if st.ImageBytes <= 0 {
+		s.Sizing = SizingUnknown
+		s.Reason = "its disk image could not be measured here"
+		return []Store{s}
+	}
+	s.Sizing, s.Bytes, s.Files = SizingMeasured, st.ImageBytes, 1
+	return []Store{s}
+}
+
+// stateLabel names a machine's lifecycle state for a note, and says so when yolo could not read one.
+func stateLabel(state string) string {
+	if state == "" {
+		return "unreadable"
+	}
+	return state
+}
 
 // macosUserStores inventories that storage: one row per child of the staging root, one per
 // machine-tier store of the sandbox home and, when an older yolo left it, one per child of the

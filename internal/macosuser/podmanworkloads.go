@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
@@ -75,15 +76,23 @@ type PodmanWorkloadsReady struct {
 // PodmanWorkloadsState is the read-only view yolo check and yolo stores render (PMW-D5). It never
 // mutates the machine: an inspect failure that cannot be proven absent is Err, never Missing.
 type PodmanWorkloadsState struct {
-	Missing    bool  // positively absent: list exited 0 with a valid array that lacks the machine
-	Err        error // the machine could not be inspected, or its socket is unusable
-	MountErr   error // the zero-mount proof failed; names the recovery command
-	State      string
-	CPUs       int
-	MemoryMiB  int
-	DiskGiB    int
-	Socket     string
-	ImageBytes int64 // size of the machine's disk image, 0 when unreadable
+	Missing bool  // positively absent: list exited 0 with a valid array that lacks the machine
+	Err     error // the machine could not be inspected, or its socket is unusable
+	// Present is true when inspect exited 0 and named this machine: the VM exists, whatever its
+	// State. Presence is what `yolo stores` lists; State only grades it.
+	Present   bool
+	MountErr  error // the zero-mount proof failed; names the recovery command
+	State     string
+	CPUs      int
+	MemoryMiB int
+	DiskGiB   int
+	Socket    string
+	// ImagePath is the machine's disk image as inspect (or its machine config) names it, "" when
+	// none is named.
+	ImagePath string
+	// ImageBytes is the image's ALLOCATED size (the host blocks it occupies), not its apparent
+	// size: a machine image is sparse, so apparent size is its ceiling. 0 when unreadable.
+	ImageBytes int64
 }
 
 // defaultPodmanHost is the real host: exec'd podman, the real filesystem and the real rosetta probe.
@@ -216,13 +225,17 @@ func podmanWorkloadsStatus(h podmanHost) PodmanWorkloadsState {
 		return PodmanWorkloadsState{Err: err}
 	}
 	st := PodmanWorkloadsState{
+		Present:   true,
 		State:     insp.State,
 		CPUs:      insp.CPUs,
 		MemoryMiB: insp.MemoryMiB,
 		DiskGiB:   insp.DiskGiB,
 	}
 	if insp.State != "running" && insp.State != "stopped" {
+		// The VM is present, so its disk is still reported: an unrecognized state is no reason to
+		// stop counting the bytes it occupies.
 		st.Err = fmt.Errorf("%s reports unrecognized state %q; run: podman machine inspect %s", PodmanWorkloadsMachine, insp.State, PodmanWorkloadsMachine)
+		sizeWorkloadsImage(h, &st, bestEffortImagePath(h, insp))
 		return st
 	}
 	imagePath, merr := proveZeroMounts(h, insp)
@@ -230,11 +243,7 @@ func podmanWorkloadsStatus(h podmanHost) PodmanWorkloadsState {
 	if imagePath == "" {
 		imagePath = insp.imagePath
 	}
-	if imagePath != "" {
-		if fi, err := h.stat(imagePath); err == nil {
-			st.ImageBytes = fi.Size()
-		}
-	}
+	sizeWorkloadsImage(h, &st, imagePath)
 	switch {
 	case insp.declaredSocket == "":
 		st.Err = fmt.Errorf("%s reports no podman socket path", PodmanWorkloadsMachine)
@@ -247,6 +256,54 @@ func podmanWorkloadsStatus(h podmanHost) PodmanWorkloadsState {
 		}
 	}
 	return st
+}
+
+// sizeWorkloadsImage fills ImagePath and the allocated ImageBytes of the machine's disk image. An
+// unreadable image is best-effort: its size stays 0 and the rest of the status stands.
+func sizeWorkloadsImage(h podmanHost, st *PodmanWorkloadsState, imagePath string) {
+	st.ImagePath = imagePath
+	if imagePath == "" {
+		return
+	}
+	if fi, err := h.stat(imagePath); err == nil {
+		st.ImageBytes = allocatedBytes(fi)
+	}
+}
+
+// bestEffortImagePath names the machine's disk image without the zero-mount proof, for a VM whose
+// state yolo does not recognize: the inspect's ImagePath, else the first readable machine config's.
+// It reads no mount and refuses nothing, so a config it cannot read only leaves the figure out.
+func bestEffortImagePath(h podmanHost, m machineInspect) string {
+	if m.imagePath != "" {
+		return m.imagePath
+	}
+	for _, p := range m.configPaths {
+		b, err := h.readFile(p)
+		if err != nil {
+			continue
+		}
+		obj, err := jsonObject(b)
+		if err != nil {
+			continue
+		}
+		var cfg struct {
+			ImagePath json.RawMessage `json:"ImagePath"`
+		}
+		if json.Unmarshal(obj, &cfg) == nil && pathOf(cfg.ImagePath) != "" {
+			return pathOf(cfg.ImagePath)
+		}
+	}
+	return ""
+}
+
+// allocatedBytes is the host blocks a file occupies: st_blocks is counted in 512-byte units
+// whatever the filesystem's block size. Apparent size (fi.Size) is only the fallback for a
+// platform that reports no block count.
+func allocatedBytes(fi os.FileInfo) int64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return int64(st.Blocks) * 512
+	}
+	return fi.Size()
 }
 
 // machineInspect is the validated view of `podman machine inspect yolo-workloads`: exit 0, exactly

@@ -132,6 +132,35 @@ func pwImage(t *testing.T) string {
 
 // pwConfig writes a machine config file whose Mounts is the raw mounts value and whose ImagePath
 // names a real image. It returns the file's path.
+// pwAllocated is the allocated size of the fixture image at path, read the same way the probe
+// reads it: the host blocks it occupies, checked against apparent size to catch a sparse fixture.
+func pwAllocated(t *testing.T, path string) int64 {
+	t.Helper()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return allocatedBytes(fi)
+}
+
+// pwSparseImage writes a sparse disk image whose apparent size is 1 GiB but which holds no data
+// blocks, and returns its path. Its allocated size is far smaller than its apparent size.
+func pwSparseImage(t *testing.T) string {
+	t.Helper()
+	img := filepath.Join(pwTempDir(t), "sparse.raw")
+	f, err := os.Create(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(1 << 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return img
+}
+
 func pwConfig(t *testing.T, mounts string) string {
 	t.Helper()
 	p := filepath.Join(pwTempDir(t), PodmanWorkloadsMachine+".json")
@@ -411,8 +440,11 @@ func TestPodmanWorkloadsStatusIsReadOnly(t *testing.T) {
 		if st.State != "running" || st.CPUs != 4 || st.MemoryMiB != 4096 || st.DiskGiB != 60 {
 			t.Fatalf("status = %+v", st)
 		}
-		if st.Socket != pwRealSock || st.ImageBytes != 1234 {
-			t.Fatalf("socket %q image %d", st.Socket, st.ImageBytes)
+		if st.Socket != pwRealSock || st.ImageBytes != pwAllocated(t, st.ImagePath) {
+			t.Fatalf("socket %q image %d (path %q)", st.Socket, st.ImageBytes, st.ImagePath)
+		}
+		if !st.Present {
+			t.Fatalf("a running VM the inspect named must report Present: %+v", st)
 		}
 		verbsAre(t, f, "inspect")
 	})
@@ -759,7 +791,7 @@ func TestPodmanWorkloadsStatusConfigDirDiskUsage(t *testing.T) {
 	f := newFake(t, ok(raw))
 	h := pwHost(t, f)
 	st := podmanWorkloadsStatus(h)
-	if st.Err != nil || st.MountErr != nil || st.State != "stopped" || st.ImageBytes != 1234 {
+	if st.Err != nil || st.MountErr != nil || st.State != "stopped" || st.ImageBytes != pwAllocated(t, st.ImagePath) {
 		t.Fatalf("config-backed disk status: %+v", st)
 	}
 	verbsAre(t, f, "inspect")
@@ -769,4 +801,49 @@ func TestPodmanWorkloadsStatusConfigDirDiskUsage(t *testing.T) {
 		t.Fatalf("unreadable image should be best-effort: %+v", st)
 	}
 	verbsAre(t, f, "inspect", "inspect")
+}
+
+// TestPodmanWorkloadsImageBytesIsAllocatedNotApparent pins the disk figure to the blocks the
+// image occupies. A sparse image's apparent size is its ceiling, so reporting that would
+// overstate what the VM costs the host.
+func TestPodmanWorkloadsImageBytesIsAllocatedNotApparent(t *testing.T) {
+	sparse := pwSparseImage(t)
+	fi, err := os.Stat(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := allocatedBytes(fi); got >= fi.Size() {
+		t.Skipf("filesystem does not sparse-allocate (allocated %d, apparent %d); nothing to pin", got, fi.Size())
+	}
+	raw := pwInspect(t, "stopped", "", "")
+	raw = pwChangeInspect(t, raw, func(obj map[string]any) {
+		obj["ImagePath"] = map[string]any{"Path": sparse}
+	})
+	f := newFake(t, ok(raw))
+	st := podmanWorkloadsStatus(pwHost(t, f))
+	if st.ImageBytes == fi.Size() {
+		t.Fatalf("ImageBytes = apparent size %d; want allocated blocks", st.ImageBytes)
+	}
+	if st.ImageBytes != allocatedBytes(fi) {
+		t.Fatalf("ImageBytes = %d, want allocated %d", st.ImageBytes, allocatedBytes(fi))
+	}
+}
+
+// TestPodmanWorkloadsPresentInUnrecognizedStateStillSizesDisk pins presence against lifecycle
+// state: an inspect that names the VM is Present whatever its State, and its disk is still
+// measured, so a VM in a state yolo does not recognize is never reported as absent or zero.
+func TestPodmanWorkloadsPresentInUnrecognizedStateStillSizesDisk(t *testing.T) {
+	cfg := pwConfig(t, `[]`)
+	raw := pwChangeInspect(t, pwInspect(t, "degraded", "", cfg), func(obj map[string]any) {})
+	f := newFake(t, ok(raw))
+	st := podmanWorkloadsStatus(pwHost(t, f))
+	if !st.Present || st.Missing {
+		t.Fatalf("a VM the inspect named must be Present and not Missing: %+v", st)
+	}
+	if st.Err == nil {
+		t.Fatalf("an unrecognized state must still be reported as an error: %+v", st)
+	}
+	if st.ImageBytes != pwAllocated(t, st.ImagePath) || st.ImageBytes == 0 {
+		t.Fatalf("disk of a present VM in an unrecognized state not measured: %+v", st)
+	}
 }

@@ -547,3 +547,114 @@ func keysIn(rows map[string]Store) []string {
 	}
 	return out
 }
+
+// podmanWorkloadsFixture is a darwin host whose yolo-workloads probe returns st.
+func podmanWorkloadsFixture(t *testing.T, st macosuser.PodmanWorkloadsState) Options {
+	t.Helper()
+	o, _ := testOptions(t)
+	o.hostPlatform = "darwin/arm64"
+	o.PodmanWorkloads = func() macosuser.PodmanWorkloadsState { return st }
+	return o
+}
+
+// podmanWorkloadsRow is the one yolo-workloads row of an inventory, failing when there is not
+// exactly one.
+func podmanWorkloadsRow(t *testing.T, o Options) (Store, bool) {
+	t.Helper()
+	rows := sectionRows(Inventory(o), SectionPodmanWorkloads)
+	if len(rows) == 0 {
+		return Store{}, false
+	}
+	if len(rows) != 1 {
+		t.Fatalf("want one yolo-workloads row, got %v", keysIn(rows))
+	}
+	for _, s := range rows {
+		return s, true
+	}
+	return Store{}, false
+}
+
+// TestAPresentYoloWorkloadsWorkloadsVMIsListedAsNotYolosToReclaim: a present VM's disk is listed measured,
+// as the user's to remove by hand: no reclaimer, a human/not-yolo verdict, and the exact command.
+func TestAPresentYoloWorkloadsWorkloadsVMIsListedAsNotYolosToReclaim(t *testing.T) {
+	o := podmanWorkloadsFixture(t, macosuser.PodmanWorkloadsState{
+		Present: true, State: "running", ImagePath: "/img/yolo-workloads.raw", ImageBytes: 4096,
+	})
+	s, ok := podmanWorkloadsRow(t, o)
+	if !ok {
+		t.Fatal("a present yolo-workloads VM must be listed")
+	}
+	if s.Sizing != SizingMeasured || s.Bytes != 4096 {
+		t.Fatalf("size = %s %d, want measured 4096", s.Sizing, s.Bytes)
+	}
+	if s.Verdict != VerdictHuman && s.Verdict != VerdictNotOurs {
+		t.Fatalf("verdict = %q, want human or not yolo's", s.Verdict)
+	}
+	if s.Reclaimer.Func != "" || s.Reclaimer.Trigger != "" {
+		t.Fatalf("yolo offers a reclaim of the VM: %+v", s.Reclaimer)
+	}
+	if !strings.Contains(s.Note, "podman machine rm yolo-workloads") {
+		t.Fatalf("note does not name the manual removal command: %q", s.Note)
+	}
+	if s.Path != "/img/yolo-workloads.raw" {
+		t.Fatalf("path = %q, want the machine's image", s.Path)
+	}
+}
+
+// TestAPresentVMInAnUnrecognizedStateIsStillListed: presence, not lifecycle state, decides the
+// row. An unrecognized state keeps the row, names the state, and never offers a reclaim.
+func TestAPresentVMInAnUnrecognizedStateIsStillListed(t *testing.T) {
+	o := podmanWorkloadsFixture(t, macosuser.PodmanWorkloadsState{
+		Present: true, State: "degraded", Err: fmt.Errorf("unrecognized state"), ImageBytes: 8192,
+	})
+	s, ok := podmanWorkloadsRow(t, o)
+	if !ok {
+		t.Fatal("a present VM in an unrecognized state must still be listed")
+	}
+	if s.Sizing != SizingMeasured || s.Bytes != 8192 {
+		t.Fatalf("size = %s %d, want measured 8192", s.Sizing, s.Bytes)
+	}
+	if !strings.Contains(s.Note, "degraded") || s.Reclaimer.Func != "" {
+		t.Fatalf("note %q / reclaimer %+v", s.Note, s.Reclaimer)
+	}
+}
+
+// TestAPresentVMWhoseDiskCannotBeMeasuredIsUnknownNeverZero: an unreadable image is SizingUnknown,
+// not a zero-byte row.
+func TestAPresentVMWhoseDiskCannotBeMeasuredIsUnknownNeverZero(t *testing.T) {
+	o := podmanWorkloadsFixture(t, macosuser.PodmanWorkloadsState{Present: true, State: "stopped"})
+	s, ok := podmanWorkloadsRow(t, o)
+	if !ok {
+		t.Fatal("a present VM must be listed even when its disk is unreadable")
+	}
+	if s.Sizing != SizingUnknown {
+		t.Fatalf("sizing = %s, want unknown", s.Sizing)
+	}
+	if s.Verdict != VerdictHuman && s.Verdict != VerdictNotOurs {
+		t.Fatalf("verdict = %q", s.Verdict)
+	}
+}
+
+// TestAbsentOrUnprovenVMHasNoRow: a positive absence, or an inspect that proved nothing about
+// presence, lists nothing.
+func TestAbsentOrUnprovenVMHasNoRow(t *testing.T) {
+	for name, st := range map[string]macosuser.PodmanWorkloadsState{
+		"absent":         {Missing: true},
+		"inspect failed": {Err: fmt.Errorf("podman machine inspect failed")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, ok := podmanWorkloadsRow(t, podmanWorkloadsFixture(t, st)); ok {
+				t.Fatalf("%s must not list a yolo-workloads row", name)
+			}
+		})
+	}
+}
+
+// TestTheYoloWorkloadsWorkloadsRowIsDarwinOnly: on a non-darwin host the VM is never probed for a row.
+func TestTheYoloWorkloadsWorkloadsRowIsDarwinOnly(t *testing.T) {
+	o := podmanWorkloadsFixture(t, macosuser.PodmanWorkloadsState{Present: true, State: "running", ImageBytes: 1})
+	o.hostPlatform = "linux/amd64"
+	if _, ok := podmanWorkloadsRow(t, o); ok {
+		t.Fatal("a yolo-workloads row on a non-darwin host")
+	}
+}

@@ -251,6 +251,10 @@ type Options struct {
 	// which). nil => macosUserRoots. Injected by tests, which point every root at temp dirs on
 	// any platform.
 	MacosUser func() MacosUserRoots
+	// PodmanWorkloads reports the dedicated yolo-workloads Podman machine on darwin (its presence,
+	// lifecycle state and disk image). nil => macosuser.PodmanWorkloadsStatus. Injected by tests so
+	// no fixture runs podman.
+	PodmanWorkloads func() macosuser.PodmanWorkloadsState
 	// Workspace is the workspace the command was run in, "" for none. Its rescued agent homes are
 	// listed even when no jail of it is running, as is every rescue of a workspace a runtime still
 	// lists a jail for (rescueStores). Its fresh homes are listed the same way (freshHomeStores).
@@ -379,6 +383,9 @@ func fillDefaults(o *Options) {
 	}
 	if o.DiskBytes == nil {
 		o.DiskBytes = allocatedBytes
+	}
+	if o.PodmanWorkloads == nil {
+		o.PodmanWorkloads = macosuser.PodmanWorkloadsStatus
 	}
 	if o.HostCAS == nil {
 		o.HostCAS = func() []hostcas.Disposition {
