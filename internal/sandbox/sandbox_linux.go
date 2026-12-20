@@ -126,7 +126,7 @@ func RunChild() error {
 	}
 
 	// System trees bound into the sandbox so installed toolchains, certs, and binaries work.
-	for _, sysDir := range []string{"/nix", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/opt/yolo-jail"} {
+	for _, sysDir := range []string{"/nix", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/opt/yolo-jail", "/mise", "/run/yolo/packages"} {
 		if _, err := os.Stat(sysDir); err != nil {
 			continue
 		}

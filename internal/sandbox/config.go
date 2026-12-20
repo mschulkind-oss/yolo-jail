@@ -61,6 +61,7 @@ func AgentSessionRelPaths() []string {
 		filepath.Join(".claude", "projects"),
 		filepath.Join(".codex", "sessions"),
 		filepath.Join(".gemini", "tmp"),
+		filepath.Join(".gemini", "antigravity-cli", "brain"),
 	}
 }
 
@@ -200,6 +201,8 @@ func AuthHomeRelPaths() []string {
 	return []string{
 		filepath.Join(".local", "bin"),
 		filepath.Join(".local", "lib", "yolo-programs"),
+		filepath.Join(".yolo", "bin"),
+		filepath.Join(".gemini", "antigravity-cli", "bin"),
 		".npm-global",
 		".yolo-ca-bundle.crt",
 		".gemini-shared-credentials",

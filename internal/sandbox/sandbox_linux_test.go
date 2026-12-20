@@ -168,11 +168,12 @@ func TestSandboxPreservesAgentTranscriptsOnExit(t *testing.T) {
 			trialDir := filepath.Join(tmp, "trial-"+mode)
 			script := `
 set -eu
-mkdir -p "$HOME/.pi/agent/sessions/ws" "$HOME/.claude/projects/ws" "$HOME/.codex/sessions/2026" "$HOME/.gemini/tmp/chat"
+mkdir -p "$HOME/.pi/agent/sessions/ws" "$HOME/.claude/projects/ws" "$HOME/.codex/sessions/2026" "$HOME/.gemini/tmp/chat" "$HOME/.gemini/antigravity-cli/brain/s1"
 printf '{"turn":1,"mode":"` + mode + `"}\n' > "$HOME/.pi/agent/sessions/ws/session.jsonl"
 printf '{"claude":true}\n' > "$HOME/.claude/projects/ws/run.jsonl"
 printf '{"codex":true}\n' > "$HOME/.codex/sessions/2026/rollout.jsonl"
 printf '{"gemini":true}\n' > "$HOME/.gemini/tmp/chat/log.json"
+printf '{"agy":true}\n' > "$HOME/.gemini/antigravity-cli/brain/s1/transcript.jsonl"
 `
 			cmd := exec.Command(bin,
 				"--workdir", trialDir,
@@ -204,6 +205,7 @@ printf '{"gemini":true}\n' > "$HOME/.gemini/tmp/chat/log.json"
 				filepath.Join(".claude", "projects", "ws", "run.jsonl"),
 				filepath.Join(".codex", "sessions", "2026", "rollout.jsonl"),
 				filepath.Join(".gemini", "tmp", "chat", "log.json"),
+				filepath.Join(".gemini", "antigravity-cli", "brain", "s1", "transcript.jsonl"),
 			} {
 				data, err := os.ReadFile(filepath.Join(runDir, rel))
 				if err != nil {
