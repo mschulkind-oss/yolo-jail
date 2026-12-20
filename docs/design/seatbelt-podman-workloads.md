@@ -3,7 +3,7 @@ title: "macOS Seatbelt Podman Workloads (`yolo-workloads` machine)"
 date: 2026-12-18
 status: accepted
 stage: DECIDED
-next: "Execute Tasks pmw1 through pmw4 in seatbelt-podman-workloads-plan.md"
+next: "Execute Task pmw4 in seatbelt-podman-workloads-plan.md, then mark PMW-D5 built and advance stage to BUILT"
 tags: [design, macos, seatbelt, podman, loopholes, security]
 summary: "Gives macOS seatbelt-self jails a safe, opt-in way to run rootless Linux containers (such as MSSQL/Oracle via wharf) using a dedicated zero-host-mount Podman machine (`yolo-workloads`) auto-created on first launch and verified on every launch."
 vantage:
@@ -12,8 +12,7 @@ vantage:
 
 # macOS Seatbelt Podman Workloads (`yolo-workloads` machine)
 
-**Status:** 2026-12-18. Decided (all owner rulings settled); nothing built yet. Originated from
-`YOLO-JAIL-123-seatbelt-podman-machine-loophole`.
+**Status:** 2026-12-20. Decided (all owner rulings settled); Tasks `pmw1`–`pmw3` built (`6fdb9f9de`, `cfbdd0534`, `da0f5a747`), Task `pmw4` (`yolo check`, `yolo stores`, and setup reference docs) pending. Originated from `YOLO-JAIL-123-seatbelt-podman-machine-loophole`.
 
 > **In short.** When a workspace requests and the user allows the opt-in `podman-workloads`
 > pack/loophole on macOS (`seatbelt-self`), `yolo` auto-creates and starts a dedicated `applehv`
@@ -153,8 +152,8 @@ On the first `seatbelt-self` launch with `podman-workloads` granted:
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="PMW-D1"></a>`PMW-D1` | **Owner ruling (Option 1):** Use a dedicated zero-host-mount Podman machine (`yolo-workloads`, `--volume ""`) rather than proxying `podman-machine-default`; hard-refuse on every launch if `podman machine inspect` reports any host mount. | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | No |
-| <a id="PMW-D2"></a>`PMW-D2` | Emit one exact Seatbelt `(allow network-outbound (remote unix-socket (path-literal ...)))` rule for the verified, symlink-resolved `yolo-workloads` socket only; keep default Docker/Podman sockets and host container config denied. | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | No |
-| <a id="PMW-D3"></a>`PMW-D3` | **Owner ruling (Option A):** Share one `yolo-workloads` VM across jails granted `podman-workloads`, with an explicit launch trust disclosure that granted jails share the VM's containers and volumes. | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | No |
-| <a id="PMW-D4"></a>`PMW-D4` | **Owner ruling:** Accept and disclose standard `host.containers.internal` loopback reachability from inside the VM (same posture as other isolation modes; no custom egress proxy). | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | No |
-| <a id="PMW-D5"></a>`PMW-D5` | **Owner ruling (Happy Path):** Auto-create and auto-start `yolo-workloads` on first launch (lock-serialized, DB-ready memory floor, Rosetta enabled on Apple Silicon), with `yolo check` and `yolo stores` visibility and actionable refusals on every failure. | 2026-12-18 | [§2.2](#22-auto-create--start-lifecycle-pmw-d5-owner-ruling-happy-path) | No |
+| <a id="PMW-D1"></a>`PMW-D1` | **Owner ruling (Option 1):** Use a dedicated zero-host-mount Podman machine (`yolo-workloads`, `--volume ""`) rather than proxying `podman-machine-default`; hard-refuse on every launch if `podman machine inspect` reports any host mount. | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | Yes (`6fdb9f9de`, `cfbdd0534`, `da0f5a747`) |
+| <a id="PMW-D2"></a>`PMW-D2` | Emit one exact Seatbelt `(allow network-outbound (remote unix-socket (path-literal ...)))` rule for the verified, symlink-resolved `yolo-workloads` socket only; keep default Docker/Podman sockets and host container config denied. | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | Yes (`da0f5a747`) |
+| <a id="PMW-D3"></a>`PMW-D3` | **Owner ruling (Option A):** Share one `yolo-workloads` VM across jails granted `podman-workloads`, with an explicit launch trust disclosure that granted jails share the VM's containers and volumes. | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | Yes (`cfbdd0534`, `da0f5a747`) |
+| <a id="PMW-D4"></a>`PMW-D4` | **Owner ruling:** Accept and disclose standard `host.containers.internal` loopback reachability from inside the VM (same posture as other isolation modes; no custom egress proxy). | 2026-12-18 | [§1](#1-security-model--trust-boundaries) | Yes (`da0f5a747`) |
+| <a id="PMW-D5"></a>`PMW-D5` | **Owner ruling (Happy Path):** Auto-create and auto-start `yolo-workloads` on first launch (lock-serialized, DB-ready memory floor, Rosetta enabled on Apple Silicon), with `yolo check` and `yolo stores` visibility and actionable refusals on every failure. | 2026-12-18 | [§2.2](#22-auto-create--start-lifecycle-pmw-d5-owner-ruling-happy-path) | Partial (lifecycle, lock, probes, and launch refusals in `cfbdd0534`, `da0f5a747`; `yolo check` and `yolo stores` pending `pmw4`) |
