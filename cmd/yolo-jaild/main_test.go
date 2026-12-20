@@ -18,18 +18,23 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
 
 func TestDispatchRoutesWireBridge(t *testing.T) {
-	// Hermetic idle: with the composed tables cleared, the daemon deterministically
-	// finds no claude profile and idles WITHOUT binding anything. It must also use
-	// a fresh home: the daemon watches the live per-entry channel there, which can
-	// otherwise reintroduce this jail's real selection after the process
-	// environment below is cleared.
+	// Hermetic idle: with the composed tables and inherited copilot-bridge env
+	// cleared, the daemon deterministically finds no route and idles WITHOUT
+	// binding anything (even when run inside a jail whose live wire-bridge holds
+	// its via port). It must also use a fresh home: the daemon watches the live
+	// per-entry channel there, which can otherwise reintroduce this jail's real
+	// selection after the process environment below is cleared.
 	t.Setenv("JAIL_HOME", t.TempDir())
 	t.Setenv("YOLO_PROVIDERS", "")
 	t.Setenv("YOLO_PROFILES", "")
 	t.Setenv("YOLO_USE_PROFILES", "")
+	t.Setenv(wirebridged.CopilotBrokerEndpointEnv, "")
+	t.Setenv(wirebridged.CopilotHostSocketEnv, "")
+	t.Setenv(wirebridged.CopilotBridgeURLEnv, "")
 	done := make(chan int, 1)
 	go func() { done <- run([]string{"wire-bridge"}) }()
 	select {
