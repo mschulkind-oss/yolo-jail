@@ -30,17 +30,17 @@ Release atop the 236+ post-v0.22.0 commits, including explicit EC2 fence selecti
 
 First prove current-tip gates after the landed config/lint repairs. Give each optional defect/PMW slice one bounded repair/review pass; if native PMW proof or convergence fails, explicitly defer the whole unverified slice and its claims before cutting. Reconcile landed pmw2 before pmw3/4; do not reopen its implementation.
 
-1. [Prove test-fast and current-tip combined gates after the landed repairs](milestone-reset-audit-2026-12-19.md#heavy-repair-check-test-fast-5) · `heavy-repair-check-test-fast-5`.
-2. [Release workspace locks during startup prompts; pin production callers](milestone-reset-audit-2026-12-19.md#item-part-bfa225162ba4369cedf842bb71a775dd4dd71528bedbaa3d90206a292bc533e2) · `item-part-bfa225162ba4369cedf842bb71a775dd4dd71528bedbaa3d90206a292bc533e2`.
-3. [Fix guest npm prefix and isolate unrelated program updates (YOLO-JAIL-100)](milestone-reset-audit-2026-12-19.md#item-request-1599942522) · `item-request-1599942522`.
-4. [Generate child-safe git-broker URL rewrite rules (YOLO-JAIL-99)](milestone-reset-audit-2026-12-19.md#item-request-1b79115131) · `item-request-1b79115131`.
-5. [Surface the real pack staging/load error](milestone-reset-audit-2026-12-19.md#item-request-e96782652f) · `item-request-e96782652f`.
-6. [Explain withheld authority and allow.git on git push](milestone-reset-audit-2026-12-19.md#item-request-1c603c5a9d) · `item-request-1c603c5a9d`.
-7. [Report git authority errors and deduplicate repository JSON](milestone-reset-audit-2026-12-19.md#item-request-0abe0546a8) · `item-request-0abe0546a8`.
-8. [Make history flags and broker diagnosis discoverable](milestone-reset-audit-2026-12-19.md#item-request-8d4902d607) · `item-request-8d4902d607`.
-9. [Fix git-broker audit cancellation latch](v0.23-followups.md#git-broker-cancel-latch) · `item-build-git-broker-cancel-latch`.
-10. [Wire verified Podman socket into Seatbelt launches and disclosures (pmw3)](../design/seatbelt-podman-workloads-plan.md#task-pmw3-wire-seatbelt-exact-socket-allowlist-seatbelt-self-launch-call-site-setup-refusals-and-disclosures) · `item-seatbelt-podman-workloads-pmw3`.
-11. [Expose Podman workloads in check, stores, and setup docs (pmw4)](../design/seatbelt-podman-workloads-plan.md#task-pmw4-surface-yolo-workloads-in-yolo-check-yolo-stores-and-setup-reference-docs) · `item-seatbelt-podman-workloads-pmw4`.
+1. [Wire verified Podman socket into Seatbelt launches and disclosures (pmw3)](../design/seatbelt-podman-workloads-plan.md#task-pmw3-wire-seatbelt-exact-socket-allowlist-seatbelt-self-launch-call-site-setup-refusals-and-disclosures) · `item-seatbelt-podman-workloads-pmw3`.
+2. [Expose Podman workloads in check, stores, and setup docs (pmw4)](../design/seatbelt-podman-workloads-plan.md#task-pmw4-surface-yolo-workloads-in-yolo-check-yolo-stores-and-setup-reference-docs) · `item-seatbelt-podman-workloads-pmw4`.
+3. [Prove test-fast and current-tip combined gates after the landed repairs](milestone-reset-audit-2026-12-19.md#heavy-repair-check-test-fast-5) · `heavy-repair-check-test-fast-5`.
+4. [Release workspace locks during startup prompts; pin production callers](milestone-reset-audit-2026-12-19.md#item-part-bfa225162ba4369cedf842bb71a775dd4dd71528bedbaa3d90206a292bc533e2) · `item-part-bfa225162ba4369cedf842bb71a775dd4dd71528bedbaa3d90206a292bc533e2`.
+5. [Fix guest npm prefix and isolate unrelated program updates (YOLO-JAIL-100)](milestone-reset-audit-2026-12-19.md#item-request-1599942522) · `item-request-1599942522`.
+6. [Generate child-safe git-broker URL rewrite rules (YOLO-JAIL-99)](milestone-reset-audit-2026-12-19.md#item-request-1b79115131) · `item-request-1b79115131`.
+7. [Surface the real pack staging/load error](milestone-reset-audit-2026-12-19.md#item-request-e96782652f) · `item-request-e96782652f`.
+8. [Explain withheld authority and allow.git on git push](milestone-reset-audit-2026-12-19.md#item-request-1c603c5a9d) · `item-request-1c603c5a9d`.
+9. [Report git authority errors and deduplicate repository JSON](milestone-reset-audit-2026-12-19.md#item-request-0abe0546a8) · `item-request-0abe0546a8`.
+10. [Make history flags and broker diagnosis discoverable](milestone-reset-audit-2026-12-19.md#item-request-8d4902d607) · `item-request-8d4902d607`.
+11. [Fix git-broker audit cancellation latch](v0.23-followups.md#git-broker-cancel-latch) · `item-build-git-broker-cancel-latch`.
 
 ## v0.24.0: Predictable host launches, builds, and storage
 
