@@ -1106,11 +1106,20 @@ func (o *Options) reapHostFloor() storegc.Result {
 	if !due {
 		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "debounced"}
 	}
+	// Deselected entries first: a declined selection (an incomplete pack set) retains everything
+	// and is this family's Unknown, never a reclaim (automatic-store-gc.md P1).
+	removals, derr := prune.PruneHostFloorDeselected(paths.HostFloorDir(), true)
+	if derr != nil {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: derr.Error()}
+	}
 	bytes, items, _, err := prune.PruneHostFloorLeased(paths.HostFloorDir(), true)
 	if err != nil {
 		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
 	}
 	done()
+	if len(removals) > 0 {
+		o.housekeepingNote("host floor: removed %d deselected program entr(y/ies)", len(removals))
+	}
 	if items > 0 {
 		o.housekeepingNote("host floor: reclaimed %s across %d superseded version(s)", prune.FmtBytes(bytes), items)
 	}

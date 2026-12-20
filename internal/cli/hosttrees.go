@@ -930,7 +930,7 @@ func noteRetainedHostTreeVersions(pr richtext.Printer, write bool) {
 		}
 	}
 	if retained > 0 {
-		pr.Printf("[dim]kept %d older patched-extension build(s): a running host session may still read these bytes; stop all host agent sessions, then `yolo prune --apply` deletes them[/dim]", retained)
+		pr.Printf("[dim]kept %d older patched-extension build(s): a running host session may still read these bytes; automatic lease-gated reclaim removes superseded versions no host session holds a lease on, and `yolo prune --apply` can reclaim more of them, never one a host session holds a lease on[/dim]", retained)
 	}
 }
 

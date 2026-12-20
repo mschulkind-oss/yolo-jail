@@ -243,7 +243,12 @@ Examples:
 
 // runHost is the `yolo host` entry point.
 func runHost(args []string) int {
-	return hostMain(hostArguments(args), os.Stdout, os.Stderr, colorForWriter(os.Stdout), os.Stdin)
+	hargs := hostArguments(args)
+	if len(hargs) > 0 && hargs[0] == hostFloorHousekeepingFlag {
+		// The detached child a host launch starts (launchHousekeeping); see hostFloorHousekeepingFlag.
+		return runHostFloorHousekeeping(hargs[1:])
+	}
+	return hostMain(hargs, os.Stdout, os.Stderr, colorForWriter(os.Stdout), os.Stdin)
 }
 
 // hostArguments removes the host verb wherever dispatch found it, leaving launch flags
@@ -1079,6 +1084,10 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		return rc
 	}
 	target := resolved.Path
+	// THE QUIET HOUSEKEEPING (hostfloor.go housekeepHostFloor): debounced, started in the background
+	// after the target resolved, so it never delays the exec and never touches the bin this launch
+	// names.
+	launchHousekeeping(cmd[0])
 	// THE PROGRAM'S PRE-LAUNCH REFRESH (packdecl.Refresh; docs/reference/host-agent-environment.md
 	// HP-D19, hostfloor/prelaunch.go): pi's `update --extensions`, run against the target that
 	// resolved — the floor's copy, a PATH copy or a path given — before the model menu and the

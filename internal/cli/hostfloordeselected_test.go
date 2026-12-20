@@ -90,7 +90,7 @@ func TestADeselectedFloorEntryNamesTheApplyUnderOwn(t *testing.T) {
 	if rc := hostExec(nil, []string{"floorcli"}, io.Discard, &errw, nil); rc != 127 {
 		t.Fatalf("rc=%d, want 127\n%s", rc, errw.String())
 	}
-	if !strings.Contains(errw.String(), "yolo host does not run it: `yolo host apply --assert` removes it") ||
+	if !strings.Contains(errw.String(), "yolo host does not run it: `yolo prune --apply` removes it") ||
 		strings.Contains(errw.String(), "by hand") {
 		t.Errorf("under own the refusal does not name the apply:\n%s", errw.String())
 	}

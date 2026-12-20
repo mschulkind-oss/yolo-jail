@@ -53,7 +53,7 @@ func TestHostApplyAssertProvisionsTheFloorAndRemovesADeselectedEntry(t *testing.
 	if _, err := os.Stat(filepath.Join(paths.HostFloorDir(), "programs", "floorcli")); err != nil {
 		t.Errorf("the deselection deleted install bytes a running host session may still read: %v", err)
 	}
-	if !strings.Contains(report, "`yolo prune --apply` deletes them") {
+	if !strings.Contains(report, "automatic lease-gated reclaim") || !strings.Contains(report, "`yolo prune --apply` can reclaim more of them") {
 		t.Errorf("the report does not name the retained versions' cleanup:\n%s", report)
 	}
 }

@@ -433,9 +433,9 @@ var stateReclaimers = map[string]Reclaimer{
 	// The host agent floor (paths.HostFloorDir): yolo's own copies of the selected packs' agents,
 	// which `yolo host` runs. Self-bounded in the two ways that matter — an install keeps its
 	// program's current and previous version, and `yolo host apply --assert` removes an entry no
-	// selected pack delivers (hostfloor.Floor.Reconcile) — so prune's reach is only what a killed
-	// install left, lock-gated.
-	"host-floor": {Func: "PruneHostFloorLeased", Detail: "automatic reclaim (not yet scheduled): superseded versions beyond the newest 2, lease-gated (a version a host session holds is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease and retained versions and interrupted installs (PruneHostFloorRetained, PruneHostFloor); deselected programs go at `yolo host apply --assert` under host_management \"own\"", Trigger: "yolo prune --apply"},
+	// selected pack delivers (hostfloor.Floor.Reconcile, run by automatic GC and yolo prune) — so
+	// prune's reach is superseded and deselected versions, lease-gated.
+	"host-floor": {Func: "PruneHostFloorLeased", Detail: "a running host session may still read these bytes; automatic lease-gated reclaim: superseded versions beyond the newest 2 (a version a host session holds a lease on is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease and retained versions and interrupted installs (PruneHostFloorRetained, PruneHostFloor) and deselected programs (PruneHostFloorDeselected)", Trigger: "yolo prune --apply"},
 	// The Homebrew tap programs store (paths.TapProgramsDir; docs/reference/private-tap-programs.md PT-D3, PT-D6):
 	// content-addressed binaries fetched host-side via the user's brew. Keeps current + previous per
 	// (formula, platform) plus every digest recorded beside a live jail's `.live` marker.
@@ -453,8 +453,7 @@ var stateReclaimers = map[string]Reclaimer{
 	// docs/reference/pi-extensions.md §8.3), which the links `yolo host apply` owns at `~/<into>`
 	// name and the host agent loads. All historical versions are conservatively retained because no
 	// tracked host-session liveness maps a running agent to the version it may still read. A dropped
-	// extension's copies still go at `yolo host apply --assert` under host_management "own", and
-	// `--revert` removes all versions.
+	// extension's copies are reclaimed by the same lease-gated pass, and `--revert` removes all versions.
 	// macos-user's run-as-you machine tier (paths.MacosUserMachineRoot): its .cache holds that
 	// backend's own Copilot self-update store, judged by the live macos-user sessions. The rest of
 	// the tier (its mise store, Library/Caches) has no reclaimer, which the detail says.
@@ -463,7 +462,7 @@ var stateReclaimers = map[string]Reclaimer{
 			"ones once superseded %dd and no live macos-user session predates that; nothing else here is reclaimed",
 			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
 		Trigger: "macos-user's `yolo prune --apply`; post-launch slot of a macos-user launch, daily"},
-	"host-trees": {Func: "PruneHostTreesLeased", Detail: "automatic reclaim (not yet scheduled): unlinked versions beyond the newest 2, lease-gated (a version a host session holds is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease unlinked versions (PruneHostTrees); a dropped extension's copies go at `yolo host apply --assert` under host_management \"own\", all versions at `yolo host apply --revert`", Trigger: "yolo prune --apply"},
+	"host-trees": {Func: "PruneHostTreesLeased", Detail: "a running host session may still read these bytes; automatic lease-gated reclaim: unlinked versions beyond the newest 2 (a version a host session holds a lease on is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease unlinked versions (PruneHostTrees); a dropped extension's copies are reclaimed the same way, and all versions at `yolo host apply --revert`", Trigger: "yolo prune --apply"},
 	paths.SealedBuildCacheLeaf: {
 		Func:    "PurgeSealedBuildCache",
 		Detail:  "go-build, go-mod, npm, pnpm-store, uv, and cargo caches older than --cache-age",

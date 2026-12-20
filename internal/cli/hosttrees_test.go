@@ -1016,7 +1016,7 @@ func TestNoteRetainedHostTreeVersionsPointsToYoloPrune(t *testing.T) {
 	noteRetainedHostTreeVersions(richtext.Printer{W: &out, Color: false}, true)
 	got := out.String()
 	if !strings.Contains(got, "kept 1 older patched-extension build(s)") ||
-		!strings.Contains(got, "`yolo prune --apply` deletes them") ||
+		!strings.Contains(got, "automatic lease-gated reclaim") ||
 		strings.Contains(got, "host apply --revert") {
 		t.Errorf("unexpected retained host-tree notice:\n%s", got)
 	}

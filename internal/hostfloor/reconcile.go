@@ -32,27 +32,24 @@ import (
 // retained (internal/cli/hosttrees.go).
 
 // StaleCopyStep is the next step for the copies the floor still holds of bins it no longer keeps
-// (Reconcile's removals), under the declared host-management mode. Only an OWNED host's
-// `yolo host apply --assert` runs Reconcile: under "none", the unset default since the `assert`
-// retirement (docs/reference/config-ownership.md OQ-CO14), that apply writes nothing
-// and removes nothing, so the step there is the removal by hand, of the paths Reconcile removes
-// (the launcher and the record; the install bytes are retained), with the owned route named
-// after it.
+// (Reconcile's removals), under the declared host-management mode. `yolo prune` runs Reconcile under
+// either mode, and so does automatic store GC, so the prune is the step under "own"; under "none" a
+// manual removal of the same paths (the launcher and the record; the install bytes are retained) is
+// named as the immediate step.
 func (f *Floor) StaleCopyStep(owned bool, bins ...string) string {
 	it := "it"
 	if len(bins) > 1 {
 		it = "them"
 	}
 	if owned {
-		return "`yolo host apply --assert` removes " + it
+		return "`yolo prune --apply` removes " + it + " (automatic store GC does too)"
 	}
 	args := []string{"rm", "-f"}
 	for _, bin := range bins {
 		args = append(args, f.Launcher(bin), f.recordPath(bin))
 	}
-	return "remove " + it + " by hand with `" + shquote.Join(args) + "` (`yolo host apply --assert` " +
-		"removes " + it + " only while `host_management` is \"own\", and writes nothing while it is " +
-		"\"none\")"
+	return "remove " + it + " by hand with `" + shquote.Join(args) + "` (`yolo prune --apply` removes " +
+		it + " too)"
 }
 
 // Removal is one entry Reconcile takes out, or would: its launcher and record. Its install bytes
@@ -71,6 +68,13 @@ type Removal struct {
 // Contents-only, and by unlinking: a running agent keeps the inode it has open, so an agent a
 // terminal is using when its pack is deselected keeps running until it exits.
 func (f *Floor) Reconcile(keep []Program, apply bool) []Removal {
+	return f.ReconcileSparing(keep, apply, "")
+}
+
+// ReconcileSparing is Reconcile that never removes spare, the bin a caller is about to run (a
+// launch's cmd0). spare is reported to nothing and touched by nothing, so the launch housekeeping
+// can apply without ever naming the program it was asked to start. "" spares nothing.
+func (f *Floor) ReconcileSparing(keep []Program, apply bool, spare string) []Removal {
 	wanted := map[string]bool{}
 	for _, p := range keep {
 		if f.noEntryReason(p) == "" {
@@ -79,7 +83,7 @@ func (f *Floor) Reconcile(keep []Program, apply bool) []Removal {
 	}
 	var out []Removal
 	for _, bin := range f.servedBins() {
-		if wanted[bin] {
+		if wanted[bin] || (spare != "" && bin == spare) {
 			continue
 		}
 		why := "no selected pack declares it any more"
@@ -89,25 +93,54 @@ func (f *Floor) Reconcile(keep []Program, apply bool) []Removal {
 			}
 		}
 		r := Removal{Bin: bin, Why: why}
-		out = append(out, r)
 		if !apply {
+			out = append(out, r)
 			continue
 		}
 		lk, err := acquire(f.lockPath(bin), false, nil)
 		if err != nil {
-			// An install of it is running right now; the next apply removes it.
+			// An install of it is running right now; the next apply removes it. Not reported as removed.
 			continue
 		}
-		_ = os.Remove(f.Launcher(bin))
-		_ = os.Remove(f.recordPath(bin))
-		// The install directories are RETAINED (see the file comment).
-		f.appendReceipt(receipt{Act: "remove", Bin: bin})
+		// Reported only once both unlinks have actually happened: a failed unlink leaves the entry
+		// served, so it is neither a "removed" line nor a receipt.
+		if rerr := removeIfPresent(f.Launcher(bin)); rerr == nil {
+			if rerr = removeIfPresent(f.recordPath(bin)); rerr == nil {
+				f.appendReceipt(receipt{Act: "remove", Bin: bin})
+				out = append(out, r)
+			}
+		}
 		lk.release()
 	}
 	if apply {
 		f.dropUnusedNode()
 	}
 	return out
+}
+
+// removeIfPresent unlinks path; an entry already gone is success.
+func removeIfPresent(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// DeselectionDefault is the reconcile-only floor at dir and the programs the complete user-scope
+// selection keeps, for the callers that reconcile outside `yolo host apply` (yolo prune, automatic
+// store GC, quiet launch housekeeping). internal/cli sets it. It declines with an error whenever the
+// pack set did not resolve completely, and then nothing may be removed.
+var DeselectionDefault func(dir string) (*Floor, []Program, error)
+
+// HoldsEntries reports whether the prefix holds anything Reconcile can take out: a served launcher
+// or record, or a Node release. An absent or empty prefix is false, so a caller can report "none"
+// without resolving packs.
+func (f *Floor) HoldsEntries() bool {
+	if len(f.servedBins()) > 0 {
+		return true
+	}
+	entries, _ := os.ReadDir(f.nodeRoot())
+	return len(entries) > 0
 }
 
 // floorBins is every bin the prefix holds anything for: a launcher, a record or an install dir.

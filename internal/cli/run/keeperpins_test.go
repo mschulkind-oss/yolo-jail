@@ -193,6 +193,7 @@ func TestThePinIsResolvedByRunAndExecdByTheKeeperSpawn(t *testing.T) {
 func TestNoOtherPackageSelfExecsTheRunningBinaryForAHelperThatServesALaunch(t *testing.T) {
 	// file (slash path under internal/) + top-level declaration -> why it may use the running binary.
 	allowed := map[string]string{
+		"cli/hostfloor.go startHostFloorHousekeepingChild":           "the quiet launch housekeeping: a detached one-shot reconcile of the host floor that serves no jail and exits when its pass is done",
 		"cli/run/keeperspawn.go SelfExecPath":                        "SelfExecPath itself, for a child that serves no launch (the patched fork's build child)",
 		"cli/forkbuildchild.go forkBuildChildExec":                   "the patched fork's build child: it serves a build, not a jail, and must be this binary",
 		"cli/backgroundadvance.go startBackgroundAdvance":            "operator verb's detached background advance: serves no jail",

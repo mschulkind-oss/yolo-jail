@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/agentenv"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
@@ -23,6 +25,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/notty"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -49,6 +52,29 @@ func floorPrograms(packs []*packload.Pack) []hostfloor.Program {
 	return hostfloor.Programs(in)
 }
 
+func init() { hostfloor.DeselectionDefault = deselectionFloor }
+
+// deselectionFloor is the reconcile-only floor at dir and the programs the COMPLETE user-scope
+// selection keeps: the seam yolo prune, automatic store GC and quiet launch housekeeping share
+// (hostfloor.DeselectionDefault). It resolves packs through UserScopeSelectedPackResolution and
+// declines, with an error and no programs, whenever a pack did not resolve (a malformed `packs`
+// entry, an unreadable pack, a vanished local source): an incomplete selection must never read as
+// "nothing is declared" (automatic-store-gc.md P1).
+func deselectionFloor(dir string) (*hostfloor.Floor, []hostfloor.Program, error) {
+	sel, problems, err := config.UserScopeSelectedPackResolution()
+	if err != nil {
+		return nil, nil, fmt.Errorf("yolo could not read your pack selection, so no deselected host floor entry is removed: %w", err)
+	}
+	if len(problems) > 0 {
+		return nil, nil, fmt.Errorf("%d selected pack entr(y/ies) did not load, so no deselected host floor entry is removed: %s; fix them with `yolo pack ls`", len(problems), problems[0])
+	}
+	if !sel.Complete() {
+		return nil, nil, errors.New("a selected pack did not resolve, so no deselected host floor entry is removed; fix it with `yolo pack ls`")
+	}
+	progs := floorPrograms(sel.Packs())
+	return newHostFloorAt(dir, io.Discard, progs), progs, nil
+}
+
 // hostFloorCapturePlatform is the capture identity of the host floor; production uses this host's
 // native identity, while a test can make a synthetic Linux floor internally consistent.
 var hostFloorCapturePlatform = capture.Platform
@@ -61,11 +87,19 @@ var hostFloorCapturePlatform = capture.Platform
 // A var so a test can hand a launch a floor whose Node comes from a local server and whose
 // captures are a fixture; nothing but a test reassigns it.
 var newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+	return newHostFloorAt(paths.HostFloorDir(), out, progs)
+}
+
+// newHostFloorAt builds the floor at dir without installing anything: the struct every caller
+// reads it through. newHostFloor is this at the machine's prefix; the deselection seam below
+// (deselectionFloor) is this at the prefix a caller names, and it never reaches the install-timing
+// seam.
+func newHostFloorAt(dir string, out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	floorWire, updatesWire := config.HostFloorWire(), config.AgentUpdatesWire()
 	pins := floorForkPins(progs)
 	f := &hostfloor.Floor{
-		Dir:    paths.HostFloorDir(),
+		Dir:    dir,
 		GOOS:   runtime.GOOS,
 		GOARCH: runtime.GOARCH,
 		// The identity ResolveCapture and floorForkBuild name, so the materialize checks the same.
@@ -1042,7 +1076,7 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 	// generations are (noteRetainedHostTreeVersions), and the line names their one cleanup.
 	if n := len(floor.RetainedVersions()); write && n > 0 {
 		pr.Printf("[dim]kept %d older version(s) of programs yolo installed on the host: a running host session may still read "+
-			"these bytes; stop all host agent sessions, then `yolo prune --apply` deletes them[/dim]", n)
+			"these bytes; automatic lease-gated reclaim removes superseded versions no host session holds a lease on, and `yolo prune --apply` can reclaim more of them, never one a host session holds a lease on[/dim]", n)
 	}
 	return rc
 }
@@ -1587,4 +1621,101 @@ func refreshHostSharedProgramsForLaunch(packs []*packload.Pack, delivered map[st
 			fmt.Fprintf(stderr, "yolo: host refresh for %s skipped (keeping previous binary if present): %v\n", p.Bin(), err)
 		}
 	}
+}
+
+// hostFloorHousekeepingStamp is the file whose mtime says when the launch housekeeping last ran.
+var hostFloorHousekeepingStamp = func() string { return filepath.Join(paths.GlobalStorage(), "host-floor-housekeeping.stamp") }
+
+// launchHousekeeping starts the quiet housekeeping as a DETACHED child process, never a goroutine:
+// a successful exec replaces this process, and a goroutine would die with it, so the pass would
+// be skipped or cut between unlinks. A var so a test can see the launch name its cmd0. The stamp
+// is checked here first so a debounced launch spawns nothing.
+var launchHousekeeping = func(cmd0 string) {
+	if hostFloorHousekeepingDue() {
+		_ = startHostFloorHousekeepingChild(cmd0)
+	}
+}
+
+// hostFloorHousekeepingFlag is the hidden `yolo host` flag the detached child runs under. It is
+// routed by runHost (host.go), so the child needs no new top-level verb.
+const hostFloorHousekeepingFlag = "--housekeep-deselected-floor"
+
+// startHostFloorHousekeepingChild starts `yolo host --housekeep-deselected-floor <base>`,
+// detached (own session, no stdio), and releases it: the child outlives the exec of this launch.
+// A test binary never self-execs.
+func startHostFloorHousekeepingChild(cmd0 string) error {
+	if flag.Lookup("test.v") != nil {
+		return nil
+	}
+	c := exec.Command(run.SelfExecPath(), "host", hostFloorHousekeepingFlag, filepath.Base(cmd0))
+	c.Env = os.Environ()
+	return notty.StartDetached(c)
+}
+
+// runHostFloorHousekeeping is the detached child's whole body: the debounced pass for --cmd0,
+// run to completion in its own process, so nothing it does depends on the launch that started it.
+func runHostFloorHousekeeping(args []string) int {
+	// The program name is positional, not a --flag: a "--" literal reached from runHost would be
+	// a flag the help must document, and this one is internal.
+	if len(args) == 0 || args[0] == "" {
+		fmt.Fprintln(os.Stderr, "usage: yolo host "+hostFloorHousekeepingFlag+" <program>")
+		return 64
+	}
+	cmd0 := args[0]
+	housekeepHostFloor(cmd0)
+	return 0
+}
+
+// hostFloorHousekeepingDue reports whether the launch housekeeping's debounce window has passed.
+func hostFloorHousekeepingDue() bool {
+	fi, err := os.Stat(hostFloorHousekeepingStamp())
+	return err != nil || time.Since(fi.ModTime()) >= hostFloorHousekeepingEvery
+}
+
+// hostFloorHousekeepingEvery is how often a launch reconciles the floor's deselected entries.
+const hostFloorHousekeepingEvery = time.Hour
+
+// housekeepHostFloor is the quiet, debounced reconcile a host launch runs before it execs: it
+// removes deselected floor entries and drops unused Node, never the bin this launch names (cmd0 is
+// the program the user is running, and its copy is the one it resolves to). It prints nothing and
+// never fails the launch: a declined selection or an unreadable stamp just means no housekeeping.
+// It runs after the target resolved, so it never delays that resolution.
+func housekeepHostFloor(cmd0 string) {
+	if config.InJail() {
+		return
+	}
+	stamp := hostFloorHousekeepingStamp()
+	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < hostFloorHousekeepingEvery {
+		return
+	}
+	// An absent or empty floor has nothing to reconcile: no pack resolution either, but the pass still
+	// stamps, so the debounce window starts.
+	if !(&hostfloor.Floor{Dir: paths.HostFloorDir()}).HoldsEntries() {
+		stampHostFloorHousekeeping(stamp)
+		return
+	}
+	f, progs, err := deselectionFloorFor()
+	if err != nil {
+		return
+	}
+	// Only the entries that would go are applied: the apply itself spares cmd0's bin.
+	f.ReconcileSparing(progs, true, filepath.Base(cmd0))
+	stampHostFloorHousekeeping(stamp)
+}
+
+// stampHostFloorHousekeeping records that the launch housekeeping ran now. A failure is silent: the
+// next launch just runs the pass again.
+func stampHostFloorHousekeeping(stamp string) {
+	if err := os.MkdirAll(filepath.Dir(stamp), 0o700); err == nil {
+		_ = os.WriteFile(stamp, nil, 0o600)
+	}
+}
+
+// deselectionFloorFor is the launch's reconcile-only floor: the deselection seam at the machine's
+// prefix, on which no install runs.
+func deselectionFloorFor() (*hostfloor.Floor, []hostfloor.Program, error) {
+	if hostfloor.DeselectionDefault == nil {
+		return nil, nil, errors.New("no host floor selection is wired")
+	}
+	return hostfloor.DeselectionDefault(paths.HostFloorDir())
 }

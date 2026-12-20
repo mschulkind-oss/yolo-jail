@@ -12,7 +12,7 @@ import (
 // stalecopystep_test.go pins StaleCopyStep, the next step for a copy the floor still holds of a
 // program it no longer keeps. Only an owned host's `yolo host apply --assert` runs Reconcile:
 // under "none", the unset default since the `assert` retirement (OQ-CO14), that apply refuses
-// before every stage, so a line saying "`yolo host apply --assert` removes it" names a step that
+// before every stage, so a line saying "`yolo prune --apply` removes it (automatic store GC does too)" names a step that
 // fails. There the step is the removal by hand, and it must remove exactly what Reconcile would.
 
 // staleCopy lays down what a provisioned entry leaves in the prefix: its launcher, record and
@@ -32,10 +32,10 @@ func staleCopy(t *testing.T, f *Floor, bin string) {
 
 func TestTheStaleCopyStepUnderOwnIsTheApply(t *testing.T) {
 	f := &Floor{Dir: t.TempDir()}
-	if got := f.StaleCopyStep(true, "floorcli"); got != "`yolo host apply --assert` removes it" {
+	if got := f.StaleCopyStep(true, "floorcli"); got != "`yolo prune --apply` removes it (automatic store GC does too)" {
 		t.Errorf("owned: %q", got)
 	}
-	if got := f.StaleCopyStep(true, "a", "b"); got != "`yolo host apply --assert` removes them" {
+	if got := f.StaleCopyStep(true, "a", "b"); got != "`yolo prune --apply` removes them (automatic store GC does too)" {
 		t.Errorf("owned, two bins: %q", got)
 	}
 }
@@ -48,11 +48,11 @@ func TestTheStaleCopyStepUnderNoneRemovesWhatReconcileWould(t *testing.T) {
 	staleCopy(t, f, "floorcli")
 	staleCopy(t, f, "other")
 	got := f.StaleCopyStep(false, "floorcli", "other")
-	if strings.HasPrefix(got, "`yolo host apply --assert` removes") {
+	if strings.HasPrefix(got, "`yolo prune --apply` removes") || strings.HasPrefix(got, "`yolo host apply --assert` removes") {
 		t.Errorf("under none the step is the apply, which writes nothing there: %q", got)
 	}
-	if !strings.Contains(got, "while `host_management` is \"own\"") {
-		t.Errorf("the step does not say when the apply would do it: %q", got)
+	if !strings.Contains(got, "`yolo prune --apply` removes them too") {
+		t.Errorf("the step does not name the prune that also removes them: %q", got)
 	}
 	m := regexp.MustCompile("remove them by hand with `([^`]+)`").FindStringSubmatch(got)
 	if m == nil {

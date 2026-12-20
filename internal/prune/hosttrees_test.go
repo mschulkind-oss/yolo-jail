@@ -37,7 +37,7 @@ func TestYoloPruneReportsAndDeletesRetainedHostTreesWithWarning(t *testing.T) {
 	if rc := Run(o); rc != 0 {
 		t.Fatalf("dry run rc = %d:\n%s", rc, buf.String())
 	}
-	wantWarn := "  Warning: a running host session may still read these bytes; stop all host agent sessions before deleting them"
+	wantWarn := "  Warning: a running host session may still read these bytes" + "; automatic lease-gated reclaim removes superseded versions no host session holds a lease on, and `yolo prune --apply` can reclaim more of them, never one a host session holds a lease on"
 	wantLine := "  would remove: " + FmtBytes(10) + " across 1 older patched-extension build(s) in host-trees/"
 	if !hasLine(&buf, wantWarn) {
 		t.Errorf("missing running-session warning %q in:\n%s", wantWarn, buf.String())

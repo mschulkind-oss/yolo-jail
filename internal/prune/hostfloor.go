@@ -1,6 +1,7 @@
 package prune
 
 import (
+	"errors"
 	"path/filepath"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
@@ -89,4 +90,24 @@ func PruneHostFloorLeased(dir string, apply bool) (bytesRemoved int64, itemsRemo
 		names = append(names, v.Bin+"/"+filepath.Base(v.Path))
 	}
 	return bytesRemoved, len(removed), names, err
+}
+
+// PruneHostFloorDeselected is the deselection pass of `yolo prune`: the launchers and records of
+// floor programs no complete user-scope selection keeps (hostfloor.Floor.Reconcile), and — under
+// apply — the Node releases nothing still runs on. It is distinct from PruneHostFloor, the
+// interrupted-install sweep. An absent or empty floor reports nothing without resolving packs, so
+// a temp-root prune never reads the real user config. apply=false reports the removals and touches
+// nothing. A pack set that did not resolve completely declines with an error and removes nothing.
+func PruneHostFloorDeselected(dir string, apply bool) ([]hostfloor.Removal, error) {
+	if !(&hostfloor.Floor{Dir: dir}).HoldsEntries() {
+		return nil, nil
+	}
+	if hostfloor.DeselectionDefault == nil {
+		return nil, errors.New("no host floor selection is wired, so no deselected host floor entry is removed")
+	}
+	f, progs, err := hostfloor.DeselectionDefault(dir)
+	if err != nil {
+		return nil, err
+	}
+	return f.Reconcile(progs, apply), nil
 }

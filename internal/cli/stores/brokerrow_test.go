@@ -53,7 +53,7 @@ func TestHostFloorIsListedWithItsReclaimer(t *testing.T) {
 		t.Fatal("no state.host-floor row")
 	}
 	if row.Verdict != VerdictYolo || row.Reclaimer.Func != "PruneHostFloorLeased" ||
-		!strings.Contains(row.Reclaimer.Detail, "yolo host apply --assert") {
+		!strings.Contains(row.Reclaimer.Detail, "yolo prune --apply") {
 		t.Fatalf("host-floor row %+v", row)
 	}
 }

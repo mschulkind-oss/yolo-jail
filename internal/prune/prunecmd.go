@@ -932,6 +932,25 @@ func Run(opts Options) int {
 		ledger.add("host_floor_interrupted", "interrupted host installs", hostFloorBytes)
 	}
 
+	// --- Deselected host agent floor entries ---
+	// A program no complete user-scope selection keeps: its launcher and record (the install bytes
+	// are retained, and reclaimed by the lease-gated pass below). Under both host_management modes.
+	{
+		p.line("")
+		p.line("[bold]Deselected host agent floor entries[/bold]")
+		removals, derr := PruneHostFloorDeselected(joinPath(gs, hostFloorLeaf), apply)
+		if derr != nil {
+			p.line(fmt.Sprintf("  [yellow]declined: %v[/yellow]", derr))
+		} else if len(removals) > 0 {
+			for _, r := range removals {
+				p.line(fmt.Sprintf("  %s: %s/bin/%s and %s/records/%s.json (%s)",
+					verb(apply, "would remove", "removed"), hostFloorLeaf, r.Bin, hostFloorLeaf, r.Bin, r.Why))
+			}
+		} else {
+			p.line("  [dim]none[/dim]")
+		}
+	}
+
 	// --- Retained host agent floor versions ---
 	// Older complete install directories no record currently serves (e.g. superseded by an
 	// upgrade or left after a pack was deselected). Host sessions have no process-to-version
@@ -946,7 +965,7 @@ func Run(opts Options) int {
 		hostFloorRetainedBytes = bytes
 		hostFloorRetainedItems = items
 		if items > 0 {
-			p.line("  [yellow]Warning: a running host session may still read these bytes; stop all host agent sessions before deleting them[/yellow]")
+			p.line("  [yellow]Warning: a running host session may still read these bytes" + "; automatic lease-gated reclaim removes superseded versions no host session holds a lease on, and `yolo prune --apply` can reclaim more of them, never one a host session holds a lease on[/yellow]")
 			p.line(fmt.Sprintf("  %s: %s across %s older program version(s) in %s/",
 				verb(apply, "would remove", "removed"), FmtBytes(bytes), fmtComma(items), hostFloorLeaf))
 			for _, n := range names {
@@ -976,7 +995,7 @@ func Run(opts Options) int {
 		hostTreesBytes = bytes
 		hostTreesItems = items
 		if items > 0 {
-			p.line("  [yellow]Warning: a running host session may still read these bytes; stop all host agent sessions before deleting them[/yellow]")
+			p.line("  [yellow]Warning: a running host session may still read these bytes" + "; automatic lease-gated reclaim removes superseded versions no host session holds a lease on, and `yolo prune --apply` can reclaim more of them, never one a host session holds a lease on[/yellow]")
 			p.line(fmt.Sprintf("  %s: %s across %s older patched-extension build(s) in %s/",
 				verb(apply, "would remove", "removed"), FmtBytes(bytes), fmtComma(items), hostTreesLeaf))
 			for _, n := range names {
