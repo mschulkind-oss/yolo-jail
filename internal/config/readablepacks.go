@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -13,6 +14,10 @@ import (
 )
 
 func checkReadablePacksFromEmbeddedNames(raw any, definitions map[string]packsrc.SourceDefinition, sources *Sources, embeddedNames []string) ([]PackEntry, []string) {
+	return checkReadablePacksFromEmbeddedNamesWithOptions(raw, definitions, sources, embeddedNames, false)
+}
+
+func checkReadablePacksFromEmbeddedNamesWithOptions(raw any, definitions map[string]packsrc.SourceDefinition, sources *Sources, embeddedNames []string, forwardCompat bool) ([]PackEntry, []string) {
 	list, ok := asList(raw)
 	if !ok {
 		return nil, []string{"config.packs: expected a list of pack handles"}
@@ -62,6 +67,11 @@ func checkReadablePacksFromEmbeddedNames(raw any, definitions map[string]packsrc
 				ref, err = packsrc.ParsePackReference(rest, definitions, readableLocalPackRoot(), paths.Home(), item, shipped)
 			}
 			if err != nil {
+				var unknownShipped *packsrc.ErrUnknownShippedPack
+				if forwardCompat && errors.As(err, &unknownShipped) {
+					logLiveUserConfigForwardCompatPack(loc, unknownShipped.Name)
+					continue
+				}
 				problems = append(problems, item+" ("+loc+"): "+err.Error())
 				continue
 			}

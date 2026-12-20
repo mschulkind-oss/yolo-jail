@@ -160,6 +160,18 @@ type handleScope struct {
 	pack   string           // the handle's last segment, the author's name for the pack
 }
 
+// ErrUnknownShippedPack reports a bare pack handle or yolo/<name> handle whose name is not in
+// this binary's shipped pack set. Long-lived host brokers use this typed error to skip packs
+// added by a newer yolo binary during live user-config reloads while short-lived CLI commands
+// keep refusing it strictly.
+type ErrUnknownShippedPack struct {
+	Name   string
+	Origin string
+	Msg    string
+}
+
+func (e *ErrUnknownShippedPack) Error() string { return e.Msg }
+
 func parseHandle(text string, sources map[string]SourceDefinition, localRoot, home, origin string,
 	shippedNames map[string]bool) (PackReference, handleScope, error) {
 	if text == "" || strings.TrimSpace(text) != text {
@@ -170,7 +182,11 @@ func parseHandle(text string, sources map[string]SourceDefinition, localRoot, ho
 			return PackReference{Source: "embedded:" + text, Name: text, SourceID: "shipped", EmbeddedName: text, Origin: origin},
 				handleScope{kind: scopeShipped, pack: text}, nil
 		}
-		return PackReference{}, handleScope{}, fmt.Errorf("%s: only shipped packs may be named without a source", origin)
+		return PackReference{}, handleScope{}, &ErrUnknownShippedPack{
+			Name:   text,
+			Origin: origin,
+			Msg:    fmt.Sprintf("%s: only shipped packs may be named without a source", origin),
+		}
 	}
 	parts := strings.Split(text, "/")
 	if len(parts) != 2 || !validHandleSegment(parts[0]) || !validHandleSegment(parts[1]) {
@@ -181,7 +197,11 @@ func parseHandle(text string, sources map[string]SourceDefinition, localRoot, ho
 	}
 	if parts[0] == "yolo" {
 		if !shippedNames[parts[1]] {
-			return PackReference{}, handleScope{}, fmt.Errorf("%s: yolo/%s does not name a shipped pack", origin, parts[1])
+			return PackReference{}, handleScope{}, &ErrUnknownShippedPack{
+				Name:   text,
+				Origin: origin,
+				Msg:    fmt.Sprintf("%s: yolo/%s does not name a shipped pack", origin, parts[1]),
+			}
 		}
 		return PackReference{Source: "embedded:" + parts[1], Name: text, SourceID: "shipped",
 			EmbeddedName: parts[1], Origin: origin}, handleScope{kind: scopeShipped, pack: parts[1]}, nil

@@ -282,6 +282,77 @@ func TestLiveUserConfigFallbackFailsClosedOnInitialStartupAndPolicyRefusals(t *t
 		}
 	})
 
+	t.Run("live broker ignores unrecognized future shipped packs in config.d without falling back", func(t *testing.T) {
+		cfgPath := setupAuthorityTestUserConfig(t, "packs = [\"git\"]\n[allow.git]\nalways = [\"push\"]\n")
+		fragDir := filepath.Join(filepath.Dir(cfgPath), "config.d")
+		if err := os.MkdirAll(fragDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		stubAuthorityRetrySleep(t, nil)
+		logBuf := enableLiveUserConfigFallbackForTest(t)
+
+		// Initial read populates the snapshot.
+		kinds, canonical, _, err := BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || len(kinds) != 1 || kinds[0] != "branch" {
+			t.Fatalf("initial read: kinds=%v canonical=%v err=%v", kinds, canonical, err)
+		}
+
+		// A newer yolo binary adds a newly shipped bare pack and a yolo/<pack> handle in config.d/work.toml,
+		// along with an [allow.<future>] table for its broker.
+		fragPath := filepath.Join(fragDir, "work.toml")
+		fragBody := "packs = [\"future-shipped-pack\", \"yolo/future-prefixed-pack\"]\n\n[allow.future-broker]\nalways = [\"read\"]\n"
+		if err := os.WriteFile(fragPath, []byte(fragBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kinds, canonical, _, err = BrokeredGrantKindsWithNotes("git")
+		if err != nil || !canonical || len(kinds) != 1 || kinds[0] != "branch" {
+			t.Fatalf("live reload with future shipped packs in config.d: kinds=%v canonical=%v err=%v", kinds, canonical, err)
+		}
+		repoKinds, repoCanonical, _, err := BrokeredGrantKindsForRepoWithNotes("git", "github.com/owner/repo")
+		if err != nil || !repoCanonical || len(repoKinds) != 1 || repoKinds[0] != "branch" {
+			t.Fatalf("repo live reload with future shipped packs in config.d: kinds=%v canonical=%v err=%v", repoKinds, repoCanonical, err)
+		}
+		if !strings.Contains(logBuf.String(), `ignoring unrecognized shipped pack "future-shipped-pack"`) {
+			t.Fatalf("expected forward-compat log for bare shipped pack, got %q", logBuf.String())
+		}
+		if !strings.Contains(logBuf.String(), `ignoring unrecognized shipped pack "yolo/future-prefixed-pack"`) {
+			t.Fatalf("expected forward-compat log for yolo/-prefixed shipped pack, got %q", logBuf.String())
+		}
+
+		// Revoking [allow.git] while the future shipped pack stays present must read the live empty policy,
+		// never the stale pre-edit snapshot.
+		if err := os.WriteFile(cfgPath, []byte("packs = [\"git\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kinds, canonical, _, err = BrokeredGrantKindsWithNotes("git")
+		if err != nil {
+			t.Fatalf("revocation with future shipped pack: %v", err)
+		}
+		if canonical || len(kinds) != 0 {
+			t.Fatalf("revocation with future shipped pack must not fall back to stale snapshot: kinds=%v canonical=%v", kinds, canonical)
+		}
+
+		// Unknown third-party [pack_sources] handles still fail closed in live broker mode.
+		if err := os.WriteFile(cfgPath, []byte("packs = [\"git\"]\n[allow.git]\nalways = [\"push\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fragPath, []byte("packs = [\"unknownsource/foo\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := BrokeredGrantKindsWithNotes("git"); err == nil {
+			t.Fatal("expected unknown third-party pack source to fail closed in live broker mode")
+		}
+
+		// Short-lived commands (fallback disabled) still refuse the unknown bare shipped pack strictly.
+		EnableLiveUserConfigFallback(nil)
+		if err := os.WriteFile(fragPath, []byte("packs = [\"future-shipped-pack\"]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := BrokeredGrantKindsWithNotes("git"); err == nil || !strings.Contains(err.Error(), "only shipped packs may be named without a source") {
+			t.Fatalf("expected strict CLI read to refuse unknown bare shipped pack, got err=%v", err)
+		}
+	})
+
 	t.Run("missing/invalid include policy refusal fails closed", func(t *testing.T) {
 		cfgPath := setupAuthorityTestUserConfig(t, "packs = [\"git\"]\n[allow.git]\nalways = [\"push\"]\n")
 		stubAuthorityRetrySleep(t, nil)

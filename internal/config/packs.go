@@ -474,14 +474,18 @@ func hasEmbeddedPackNamed(entries []PackEntry, name string) bool {
 }
 
 func lowerReadablePackEntries(userCfg *jsonx.OrderedMap, sources *Sources) ([]PackEntry, []string) {
-	return lowerReadablePackEntriesWithNames(userCfg, sources, packload.EmbeddedNames)
+	return lowerReadablePackEntriesWithOptions(userCfg, sources, packload.EmbeddedNames, false)
+}
+
+func lowerReadablePackEntriesForLiveBroker(userCfg *jsonx.OrderedMap, sources *Sources) ([]PackEntry, []string) {
+	return lowerReadablePackEntriesWithOptions(userCfg, sources, packload.EmbeddedNames, liveUserConfigFallbackEnabled())
 }
 
 func lowerReadablePackEntriesFromEmbeddedNames(userCfg *jsonx.OrderedMap, sources *Sources, embeddedNames []string) ([]PackEntry, []string) {
-	return lowerReadablePackEntriesWithNames(userCfg, sources, func() []string { return embeddedNames })
+	return lowerReadablePackEntriesWithOptions(userCfg, sources, func() []string { return embeddedNames }, false)
 }
 
-func lowerReadablePackEntriesWithNames(userCfg *jsonx.OrderedMap, sources *Sources, embeddedNames func() []string) ([]PackEntry, []string) {
+func lowerReadablePackEntriesWithOptions(userCfg *jsonx.OrderedMap, sources *Sources, embeddedNames func() []string, forwardCompat bool) ([]PackEntry, []string) {
 	var entries []PackEntry
 	var problems []string
 	var rawSources any
@@ -500,7 +504,7 @@ func lowerReadablePackEntriesWithNames(userCfg *jsonx.OrderedMap, sources *Sourc
 	}
 	if v, present := userCfg.Get(packsKey); present && v != nil && sourceErr == nil {
 		var entryProblems []string
-		entries, entryProblems = checkReadablePacksFromEmbeddedNames(v, sourceDefs, sources, embeddedNames())
+		entries, entryProblems = checkReadablePacksFromEmbeddedNamesWithOptions(v, sourceDefs, sources, embeddedNames(), forwardCompat)
 		problems = append(problems, entryProblems...)
 	}
 	return entries, problems

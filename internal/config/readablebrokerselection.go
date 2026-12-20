@@ -40,7 +40,7 @@ func validateReadableProfileSelection(value any) error {
 // in notes (skippableMissingPack); every other failure to resolve a selected pack still fails the
 // whole read.
 func readableBrokerSelection(user *jsonx.OrderedMap, sources *Sources) ([]string, []ReadableBrokerDeclaration, []ReadablePackDeclaration, []string, error) {
-	entries, problems := lowerReadablePackEntries(user, sources)
+	entries, problems := lowerReadablePackEntriesForLiveBroker(user, sources)
 	if len(problems) != 0 {
 		return nil, nil, nil, nil, fmt.Errorf("read selected user pack entries: %v", problems)
 	}

@@ -167,3 +167,17 @@ func logLiveUserConfigForwardCompat(label string, path []string, warn Warn) {
 	_, _ = fmt.Fprintf(log, "user-config-forward-compat: %s\n", msg)
 	liveUserFallbackLogMu.Unlock()
 }
+
+func logLiveUserConfigForwardCompatPack(label, name string) {
+	msg := fmt.Sprintf("%s: ignoring unrecognized shipped pack %q in live broker reload (likely added by a newer yolo version)",
+		termsafe.Visible(label), termsafe.Visible(name))
+	liveUserFallbackMu.RLock()
+	log := liveUserFallbackLog
+	liveUserFallbackMu.RUnlock()
+	if log == nil {
+		return
+	}
+	liveUserFallbackLogMu.Lock()
+	_, _ = fmt.Fprintf(log, "user-config-forward-compat: %s\n", msg)
+	liveUserFallbackLogMu.Unlock()
+}
