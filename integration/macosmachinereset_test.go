@@ -114,7 +114,6 @@ count() {
   echo "$n" > "$FAKE_PODMAN_DIR/$1"
 }
 hang() {
-  echo "$$" >> "$FAKE_PODMAN_DIR/hung-pids"
   end=$(( $(date +%s) + 60 ))
   while [ "$(date +%s)" -lt "$end" ]; do
     echo tick >> "$FAKE_PODMAN_DIR/alive-$$"
@@ -223,9 +222,8 @@ func runNightlyMachineStep(t *testing.T, script, starts string, initHangsOn int)
 		t.Fatal(err)
 	}
 
-	// Output goes to a FILE, not a pipe: the watchdogs' own `sleep`s outlive the script by
-	// design (GitHub's runner does not wait for them either), and a pipe would make every run
-	// wait out the longest one.
+	// Output goes to a FILE, not a pipe: killing a watchdog subshell leaves its sleep
+	// running, so a pipe would wait out the longest deadline before we can clean up the group.
 	logPath := filepath.Join(dir, "output")
 	logFile, err := os.Create(logPath)
 	if err != nil {
@@ -234,7 +232,7 @@ func runNightlyMachineStep(t *testing.T, script, starts string, initHangsOn int)
 	defer logFile.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bash, "-e", path)
+	cmd := inOwnGroup(exec.CommandContext(ctx, bash, "-e", path))
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.Env = []string{
@@ -247,17 +245,9 @@ func runNightlyMachineStep(t *testing.T, script, starts string, initHangsOn int)
 		"FAKE_STARTS=" + starts,
 		"FAKE_INIT_HANGS_ON=" + strconv.Itoa(initHangsOn),
 	}
-	// Whatever happens below, nothing this run started may keep ticking past the test.
-	t.Cleanup(func() {
-		pids, _ := os.ReadFile(filepath.Join(dir, "hung-pids"))
-		for _, f := range strings.Fields(string(pids)) {
-			if pid, err := strconv.Atoi(f); err == nil {
-				if proc, err := os.FindProcess(pid); err == nil {
-					_ = proc.Kill()
-				}
-			}
-		}
-	})
+	// Kill every descendant, including orphaned watchdog sleeps, even on timeout or failure.
+	// Wait until cleanup so stillTicking can first detect a hung fake the step failed to kill.
+	t.Cleanup(func() { killGroup(cmd) })
 	t0 := time.Now()
 	err = cmd.Run()
 	took := time.Since(t0)
