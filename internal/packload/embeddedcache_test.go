@@ -935,3 +935,45 @@ func TestSweepAllFallbackDirsReapsDeadLeasesAcrossAllRoots(t *testing.T) {
 		t.Errorf("live fallback %s was removed: %v", liveUID, err)
 	}
 }
+
+func TestSweepDeadFallbacksAtZeroAge(t *testing.T) {
+	base := t.TempDir()
+	now := time.Now()
+	for _, tc := range []struct {
+		name        string
+		lease, held bool
+		kept        bool
+	}{
+		{"free", true, false, false}, {"held", true, true, true}, {"absent", false, false, true},
+	} {
+		dir := filepath.Join(base, EmbeddedFallbackPrefix+tc.name)
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if tc.lease {
+			lease, err := createLease(filepath.Join(dir, EmbeddedLeaseName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.held {
+				t.Cleanup(func() { _ = lease.Close() })
+			} else {
+				_ = lease.Close()
+			}
+		}
+		if err := os.Chtimes(dir, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepDeadFallbacks(base, now)
+	for _, name := range []string{"free", "held", "absent"} {
+		_, err := os.Stat(filepath.Join(base, EmbeddedFallbackPrefix+name))
+		if (err == nil) != (name != "free") {
+			t.Errorf("%s at age=0: %v", name, err)
+		}
+	}
+	sweepDeadFallbacks(base, now.Add(embeddedUnleasedFloor))
+	if _, err := os.Stat(filepath.Join(base, EmbeddedFallbackPrefix+"absent")); !os.IsNotExist(err) {
+		t.Fatalf("aged absent kept: %v", err)
+	}
+}
