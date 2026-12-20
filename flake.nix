@@ -1182,6 +1182,41 @@
           ln -s ${imagePkgs.gnused}/bin/sed $out/bin/sed
           ln -s ${imagePkgs.gnugrep}/bin/grep $out/bin/grep
           ln -s ${imagePkgs.findutils}/bin/find $out/bin/find
+          # Nix glibc defaults to store-local cache/config paths. Interactive
+          # ldconfig must see the jail's paths; boot still supplies its explicit
+          # /run cache path and remains the only boot cache writer.
+          cat > $out/bin/ldconfig <<'EOF'
+          #!${imagePkgs.bashInteractive}/bin/bash
+          has_cache=0
+          has_conf=0
+          print_cache=0
+          operand=0
+          for arg in "$@"; do
+            if (( operand )); then
+              operand=0
+              continue
+            fi
+            case "$arg" in
+              --) break ;;
+              -C|--cache) has_cache=1; operand=1 ;;
+              -C*|--cache=*) has_cache=1 ;;
+              -f|--conf) has_conf=1; operand=1 ;;
+              -f*|--conf=*) has_conf=1 ;;
+              -p|--print-cache) print_cache=1 ;;
+              # These options also take operands, which may look like flags.
+              -r|--root|-c|--format) operand=1 ;;
+            esac
+          done
+          defaults=()
+          if (( ! has_cache )); then
+            defaults+=(-C /etc/ld.so.cache)
+          fi
+          if (( ! print_cache && ! has_conf )); then
+            defaults+=(-f /etc/ld.so.conf)
+          fi
+          exec ${imagePkgs.glibc.bin}/bin/ldconfig "''${defaults[@]}" "$@"
+          EOF
+          chmod +x $out/bin/ldconfig
           # /usr/share/zoneinfo → tzdata store path.  glibc already
           # reads TZDIR, but Python's ``zoneinfo`` module + other
           # clients search the standard FHS path first, so symlink
@@ -2283,6 +2318,93 @@
         # humans can assert lib discovery (e.g. that a "foo.dev" package
         # spec still lands libfoo.so in /lib) without building an image.
         packages.binPathLinks = binPathLinksMinimal;
+        # Exercise the installed script, substituting only its absolute exec target
+        # for argv inspection. Also run the untouched wrapper against real glibc.
+        checks = pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          ldconfigWrapper = pkgs.runCommand "ldconfig-wrapper-check" {
+            nativeBuildInputs = [ pkgs.python3 ];
+          } ''
+            export wrapper=${binPathLinksMinimal}/bin/ldconfig
+            export real=${imagePkgs.glibc.bin}/bin/ldconfig
+            test -x "$wrapper" || { echo "missing installed /bin/ldconfig wrapper" >&2; exit 1; }
+            test "$(readlink ${binPathLinksMinimal}/etc/ld.so.cache)" = /run/ld.so.cache
+            python3 - <<'PY'
+            import json
+            import os
+            from pathlib import Path
+            import subprocess
+
+            wrapper = Path(os.environ["wrapper"])
+            real = os.environ["real"]
+            source = wrapper.read_text()
+            target = "exec " + real + " "
+            assert source.count(target) == 1, "wrapper must exec the same glibc once"
+            spy = Path.cwd() / "spy"
+            spy.write_text("#!${pkgs.python3}/bin/python3\n"
+                           "import json, sys\n"
+                           "print(json.dumps(sys.argv[1:]))\n"
+                           "print('spy stderr', file=sys.stderr)\n"
+                           "sys.exit(37)\n")
+            spy.chmod(0o755)
+            instrumented = Path.cwd() / "ldconfig"
+            instrumented.write_text(source.replace(target, "exec " + str(spy) + " "))
+            instrumented.chmod(0o755)
+            cache = ["-C", "/etc/ld.so.cache"]
+            conf = ["-f", "/etc/ld.so.conf"]
+            cases = [
+                ("no flags", [], cache + conf),
+                ("print short", ["-p"], cache),
+                ("print long", ["--print-cache"], cache),
+                ("positional before option", ["/lib", "-p"], cache),
+                ("end of options", ["--", "-p", "-C", "-f"], cache + conf),
+                ("bare positional", ["/lib", "print-cache", "cache", "conf"], cache + conf),
+                ("missing cache operand", ["-C"], conf),
+                ("missing config operand", ["-f"], cache),
+                ("explicit boot writer", ["-C", "/run/ld.so.cache", "-f", "/etc/ld.so.conf"], []),
+                ("duplicates preserved", ["-C", "one", "--cache=two", "-f", "three", "--conf=four"], []),
+            ]
+            for flag in ["-C", "--cache"]:
+                cases += [
+                    (flag + " detached", [flag, "custom cache"], conf),
+                    (flag + " detached print", [flag, "custom cache", "-p"], []),
+                    (flag + " option-looking operand", [flag, "-p"], conf),
+                    (flag + " repeated operand", [flag, flag, "-p"], []),
+                ]
+            for flag in ["-Ccustom cache", "--cache=custom cache", "--cache="]:
+                cases += [(flag, [flag, "-p"], []), (flag + " no print", [flag], conf)]
+            for flag in ["-f", "--conf"]:
+                cases += [
+                    (flag + " detached", [flag, "custom conf"], cache),
+                    (flag + " option-looking operand", [flag, "-p"], cache),
+                    (flag + " repeated operand", [flag, flag, "-p"], cache),
+                ]
+            for flag in ["-fcustom conf", "--conf=custom conf", "--conf="]:
+                cases += [(flag, [flag], cache), (flag + " print", [flag, "--print-cache"], cache)]
+            # Values of other argument-taking ldconfig options are not flags either.
+            for flag in ["-r", "--root", "-c", "--format"]:
+                cases += [(flag + " operand", [flag, "-p"], cache + conf)]
+            for name, args, defaults in cases:
+                result = subprocess.run([str(instrumented), *args], capture_output=True, text=True)
+                assert result.returncode == 37, (name, result)
+                assert json.loads(result.stdout) == defaults + args, (name, result.stdout, defaults + args)
+                assert result.stderr == "spy stderr\n", (name, result.stderr)
+                print("PASS", name)
+            # No spy: a missing explicit cache must reach glibc and fail, with its
+            # real stdout, stderr and exit status unchanged by the exec wrapper.
+            args = ["-C", "/nonexistent", "-p"]
+            direct = subprocess.run([real, *args], capture_output=True)
+            wrapped = subprocess.run([str(wrapper), *args], capture_output=True)
+            assert direct.returncode != 0, direct
+            assert wrapped.returncode == direct.returncode, (wrapped, direct)
+            assert wrapped.stdout == direct.stdout, (wrapped, direct)
+            assert wrapped.stderr == direct.stderr, (wrapped, direct)
+            print("PASS real ldconfig -C /nonexistent -p: status", wrapped.returncode)
+            print("PASS argument matrix:", len(cases), "cases; stdout/stderr/status preserved")
+            PY
+            touch $out
+          '';
+        };
+
         # Closure root for the weekly flake.lock bump's package-version diff
         # (see the definition above and .github/workflows/update-flake-lock.yml).
         packages.imageClosureRoot = imageClosureRoot;
