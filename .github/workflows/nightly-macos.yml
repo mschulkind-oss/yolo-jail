@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -91,7 +91,7 @@ jobs:
 
       - name: Set up Cachix
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ steps.cachix.outputs.cache }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -215,7 +215,7 @@ jobs:
           df -h /
 
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -237,7 +237,7 @@ jobs:
 
       - name: Set up Cachix
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ steps.cachix.outputs.cache }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -419,7 +419,7 @@ jobs:
       # per-workspace images with extra packages are nix-built locally,
       # substituting from the NixOS binary cache — see userguide/guides/macos.md).
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           # `builders-use-substitutes` IS FOR THE THREE `packages:` TESTS, and it has
           # to be written into nix.conf rather than passed on a command line, because
@@ -1005,7 +1005,7 @@ jobs:
 
       - name: Install Nix
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -1018,7 +1018,7 @@ jobs:
       # changes on main; every push in THIS file is Linux.
       - name: Use the Cachix cache (substitute only)
         if: steps.cachix.outputs.enabled == 'true'
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ steps.cachix.outputs.cache }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
