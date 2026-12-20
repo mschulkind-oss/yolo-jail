@@ -9,7 +9,6 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
-	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
@@ -243,14 +242,21 @@ func validateGateReadableAllowanceWithMemo(config *jsonx.OrderedMap, workspace s
 	if err != nil {
 		return
 	}
-	packs := nonNilPacks(func() []*packload.Pack {
-		if memo != nil {
-			p, _ := memo.selected()
-			return p
-		}
-		p, _ := resolveSelectedPacks()
-		return p
-	}())
+	var resolution PackSelection
+	if memo != nil {
+		resolution, err = memo.selectedDetailed()
+	} else {
+		resolution, _, err = UserScopeSelectedPackResolution()
+	}
+	if err != nil {
+		add(errs, "selected packs could not be loaded: "+err.Error()+"; run yolo config check after fixing the pack configuration")
+	}
+	failed := make(map[string]bool, len(resolution.Unresolved))
+	for _, unresolved := range resolution.Unresolved {
+		failed[unresolved.Entry.Name] = true
+		add(errs, fmt.Sprintf("selected pack %s could not be loaded: %s; run yolo config check after fixing the pack", unresolved.Entry.Name, unresolved.Err))
+	}
+	packs := nonNilPacks(resolution.Packs())
 	declarations, settings, err := ReadableDeclarationsForPacks(packs)
 	if err != nil {
 		if hasScopedBrokerVocabulary(user, read.Config) {
@@ -262,12 +268,26 @@ func validateGateReadableAllowanceWithMemo(config *jsonx.OrderedMap, workspace s
 	for _, p := range packs {
 		selected = append(selected, p.Name)
 	}
-	_, _, _, err = resolveGateReadableAllowance(workspace, user, userSources, read, selected, declarations, settings)
+	reportResolutionError := hasScopedBrokerVocabulary(user, read.Config) || hasDeclarationScopedVocabulary(declarations, user, read.Config) || hasHTTPProxySettingsVocabulary(settings, user, read.Config)
+	for {
+		_, _, _, err = resolveGateReadableAllowance(workspace, user, userSources, read, selected, declarations, settings)
+		var unknown *undeclaredAllowNameError
+		if !errors.As(err, &unknown) || !failed[unknown.Name] {
+			break
+		}
+		// Only this unknown name is explained by a load failure. Retry a detached
+		// ceiling without that entry; keep every diagnostic already collected and
+		// let the resolver report any unrelated error normally.
+		user = shallowCopyMap(user)
+		allow := shallowCopyMap(mapOrNil(readableValue(user, "allow")))
+		allow.Delete(unknown.Name)
+		user.Set("allow", allow)
+	}
 	// Only the retired key is reported. These declarations come from the selected packs, not
 	// from the launch's running scope brokers (call brokers such as aws among them), so any
 	// other resolution error here may be one the launch does not raise.
 	var retired *RetiredReposKeyError
-	if errors.As(err, &retired) || err != nil && (hasScopedBrokerVocabulary(user, read.Config) || hasDeclarationScopedVocabulary(declarations, user, read.Config) || hasHTTPProxySettingsVocabulary(settings, user, read.Config)) {
+	if errors.As(err, &retired) || err != nil && reportResolutionError {
 		add(errs, err.Error())
 	}
 }

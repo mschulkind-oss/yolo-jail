@@ -18,9 +18,9 @@ type validationMemo struct {
 	knownMap  map[string]LoopholeInfo
 	knownOK   bool
 
-	selectedOnce     sync.Once
-	selectedPacks    []*packload.Pack
-	selectedComplete bool
+	selectedOnce       sync.Once
+	selectedResolution PackSelection
+	selectedErr        error
 
 	wsSelectedOnce  sync.Once
 	wsSelectedPacks []*packload.Pack
@@ -77,10 +77,15 @@ func (m *validationMemo) known() (map[string]LoopholeInfo, bool) {
 }
 
 func (m *validationMemo) selected() ([]*packload.Pack, bool) {
+	resolution, err := m.selectedDetailed()
+	return resolution.Packs(), err == nil && resolution.Complete()
+}
+
+func (m *validationMemo) selectedDetailed() (PackSelection, error) {
 	m.selectedOnce.Do(func() {
-		m.selectedPacks, m.selectedComplete = resolveSelectedPacks()
+		m.selectedResolution, _, m.selectedErr = UserScopeSelectedPackResolution()
 	})
-	return m.selectedPacks, m.selectedComplete
+	return m.selectedResolution, m.selectedErr
 }
 
 func (m *validationMemo) wsSelected() ([]*packload.Pack, map[string]string, bool) {

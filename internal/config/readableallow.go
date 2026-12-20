@@ -246,6 +246,17 @@ type ReadableGateInput struct {
 	Differences []string
 }
 
+// undeclaredAllowNameError identifies only an unknown allow entry, so validation can
+// distinguish an unavailable selected pack from a genuinely unknown name.
+type undeclaredAllowNameError struct {
+	Name     string
+	Declared []string
+}
+
+func (e *undeclaredAllowNameError) Error() string {
+	return fmt.Sprintf("allow.%s names no declared broker source or pack; declared names: %s", e.Name, strings.Join(e.Declared, ", "))
+}
+
 // ResolveReadableAllowance validates canonical values against explicit selected declarations.
 // Malformed values and undeclared names are errors; a valid outside-ceiling request is retained
 // as a nonfatal skipped result.
@@ -290,7 +301,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			}
 			if _, broker := brokers[name]; !broker {
 				if _, pack := settings[name]; !pack {
-					return plan, fmt.Errorf("allow.%s names no declared broker source or pack; declared names: %s", name, strings.Join(readableDeclaredNames(settings, brokers), ", "))
+					return plan, &undeclaredAllowNameError{Name: name, Declared: readableDeclaredNames(settings, brokers)}
 				}
 			}
 			plan.TableTombstones = append(plan.TableTombstones, ReadableTableTombstone{Path: "allow." + name, Files: cloneOrigins(input.UserOrigins["allow."+name])})
@@ -409,7 +420,7 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		declaredSettings, found := settings[name]
 		if !found {
-			return plan, fmt.Errorf("allow.%s names no declared broker source or pack; declared names: %s", name, strings.Join(readableDeclaredNames(settings, brokers), ", "))
+			return plan, &undeclaredAllowNameError{Name: name, Declared: readableDeclaredNames(settings, brokers)}
 		}
 		_, grantPack := grantPacks[name]
 		for _, key := range table.Keys() {
