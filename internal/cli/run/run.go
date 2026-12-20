@@ -700,6 +700,12 @@ func Run(opts Options) (rc int) {
 	// arm and an attach print it from here (sharednetwork.go).
 	o.noteSharedNetwork(cfg, rt)
 	o.notePodmanMacHostNetwork(cfg, rt)
+	// The podman-workloads grant (PMW-D2/D3/D4), decided before any arm: a refusal stops the
+	// launch here, before MacosUserRun is ever called.
+	pmwReady, pmwActive, pmwRefused := o.podmanWorkloadsForLaunch(rt, cfg)
+	if pmwRefused {
+		return 1
+	}
 
 	// THE JAIL-DAEMON PAYLOAD, composed once here — the fourth B-0 hoist, after the pack
 	// trees, the launch flags and the channel, and for the same reason as every one of
@@ -1627,8 +1633,15 @@ func Run(opts Options) (rc int) {
 			pasteSession = o.prepareImagePaste(o.pr(o.Stderr), o.Workspace)
 			arm.SetImagePaste(o.onImagePaste)
 		}
+		hostCtx := ctxDelivery.ctx
+		hostCtx.PodmanWorkloads = pmwReady
+		if pmwActive {
+			// The host podman client reaches the verified machine through this socket (PMW-D2);
+			// a user's own CONTAINER_HOST is left alone when the grant is inactive.
+			launchEnv.Set("CONTAINER_HOST", "unix://"+pmwReady.Socket)
+		}
 		rc = o.MacosUserRun(cfg, o.Workspace, config.SelectedAgents(cfg), agentArgv,
-			repoRoot, staged.root, homeOverlay, ctxDelivery.ctx, o.DryRun,
+			repoRoot, staged.root, homeOverlay, hostCtx, o.DryRun,
 			launchEnv, packload.BlockedTools(staged.packs), guest)
 		o.onImagePaste = nil
 		arm.SetImagePaste(nil)

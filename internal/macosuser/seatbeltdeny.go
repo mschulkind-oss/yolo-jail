@@ -119,6 +119,11 @@ type ProfileParams struct {
 	// sandbox is told about live there, and the shared-/tmp allow must not be what reaches them,
 	// since it reaches every other session's too. The dir's liveness lock is denied.
 	ServicesDirs []string
+	// PodmanWorkloadsSocket is the VERIFIED, symlink-resolved podman API socket of the
+	// yolo-workloads machine (podmanworkloads.go), allowed by its exact path and nothing else
+	// (PMW-D2). "" grants nothing: the rule is emitted only for a socket that passed
+	// podmanWorkloadsSocketAllow's checks.
+	PodmanWorkloadsSocket string
 	// MachineDirs are the writable roots outside the workspace and HOME: the machine root's
 	// shared dirs (MMP-D6). Read-write.
 	MachineDirs []string
@@ -256,6 +261,30 @@ func form(head, clauses string) string {
 		return ""
 	}
 	return "(" + head + "\n" + strings.TrimSuffix(clauses, "\n") + ")\n"
+}
+
+// refusedPodmanSockets are the host's own container-daemon sockets. The verified yolo-workloads
+// socket is never one of them, whatever a caller passes (the closing denies name them too).
+var refusedPodmanSockets = []string{
+	"/var/run/docker.sock", "/private/var/run/docker.sock",
+	"/var/run/podman/podman.sock", "/private/var/run/podman/podman.sock",
+}
+
+// podmanWorkloadsSocketAllow renders the one exact-socket allow for a verified yolo-workloads
+// socket (PMW-D2), or "" when socket is not an absolute path outside the refused set. It is
+// placed after nixDaemonBlocks and before closingDenies (last-match-wins). Its read-metadata
+// allow names the socket's ancestors and the socket itself, never a listing.
+func podmanWorkloadsSocketAllow(socket string) string {
+	sock := absClean(socket)
+	if sock == "" || sock == "/" || slices.Contains(refusedPodmanSockets, sock) {
+		return ""
+	}
+	return "\n;; [yolo] The verified yolo-workloads podman API socket, by its exact path (PMW-D2).\n" +
+		";; The shared machine is disclosed at launch (PMW-D3, PMW-D4); nothing else in the machine\n" +
+		";; directory, and no docker socket, is opened by this rule.\n" +
+		";; #seatbelt-test-id:podman-workloads-socket-allow#\n" +
+		form("allow file-read-metadata", ancestorLiteralsAll(sock)+"    (literal "+sbplStr(sock)+")\n") +
+		"(allow network-outbound (remote unix-socket (path-literal " + sbplStr(sock) + ")))\n"
 }
 
 // DenyDefaultProfile renders the deny-by-default profile for p. See the file header.
@@ -399,7 +428,8 @@ func DenyDefaultProfile(p ProfileParams) string {
 	b.WriteString(chromiumMachRendezvousAllow())
 	b.WriteString(networkBlocks(absCleanAll(ws, home, sandboxTmp)))
 	b.WriteString(nixDaemonBlocks())
-	b.WriteString(closingDenies(hostHome))
+	b.WriteString(podmanWorkloadsSocketAllow(p.PodmanWorkloadsSocket))
+	b.WriteString(closingDenies(hostHome, p.PodmanWorkloadsSocket))
 	return b.String()
 }
 
@@ -973,7 +1003,11 @@ func regexPathStr(p, rest string) string {
 // closingDenies is the prototype's explicit-deny block, with the old profile's kept denies
 // (keychains split into their two ids, raw devices, the unified log) added to it. Every form
 // is a deny but the last line, which is the deny of Apple Events by their own operation.
-func closingDenies(hostHome string) string {
+//
+// allowedSocket is the one verified podman-workloads socket the allow above opens (PMW-D2). The
+// machine-socket regex below would otherwise re-deny it, last match winning, so that one regex
+// clause excludes that exact path and nothing else: every other machine socket stays denied.
+func closingDenies(hostHome, allowedSocket string) string {
 	var b strings.Builder
 	b.WriteString("\n;; ---------------------------------------------------------------------------\n" +
 		";; Explicit denies. (deny default) already covers each; naming them here, last,\n" +
@@ -1053,8 +1087,13 @@ func closingDenies(hostHome string) string {
 			fileSockets += "    (literal " + sbplStr(hostHome+rel) + ")\n"
 			netSockets += "    (remote unix-socket (path-regex " + regexPathStr(hostHome+rel, "$") + "))\n"
 		}
-		netSockets += "    (remote unix-socket (path-regex " +
-			regexPathStr(hostHome+"/.local/share/containers/podman/machine/", `.*\.sock$`) + "))\n"
+		machineSockets := "(remote unix-socket (path-regex " +
+			regexPathStr(hostHome+"/.local/share/containers/podman/machine/", `.*\.sock$`) + "))"
+		if podmanWorkloadsSocketAllow(allowedSocket) != "" {
+			machineSockets = "(require-all " + machineSockets +
+				" (require-not (remote unix-socket (path-literal " + sbplStr(absClean(allowedSocket)) + "))))"
+		}
+		netSockets += "    " + machineSockets + "\n"
 	}
 	b.WriteString("\n;; [50-container] Container daemon sockets: a container runtime is a way out.\n" +
 		";; #seatbelt-test-id:container-socket-deny#\n" +

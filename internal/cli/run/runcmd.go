@@ -1053,6 +1053,10 @@ type Options struct {
 	// backend must not do (macosuser.HostContext states why), so the backend cannot be
 	// dispatched without the host CLI having decided what crosses.
 	MacosUserRun func(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []string, repoRoot, packRoot string, homeOverlay macosuser.HomeOverlay, hostCtx macosuser.HostContext, dryRun bool, packEnv *jsonx.OrderedMap, blocked []packload.BlockedTool, jailDaemons macosuser.JailDaemons) int
+	// EnsurePodmanWorkloads verifies the yolo-workloads Podman machine for a seatbelt-self launch
+	// that holds the podman-workloads grant (PMW-D2/D5). fillDefaults installs the production
+	// verifier; tests substitute it, so no podman binary is needed to pin the launch path.
+	EnsurePodmanWorkloads func() (macosuser.PodmanWorkloadsReady, error)
 	// OnRuntimeResolved is called once after Run selects and validates its actual backend, before
 	// backend launch/provisioning begins. An error stops the launch; callers that must preserve the
 	// exact backend for teardown can record it without predicting from env or PATH. nil is normal.
@@ -1419,6 +1423,9 @@ func TimingLogFor(ws string, getenv func(string) string, stderr io.Writer) *perf
 }
 
 func fillDefaults(o *Options) {
+	if o.EnsurePodmanWorkloads == nil {
+		o.EnsurePodmanWorkloads = macosuser.EnsurePodmanWorkloads
+	}
 	// o.Network is deliberately NOT defaulted: "" is "no --network typed", and the
 	// bridge default belongs to resolveNetMode, below the config (G25).
 	if o.Now == nil {

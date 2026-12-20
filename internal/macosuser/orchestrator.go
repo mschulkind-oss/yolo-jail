@@ -817,7 +817,9 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
 		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, PackTreeStagedCurrent: packTreeCurrent, HostHome: opts.HostHome, HostUser: opts.HostUser,
-			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune})
+			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune,
+			PodmanWorkloadsSocket: opts.HostCtx.PodmanWorkloads.Socket,
+			PodmanBinDir:          podmanBinDir(opts.HostCtx.PodmanWorkloads)})
 }
 
 // programReadinessStageFor is JR-D2's host-side stage-admission check. The same staged pack
@@ -2775,4 +2777,12 @@ func PreflightLaunchFor(mode Mode, p LaunchProbes, workspace string) bool {
 	}
 	_, unmet := unmetLaunchPrecondition(p, ws)
 	return !unmet
+}
+
+// podmanBinDir is the directory of a verified podman-workloads client, "" when there is none.
+func podmanBinDir(r PodmanWorkloadsReady) string {
+	if r.Socket == "" || r.PodmanBin == "" {
+		return ""
+	}
+	return filepath.Dir(r.PodmanBin)
 }

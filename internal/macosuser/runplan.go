@@ -277,6 +277,10 @@ type RunPlan struct {
 // every macos-user launch was in before DP-L1: no tree to stage, no YOLO_CTX_ROOT, and
 // a host-layer report of `unsupported`.
 type HostContext struct {
+	// PodmanWorkloads is the verified yolo-workloads machine this launch was granted (PMW-D2):
+	// the symlink-resolved socket and the resolved host podman client, set by the host CLI after
+	// EnsurePodmanWorkloads. Zero when the launch has no podman-workloads grant.
+	PodmanWorkloads PodmanWorkloadsReady
 	// Tree is the host-side root the caller composed, laid out at the /ctx-relative
 	// paths the jail reads (`host-<staged slug>/<basename>` for a pack `reads-host`
 	// grant, `host-user/<slug>` for a source-bearing `host_files` entry, file or directory,
@@ -537,6 +541,12 @@ type PlanSession struct {
 	// ProgramsAutoprune is the user-scope `programs.autoprune` opt-in (OQ-PD4's third clause),
 	// read by the host caller so the plan builder stays pure and never reads ambient user config.
 	ProgramsAutoprune bool
+	// PodmanWorkloadsSocket is the VERIFIED podman-workloads socket this launch may open (PMW-D2),
+	// copied from HostContext.PodmanWorkloads by RunMacosUser. "" grants nothing.
+	PodmanWorkloadsSocket string
+	// PodmanBinDir is the directory of the verified host podman client, put on the sandbox PATH
+	// after the nix client. "" when the launch has no podman-workloads grant.
+	PodmanBinDir string
 }
 
 // darwinBootstrapArgvUnder is DarwinBootstrapArgv, confined under profilePath when it is not ""
@@ -601,6 +611,8 @@ func denyDefaultProfileParams(workspace string, homes Homes, hostPackRoot string
 		HomeReadonly:      homeReadonly,
 		Devices:           devices,
 		RunAsUser:         session.HostUser,
+		// Verified by EnsurePodmanWorkloads before this launch (PMW-D2); "" opens nothing.
+		PodmanWorkloadsSocket: session.PodmanWorkloadsSocket,
 	}.WithProductionRulings()
 	if session.Mode != ModeSelf {
 		p.RunAsUser = SandboxUser
@@ -737,6 +749,12 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	if darwin != nil && darwin.Nix.BinDir != "" {
 		nixClientDir = darwin.Nix.BinDir
 		sandboxEnv = withHostNixEnv(sandboxEnv)
+	}
+
+	// THE VERIFIED HOST PODMAN CLIENT (PMW-D2): its own directory joins the sandbox PATH, never
+	// the user's home or ~/.config/containers.
+	if session.PodmanBinDir != "" {
+		darwinPrefix = append(darwinPrefix, session.PodmanBinDir)
 	}
 
 	cname := cnameFor(workspace, session.Setup)

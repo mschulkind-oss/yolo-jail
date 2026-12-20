@@ -92,7 +92,7 @@ func FuzzSeatbeltProfileRender(f *testing.F) {
 		if len(heads) < 2 || heads[0] != "version" || heads[1] != "deny" {
 			t.Fatalf("first forms are %v, want version then (deny default)", heads[:min(2, len(heads))])
 		}
-		closing := closingDenies(absClean(hostHome))
+		closing := closingDenies(absClean(hostHome), "")
 		if !strings.HasSuffix(got, closing) {
 			t.Fatalf("profile does not end with the closing denies block")
 		}
