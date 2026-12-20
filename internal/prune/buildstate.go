@@ -2,6 +2,7 @@ package prune
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -436,5 +437,43 @@ func PruneAgedEntries(dir string, retention time.Duration, apply bool, now time.
 		}
 	}
 	sort.Strings(removed)
+	return removed
+}
+
+// hostCoalesceStampName matches exactly the stamp names packsrc writes: coalesce-<16-byte hex key>.json.
+var hostCoalesceStampName = regexp.MustCompile(`^coalesce-[0-9a-f]{32}\.json$`)
+
+// HostCoalesceStaleAfter is how old a host check-coalesce stamp must be before the sweep removes it (HLC-D5).
+const HostCoalesceStaleAfter = 24 * time.Hour
+
+// SweepHostCoalesceStamps removes coalesce stamp files under storeDir/checks older than 24 hours (HLC-D5).
+// It never touches the lock files under locks/, which a live process may hold. It returns the paths removed,
+// or that would be removed when apply is false.
+func SweepHostCoalesceStamps(storeDir string, now time.Time, apply bool) []string {
+	removed := []string{}
+	dir := filepath.Join(storeDir, "checks")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return removed
+	}
+	for _, e := range entries {
+		name := e.Name()
+		// Only the generated stamp name (packsrc's hostStampPath: coalesce-<32 hex>.json) is swept, so an
+		// unrelated file that merely shares the prefix survives.
+		if e.IsDir() || !hostCoalesceStampName.MatchString(name) {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		info, err := os.Lstat(p)
+		if err != nil || now.Sub(info.ModTime()) <= HostCoalesceStaleAfter {
+			continue
+		}
+		if apply {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+		}
+		removed = append(removed, p)
+	}
 	return removed
 }

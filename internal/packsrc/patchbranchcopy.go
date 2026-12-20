@@ -35,6 +35,7 @@ package packsrc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -143,6 +144,47 @@ func (s *Store) patchBranchFetchWith(b budget, a Addr, mode fetchMode, now time.
 
 func (s *Store) patchBranchFetchWait(b budget, a Addr, mode fetchMode, now time.Time, once fetchOnce, acrossCalls bool, waiting func(string), coalescer *CheckCoalescer) error {
 	key := patchBranchFetchKey{storeDir: s.Dir, repo: a.Repo, remoteTracking: mode.remoteTracking}
+	if !s.NoWait && s.hostCoalesce && localCheckoutRepo(a.Repo) {
+		// A local checkout's read is never reused across launches (HLC-D1): a branch moved locally is seen at once.
+		// Sharing within one command still applies below.
+		s.observeCoalesce(CoalesceBypass)
+	}
+	if !s.NoWait && s.hostCoalesce && !localCheckoutRepo(a.Repo) {
+		{
+			if err, ok := once[key]; ok {
+				return err
+			}
+			// The host lock and the mirror lock wait under the caller's budget, and the fetch runs under it too.
+			outcome, _, err := s.hostCoalescedObserved(b.ctx, a.Repo, a.Ref, mode, waiting,
+				func() int64 { return s.stampAt(a) },
+				func() (int64, bool, error) {
+					cs := *s
+					cs.Ctx = b.ctx
+					unlock, err := cs.lockMirror(a.Repo, waiting)
+					if err != nil {
+						return 0, false, err
+					}
+					defer unlock()
+					m := mode
+					m.always = true
+					step := cs.fetchStep(b, a.Repo, []Addr{a}, m, now)
+					// Observed under the mirror lock: the stamp describes this fetch's mirror state.
+					observed := s.stampAt(a)
+					return observed, step.fetched || step.probed, errors.Join(step.fetchErr, step.probeErr)
+				})
+			s.observeCoalesce(outcome)
+			if outcome == CoalesceHitTTL || outcome == CoalesceHitSingleflight {
+				if once != nil {
+					once[key] = nil
+				}
+				return nil
+			}
+			if once != nil && err != nil {
+				once[key] = err
+			}
+			return err
+		}
+	}
 	if coalescer != nil && !s.NoWait {
 		_, err := coalesceDo(coalescer, s.parentCtx(), key, func(ctx context.Context) (struct{}, error) {
 			cs := *s
@@ -164,9 +206,11 @@ func (s *Store) patchBranchFetchWait(b budget, a Addr, mode fetchMode, now time.
 	if err, ok := once[key]; ok {
 		return err
 	}
-	if v, ok := patchBranchFetches.Load(key); ok && acrossCalls && coalescer == nil {
+	// A forced or fresh-boundary check never reuses a process-local fetch (HLC-D1, LPC-D6).
+	if v, ok := patchBranchFetches.Load(key); ok && acrossCalls && coalescer == nil && !s.freshCheck {
 		f := v.(patchBranchFetched)
-		if age := now.Sub(f.at); age >= 0 && age < patchBranchFetchReuse && mirrorExists(s.mirrorPath(a.Repo)) {
+		// A failed fetch is never reused: the next call asks the remote again.
+		if age := now.Sub(f.at); f.err == nil && age >= 0 && age < patchBranchFetchReuse && mirrorExists(s.mirrorPath(a.Repo)) {
 			if once != nil {
 				once[key] = f.err
 			}
@@ -183,8 +227,8 @@ func (s *Store) patchBranchFetchWait(b budget, a Addr, mode fetchMode, now time.
 	if once != nil {
 		once[key] = step.fetchErr
 	}
-	if acrossCalls && coalescer == nil {
-		patchBranchFetches.Store(key, patchBranchFetched{at: now, err: step.fetchErr})
+	if acrossCalls && coalescer == nil && step.fetchErr == nil && !s.freshCheck {
+		patchBranchFetches.Store(key, patchBranchFetched{at: now})
 	}
 	return step.fetchErr
 }

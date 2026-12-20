@@ -42,6 +42,7 @@ func (o *Options) reapBuildStateLinks(rt string, guard prune.Guard) {
 	copiers := prune.PruneImageCopierLinks(buildDir, prune.BuildLinkRetention, true, o.Now(), guard)
 	prune.PruneAgedEntries(paths.PackSnapshotsDir(), prune.LaunchFastPathRetention, true, o.Now(), guard)
 	prune.PruneAgedEntries(paths.LaunchCacheDir(), prune.LaunchFastPathRetention, true, o.Now(), guard)
+	prune.SweepHostCoalesceStamps(paths.PacksDir(), o.Now(), true)
 
 	run := o.pruneRunFunc()
 	live := prune.LiveYoloContainers(rt, run)

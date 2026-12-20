@@ -841,6 +841,9 @@ type fetchStepResult struct {
 	probeErr error
 	// absent is the full names of the held branches the probe's remote did not list (probeBranches).
 	absent map[string]bool
+	// probed reports that the launch's probe of the remote ran (whether or not it answered): a check that
+	// reached the remote may be coalesced on the host (HLC-D1).
+	probed bool
 }
 
 // fetchStep is THE PER-MIRROR STEP'S FETCH (the design's term, forked-programs-as-packs.md
@@ -887,6 +890,7 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 		// Probe the remote with one ls-remote; only a moved branch fetches.
 		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags)
 		r.probeErr, r.absent = err, absent
+		r.probed = true
 		r.needFetch = moved
 		if err == nil && !moved && !mode.sourced && mode.throttle > 0 {
 			for _, i := range branches {

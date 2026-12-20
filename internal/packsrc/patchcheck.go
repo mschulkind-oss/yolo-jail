@@ -137,6 +137,11 @@ type CheckOptions struct {
 	// Coalescer, when non-nil, singleflights patch-branch repository fetches across concurrent
 	// checks within one launch pool run.
 	Coalescer *CheckCoalescer
+	// CoalesceObserve, when non-nil, is told the host coalescer's outcome for each upstream fetch of an
+	// ordinary launch (CoalesceHitTTL, CoalesceHitSingleflight, CoalesceMiss or CoalesceBypass).
+	CoalesceObserve func(outcome string)
+	// CoalesceLockObserve, when non-nil, is told the time an ordinary check waited for the host check lock.
+	CoalesceLockObserve func(wait time.Duration)
 }
 
 // CheckResult is what CheckPatched did.
@@ -159,6 +164,12 @@ type CheckResult struct {
 	// Err is why no check could run or be recorded: an unparseable source, or a record that
 	// could not be locked or written.
 	Err error
+}
+
+// hostCoalesceAllowed reports whether a check may reuse or write a host coalesce stamp: only an ordinary
+// launch may. An explicit act (Force) or a fresh-boundary check (FreshAfter) always probes (HLC-D1).
+func hostCoalesceAllowed(opts CheckOptions) bool {
+	return !opts.Force && opts.FreshAfter == nil
 }
 
 // CheckPatched runs the check for w, unless the throttle says it is not due and opts.Force is
@@ -251,7 +262,17 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 			if !opts.Force && recErr == nil && r.Read == in && r.Check != nil && r.Check.FetchErr == "" && r.Check.Problem == "" {
 				prevCheck = r.Check
 			}
-			found = s.findCandidates(addr, follow, w.Base, patchBranch, clone, opts.Force || opts.FreshAfter != nil, now(), waiting, once, opts.Check, opts.Coalescer, prevCheck)
+			// An ordinary launch's upstream probe and fetch consult the host coalescer (HLC-D1); an explicit
+			// act's or a fresh-boundary check's never does.
+			hs := *s
+			hs.hostCoalesce = hostCoalesceAllowed(opts)
+			hs.CoalesceObserve = opts.CoalesceObserve
+			hs.CoalesceLockObserve = opts.CoalesceLockObserve
+			hs.freshCheck = opts.Force || opts.FreshAfter != nil
+			if !hs.hostCoalesce {
+				hs.observeCoalesce(CoalesceBypass)
+			}
+			found = hs.findCandidates(addr, follow, w.Base, patchBranch, clone, opts.Force || opts.FreshAfter != nil, now(), waiting, once, opts.Check, opts.Coalescer, prevCheck)
 		}
 		if found.unchecked != "" {
 			// THE DEADLINE ENDED THE WAIT FOR THE MIRROR LOCK: nothing was fetched or listed, so the attempt's
@@ -370,6 +391,45 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	// shared by many forks (one dotfiles repository carrying every patch branch), and a check that held its
 	// lock across its own upstream's probe made every other fork's check wait behind it — past the
 	// launch's deadline, which then reported a lock another process never held.
+	// AN ORDINARY LAUNCH'S UPSTREAM CHECK consults the host coalescer BEFORE this check takes the mirror lock, so
+	// a host-lock wait never holds the mirror lock a peer's fetch needs (HLC-D1). The coalescer's fetch takes the
+	// mirror lock itself and stamps what it observed under it. Whatever it reports, the ref is classified below
+	// under the mirror lock afresh, so no classification taken outside that lock is reused.
+	var hostFetched, hostAnswered bool
+	var hostStep fetchStepResult
+	if s.hostCoalesce && !s.NoWait && !localCheckoutRepo(a.Repo) {
+		hctx := s.parentCtx()
+		if held {
+			hctx = check.Ctx
+		}
+		outcome, _, herr := s.hostCoalescedObserved(hctx, a.Repo, a.Ref, fetchMode{probeTags: true, keepTags: true}, waiting, func() int64 { return s.stampAt(a) },
+			func() (int64, bool, error) {
+				hl, lerr := lockStore.lockMirrors([]string{a.Repo}, waiting)
+				if lerr != nil {
+					return 0, false, lerr
+				}
+				defer hl()
+				hb, hcancel := s.newBudget()
+				defer hcancel()
+				if held {
+					hb = budget{ctx: check.Ctx, d: check.Limit}
+				}
+				hostStep = s.fetchStep(hb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, probeTags: true}, now)
+				hostFetched = true
+				observed := s.stampAt(a)
+				return observed, hostStep.fetched || hostStep.probed, errors.Join(hostStep.fetchErr, hostStep.probeErr)
+			})
+		s.observeCoalesce(outcome)
+		hostAnswered = outcome == CoalesceHitTTL || outcome == CoalesceHitSingleflight
+		if herr != nil && !hostFetched {
+			// The host-lock wait itself ended (cancelled, or an error with nothing run): as the mirror lock's wait.
+			if held && check.Ctx.Err() != nil {
+				found.unchecked = LockWaitTimeout{Limit: check.Limit}.Error()
+				return found
+			}
+			return lockFailed(herr)
+		}
+	}
 	unlock, err := lockStore.lockMirrors([]string{a.Repo}, waiting)
 	if err != nil {
 		if held && check.Ctx.Err() != nil {
@@ -390,7 +450,15 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		fb = budget{ctx: check.Ctx, d: check.Limit}
 	}
 
-	step := s.fetchStep(fb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, probeTags: true}, now)
+	// A check the host coalescer ran already fetched (or was answered by a peer's stamp): the step is its result,
+	// and the classification below is afresh, since its mirror state may be newer than the one it read.
+	var step fetchStepResult
+	if hostFetched || hostAnswered {
+		// A peer's stamp answers with no fetch at all: the step is empty, and the ref is classified afresh.
+		step = hostStep
+	} else {
+		step = s.fetchStep(fb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, probeTags: true}, now)
+	}
 	found.Fetched = step.fetched
 	if err := errors.Join(step.fetchErr, step.probeErr); err != nil {
 		found.FetchErr = oneLine(err)
@@ -408,7 +476,9 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	var name, tip string
 	var baseLookup []string
 	err = nil
-	unchangedMirror := !step.fetched && step.fetchErr == nil && step.probeErr == nil
+	// A classification sampled by the host coalescer's callback is stale once that callback released the mirror
+	// lock: a concurrent fetch may have moved the ref since. Such a check reclassifies under this lock (HLC-D1).
+	unchangedMirror := !step.fetched && step.fetchErr == nil && step.probeErr == nil && !hostFetched && !hostAnswered
 	if unchangedMirror && len(step.before) == 1 && step.before[0].err == nil &&
 		step.before[0].kind != refUnresolved && step.before[0].kind != refOther {
 		kind, name, tip = step.before[0].kind, step.before[0].name, step.before[0].local

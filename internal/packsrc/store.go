@@ -107,6 +107,19 @@ type Store struct {
 	// holder never waits. Its compare-and-swap of a record waits all the same (rule 1), through a
 	// copy of the store with NoWait unset.
 	NoWait bool
+	// hostCoalesce is set on the copy an ordinary CheckPatched launch runs under: its remote patch branch
+	// fetches and upstream fetches consult the host coalescer (HLC-D1). Explicit acts and fresh-boundary
+	// checks leave it unset.
+	hostCoalesce bool
+	// freshCheck is set on the copy a forced or fresh-boundary CheckPatched runs under: it never reuses a
+	// process-local patch branch fetch either (HLC-D1, CheckStart).
+	freshCheck bool
+	// CoalesceObserve, when non-nil, is told each coalescable fetch's outcome (CoalesceHitTTL,
+	// CoalesceHitSingleflight, CoalesceMiss or CoalesceBypass) for the preparation.check attribute (HLC-D5).
+	CoalesceObserve func(outcome string)
+	// CoalesceLockObserve, when non-nil, is told how long a coalescable check waited for the host lock
+	// (preparation.check_lock, HLC-D5). It is not called when no lock was taken.
+	CoalesceLockObserve func(wait time.Duration)
 	// Now overrides the clock for testing tree metadata coalescing. Nil means time.Now.
 	Now func() time.Time
 	// checkStartWaiting, when non-nil, is called once a check-start transaction finds its lock

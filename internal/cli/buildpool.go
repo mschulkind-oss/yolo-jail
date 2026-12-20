@@ -43,6 +43,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
@@ -112,6 +113,9 @@ type poolItem struct {
 	panelStarted   bool                // under pool.mu: true once build/report.begin ran
 	panelCompleted bool                // under pool.mu: true once panelItem.Complete ran
 	buildSpan      *perf.Span          // active preparation.build span, under pool.mu
+	coalesce       string              // the host coalescer's last outcome for this key's check, under pool.mu
+	coalesceLock   time.Duration       // the host check lock wait this key's check reported, under pool.mu
+	coalesceLockOK bool                // under pool.mu: true once a host check lock wait was reported
 }
 
 // newBuildPool is the pool of a launch whose stream is w, running at most maxChecks checks and
@@ -613,15 +617,63 @@ func (it *poolItem) check(fn func()) bool {
 		fn()
 		return true
 	}
+	slotSpan := it.phaseSpan("preparation.check_slot")
 	if !it.pool.checks.acquire(it.context(), it.index) {
+		slotSpan.End()
 		return false
 	}
+	slotSpan.End()
 	defer it.pool.checks.release()
 	it.setPhase("checking")
 	defer it.setPhase("")
-	defer it.phaseSpan("preparation.check").End()
+	sp := it.phaseSpan("preparation.check")
+	defer func() { sp.EndWith(perf.Attr{Key: "coalesce", Value: it.coalesceOutcome()}) }()
+	defer it.recordCoalesceLock(sp)
 	fn()
 	return true
+}
+
+// noteCoalesceLock records the time this key's check waited for the host check lock (HLC-D5).
+func (it *poolItem) noteCoalesceLock(wait time.Duration) {
+	if it == nil {
+		return
+	}
+	it.pool.mu.Lock()
+	defer it.pool.mu.Unlock()
+	it.coalesceLock, it.coalesceLockOK = wait, true
+}
+
+// recordCoalesceLock emits preparation.check_lock under the check span when a host lock wait was reported.
+func (it *poolItem) recordCoalesceLock(sp *perf.Span) {
+	if it == nil || sp == nil {
+		return
+	}
+	it.pool.mu.Lock()
+	wait, ok := it.coalesceLock, it.coalesceLockOK
+	it.pool.mu.Unlock()
+	if ok {
+		sp.RecordChild("preparation.check_lock", wait)
+	}
+}
+
+// noteCoalesce records the host coalescer's outcome for this key's check (preparation.check's coalesce
+// attribute): the last outcome the check reported, or "" when no fetch was coalescable.
+func (it *poolItem) noteCoalesce(outcome string) {
+	if it == nil {
+		return
+	}
+	it.pool.mu.Lock()
+	defer it.pool.mu.Unlock()
+	it.coalesce = outcome
+}
+
+func (it *poolItem) coalesceOutcome() string {
+	if it == nil {
+		return ""
+	}
+	it.pool.mu.Lock()
+	defer it.pool.mu.Unlock()
+	return it.coalesce
 }
 
 // phaseSpan starts the launch's span for one key's check or build once its slot is taken, noting

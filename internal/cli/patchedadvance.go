@@ -1415,7 +1415,17 @@ func (a *advance) run() advanceResult {
 				throttle = packsrc.LaunchCheckPolicy().Throttle
 			}
 			res = a.packs.CheckPatched(f.CheckWant(a.series), packsrc.CheckOptions{Force: a.o.force, Throttle: throttle, Check: deadline,
-				Coalescer:  a.o.coalescer,
+				Coalescer: a.o.coalescer,
+				CoalesceObserve: func(outcome string) {
+					if a.o.slot != nil {
+						a.o.slot.noteCoalesce(outcome)
+					}
+				},
+				CoalesceLockObserve: func(wait time.Duration) {
+					if a.o.slot != nil {
+						a.o.slot.noteCoalesceLock(wait)
+					}
+				},
 				FreshAfter: a.freshCheckBoundary(), InputIdentity: a.o.freshIdentity, StartGuard: a.o.admitGuard, Now: patchedNow,
 				Begin: func() (func(string), func()) {
 					if a.o.slot != nil {
