@@ -2,8 +2,8 @@
 title: "macos-user privilege lifecycle — passwordless startup through one run-as rule"
 status: current
 stage: CURRENT
-verified: 2026-12-03
-verified_commit: 4d5f5e32a
+verified: 2026-12-20
+verified_commit: d4170e8d1
 covers:
   - internal/macosuser/privilege.go
   - internal/macosuser/statedir.go
@@ -29,7 +29,7 @@ summary: "After one administrator setup, routine macos-user startup and exit nev
 
 # macos-user privilege lifecycle — passwordless startup through one run-as rule
 
-**Status:** Verified 2026-12-03 against `4d5f5e32a`. Built and in `main` since 2026-10-16
+**Status:** Verified 2026-12-20 against `d4170e8d1`. Built and in `main` since 2026-10-16
 (`5072b0941`, `a4ef8073b`); the setup verbs were later renamed to `yolo yolo-account create` /
 `remove` (`563a42895`) and `create` made password-free on an already-configured Mac unless
 `--recheck` is passed (`17d89faf4`). MEASURED: the 16-expectation host-owned staging fixture
@@ -40,6 +40,15 @@ developer Mac on 2026-10-19 (`executed=3 skipped=0`,
 UNMEASURED: `macos-user.yml`'s narrow-sudo step on macOS CI, and
 [the owner's Mac upgrade check](../plans/runbooks/macos-user-manual-checks.md#11-passwordless-start-and-stop-the-owners-check--new-2026-10-16-never-run),
 which needs explicit authorization before installing on a real Mac.
+
+**Graduation:** complete, and nothing about this subject is left to graduate. This page replaced
+the design `docs/design/macos-user-privilege-lifecycle.md` and its plan
+`docs/design/macos-user-privilege-lifecycle-plan.md`, both removed in `b5580648e` with every
+inbound link repointed here. The roadmap entry for it is in [the roadmap](../plans/roadmap.md),
+the repository's only roadmap; `docs/tillr/roadmap.md` does not exist. A queue item that still
+asks to graduate this subject, retire its design doc or update `docs/tillr/roadmap.md` is
+already satisfied by the tree. It needs no new edit, and creating a `docs/tillr/` roadmap would
+duplicate the one roadmap.
 
 > **In short.** One administrator setup (`yolo yolo-account create`) installs a single sudoers
 > rule that lets one enrolled host user run `/usr/bin/env` as `_yolojail` without a password,
@@ -229,7 +238,11 @@ Unknown is always a refusal, never a pass.
 - **P3 — Bind authority to OS identity.** Enrollment binds to the host account's OS identity and
   staging-root ownership, never an environment variable or session name.
 - **P4 — Publish safe files before dispatch.** Credentials never cross on argv or in logs;
-  per-launch files are sealed before guest execution.
+  per-launch files are sealed before guest execution. The account's launch argv carries only
+  non-secret launch facts, such as the workspace path as `YOLO_HOST_DIR`
+  (`LaunchArgvWithGuard`, [`macosuser.go`](../../internal/macosuser/macosuser.go)), and
+  the plan check `SandboxArgvEnvProblems` ([`envfile.go`](../../internal/macosuser/envfile.go))
+  reports any other composed variable on it; composed values cross in the session env file.
 - **P5 — Unknown lifetime retains evidence and bytes.** Failed cleanup keeps its liveness record
   and warns; dispatched guest pack trees stay retained under `JD-10`.
 
