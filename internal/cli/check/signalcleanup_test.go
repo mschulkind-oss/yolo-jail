@@ -14,6 +14,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 )
 
@@ -438,11 +439,12 @@ func runSignalCleanupChild(t *testing.T) {
 		t.Fatalf("embedded packs did not use fallback: root=%q fallback=%v", fallbackRoot, fallback)
 	}
 	recordSignalCleanupPhase(t, "process-pack.begin")
-	if _, err := packload.ProcessPackDir("signal-check"); err != nil {
+	staged, _, err := packload.ProcessPackDir(packstage.Spec{Root: t.TempDir()}, "signal-check", "", "")
+	if err != nil {
 		t.Fatalf("creating process pack tree: %v", err)
 	}
 	recordSignalCleanupPhase(t, "process-pack.ready")
-	processRoot := packload.ProcessTreeLocation()
+	processRoot := filepath.Dir(staged)
 	nixStopped := os.Getenv("CHECK_SIGNAL_NIX_STOPPED")
 	nixStarted := os.Getenv("CHECK_SIGNAL_NIX_STARTED")
 	nixExited := os.Getenv("CHECK_SIGNAL_NIX_EXITED")
@@ -543,7 +545,7 @@ func runSignalCleanupChild(t *testing.T) {
 	}
 	opts.signalCleanupProbe = func() {
 		packs := packload.Embedded()
-		_, processErr := packload.ProcessPackDir("after-signal")
+		_, _, processErr := packload.ProcessPackDir(packstage.Spec{}, "after-signal", "", "")
 		root, _ := packload.EmbeddedLocation()
 		processRoot := packload.ProcessTreeLocation()
 		result := fmt.Sprintf(`embedded=%d process-error=%t fallback=%q process=%q nix-stopped=%t`, len(packs), errors.Is(processErr, packload.ErrEmbeddedExiting), root, processRoot, fileExists(nixStopped))

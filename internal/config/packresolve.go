@@ -39,6 +39,7 @@ package config
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -86,6 +87,7 @@ type ResolvePackSpec struct {
 	// removed before ResolvePack returns (both STAGE and DECLARATION modes); ResolvePackForProcess
 	// supplies packload.ProcessPackDir when the caller keeps reading Pack.Root after return.
 	WorkingTreeDir func() (string, error)
+	ProcessStage   bool
 	// Stage, when non-nil, replaces packstage.Stage in STAGE mode so a launch can populate Dest
 	// from a cached immutable snapshot (docs/design/host-launch-coalescing.md HLC-D4). Nil stages
 	// directly. It must honor packstage.Stage's contract: Dest's contents cleared, the same Result.
@@ -234,7 +236,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		if err != nil {
 			return fail(err)
 		}
-		if spec.Dest == "" && !filtered && entry.Skills == nil {
+		if spec.Dest == "" && !spec.ProcessStage && !filtered && entry.Skills == nil {
 			// The one materialization, read in place: it is yolo's own immutable tree, leased for
 			// the process, with nothing to filter and nothing a no-escape check could find.
 			return ResolvedPack{Pack: p}, nil
@@ -261,6 +263,12 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		}
 		var wt *packsrc.WorkingTree
 		var wtTempRoot string
+		var wtCleanup func()
+		defer func() {
+			if wtCleanup != nil {
+				wtCleanup()
+			}
+		}()
 		if entry.Local != "" && addr.Kind == packsrc.KindGit && entry.Skills == nil {
 			// THE CLONE'S WORKING TREE RUNS when the launch's record says so (LPC-D14): the one reader of the
 			// record, so every notch and verb agrees.
@@ -273,6 +281,13 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 				// Callers that keep reading Pack.Root after return (ResolvePackForProcess) pass
 				// WorkingTreeDir explicitly.
 				wtDir = func() (string, error) {
+					if spec.ProcessStage {
+						dir, cleanup, err := packload.ProcessPackTemp()
+						if err == nil {
+							wtCleanup = cleanup
+						}
+						return dir, err
+					}
 					tmp, err := paths.MkdirTemp("yolo-pack-workingtree-")
 					if err != nil {
 						return "", err
@@ -374,6 +389,12 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	}
 	var err error
 	switch {
+	case spec.ProcessStage:
+		identity := ""
+		if cacheable {
+			identity = commit
+		}
+		loadFrom, out.Staged, err = packload.ProcessPackDir(stage, entry.Slug(), entry.Source+"\x00"+entry.Subdir, identity)
 	case spec.Dest != "":
 		stage.Dest = spec.Dest
 		if tail != nil {
@@ -415,6 +436,9 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if spec.ProcessStage && out.WorkingTree != nil && loadFrom != root {
+		out.WorkingTree.Root = loadFrom
 	}
 	// A USE READ (packload.LoadDirForUse): every notch and verb acts on what this resolves, so a
 	// contribution this build cannot read is skipped and named in Pack.SkewNotes rather than
@@ -503,32 +527,37 @@ func followsSymlinks(entry PackEntry) bool {
 // daemon outlives the verb whose process tree would hold the copy.
 func ResolvePackForProcess(entry PackEntry, spec ResolvePackSpec) (ResolvedPack, error) {
 	spec.Dest = ""
-	if entry.Skills != nil {
-		resolved, err := ResolvePack(entry, spec)
-		if err != nil {
-			return resolved, err
-		}
-		dir, err := packload.ProcessPackDir(entry.Slug())
-		if err != nil {
-			return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
-		}
-		if err := materializeProjectedCarrier(resolved.Pack, entry, dir); err != nil {
-			return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
-		}
-		return resolved, nil
-	}
-	if len(entry.Only) == 0 && len(entry.Exclude) == 0 {
-		if entry.Local != "" && spec.WorkingTreeDir == nil {
-			spec.WorkingTreeDir = func() (string, error) { return packload.ProcessPackDir(entry.Slug()) }
-		}
+	spec.ProcessStage = len(entry.Only) > 0 || len(entry.Exclude) > 0 || entry.Local != ""
+	if entry.Skills == nil {
 		return ResolvePack(entry, spec)
 	}
-	dir, err := packload.ProcessPackDir(entry.Slug())
+	resolved, err := ResolvePack(entry, spec)
+	if err != nil {
+		return resolved, err
+	}
+	scratch, cleanup, err := packload.ProcessPackTemp()
 	if err != nil {
 		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
 	}
-	spec.Dest = dir
-	return ResolvePack(entry, spec)
+	defer cleanup()
+	if err := materializeProjectedCarrier(resolved.Pack, entry, scratch); err != nil {
+		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
+	}
+	identity, _ := json.Marshal(struct {
+		Entry      PackEntry
+		Projection any
+	}{entry, resolved.Pack.Projection})
+	dir, _, err := packload.ProcessPackDir(packstage.Spec{Root: scratch}, entry.Slug(), string(identity), "")
+	if err != nil {
+		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
+	}
+	resolved.Pack.Root = dir
+	if _, err := os.Stat(filepath.Join(dir, packload.ScopedCarrierDir)); err == nil {
+		if err := packload.BindProjectedLocalCarrier(resolved.Pack, filepath.Join(dir, packload.ScopedCarrierDir)); err != nil {
+			return ResolvedPack{}, err
+		}
+	}
+	return resolved, nil
 }
 
 // EmbeddedPackEntry is the entry a bare `packs: ["<name>"]` lowers to, for a caller that selects an

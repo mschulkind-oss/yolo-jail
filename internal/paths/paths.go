@@ -1154,6 +1154,21 @@ func EmbeddedPacksDirUnder(home string) string {
 	return filepath.Join(GlobalStorageUnder(home), embeddedPacksLeaf)
 }
 
+// StagedPacksDir holds shared configured-pack snapshots beside EmbeddedPacksDir.
+// Never put this store under GlobalCache: jails can write that directory, while
+// host verbs execute configured packs from these snapshots.
+func StagedPacksDir() string {
+	if home() == "/" {
+		return ""
+	}
+	return StagedPacksDirUnder(home())
+}
+
+// StagedPacksDirUnder is StagedPacksDir under an explicit home.
+func StagedPacksDirUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), "staged-packs")
+}
+
 // packBinariesLeaf is the state-dir child holding the DOWNLOADED PACK BINARIES
 // (internal/packbin).
 const packBinariesLeaf = "pack-binaries"

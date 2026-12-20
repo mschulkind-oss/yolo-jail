@@ -228,10 +228,6 @@ func PruneEmbeddedPackTrees(base, current string, hashKnown, apply bool, now tim
 			continue
 		}
 		age := now.Sub(fi.ModTime())
-		if age < embeddedReapFloor {
-			r.keep(e, whyYoung, "younger than "+embeddedReapFloor.String())
-			continue
-		}
 		state, unlock, perr := packload.ProbeLease(p)
 		switch state {
 		case packload.LeaseHeld:
@@ -283,6 +279,12 @@ func PruneEmbeddedPackTrees(base, current string, hashKnown, apply bool, now tim
 		r.Removed = append(r.Removed, e)
 	}
 	return r
+}
+
+// PruneStagedPackTrees reaps every unleased configured-pack snapshot. Unlike
+// embedded trees, no hash is pinned to this build: a held lease is the live set.
+func PruneStagedPackTrees(base string, apply bool, now time.Time) EmbeddedReap {
+	return PruneEmbeddedPackTrees(base, "", true, apply, now)
 }
 
 // PruneLegacyEmbeddedTemp sweeps TMPDIR for embedded-pack trees: this build's leased
@@ -345,10 +347,6 @@ func PruneLegacyEmbeddedTemp(dirs []string, procs []ProcStart, procsKnown, apply
 			age := now.Sub(mtime)
 			var unlock func()
 			if fallback {
-				if age < embeddedReapFloor {
-					r.keep(e, whyYoung, "younger than "+embeddedReapFloor.String())
-					continue
-				}
 				var state packload.LeaseState
 				var perr error
 				state, unlock, perr = packload.ProbeLease(p)

@@ -224,6 +224,8 @@ type Options struct {
 	// from paths on its own, so a caller that points prune at a temp storage root cannot
 	// have this one sweep reach the real home. "" skips the section.
 	EmbeddedPacksDir func() string
+	// StagedPacksDir holds shared configured-pack snapshots; nil derives from GlobalStorage.
+	StagedPacksDir func() string
 	// EmbeddedHash names this build's tree: the one tree the sweep never deletes. nil =>
 	// packload.EmbeddedHash. false keeps every tree.
 	EmbeddedHash func() (string, bool)
@@ -384,6 +386,10 @@ func fillDefaults(o *Options) {
 	if o.EmbeddedPacksDir == nil {
 		storage := o.GlobalStorage
 		o.EmbeddedPacksDir = func() string { return joinPath(storage(), embeddedPacksLeaf) }
+	}
+	if o.StagedPacksDir == nil {
+		storage := o.GlobalStorage
+		o.StagedPacksDir = func() string { return joinPath(storage(), "staged-packs") }
 	}
 	if o.SharedArtifactsDir == nil {
 		storage := o.GlobalStorage
@@ -1128,6 +1134,16 @@ func Run(opts Options) int {
 		}
 		embeddedTreeBytes, embeddedTreeCount = trees.Bytes, trees.RemovedCount()
 		ledger.add("embedded_pack_trees", "embedded pack trees", embeddedTreeBytes)
+
+		p.line("")
+		p.line("[bold]Staged pack trees[/bold]  [dim](state dir: staged-packs/, shared configured packs)[/dim]")
+		staged := PruneStagedPackTrees(opts.StagedPacksDir(), apply, opts.Now())
+		if renderEmbeddedReap(p, apply, staged, "tree(s)") {
+			decline()
+		}
+		embeddedTreeBytes += staged.Bytes
+		embeddedTreeCount += staged.RemovedCount()
+		ledger.add("staged_pack_trees", "staged pack trees", staged.Bytes)
 
 		p.line("")
 		dirs := opts.TempDirs()

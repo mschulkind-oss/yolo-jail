@@ -14,6 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -97,7 +98,7 @@ func TestPreparationScopedFilteredSnapshotsRetireOnlyOwnedCopies(t *testing.T) {
 	}
 	writeFile(t, manifest, strings.Replace(string(b), `"name":"treepool"`, `"name":"treepool","exclude":["unused"]`, 1))
 	records := []preparationRecord{{Key: poolKeyA, Runtime: "podman", Platform: patchedTestPlatform}}
-	unrelated, err := packload.ProcessPackDir("unrelated-reader")
+	unrelated, _, err := packload.ProcessPackDir(packstage.Spec{Root: t.TempDir()}, "unrelated-reader", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +180,7 @@ func TestPreparationScopedWorkingTreeSnapshotsRetireOwnedCopies(t *testing.T) {
 		LocalDirty: true,
 	}
 
-	unrelated, err := packload.ProcessPackDir("unrelated-wt-reader")
+	unrelated, _, err := packload.ProcessPackDir(packstage.Spec{Root: t.TempDir()}, "unrelated-wt-reader", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

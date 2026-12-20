@@ -1,135 +1,282 @@
 package packload
 
-// processtree.go is the PROCESS PACK TREE (a term coined here, 2026-09-28): one leased
-// directory per process that holds the configured packs a verb STAGED for its own lifetime,
-// the host notch's counterpart of the tree a launch stages for its jail.
-//
-// It exists because the host notch used to read a configured pack's files IN PLACE — the
-// user's directory, the pack store's checkout — while every launch reads the copy
-// packstage.Stage left. So an entry's `exclude` removed a skill from every jail and still
-// delivered it to the real home, and a local pack's escaping symlink was refused by the launch
-// and rendered by `yolo host apply` (docs/plans/notch-convergence.md rows B3 and B6). Staging at
-// the host needs somewhere a Pack.Root can keep naming for as long as the verb reads it, with no
-// owner to hand a cleanup func to — exactly the embedded tree's problem, so it takes the
-// embedded tree's answer. Only a FILTERED entry is staged here (config.ResolvePackForProcess): an
-// unfiltered one is read in place, since its copy would hold the same files and would die with a
-// process that a host-scope daemon spawned from it outlives.
-//
-//   - It is released with the embedded packs (ReleaseEmbedded), at the exits that already
-//     release those — cli.Main's defer, `yolo host`'s exec, every ttyproxy signal arm — so
-//     nothing new has to remember to call anything.
-//   - It carries a lease (embeddedlease.go) and the embedded FALLBACK tree's name prefix, so a
-//     tree whose owner was SIGKILLed is reaped by the next fallback's sweep or by `yolo prune`,
-//     under the same liveness rule, without either learning a second name. The prefix names
-//     "a per-process leased pack tree", which the fallback tree also is.
-//   - A go-test binary under cmd/go makes it inside $WORK, as it makes its embedded tree, so
-//     the unit suite neither leaks into TMPDIR nor depends on a test's TMPDIR outliving it.
-//
-// Nothing is created until the first caller asks, so `yolo --version` still writes nothing.
+// Configured pack snapshots live beside embedded-packs, never in the jail-writable
+// cache or tmpfs. Readers share immutable hash directories and hold one lease per hash
+// until ReleaseEmbedded. A local source is fingerprinted again on each resolution.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"time"
+	"slices"
+	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-var (
-	// processTreeRoot is this process's tree, "" before the first ProcessPackDir call or after a
-	// release. Guarded by embeddedMu, because ReleaseEmbedded releases both.
-	processTreeRoot  string
-	processTreeLease *os.File
-	// processTreeSeq numbers the directories handed out, so two stagings of one pack in one
-	// process never share a directory: a caller may hold the first Pack while staging the second.
-	processTreeSeq int
-)
+const stagedPackFormat = "yolo-staged-packs/v1"
 
-// ProcessPackDir returns a NEW, EMPTY directory whose base name is name, inside this process's
-// pack tree, for a caller that stages a pack and must keep reading the staged copy until the
-// process exits. Every call returns a different directory. The base name is the caller's so
-// that packload.Pack.StagedSlug, which is the staged directory's base name, reads the same at
-// the host as in a launch's tree.
-//
-// The tree is deleted by ReleaseEmbedded; a Pack loaded from a directory handed out here must
-// not be read after it.
-func ProcessPackDir(name string) (string, error) {
+var processPackLeases = map[string]*os.File{}
+
+// StagedPacksDir is the disk-backed shared store. Tests under cmd/go use $WORK;
+// standalone test binaries use the existing private test base, never real HOME.
+func StagedPacksDir() string {
+	if dir, test := testBinaryCacheDir(); test {
+		if dir != "" {
+			return filepath.Join(filepath.Dir(dir), "staged-packs")
+		}
+		return filepath.Join(testSharedCacheBase(), "staged-packs")
+	}
+	return paths.StagedPacksDir()
+}
+
+func stagedPackBase() (string, error) {
+	base := StagedPacksDir()
+	if base == "" {
+		return "", errors.New("staged packs: no home directory; set HOME before running yolo host")
+	}
+	_, test := testBinaryCacheDir()
+	work, _ := testBinaryCacheDir()
+	strict := test && work != ""
+	if test && !strict {
+		shared := testSharedCacheBase()
+		if err := os.MkdirAll(shared, 0700); err != nil {
+			return "", err
+		}
+		if !privateToEuid(shared) {
+			return "", fmt.Errorf("staged packs: unsafe test store %s", shared)
+		}
+	}
+	return ensureEmbeddedBase(base, strict)
+}
+
+// ProcessPackTemp allocates short-lived disk-backed scratch for a local-clone snapshot
+// or projected carrier whose content is not known until generated. The caller must
+// defer cleanup; only the completed content is published by ProcessPackDir.
+func ProcessPackTemp() (string, func(), error) {
 	embeddedMu.Lock()
 	defer embeddedMu.Unlock()
 	if embeddedExiting {
-		return "", ErrEmbeddedExiting
+		return "", nil, ErrEmbeddedExiting
 	}
-	if processTreeRoot != "" {
-		if _, err := os.Stat(processTreeRoot); err != nil {
-			// Gone underneath us (a test's TMPDIR cleaned up, a manual rm): start a new tree
-			// rather than hand out a directory under a root nothing leases.
-			releaseProcessTreeLocked()
-		}
-	}
-	if processTreeRoot == "" {
-		if err := createProcessTreeLocked(); err != nil {
-			return "", err
-		}
-	}
-	processTreeSeq++
-	dir := filepath.Join(processTreeRoot, strconv.Itoa(processTreeSeq), name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	return dir, nil
-}
-
-// ProcessTreeLocation reports this process's pack tree, "" before the first ProcessPackDir call
-// or after a release. For the pins that the tree is released and leased.
-func ProcessTreeLocation() string {
-	embeddedMu.Lock()
-	defer embeddedMu.Unlock()
-	return processTreeRoot
-}
-
-// createProcessTreeLocked makes and leases the tree. Caller holds embeddedMu.
-func createProcessTreeLocked() error {
-	var parent string
-	if dir, isTest := testBinaryCacheDir(); isTest && dir != "" {
-		// Beside the embedded base inside cmd/go's $WORK: that directory's parent is the
-		// test binary's own b<N> dir, which exists for as long as the binary runs.
-		parent = filepath.Dir(dir)
-	} else {
-		var err error
-		parent, err = paths.TempRoot()
-		if err != nil {
-			return err
-		}
-		sweepAllFallbackDirs(time.Now())
-	}
-	dir, err := os.MkdirTemp(parent, EmbeddedFallbackPrefix)
+	base, err := stagedPackBase()
 	if err != nil {
-		return err
+		return "", nil, err
 	}
-	// Resolved where it is minted (AGENTS.md's darwin PATH-RESOLUTION class): on macOS TMPDIR
-	// is under /var, a symlink to /private/var, and a Pack.Root compared against a resolved
-	// path must already be resolved.
-	if resolved, rerr := filepath.EvalSymlinks(dir); rerr == nil {
-		dir = resolved
+	dir, err := os.MkdirTemp(base, ".tmp-snapshot-")
+	if err != nil {
+		return "", nil, err
 	}
 	lease, err := createLease(filepath.Join(dir, EmbeddedLeaseName))
 	if err != nil {
 		_ = os.RemoveAll(dir)
-		return errors.Join(errors.New("process pack tree: lease"), err)
+		return "", nil, err
 	}
-	processTreeRoot, processTreeLease, processTreeSeq = dir, lease, 0
-	return nil
+	return filepath.Join(dir, "snapshot"), func() {
+		_ = os.RemoveAll(dir)
+		if lease != nil {
+			_ = lease.Close()
+		}
+	}, nil
 }
 
-// releaseProcessTreeLocked deletes the tree and closes its lease. Caller holds embeddedMu.
+// ProcessPackDir stages spec once per (format, source identity/content, filters, slug).
+// immutableID is a resolved commit/tree identity, empty for mutable local sources.
+// The returned directory is read-only and must never be used as a Stage destination.
+func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (string, *packstage.Result, error) {
+	embeddedMu.Lock()
+	defer embeddedMu.Unlock()
+	if embeddedExiting {
+		return "", nil, ErrEmbeddedExiting
+	}
+	if slug == "" || slug == "." || slug == ".." || strings.ContainsAny(slug, `/\`) {
+		return "", nil, fmt.Errorf("invalid staged pack slug %q", slug)
+	}
+	result, err := packstage.Check(spec)
+	if err != nil {
+		return "", nil, err
+	}
+	content, err := selectedContentHash(spec.Root, result.Staged)
+	if err != nil {
+		return "", nil, err
+	}
+	root, err := filepath.Abs(spec.Root)
+	if err != nil {
+		return "", nil, err
+	}
+	if sourceID != "" {
+		root = sourceID
+	}
+	fingerprint := immutableID
+	if fingerprint == "" {
+		fingerprint = content
+	}
+	keyInput, _ := json.Marshal(struct {
+		Format, Root, Identity, Slug string
+		Only, Exclude                []string
+		Follow                       bool
+	}{stagedPackFormat, root, fingerprint, slug, spec.Only, spec.Exclude, spec.FollowSymlinks})
+	h := sha256.Sum256(keyInput)
+	sum := hex.EncodeToString(h[:16])
+	base, err := stagedPackBase()
+	if err != nil {
+		return "", nil, err
+	}
+	final := filepath.Join(base, sum)
+	dest := filepath.Join(final, slug)
+	verify := func() error {
+		fi, err := os.Lstat(final)
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() || !ownedByEuid(fi) {
+			return fmt.Errorf("staged packs: unsafe tree %s; run yolo prune", final)
+		}
+		checked, err := packstage.Check(packstage.Spec{Root: dest})
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(checked.Staged, result.Staged) {
+			return fmt.Errorf("staged packs: changed file set at %s; run yolo prune", final)
+		}
+		got, err := selectedContentHash(dest, checked.Staged)
+		if err != nil {
+			return err
+		}
+		if got != content {
+			return fmt.Errorf("staged packs: content changed at %s; run yolo prune", final)
+		}
+		return nil
+	}
+	// A held lease memoizes the adoption, not the mutable source fingerprint above.
+	if _, ok := processPackLeases[final]; ok {
+		if _, err := os.Stat(dest); err == nil {
+			return dest, result, nil
+		}
+		if lease := processPackLeases[final]; lease != nil {
+			_ = lease.Close()
+		}
+		delete(processPackLeases, final)
+	}
+	for range embeddedAdoptTries {
+		lease, err := holdLease(filepath.Join(final, EmbeddedLeaseName))
+		if err == nil {
+			if lease != nil {
+				held, herr := lease.Stat()
+				cur, cerr := os.Stat(filepath.Join(final, EmbeddedLeaseName))
+				if herr != nil || cerr != nil || !os.SameFile(held, cur) {
+					_ = lease.Close()
+					continue
+				}
+			}
+			if err := verify(); err != nil {
+				if lease != nil {
+					_ = lease.Close()
+				}
+				return "", nil, err
+			}
+			processPackLeases[final] = lease
+			return dest, result, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", nil, err
+		}
+		tmp, err := os.MkdirTemp(base, ".tmp-"+sum+"-")
+		if err != nil {
+			return "", nil, err
+		}
+		lease, err = createLease(filepath.Join(tmp, EmbeddedLeaseName))
+		abandon := func() {
+			_ = os.RemoveAll(tmp)
+			if lease != nil {
+				_ = lease.Close()
+			}
+		}
+		if err != nil {
+			abandon()
+			return "", nil, err
+		}
+		copySpec := spec
+		copySpec.Dest = filepath.Join(tmp, slug)
+		_, err = packstage.Stage(copySpec)
+		if err == nil {
+			var got string
+			got, err = selectedContentHash(copySpec.Dest, result.Staged)
+			if err == nil && got != content {
+				err = errors.New("pack source changed during staging; rerun yolo host after edits finish")
+			}
+		}
+		if err == nil {
+			err = sealEmbeddedTree(tmp)
+		}
+		if err != nil {
+			abandon()
+			return "", nil, err
+		}
+		if err = os.Rename(tmp, final); err != nil {
+			lost := renameLost(err, final)
+			abandon()
+			if lost {
+				continue
+			}
+			return "", nil, err
+		}
+		processPackLeases[final] = lease
+		return dest, result, nil
+	}
+	return "", nil, errors.New("staged packs changed repeatedly; rerun yolo host")
+}
+
+// selectedContentHash follows only paths already accepted by packstage.Check, including
+// local symlink targets. Exec bits affect delivery; other source permission bits do not.
+func selectedContentHash(root string, files []string) (string, error) {
+	h := sha256.New()
+	for _, rel := range files {
+		f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return "", err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			_ = f.Close()
+			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			_ = f.Close()
+			return "", fmt.Errorf("pack file %s is not regular", rel)
+		}
+		writeFrame(h, []byte(rel))
+		writeFrame(h, []byte(fmt.Sprintf("%d/%t", info.Size(), info.Mode().Perm()&0111 != 0)))
+		_, err = io.Copy(h, f)
+		_ = f.Close()
+		if err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// ProcessTreeLocation reports the store while this process holds staged-pack leases.
+func ProcessTreeLocation() string {
+	embeddedMu.Lock()
+	defer embeddedMu.Unlock()
+	for final := range processPackLeases {
+		return filepath.Dir(final)
+	}
+	return ""
+}
+
 func releaseProcessTreeLocked() {
-	if processTreeRoot != "" {
-		_ = os.RemoveAll(processTreeRoot)
+	for final, lease := range processPackLeases {
+		if lease != nil {
+			_ = lease.Close()
+		}
+		delete(processPackLeases, final)
 	}
-	if processTreeLease != nil {
-		_ = processTreeLease.Close()
-	}
-	processTreeRoot, processTreeLease, processTreeSeq = "", nil, 0
 }

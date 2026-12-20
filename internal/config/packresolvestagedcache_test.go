@@ -39,10 +39,12 @@ func TestResolvePackForProcessSharesFilteredContentWithoutTempEntries(t *testing
 	if got := resolve(); got != first {
 		t.Fatalf("second reader did not share: %s != %s", got, first)
 	}
-	dirs, err := os.ReadDir(filepath.Dir(filepath.Dir(first)))
-	if err != nil || len(dirs) != 1 {
-		t.Fatalf("store inventory: %v, %v", dirs, err)
+	hashDir := filepath.Dir(first)
+	dirs, err := os.ReadDir(hashDir)
+	if err != nil || len(dirs) != 2 {
+		t.Fatalf("hash inventory: %v, %v", dirs, err)
 	}
+	// Other tests may hold other keys in $WORK; our key has exactly one slug and lease.
 	if got, err := os.ReadDir(tmp); err != nil || len(got) != 0 {
 		t.Fatalf("TMPDIR writes: %v, %v", got, err)
 	}

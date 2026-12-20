@@ -70,11 +70,8 @@ import (
 // only review can pin that it was bumped.
 const EmbeddedTreeFormat = "yolo-embedded-packs/v2"
 
-// Age floors. Every non-current entry a reaper considers must be at least embeddedReapFloor
-// old — a fallback tree is created and leased within microseconds, but a populate's .tmp-
-// dir is written for milliseconds before its lease exists on some paths, and the floor makes
-// "just created" never look like "abandoned". An entry with NO lease at all is reaped only
-// past embeddedUnleasedFloor, since its owner cannot vouch for it either way.
+// LeaseFree entries are reaped immediately: an exclusive lock proves there are no
+// readers. Only entries with no lease need an age floor, to protect in-flight creation.
 const (
 	embeddedReapFloor     = 10 * time.Minute
 	embeddedUnleasedFloor = time.Hour
@@ -909,9 +906,6 @@ func sweepLeasedDirs(dir string, now time.Time, match func(name string) bool) {
 			continue
 		}
 		age := now.Sub(fi.ModTime())
-		if age < embeddedReapFloor {
-			continue
-		}
 		state, unlock, _ := ProbeLease(p)
 		switch {
 		case state == LeaseFree:

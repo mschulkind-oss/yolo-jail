@@ -199,11 +199,7 @@ func packBuild(args []string, out, errw io.Writer, color bool) int {
 // a digest of the pack read in place would key a build no launch ever looks up — and the no-build
 // copy would read the in-place tree, through any link it holds.
 func resolveStagedPack(e config.PackEntry) (*packload.Pack, error) {
-	dir, err := packload.ProcessPackDir(e.Slug())
-	if err != nil {
-		return nil, err
-	}
-	res, err := config.ResolvePack(e, config.ResolvePackSpec{Dest: dir})
+	res, err := config.ResolvePack(e, config.ResolvePackSpec{ProcessStage: true})
 	if err != nil {
 		if errors.Is(err, packsrc.ErrNotFetched) && !e.IsLocal() && !e.Embedded() {
 			return nil, storeMissError{err}

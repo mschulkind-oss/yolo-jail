@@ -121,8 +121,8 @@ func TestTheSharedTestBaseReapsAbandonedOtherBuildTrees(t *testing.T) {
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Errorf("an abandoned other build's tree survived a load from the shared test base (stat %v)", err)
 	}
-	if _, err := os.Stat(young); err != nil {
-		t.Errorf("a tree inside the age floor was reaped: %v", err)
+	if _, err := os.Stat(young); !os.IsNotExist(err) {
+		t.Errorf("a free young tree survived: %v", err)
 	}
 }
 
@@ -167,8 +167,8 @@ func TestTheSharedTestBaseReapsDeadFallbackTreesInTMPDIR(t *testing.T) {
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Errorf("an abandoned fallback tree survived a load from the shared test base (stat %v)", err)
 	}
-	if _, err := os.Stat(young); err != nil {
-		t.Errorf("a fallback tree inside the age floor was reaped: %v", err)
+	if _, err := os.Stat(young); !os.IsNotExist(err) {
+		t.Errorf("a free young fallback survived: %v", err)
 	}
 }
 

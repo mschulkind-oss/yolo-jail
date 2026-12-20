@@ -112,12 +112,11 @@ func TestEmbeddedPackTreesLeaseRule(t *testing.T) {
 				t.Fatalf("declined: %s", r.Declined)
 			}
 
-			reaped := []string{free, tmpFree, tmpUnleasedOld, bad}
+			reaped := []string{free, young, tmpFree, tmpUnleasedOld, bad}
 			kept := map[string]string{
 				cur:              whyCurrent,
 				held:             whyHeld,
 				noLease:          whyNoLease,
-				young:            whyYoung,
 				unknown:          whyCouldNotAsk,
 				tmpHeld:          whyHeld,
 				tmpUnleasedYoung: whyYoung,
@@ -334,7 +333,7 @@ func TestLegacyEmbeddedTempRules(t *testing.T) {
 	check(r, bFree, false) // the day-old daemon started before it too: pinned
 	check(r, cFree, true)
 	check(r, cHeld, false)
-	check(r, cYoung, false)
+	check(r, cYoung, true)
 	for _, p := range ignored {
 		if _, removed := whyOf(r, filepath.Base(p)); removed {
 			t.Errorf("%s matched a pattern it must not", filepath.Base(p))
@@ -385,7 +384,7 @@ func TestLegacyEmbeddedTempRules(t *testing.T) {
 			t.Errorf("%s deleted with the process table unknown", p)
 		}
 	}
-	if exists(cFree) || !exists(cHeld) || !exists(cYoung) {
+	if exists(cFree) || !exists(cHeld) || exists(cYoung) {
 		t.Errorf("fallback lease rule under apply: free gone=%v held kept=%v young kept=%v",
 			!exists(cFree), exists(cHeld), exists(cYoung))
 	}

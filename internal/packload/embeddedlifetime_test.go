@@ -30,6 +30,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs
+	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 )
 
 // isolated points the cache base and TMPDIR at fresh dirs nothing else in this binary
@@ -132,10 +133,15 @@ func TestReleaseEmbeddedForExitStopsReacquisition(t *testing.T) {
 		if !fallback || fallbackRoot == "" {
 			t.Fatalf("expected fallback tree before terminal release, got %q fallback=%v", fallbackRoot, fallback)
 		}
-		if _, err := packload.ProcessPackDir("before-exit"); err != nil {
-			t.Fatalf("create process pack tree: %v", err)
+		source := filepath.Join(tmp, "source")
+		if err := os.Mkdir(source, 0755); err != nil {
+			t.Fatal(err)
 		}
-		processRoot := packload.ProcessTreeLocation()
+		staged, _, err := packload.ProcessPackDir(packstage.Spec{Root: source}, "before-exit", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		processRoot := filepath.Dir(staged)
 		if processRoot == "" || processRoot == fallbackRoot {
 			t.Fatalf("expected distinct process tree before terminal release, got %q", processRoot)
 		}
@@ -157,7 +163,7 @@ func TestReleaseEmbeddedForExitStopsReacquisition(t *testing.T) {
 			if root == fallbackRoot && !withinTMP {
 				t.Fatalf("fallback root %q is outside canonical fixture TMPDIR %q", physicalRoot, tmp)
 			}
-			if withinTMP {
+			if withinTMP && root == fallbackRoot {
 				ownedRoots = append(ownedRoots, physicalRoot)
 			}
 			lease, unlock, leaseErr := packload.ProbeLease(root)
@@ -191,7 +197,7 @@ func TestReleaseEmbeddedForExitStopsReacquisition(t *testing.T) {
 				<-start
 				for n := 0; n < 20; n++ {
 					_ = packload.Embedded()
-					if _, err := packload.ProcessPackDir("concurrent"); err != nil && !errors.Is(err, packload.ErrEmbeddedExiting) {
+					if _, _, err := packload.ProcessPackDir(packstage.Spec{Root: source}, "concurrent", "", ""); err != nil && !errors.Is(err, packload.ErrEmbeddedExiting) {
 						failures <- err
 						return
 					}
@@ -209,14 +215,20 @@ func TestReleaseEmbeddedForExitStopsReacquisition(t *testing.T) {
 			_, err := os.Lstat(tree)
 			absent := os.IsNotExist(err)
 			t.Logf("after-release root=%q lstat-error=%v absent=%t", tree, err, absent)
-			if !absent {
-				t.Fatalf("terminal release left pre-existing tree %q (%v)", tree, err)
+			if tree == processRoot {
+				state, unlock, err := packload.ProbeLease(tree)
+				unlock()
+				if state != packload.LeaseFree {
+					t.Fatalf("terminal release retained staged hold: %s, %v", state, err)
+				}
+			} else if !absent {
+				t.Fatalf("terminal release left pre-existing fallback %q (%v)", tree, err)
 			}
 		}
 		if packs := packload.Embedded(); len(packs) != 0 {
 			t.Fatalf("terminal release allowed embedded-pack reacquisition: %d pack(s)", len(packs))
 		}
-		if _, err := packload.ProcessPackDir("after-exit"); !errors.Is(err, packload.ErrEmbeddedExiting) {
+		if _, _, err := packload.ProcessPackDir(packstage.Spec{Root: source}, "after-exit", "", ""); !errors.Is(err, packload.ErrEmbeddedExiting) {
 			t.Fatalf("terminal process-pack allocation error = %v, want ErrEmbeddedExiting", err)
 		}
 		if root, _ := packload.EmbeddedLocation(); root != "" {
@@ -359,8 +371,8 @@ func TestReleaseEmbeddedForExitStopsReacquisitionFromExternalBinary(t *testing.T
 	if strings.Count(trace, "lease=held") != 2 || strings.Count(trace, "within-fixture-TMPDIR=true") != 2 {
 		t.Fatalf("external-binary lifecycle did not observe both held roots inside its physical TMPDIR (binary=%q):\n%s", externalBinary, trace)
 	}
-	if strings.Count(trace, "absent=true") != 2 || !strings.Contains(trace, "inventory=[] (empty)") {
-		t.Fatalf("external-binary lifecycle did not remove both roots and leave an empty TMPDIR (binary=%q):\n%s", externalBinary, trace)
+	if strings.Count(trace, "absent=true") != 1 || strings.Count(trace, "absent=false") != 1 || !strings.Contains(trace, "inventory=[] (empty)") {
+		t.Fatalf("external-binary lifecycle did not remove the fallback and preserve the shared snapshot (binary=%q):\n%s", externalBinary, trace)
 	}
 	t.Logf("external-binary=%q mode=%v cwd=%q lifecycle-TMPDIR=%q; public lifecycle child trace:\n%s", externalBinary, externalInfo.Mode().Perm(), cwd, lifecycleTMP, trace)
 }

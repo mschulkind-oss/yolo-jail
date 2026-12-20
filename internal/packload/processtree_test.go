@@ -1,79 +1,82 @@
 package packload
 
-// processtree_test.go pins the process pack tree (processtree.go): the directory a host verb
-// stages its configured packs into for its own lifetime.
-
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 )
 
-// EVERY CALL IS A NEW DIRECTORY NAMED AS ASKED, inside ONE leased tree that ReleaseEmbedded
-// deletes. The name is load-bearing (Pack.StagedSlug is the staged dir's base name), the lease is
-// what lets a reaper tell a live tree from a dead one, and the release is the only thing that
-// deletes it on the exits that already release the embedded packs.
-func TestProcessPackDirIsLeasedAndGoesWithTheEmbeddedRelease(t *testing.T) {
+func TestProcessPackDirSharesLeasesAndSurvivesRelease(t *testing.T) {
 	ReleaseEmbedded()
 	t.Cleanup(ReleaseEmbedded)
-
-	a, err := ProcessPackDir("mine")
+	source := t.TempDir()
+	if err := os.WriteFile(filepath.Join(source, "file"), []byte("data"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	spec := packstage.Spec{Root: source}
+	a, _, err := ProcessPackDir(spec, "mine", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := ProcessPackDir("mine")
+	b, _, err := ProcessPackDir(spec, "mine", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a == b || filepath.Base(a) != "mine" || filepath.Base(b) != "mine" {
-		t.Fatalf("ProcessPackDir = %s and %s, want two distinct dirs named mine", a, b)
+	if a != b || filepath.Base(a) != "mine" {
+		t.Fatalf("snapshot paths: %s, %s", a, b)
 	}
-	root := ProcessTreeLocation()
-	if root == "" || filepath.Dir(filepath.Dir(a)) != root {
-		t.Fatalf("%s is not inside the process tree %q", a, root)
+	root := filepath.Dir(a)
+	state, unlock, err := ProbeLease(root)
+	unlock()
+	if state != LeaseHeld {
+		t.Fatalf("lease: %s, %v", state, err)
 	}
-	if state, unlock, err := ProbeLease(root); state != LeaseHeld {
-		unlock()
-		t.Fatalf("the process tree's lease is %v (%v), want held while the process runs", state, err)
+	// Two independently opened readers share a tree, not just the memoized fd.
+	second, err := holdLease(filepath.Join(root, EmbeddedLeaseName))
+	if err != nil {
+		t.Fatal(err)
 	}
-
+	defer second.Close()
 	ReleaseEmbedded()
-	if _, err := os.Stat(root); !os.IsNotExist(err) {
-		t.Errorf("ReleaseEmbedded left the process tree %s behind (%v)", root, err)
+	state, unlock, err = ProbeLease(root)
+	unlock()
+	if state != LeaseHeld {
+		t.Fatalf("second reader lost its hold: %s, %v", state, err)
+	}
+	_ = second.Close()
+	state, unlock, err = ProbeLease(root)
+	unlock()
+	if state != LeaseFree {
+		t.Fatalf("release did not close staged lease: %s, %v", state, err)
 	}
 	if ProcessTreeLocation() != "" {
-		t.Error("a released process tree is still reported")
+		t.Fatal("released store still reported")
 	}
-	// Released, not poisoned: the next caller gets a fresh tree.
-	c, err := ProcessPackDir("mine")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if filepath.Dir(filepath.Dir(c)) == root {
-		t.Errorf("a released tree was reused for %s", c)
+	c, _, err := ProcessPackDir(spec, "mine", "", "")
+	if err != nil || c != a {
+		t.Fatalf("readopt: %s, %v", c, err)
 	}
 }
 
-// A TREE DELETED UNDERNEATH THE PROCESS IS REPLACED, not handed out as a parent nothing leases —
-// a test's TMPDIR cleanup or a manual rm must not make the next staging fail.
 func TestProcessPackDirReplacesATreeDeletedUnderneathIt(t *testing.T) {
 	ReleaseEmbedded()
 	t.Cleanup(ReleaseEmbedded)
-	if _, err := ProcessPackDir("x"); err != nil {
-		t.Fatal(err)
-	}
-	gone := ProcessTreeLocation()
-	if err := os.RemoveAll(gone); err != nil {
-		t.Fatal(err)
-	}
-	d, err := ProcessPackDir("x")
+	source := t.TempDir()
+	spec := packstage.Spec{Root: source}
+	a, _, err := ProcessPackDir(spec, "x", "", "")
 	if err != nil {
-		t.Fatalf("staging after the tree vanished: %v", err)
+		t.Fatal(err)
 	}
-	if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
-		t.Fatalf("%s: %v", d, err)
+	if err := os.RemoveAll(filepath.Dir(a)); err != nil {
+		t.Fatal(err)
 	}
-	if ProcessTreeLocation() == gone {
-		t.Error("the vanished tree was not replaced")
+	b, _, err := ProcessPackDir(spec, "x", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(b); err != nil || !fi.IsDir() {
+		t.Fatalf("replacement: %v", err)
 	}
 }

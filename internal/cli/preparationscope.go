@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -14,13 +12,13 @@ import (
 // preparationScopedResolver owns both its filtered and working-tree snapshots, not the leased
 // process tree. The caller releases after all readers of the returned declarations have finished.
 func preparationScopedResolver(ctx context.Context) (func(config.PackEntry) (*packload.Pack, error), func()) {
-	var owned []string
+	var owned []func()
 	alloc := func(slug string) (string, error) {
-		dir, err := packload.ProcessPackDir(slug)
+		dir, cleanup, err := packload.ProcessPackTemp()
 		if err != nil {
 			return "", err
 		}
-		owned = append(owned, filepath.Dir(dir))
+		owned = append(owned, cleanup)
 		return dir, nil
 	}
 	resolve := func(e config.PackEntry) (*packload.Pack, error) {
@@ -47,8 +45,8 @@ func preparationScopedResolver(ctx context.Context) (func(config.PackEntry) (*pa
 		return resolvedOrProblems(e, res)
 	}
 	return resolve, func() {
-		for _, dir := range owned {
-			_ = os.RemoveAll(dir)
+		for _, cleanup := range owned {
+			cleanup()
 		}
 		owned = nil
 	}

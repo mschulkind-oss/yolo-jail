@@ -80,11 +80,6 @@ func PruneTempRoot(dir string, apply bool, now time.Time) EmbeddedReap {
 					r.keep(e, whyCouldNotAsk, errText(perr))
 					continue
 				case packload.LeaseFree:
-					if age < embeddedReapFloor {
-						unlock()
-						r.keep(e, whyYoung, "")
-						continue
-					}
 					e.Bytes = entrySize(p)
 					r.Bytes += e.Bytes
 					if apply {

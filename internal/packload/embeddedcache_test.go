@@ -320,8 +320,8 @@ func TestUntrustedTreeIsQuarantinedAndRepopulated(t *testing.T) {
 					bad++
 				}
 			}
-			if bad != 1 {
-				t.Errorf("base holds %v, want the damaged tree quarantined once as .bad-", names(t, base))
+			if (name == "the lease removed" && bad != 1) || (name != "the lease removed" && bad != 0) {
+				t.Errorf("base holds %v, want unleased quarantine kept, free quarantine immediately reaped", names(t, base))
 			}
 		})
 	}
@@ -442,12 +442,12 @@ func TestDeadFallbackSiblingsAreSwept(t *testing.T) {
 	if len(Embedded()) != 2 {
 		t.Fatalf("fallback load failed: %v", EmbeddedProblems())
 	}
-	for _, p := range []string{dead, deadUnleased} {
+	for _, p := range []string{dead, deadUnleased, young} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("%s survived the sweep (stat %v)", filepath.Base(p), err)
 		}
 	}
-	for _, p := range []string{live, young, unleasedYoung, legacy} {
+	for _, p := range []string{live, unleasedYoung, legacy} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s was reaped: %v", filepath.Base(p), err)
 		}
@@ -699,12 +699,12 @@ func TestDeadCacheLeftoversAreSwept(t *testing.T) {
 	if len(Embedded()) != 2 {
 		t.Fatalf("load: %v", EmbeddedProblems())
 	}
-	for _, p := range []string{deadTmp, deadBad, deadReap} {
+	for _, p := range []string{deadTmp, deadBad, deadReap, youngTmp} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("%s survived the base sweep (stat %v)", filepath.Base(p), err)
 		}
 	}
-	for _, p := range []string{liveTmp, youngTmp, unleasedYoung, otherBuild} {
+	for _, p := range []string{liveTmp, unleasedYoung, otherBuild} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s was reaped: %v", filepath.Base(p), err)
 		}
