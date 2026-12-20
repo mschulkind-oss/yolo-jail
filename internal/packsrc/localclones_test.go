@@ -44,6 +44,7 @@ func (f *checkoutFixture) cloneLaunch(t *testing.T) CheckResult {
 func TestAPublishedURLBuildsTheRegisteredClonesNewerLocalBranch(t *testing.T) {
 	f := newCheckoutFixture(t)
 	f.publishedRemote(t)
+	f.urlReachesOrigin(t)
 	tip := f.localMine(t, gitIn(t, f.pusher, "rev-parse", "mine"), 1)
 	useClones(t, LocalClone{Dir: f.machine, Explicit: true, From: "~/src/machine",
 		Remotes: []CloneRemote{{Name: "origin", URL: "git@github.com:o/r.git"}}})
@@ -74,6 +75,7 @@ func TestAPublishedURLBuildsTheRegisteredClonesNewerLocalBranch(t *testing.T) {
 func TestABehindRegisteredCloneBuildsThePublishedTip(t *testing.T) {
 	f := newCheckoutFixture(t)
 	f.publishedRemote(t)
+	f.urlReachesOrigin(t)
 	f.localMine(t, gitIn(t, f.pusher, "rev-parse", "mine"), 0)
 	pushed := f.push(t, map[int]string{10: "ten", 20: "twenty"})
 	useClones(t, LocalClone{Dir: f.machine, From: "other",
@@ -91,6 +93,7 @@ func TestABehindRegisteredCloneBuildsThePublishedTip(t *testing.T) {
 func TestTwoMatchingClonesTheExplicitEntryWins(t *testing.T) {
 	f := newCheckoutFixture(t)
 	f.publishedRemote(t)
+	f.urlReachesOrigin(t)
 	tip := f.localMine(t, gitIn(t, f.pusher, "rev-parse", "mine"), 2)
 	other := filepath.Join(filepath.Dir(f.machine), "other")
 	gitIn(t, filepath.Dir(f.machine), "clone", "-q", f.origin, other)

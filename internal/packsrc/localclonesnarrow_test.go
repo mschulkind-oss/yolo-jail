@@ -147,6 +147,7 @@ func TestARefsSpellingThroughACloneBuildsFromTheURL(t *testing.T) {
 func TestAFreshLaunchPicksUpANewCloneCommitInsideTheThrottle(t *testing.T) {
 	f := newCheckoutFixture(t)
 	f.publishedRemote(t)
+	f.urlReachesOrigin(t)
 	f.localMine(t, gitIn(t, f.pusher, "rev-parse", "mine"), 1)
 	useClones(t, f.machineClone(""))
 	f.cloneLaunch(t)
@@ -183,6 +184,7 @@ func TestARemoteWhoseFirstURLIsAnotherRepositoryDoesNotAnswer(t *testing.T) {
 func TestABranchThePublishedURLDeletedBuildsTheCloneLoudly(t *testing.T) {
 	f := newCheckoutFixture(t)
 	f.publishedRemote(t)
+	f.urlReachesOrigin(t)
 	tip := f.localMine(t, gitIn(t, f.pusher, "rev-parse", "mine"), 1)
 	gitIn(t, f.pusher, "push", "-q", "origin", "--delete", "mine")
 	useClones(t, f.machineClone(""))
