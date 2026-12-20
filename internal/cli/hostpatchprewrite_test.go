@@ -57,7 +57,7 @@ func TestAHostLaunchStopsOnATreesPatchFailureBeforeTheGate(t *testing.T) {
 			rc, got.execed, *surveys, errw.String())
 	}
 	for _, w := range []string{"ERROR: treepack/tool-ext: patch series does not apply to upstream v1.2.0",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool ",
+		"\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool\n",
 		"yolo host: refusing: the patch series of extension treepack/tool-ext does not apply (the ERROR above); nothing was written."} {
 		if !strings.Contains(errw.String(), w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, errw.String())
@@ -93,7 +93,7 @@ func TestAHostApplyStopsOnATreesPatchFailureBeforeItWrites(t *testing.T) {
 	errw.Reset()
 	if rc := hostApplyRefreshAndRender(&out, &errw, false, true, nil, "", ""); rc == 0 ||
 		strings.Contains(out.String(), "host apply — applying into") ||
-		!strings.Contains(errw.String(), "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host apply --assert ") ||
+		!strings.Contains(errw.String(), "\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host apply --assert\n") ||
 		!strings.Contains(errw.String(), "nothing was written") {
 		t.Errorf("an apply over a series that does not apply: rc=%d, want a refusal before its render\n%s\n%s",
 			rc, out.String(), errw.String())
@@ -124,7 +124,7 @@ func TestAHostApplyStopsOnAForksRecordedPatchFailureBeforeItWrites(t *testing.T)
 	rc := hostApplyRefreshAndRender(&out, &errw, false, true, nil, "", "")
 	if rc == 0 || strings.Contains(out.String(), "host apply — applying into") ||
 		!strings.Contains(errw.String(), "ERROR: fork forkpack/tool: patch series does not apply to upstream v1.2.0") ||
-		!strings.Contains(errw.String(), "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host apply --assert ") ||
+		!strings.Contains(errw.String(), "\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host apply --assert\n") ||
 		!strings.Contains(errw.String(), "yolo host: refusing the host apply: the patch series of fork forkpack/tool does not apply") {
 		t.Errorf("an apply over a recorded patch failure: rc=%d, want a refusal before its render\n%s\n%s",
 			rc, out.String(), errw.String())
@@ -193,7 +193,7 @@ func TestAHostLaunchWithoutApplyOnLaunchStopsOnATreesRecordedPatchFailure(t *tes
 		t.Fatalf("a recorded patch failure: rc=%d execed %v, want a refusal\n%s", rc, got.execed, errw.String())
 	}
 	if n := strings.Count(errw.String(), "ERROR: extension treepack/tool-ext: patch series does not apply to upstream v1.2.0"); n != 1 ||
-		!strings.Contains(errw.String(), "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool ") {
+		!strings.Contains(errw.String(), "\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool\n") {
 		t.Errorf("the refusal says the error %d times, want once, with the bypass:\n%s", n, errw.String())
 	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "1")

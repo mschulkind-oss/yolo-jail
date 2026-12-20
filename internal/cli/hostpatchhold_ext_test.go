@@ -101,8 +101,8 @@ func TestTheApplyOffExtensionRefusalListsEveryHatch(t *testing.T) {
 		t.Fatalf("rc=%d execed %v, want a refusal\n%s", rc, got.execed, out)
 	}
 	for _, w := range []string{"ERROR: extension treepack/tool-ext: patch series does not apply to upstream v1.2.0",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool ",
-		"\n  YOLO_SKIP_EXTENSIONS=treepack/tool-ext yolo host -- tool "} {
+		"\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool\n",
+		"\n  YOLO_SKIP_EXTENSIONS=treepack/tool-ext yolo host -- tool\n"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, out)
 		}

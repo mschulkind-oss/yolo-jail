@@ -352,7 +352,7 @@ func TestAHostLaunchStopsOnAnExtensionsFailedNewerBuild(t *testing.T) {
 		t.Fatalf("a failed newer build: rc=%d execed %v builds %d, want a refusal\n%s", rc, got.execed, *builds, errw.String())
 	}
 	for _, w := range []string{"treepack/tool-ext: the build failed at upstream v1.3.0",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool ",
+		"\n  YOLO_ALLOW_PATCH_FAILURES=treepack/tool-ext yolo host -- tool\n",
 		"yolo host: refusing: the newer build of extension treepack/tool-ext failed (the ERROR above); nothing was written."} {
 		if !strings.Contains(errw.String(), w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, errw.String())
@@ -402,7 +402,7 @@ func TestAHostApplyStopsOnAForksFailedNewerBuildBeforeItWrites(t *testing.T) {
 	rc := hostApplyRefreshAndRender(&out, &errw, false, true, nil, "", "")
 	if rc == 0 || strings.Contains(out.String(), "host apply — applying into") || len(fx.builds) != builds ||
 		!strings.Contains(errw.String(), "ERROR: fork forkpack/tool: the build failed at upstream v1.3.0") ||
-		!strings.Contains(errw.String(), "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host apply --assert ") ||
+		!strings.Contains(errw.String(), "\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host apply --assert\n") ||
 		!strings.Contains(errw.String(), "yolo host: refusing the host apply: the newer build of fork forkpack/tool failed") {
 		t.Errorf("an apply over a recorded failed newer build: rc=%d, want a refusal before its render\n%s\n%s",
 			rc, out.String(), errw.String())

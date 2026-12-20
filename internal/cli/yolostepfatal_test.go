@@ -327,7 +327,7 @@ func TestAtTheHostAYoloStepFailureStopsTheLaunchAndTheApply(t *testing.T) {
 				t.Errorf("the apply did not stop: rc=%d\n%s", rc, said)
 			}
 			if tc.hatchRuns && (strings.Contains(applyOut.String(), "host apply — applying into") ||
-				!strings.Contains(applyErr.String(), "YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host apply --assert ")) {
+				!strings.Contains(applyErr.String(), "YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host apply --assert\n")) {
 				t.Errorf("the apply did not stop before its render, naming the hatch:\n%s\n%s", applyOut.String(), applyErr.String())
 			}
 			t.Setenv(patchrecovery.AllowPatchFailuresEnv, "forkpack/tool")

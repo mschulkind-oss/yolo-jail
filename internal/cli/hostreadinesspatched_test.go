@@ -319,7 +319,7 @@ func TestHostPatchFatalReadinessOfTheForksOwnLaunchMissingBypassDoesNotWaiveFail
 	// PF-D83: an intact build is here, so the refusal lists the patch failure's own hatch, the one
 	// that runs it, and never offers the missing-program hatch, which does not leave the program out.
 	if !strings.Contains(errw.String(), "0001-ten.patch") ||
-		!strings.Contains(errw.String(), "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool2 ") ||
+		!strings.Contains(errw.String(), "\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool2\n") ||
 		!strings.Contains(errw.String(), "yolo host: refusing to launch: a patch series does not apply\n") ||
 		strings.Contains(errw.String(), "YOLO_ALLOW_MISSING_PROGRAMS=1 yolo host") {
 		t.Fatalf("readiness did not retain the concrete patch failure and refusal:\n%s", errw.String())

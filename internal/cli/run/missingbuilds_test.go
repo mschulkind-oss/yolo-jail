@@ -69,7 +69,7 @@ func TestAMissingPatchedExtensionRefusesTheLaunchBeforeTheImage(t *testing.T) {
 			"Report it at " + entrypoint.IssuesURL + ", with /ws/.yolo/build-treepack--tree-ext-0123abcd.log; once it is " +
 				"fixed, retry.",
 			"\n\nRetry:\n  yolo capture treepack/tree-ext\n",
-			"\n\nStart anyway:\n  " + patchrecovery.SkipExtensionsEnv + "=treepack/tree-ext yolo    start agentpack without it\n",
+			"\n\nStart anyway:\n  start agentpack without it:\n  " + patchrecovery.SkipExtensionsEnv + "=treepack/tree-ext yolo\n",
 		} {
 			if !strings.Contains(printed, w) {
 				t.Errorf("args %q: the refusal lacks %q:\n%s", args, w, printed)
@@ -248,7 +248,7 @@ func TestOneCauseIsSaidOnceForEveryBuildItLeftWithout(t *testing.T) {
 			"  extensions treepack/a and treepack/b: their build jail refused to start on the host:\n",
 		"once it is fixed, `yolo capture treepack/c`.\n",
 		"\n\nRetry:\n  yolo capture treepack/a\n  yolo capture treepack/b\n",
-		"\n\nStart anyway:\n  " + patchrecovery.SkipExtensionsEnv + "=treepack/a,treepack/b yolo    start agentpack without them\n",
+		"\n\nStart anyway:\n  start agentpack without them:\n  " + patchrecovery.SkipExtensionsEnv + "=treepack/a,treepack/b yolo\n",
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("the refusal lacks %q:\n%s", w, got)

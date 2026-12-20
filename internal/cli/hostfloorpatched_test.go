@@ -106,7 +106,7 @@ func TestHostPatchFailureRefusesDespiteAValidOldFloor(t *testing.T) {
 	}
 	if !strings.Contains(out, "ERROR:") ||
 		!strings.Contains(out, "0001-ten.patch") ||
-		!strings.Contains(out, "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool ") {
+		!strings.Contains(out, "\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool\n") {
 		t.Fatalf("host refusal lacks concrete error and bypass:\n%s", out)
 	}
 	if fx.record(t).Good.Entry != key || len(fx.builds) != 1 {
@@ -146,7 +146,7 @@ func TestHostPatchFailureErrorIsSaidOnce(t *testing.T) {
 				}
 			}
 			// The hatch that runs the good build is listed once; with it set, no list at all.
-			hatch := "  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool "
+			hatch := "  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool\n"
 			if n, want := strings.Count(out, hatch), map[string]int{"": 1, "1": 0}[bypass]; n != want {
 				t.Errorf("bypass %q, %s: %q said %d times, want %d:\n%s", bypass, launch, hatch, n, want, out)
 			}
@@ -648,7 +648,7 @@ func TestTheFloorsCopyOfTheGoodBuildServesWhenItsStoreEntryIsGone(t *testing.T) 
 		"upstream moved — v1.3.0 (" + shortSHA(v13) + ") is newer than the good build " + label11,
 		"`yolo host` waits for it, at most 20m0s, and a Ctrl-C starts tool on the good build " + label11 + " + 2 patches instead",
 		"the build failed at upstream v1.3.0 (" + shortSHA(v13) + ")",
-		"YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool ",
+		"YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool\n",
 	} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the failed build lacks %q:\n%s", w, out)
@@ -699,7 +699,7 @@ func TestAWalkThatStopsLeavesTheFloorsCopyServing(t *testing.T) {
 			t.Errorf("the refusal changed the installed floor copy")
 		}
 		for _, w := range []string{"patch series does not apply", "v1.4.0 (" + shortSHA(v14) + ")",
-			"YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool "} {
+			"YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool\n"} {
 			if !strings.Contains(out, w) {
 				t.Errorf("the refusal lacks %q:\n%s", w, out)
 			}
@@ -723,7 +723,7 @@ func TestAWalkThatStopsLeavesTheFloorsCopyServing(t *testing.T) {
 			t.Errorf("the refusal replaced the floor's copy of v1.1.0 with %s", rec.Version)
 		}
 		for _, w := range []string{"the patch series could not be replayed onto upstream v1.3.0 (" + shortSHA(v13) + ")",
-			"simulated: cannot read", "YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool "} {
+			"simulated: cannot read", "YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool\n"} {
 			if !strings.Contains(firstOut, w) {
 				t.Errorf("the apply error's refusal lacks %q:\n%s", w, firstOut)
 			}

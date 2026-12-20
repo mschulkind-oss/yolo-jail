@@ -37,7 +37,7 @@ func TestLaunchRetryInvocationReachesTheJailAndImageRefusal(t *testing.T) {
 
 func TestProvisioningRefusalShowsTheHostWorkspaceLog(t *testing.T) {
 	f := newStageFixture(t, provision.RefusedStatus)
-	workspace := filepath.Join(t.TempDir(), "host workspace '$%s'")
+	workspace := filepath.Join(f.home, "host workspace '$%s'")
 	o := Options{Workspace: workspace, Getenv: func(string) string { return "" }}
 	rc, _, stderr := f.runFirstSession(t, o.provisionStage, "echo SHOULD_NOT_RUN")
 	if rc != provision.StageRefusedStatus {

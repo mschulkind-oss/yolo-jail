@@ -112,7 +112,7 @@ func TestAFailedNewerBuildRefusesTheLaunch(t *testing.T) {
 		"  Build: the capture jail exited 2\n\nRepair:\n",
 		"    yolo capture tool\n",
 		"\nStart anyway:\n  run v1.1.0 (0a1b2c3d) + 1 patch:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo\n",
-		"  run the last good build:\n  YOLO_USE_CACHED_GOOD=forkpack/tool yolo",
+		"  run the last good build v1.1.0 (0a1b2c3d) + 1 patch:\n  YOLO_USE_CACHED_GOOD=forkpack/tool yolo",
 	} {
 		if !strings.Contains(printed, w) {
 			t.Errorf("the launch lacks %q:\n%s", w, printed)
@@ -165,7 +165,7 @@ func TestTheMissingProgramHatchDoesNotWaiveAPatchFailureWithABuild(t *testing.T)
 	if argv != nil {
 		t.Fatalf("the missing-program hatch started a launch whose patch series does not apply:\n%s", printed)
 	}
-	if !strings.Contains(printed, "\nStart anyway:\n  "+paths.AllowPatchFailuresEnv+"=forkpack/tool yolo") ||
+	if !strings.Contains(printed, "\n  "+paths.AllowPatchFailuresEnv+"=forkpack/tool yolo") ||
 		strings.Contains(printed, paths.AllowMissingProgramsEnv+"=1 yolo") {
 		t.Errorf("the refusal does not offer the patch failure's own hatch alone:\n%s", printed)
 	}
@@ -217,7 +217,7 @@ func TestAPatchedExtensionsPatchFailureRefusesOnlyWhereItIsLoaded(t *testing.T) 
 		if !listed && !strings.Contains(printed, "\nNo selected agent pack loads it here; this launch goes on.\n") {
 			t.Errorf("an extension nothing loads does not say the launch goes on:\n%s", printed)
 		}
-		if listed && !strings.Contains(printed, "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES="+treeKey+" yolo ") {
+		if listed && !strings.Contains(printed, "\n  YOLO_ALLOW_PATCH_FAILURES="+treeKey+" yolo\n") {
 			t.Errorf("a loaded extension's block does not offer its bypass:\n%s", printed)
 		}
 	}
@@ -246,7 +246,7 @@ func TestAPatchFailureBelowAppleContainersReadOnlyFloorStillRefuses(t *testing.T
 		t.Fatalf("below the floor the launch mounted the older build of a series that does not apply:\n%s", stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "ERROR: extension "+treeKey+": patch series does not apply to upstream v1.2.0") ||
-		!strings.Contains(stderr.String(), "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES="+treeKey+" yolo ") {
+		!strings.Contains(stderr.String(), "\n  YOLO_ALLOW_PATCH_FAILURES="+treeKey+" yolo\n") {
 		t.Errorf("below the floor the block is missing or offers no bypass:\n%s", stderr.String())
 	}
 }
@@ -266,7 +266,7 @@ func TestAPatchBranchThatDoesNotMergeRefusesInItsOwnWords(t *testing.T) {
 		"ERROR: fork forkpack/tool: patch branch does not merge into upstream v1.2.0 (c5c0f6bd)\n",
 		"  Patch branch: 0001-ten.patch\n",
 		"\nRepair:\n", "git merge " + pfCommit, "git push origin patches\n",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo ",
+		"\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo\n",
 	} {
 		if !strings.Contains(printed, w) {
 			t.Errorf("the refused launch lacks %q:\n%s", w, printed)

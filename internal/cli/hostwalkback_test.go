@@ -62,7 +62,7 @@ func TestAnExhaustedHostWalkBackSaysTheBlockOnceWithoutItsOwnHatch(t *testing.T)
 		t.Errorf("the error block is said %d times, want once:\n%s", n, out)
 	}
 	if n := strings.Count(out, "Start anyway:"); n != 1 || strings.Contains(out, patchrecovery.AllowOlderUpstreamEnv+"=") ||
-		!strings.Contains(out, "YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool ") {
+		!strings.Contains(out, "YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo host -- tool\n") {
 		t.Errorf("the hatch list (said %d times) lists the walk-back already tried, or lacks the bypass:\n%s", n, out)
 	}
 }

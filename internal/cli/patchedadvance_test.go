@@ -577,8 +577,7 @@ func TestAConflictingTagFailsAndOnlyExplicitBypassContinues(t *testing.T) {
 	}
 	// PF-D83: the build is here, so the block offers the patch failure's own hatch, naming what it
 	// runs, and the delivery names that build for a jail launch's block.
-	if !strings.Contains(out, "\nStart anyway:\n  run v1.1.0 (:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo"+
-		shortSHA(v11)+") + 2 patches\n") || !strings.Contains(failed.delivery.Runs, "v1.1.0 ("+shortSHA(v11)+")") {
+	if !strings.Contains(out, "\nStart anyway:\n  run v1.1.0 ("+shortSHA(v11)+") + 2 patches:\n  YOLO_ALLOW_PATCH_FAILURES=forkpack/tool yolo\n") || !strings.Contains(failed.delivery.Runs, "v1.1.0 ("+shortSHA(v11)+")") {
 		t.Errorf("the bypass does not name the build it runs (delivery %+v):\n%s", failed.delivery, out)
 	}
 	// IN A JAIL LAUNCH'S SLOT the act hands the same, and prints no block: the launch prints it

@@ -233,7 +233,7 @@ func TestHostPiRefreshFailureRefusesTheLaunch(t *testing.T) {
 	}
 	for _, want := range []string{
 		"ERROR: pi: the pre-launch refresh (update --extensions) failed\n  it exited with status 7\n",
-		"Start anyway:\n  YOLO_USE_INSTALLED=pi yolo host -- pi",
+		"  YOLO_USE_INSTALLED=pi yolo host -- pi\n",
 		"yolo host: refusing to launch pi: its pre-launch refresh failed\n",
 	} {
 		if !strings.Contains(r.errs, want) {
