@@ -35,7 +35,7 @@ func defaultOwnedTempRoot() string {
 //
 //   - Symlinks and entries not owned by this euid are skipped.
 //   - Directories carrying a `.lease` file are probed via packload.ProbeLease: held or
-//     unknown leases are kept; free leases older than embeddedReapFloor are reaped.
+//     unknown leases are kept; free leases are reaped immediately.
 //   - Unleased entries (files or directories) are reaped only once older than
 //     staleTempRootFloor (24h).
 func PruneTempRoot(dir string, apply bool, now time.Time) EmbeddedReap {

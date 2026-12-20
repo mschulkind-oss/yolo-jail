@@ -193,8 +193,8 @@ func packBuild(args []string, out, errw io.Writer, color bool) int {
 }
 
 // resolveStagedPack is the verb's pack resolver: every entry STAGED, as a launch stages each pack
-// into its own tree (config.ResolvePack with a Dest, run.Options.stagePackEntry's one call), into a
-// directory of this process's pack tree (packload.ProcessPackDir). A launch digests its staged copy,
+// into its own tree, but using the shared process-leased snapshot store
+// (config.ResolvePackSpec.ProcessStage). A launch digests its staged copy,
 // and staging changes a tree (a local pack's symlinks become the files they name, among others), so
 // a digest of the pack read in place would key a build no launch ever looks up — and the no-build
 // copy would read the in-place tree, through any link it holds.

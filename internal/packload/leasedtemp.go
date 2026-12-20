@@ -66,8 +66,9 @@ func MkdirLeasedTemp(base, prefix string) (string, *os.File, error) {
 }
 
 // SweepDeadLeasedTemp removes prefix* trees in dir that this user owns and whose lease no
-// process holds, by the same age-and-lease rule as the embedded fallback sweep. Held,
-// unprobeable, another user's and too-young trees are kept.
+// process holds, by the same lease rule as the embedded fallback sweep. Free leases
+// are reaped immediately; absent leases get a creation grace. Held, unprobeable, and
+// another user's trees are kept.
 func SweepDeadLeasedTemp(dir, prefix string, now time.Time) {
 	sweepLeasedDirs(dir, now, func(name string) bool {
 		return len(name) >= len(prefix) && name[:len(prefix)] == prefix

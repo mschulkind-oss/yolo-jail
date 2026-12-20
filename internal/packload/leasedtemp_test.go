@@ -26,7 +26,7 @@ func TestSweepDeadLeasedTempRemovesDeadKeepsLive(t *testing.T) {
 	}
 	// The owner "dies": the kernel drops its lock.
 	_ = deadLease.Close()
-	later := time.Now().Add(2 * embeddedReapFloor)
+	later := time.Now().Add(20 * time.Minute)
 	for _, d := range []string{dead, live, other} {
 		_ = os.Chtimes(d, later.Add(-time.Hour), later.Add(-time.Hour))
 	}

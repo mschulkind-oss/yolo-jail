@@ -48,7 +48,7 @@ func TestPruneTempRootRespectsLeasesSymlinksAndAge(t *testing.T) {
 	}
 	_ = os.Chtimes(liveDir, oldTime, oldTime)
 
-	// 4. Leased dir with free flock and >embeddedReapFloor -> reaped.
+	// 4. Leased dir with a free flock -> reaped.
 	deadLeasedDir := filepath.Join(root, "yolo-workspace-skills-dead")
 	if err := os.MkdirAll(deadLeasedDir, 0o700); err != nil {
 		t.Fatal(err)

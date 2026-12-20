@@ -33,14 +33,9 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// The age floors. embeddedReapFloor and embeddedUnleasedFloor are the SAME values
-// internal/packload's own fallback sweep uses (its unexported embeddedReapFloor /
-// embeddedUnleasedFloor): the two reapers act on one population and must agree about
-// what "abandoned" means.
+// Age alone never overrides a lease. Free leases can be reaped immediately;
+// absent leases need the same creation grace as packload's fallback sweep.
 const (
-	// embeddedReapFloor: no non-current entry younger than this is touched, whatever its
-	// lease says — a directory gains its lease a moment after it is created.
-	embeddedReapFloor = 10 * time.Minute
 	// embeddedUnleasedFloor: an in-flight entry (.tmp-, .bad-, .reap-, a fallback) with no
 	// lease file at all is reaped only past this. Its creator writes the lease right after
 	// the directory, so one this old without a lease was never finished.
@@ -184,7 +179,7 @@ const (
 //
 //   - current (hashKnown): this build's tree, ALWAYS kept — nothing is probed.
 //   - !hashKnown: every final tree is kept, since any of them might be this build's.
-//   - every other entry must be embeddedReapFloor old, a real directory, owned by this euid.
+//   - every other entry must be a real directory owned by this euid.
 //   - its lease (packload.ProbeLease, exclusive and non-blocking) decides: HELD or UNKNOWN
 //     keeps it; ABSENT keeps a final tree (it cannot vouch either way) and reaps a
 //     leftover past embeddedUnleasedFloor; FREE reaps it.
@@ -292,7 +287,7 @@ func PruneStagedPackTrees(base string, apply bool, now time.Time) EmbeddedReap {
 // directories with one of the exact names above are judged; another user's are skipped
 // and counted.
 //
-//   - Class C (a leased fallback): the lease rule, as the cache base — embeddedReapFloor old
+//   - Class C (a leased fallback): the lease rule, as the cache base — free leases at any age
 //     and FREE, or past embeddedUnleasedFloor with no lease file. Deleted directly: nothing
 //     adopts a fallback by name, so there is no rename to make.
 //   - Classes A and B (legacy, no lease): legacyEmbeddedFloor old, a READABLE process table,

@@ -167,15 +167,15 @@ func EmbeddedLocation() (root string, fallback bool) {
 	return embeddedRoot, embeddedFallback
 }
 
-// ReleaseEmbedded gives back the process's hold on the embedded tree and forgets the packs.
+// ReleaseEmbedded closes every held embedded/staged-pack lease and forgets the packs.
 //
 // Called on the way out of each binary that can reach Embedded (cli.Main, entrypoint.Main,
 // yolo-jaild) and before every exec-shaped or signal-shaped exit that would skip a defer
 // (`yolo host`'s exec, the launcher's terminate arm). What it gives back depends on where the
 // tree lives:
 //
-//   - the shared CACHE tree is NOT deleted — other processes of this build use it — only this
-//     process's lease on it is closed;
+//   - shared embedded and configured-pack snapshots are NOT deleted — other processes
+//     use them — only this process's leases on them are closed;
 //   - a per-process FALLBACK tree is deleted.
 //
 // RELEASED, NOT POISONED — a later Embedded() loads again (re-adopting the same cache tree).
@@ -204,9 +204,8 @@ var ErrEmbeddedExiting = errors.New("pack trees unavailable while process is exi
 
 // releaseEmbeddedLocked releases current process pack trees and forgets the loaded state. Caller holds embeddedMu.
 func releaseEmbeddedLocked() {
-	// The process pack tree (processtree.go) goes with the embedded packs: it is released at
-	// the same exits, for the same reason, and a Pack staged into it is as dead as one
-	// loaded from a released fallback tree.
+	// Configured snapshots share the embedded packs' exit hooks. Their on-disk trees
+	// survive release, but this process no longer vouches for their liveness.
 	releaseProcessTreeLocked()
 	if embeddedFallback && embeddedRoot != "" {
 		_ = os.RemoveAll(embeddedRoot)

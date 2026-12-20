@@ -130,11 +130,19 @@ func TestPreparationScopedFilteredSnapshotsRetireOnlyOwnedCopies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The process lease and unrelated reader remain, but the eight scoped snapshots do not.
+	// Selection may retain one shared filtered view; eight preparation scopes must
+	// not retain eight generations or any of their leased temporary scratch trees.
+	added := 0
 	for _, entry := range entries {
-		if !previous[entry.Name()] {
-			t.Fatalf("superseded snapshot retained: %s", entry.Name())
+		if strings.HasPrefix(entry.Name(), ".tmp-") {
+			t.Fatalf("scoped scratch retained: %s", entry.Name())
 		}
+		if !previous[entry.Name()] {
+			added++
+		}
+	}
+	if added > 1 {
+		t.Fatalf("retained %d new trees for one content key", added)
 	}
 }
 

@@ -448,6 +448,9 @@ func TestEmbeddedPacksDirDefaultIsThePathsLocation(t *testing.T) {
 	if got, want := o.EmbeddedPacksDir(), paths.EmbeddedPacksDir(); got != want || want == "" {
 		t.Errorf("default base %q, want paths.EmbeddedPacksDir() %q", got, want)
 	}
+	if got, want := o.StagedPacksDir(), paths.StagedPacksDir(); got != want || want == "" {
+		t.Errorf("default staged store %q, want %q", got, want)
+	}
 	o2 := Options{GlobalStorage: func() string { return "/elsewhere" }}
 	fillDefaults(&o2)
 	if got := o2.EmbeddedPacksDir(); got != "/elsewhere/"+embeddedPacksLeaf {
@@ -528,4 +531,50 @@ func TestEmbeddedSweepsSkipAnotherUsersDirs(t *testing.T) {
 	if c.RemovedCount() != 0 || !exists(tree) {
 		t.Errorf("another user's cache tree was removed: %+v", c.Removed)
 	}
+}
+
+func TestPruneStagedPackTreesUsesLeasesAtZeroAge(t *testing.T) {
+	now := time.Now()
+	base := t.TempDir()
+	free := mkEmbeddedDir(t, filepath.Join(base, hashCur), true, 0, now)
+	held := mkEmbeddedDir(t, filepath.Join(base, hashOther), true, 0, now)
+	absent := mkEmbeddedDir(t, filepath.Join(base, ".tmp-unleased"), false, 0, now)
+	holdShared(t, held)
+	r := PruneStagedPackTrees(base, true, now)
+	if r.RemovedCount() != 1 || exists(free) || !exists(held) || !exists(absent) {
+		t.Fatalf("zero-age staged prune: %+v", r)
+	}
+	r = PruneStagedPackTrees(base, true, now.Add(embeddedUnleasedFloor))
+	if r.RemovedCount() != 1 || exists(absent) || !exists(held) {
+		t.Fatalf("aged absent staged prune: %+v", r)
+	}
+}
+
+func TestPruneReachesStagedPackStore(t *testing.T) {
+	opts, storage := baseOpts(t)
+	now := opts.Now()
+	free := mkEmbeddedDir(t, filepath.Join(storage, "staged-packs", hashCur), true, 0, now)
+	var out bytes.Buffer
+	opts.Out = &out
+	opts.Apply = true
+	opts.Format = outfmt.JSON
+	if code := Run(opts); code != 0 {
+		t.Fatalf("prune exit %d: %s", code, out.String())
+	}
+	if exists(free) {
+		t.Fatal("production prune caller did not reap staged store")
+	}
+	var report Report
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	for _, category := range report.Categories {
+		if category.Name == "staged_pack_trees" {
+			if category.Count != 1 || category.Bytes <= 0 {
+				t.Fatalf("staged category: %+v", category)
+			}
+			return
+		}
+	}
+	t.Fatal("staged pack reclamation missing from JSON report")
 }

@@ -16,8 +16,8 @@ package config
 //   - STAGE (Spec.Dest set): the pack is staged into Dest through packstage.Stage — its
 //     filters and its no-escape rule — and loaded from that copy, so Pack.Root names the staged
 //     tree and every file a caller reads is one the filters kept. The launch passes its jail's
-//     tree; a host verb reading a FILTERED entry passes a directory of the process pack tree
-//     (packload.ProcessPackDir), which lives for the verb (ResolvePackForProcess).
+//     tree; a host verb reading a FILTERED entry uses a shared leased content snapshot
+//     (packload.ProcessPackDir), through ResolvePackForProcess.
 //   - DECLARATION (no Dest): only the pack's declaration is read. A filtered entry is staged into
 //     a temp dir removed before this returns, because the filters can drop the manifest itself;
 //     an unfiltered one is read in place after packstage.Check applies the same no-escape rule
@@ -85,9 +85,10 @@ type ResolvePackSpec struct {
 	// WorkingTreeDir, when non-nil, allocates the directory a `local` clone's working tree is
 	// copied into during resolution. When nil, ResolvePack uses a per-call temporary directory
 	// removed before ResolvePack returns (both STAGE and DECLARATION modes); ResolvePackForProcess
-	// supplies packload.ProcessPackDir when the caller keeps reading Pack.Root after return.
+	// uses disk-backed scratch and publishes a shared snapshot before that scratch is removed.
 	WorkingTreeDir func() (string, error)
-	ProcessStage   bool
+	// ProcessStage selects the shared leased store instead of Dest, even without filters.
+	ProcessStage bool
 	// Stage, when non-nil, replaces packstage.Stage in STAGE mode so a launch can populate Dest
 	// from a cached immutable snapshot (docs/design/host-launch-coalescing.md HLC-D4). Nil stages
 	// directly. It must honor packstage.Stage's contract: Dest's contents cleared, the same Result.
@@ -394,7 +395,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		if cacheable {
 			identity = commit
 		}
-		loadFrom, out.Staged, err = packload.ProcessPackDir(stage, entry.Slug(), entry.Source+"\x00"+entry.Subdir, identity)
+		loadFrom, out.Staged, err = packload.ProcessPackDir(stage, entry.Slug(), entry.Source+"\x00"+entry.Subdir+"\x00"+entry.Local, identity)
 	case spec.Dest != "":
 		stage.Dest = spec.Dest
 		if tail != nil {
@@ -516,15 +517,16 @@ func followsSymlinks(entry PackEntry) bool {
 // one of them a file the entry's filters kept and packstage's no-escape rule passed. spec.Dest is
 // ignored.
 //
-// ONLY A FILTERED ENTRY IS COPIED, into a new directory of this process's pack tree
-// (packload.ProcessPackDir), readable until the process releases its packs
-// (packload.ReleaseEmbedded). An UNFILTERED one is read in place, in DECLARATION mode — the
+// FILTERED ENTRIES share an immutable content-addressed snapshot in staged-packs,
+// leased until packload.ReleaseEmbedded. Mutable sources are fingerprinted on each
+// resolution, so edits select a new snapshot rather than changing another reader's tree.
+// An UNFILTERED one is read in place, in DECLARATION mode — the
 // embedded packs' one materialization, a local pack's own directory, the pack store's checkout —
 // after packstage.Check applied the no-escape rule, because a copy of it holds exactly the same
 // files. That is what the host read before there was one resolver, and it matters beyond the copy's
 // cost (paid on every host verb and every `yolo host --` launch): a loophole module's directory is
 // where a host-scope daemon spawned by `yolo host-daemon start` resolves {loophole_dir}, and that
-// daemon outlives the verb whose process tree would hold the copy.
+// daemon outlives the verb that resolved the pack.
 func ResolvePackForProcess(entry PackEntry, spec ResolvePackSpec) (ResolvedPack, error) {
 	spec.Dest = ""
 	spec.ProcessStage = len(entry.Only) > 0 || len(entry.Exclude) > 0 || entry.Local != ""
@@ -543,10 +545,13 @@ func ResolvePackForProcess(entry PackEntry, spec ResolvePackSpec) (ResolvedPack,
 	if err := materializeProjectedCarrier(resolved.Pack, entry, scratch); err != nil {
 		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
 	}
-	identity, _ := json.Marshal(struct {
+	identity, err := json.Marshal(struct {
 		Entry      PackEntry
-		Projection any
+		Projection *packload.SkillProjection
 	}{entry, resolved.Pack.Projection})
+	if err != nil {
+		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}
+	}
 	dir, _, err := packload.ProcessPackDir(packstage.Spec{Root: scratch}, entry.Slug(), string(identity), "")
 	if err != nil {
 		return ResolvedPack{}, &PackResolveError{Name: entry.Name, Err: err}

@@ -1113,8 +1113,8 @@ func Run(opts Options) int {
 	// rework each build keeps ONE immutable tree under the state dir, leased by every
 	// process reading it; before it, every invocation of every command left its own tree
 	// in TMPDIR — on a tmpfs /tmp, RAM. See embeddedtrees.go for both evidence rules.
-	var embeddedTreeBytes, legacyTempBytes int64
-	var embeddedTreeCount, legacyTempCount int
+	var embeddedTreeBytes, stagedTreeBytes, legacyTempBytes int64
+	var embeddedTreeCount, stagedTreeCount, legacyTempCount int
 	if !opts.NoEmbeddedPacks {
 		p.line("")
 		base := opts.EmbeddedPacksDir()
@@ -1141,8 +1141,7 @@ func Run(opts Options) int {
 		if renderEmbeddedReap(p, apply, staged, "tree(s)") {
 			decline()
 		}
-		embeddedTreeBytes += staged.Bytes
-		embeddedTreeCount += staged.RemovedCount()
+		stagedTreeBytes, stagedTreeCount = staged.Bytes, staged.RemovedCount()
 		ledger.add("staged_pack_trees", "staged pack trees", staged.Bytes)
 
 		p.line("")
@@ -2123,6 +2122,7 @@ func Run(opts Options) int {
 				{Name: "retired_loophole_state", Bytes: loopholeStateBytes, Count: loopholeStateGens, Unit: "generations"},
 				{Name: "superseded_captures", Bytes: captureBytes, Count: captureEntries, Unit: "entries"},
 				{Name: "embedded_pack_trees", Bytes: embeddedTreeBytes, Count: embeddedTreeCount, Unit: "trees"},
+				{Name: "staged_pack_trees", Bytes: stagedTreeBytes, Count: stagedTreeCount, Unit: "trees"},
 				{Name: "leaked_embedded_temp", Bytes: legacyTempBytes, Count: legacyTempCount, Unit: "dirs"},
 				{Name: "macos_guest_pack_trees", Bytes: guestTreeBytes, Count: guestTreeCount, Unit: "trees"},
 				{Name: "macos_guest_home_overlays", Bytes: guestHomeOverlayBytes, Count: guestHomeOverlayCount, Unit: "overlays"},

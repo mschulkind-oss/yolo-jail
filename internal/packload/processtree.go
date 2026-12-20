@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -41,8 +43,7 @@ func stagedPackBase() (string, error) {
 	if base == "" {
 		return "", errors.New("staged packs: no home directory; set HOME before running yolo host")
 	}
-	_, test := testBinaryCacheDir()
-	work, _ := testBinaryCacheDir()
+	work, test := testBinaryCacheDir()
 	strict := test && work != ""
 	if test && !strict {
 		shared := testSharedCacheBase()
@@ -53,7 +54,11 @@ func stagedPackBase() (string, error) {
 			return "", fmt.Errorf("staged packs: unsafe test store %s", shared)
 		}
 	}
-	return ensureEmbeddedBase(base, strict)
+	resolved, err := ensureEmbeddedBase(base, strict)
+	if err == nil {
+		sweepDeadCacheEntries(resolved, time.Now())
+	}
+	return resolved, err
 }
 
 // ProcessPackTemp allocates short-lived disk-backed scratch for a local-clone snapshot
@@ -87,6 +92,7 @@ func ProcessPackTemp() (string, func(), error) {
 }
 
 // ProcessPackDir stages spec once per (format, source identity/content, filters, slug).
+// sourceID identifies the original tree (not a scratch path); empty uses spec.Root.
 // immutableID is a resolved commit/tree identity, empty for mutable local sources.
 // The returned directory is read-only and must never be used as a Stage destination.
 func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (string, *packstage.Result, error) {
@@ -138,26 +144,21 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		if !fi.IsDir() || !ownedByEuid(fi) {
 			return fmt.Errorf("staged packs: unsafe tree %s; run yolo prune", final)
 		}
-		checked, err := packstage.Check(packstage.Spec{Root: dest})
+		entries, err := os.ReadDir(final)
 		if err != nil {
 			return err
 		}
-		if !slices.Equal(checked.Staged, result.Staged) {
-			return fmt.Errorf("staged packs: changed file set at %s; run yolo prune", final)
+		if len(entries) != 2 {
+			return fmt.Errorf("staged packs: unexpected entries at %s; run yolo prune", final)
 		}
-		got, err := selectedContentHash(dest, checked.Staged)
-		if err != nil {
-			return err
-		}
-		if got != content {
-			return fmt.Errorf("staged packs: content changed at %s; run yolo prune", final)
-		}
-		return nil
+		return verifyProcessPackPayload(dest, result.Staged, content)
 	}
 	// A held lease memoizes the adoption, not the mutable source fingerprint above.
-	if _, ok := processPackLeases[final]; ok {
-		if _, err := os.Stat(dest); err == nil {
-			return dest, result, nil
+	if lease, ok := processPackLeases[final]; ok {
+		if leaseNamesTree(lease, final) {
+			if _, err := os.Stat(dest); err == nil {
+				return dest, result, nil
+			}
 		}
 		if lease := processPackLeases[final]; lease != nil {
 			_ = lease.Close()
@@ -167,13 +168,11 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 	for range embeddedAdoptTries {
 		lease, err := holdLease(filepath.Join(final, EmbeddedLeaseName))
 		if err == nil {
-			if lease != nil {
-				held, herr := lease.Stat()
-				cur, cerr := os.Stat(filepath.Join(final, EmbeddedLeaseName))
-				if herr != nil || cerr != nil || !os.SameFile(held, cur) {
+			if !leaseNamesTree(lease, final) {
+				if lease != nil {
 					_ = lease.Close()
-					continue
 				}
+				continue
 			}
 			if err := verify(); err != nil {
 				if lease != nil {
@@ -206,11 +205,7 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		copySpec.Dest = filepath.Join(tmp, slug)
 		_, err = packstage.Stage(copySpec)
 		if err == nil {
-			var got string
-			got, err = selectedContentHash(copySpec.Dest, result.Staged)
-			if err == nil && got != content {
-				err = errors.New("pack source changed during staging; rerun yolo host after edits finish")
-			}
+			err = verifyProcessPackPayload(copySpec.Dest, result.Staged, content)
 		}
 		if err == nil {
 			err = sealEmbeddedTree(tmp)
@@ -231,6 +226,59 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		return dest, result, nil
 	}
 	return "", nil, errors.New("staged packs changed repeatedly; rerun yolo host")
+}
+
+// leaseNamesTree detects a prune rename that completed before a shared lock was
+// granted. A descriptor on a removed inode must not count as a lease on its replacement.
+func leaseNamesTree(lease *os.File, final string) bool {
+	if lease == nil {
+		return true
+	} // flock unsupported: reapers keep LeaseUnknown
+	held, herr := lease.Stat()
+	cur, cerr := os.Stat(filepath.Join(final, EmbeddedLeaseName))
+	return herr == nil && cerr == nil && os.SameFile(held, cur)
+}
+
+func verifyProcessPackPayload(root string, expected []string, content string) error {
+	fi, err := os.Lstat(root)
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("staged packs: %s is not a real directory; run yolo prune", root)
+	}
+	var files []string
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("staged packs: non-regular file %s; run yolo prune", p)
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		files = append(files, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(files, expected) {
+		return fmt.Errorf("staged packs: changed file set at %s; run yolo prune", root)
+	}
+	got, err := selectedContentHash(root, files)
+	if err != nil {
+		return err
+	}
+	if got != content {
+		return fmt.Errorf("staged packs: content changed at %s; rerun yolo host after edits finish, or run yolo prune to remove an unused damaged snapshot", root)
+	}
+	return nil
 }
 
 // selectedContentHash follows only paths already accepted by packstage.Check, including

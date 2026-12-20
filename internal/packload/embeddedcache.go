@@ -73,7 +73,6 @@ const EmbeddedTreeFormat = "yolo-embedded-packs/v2"
 // LeaseFree entries are reaped immediately: an exclusive lock proves there are no
 // readers. Only entries with no lease need an age floor, to protect in-flight creation.
 const (
-	embeddedReapFloor     = 10 * time.Minute
 	embeddedUnleasedFloor = time.Hour
 	embeddedAdoptTries    = 5
 	embeddedLockPrefix    = ".lock-"
@@ -208,7 +207,7 @@ func embeddedCacheBaseLocked() (base string, strict bool) {
 //
 // Why: nothing releases a test binary's fallback tree at its exit — a test binary has no
 // cli.Main defer, and testing.M exits through os.Exit — so each one stayed in TMPDIR until a
-// later fallback's sweep found it at least embeddedReapFloor old. A runner that executes each
+// later fallback's age-gated sweep found it. A runner that executes each
 // test as its own process (scripts/completion-census.py, `go test -c` run per test) made one
 // ~0.9 MB tree per test: 7,658 trees, 6.7 GB, in about 30 minutes (measured 2026-10-24).
 // A shared tree leaves nothing per process to remove. Still TMPDIR, never HOME: the unit
@@ -796,9 +795,9 @@ func ownedByEuid(fi fs.FileInfo) bool {
 
 // sweepDeadCacheEntries removes the leftovers in a cache base that no process holds: .tmp-
 // (a populate that died mid-write), .bad- (a quarantined tree) and .reap- (a prune that died
-// mid-delete) dirs this euid owns, at least embeddedReapFloor old with a lease this call can
-// lock exclusively, or past embeddedUnleasedFloor with no lease at all — the rule `yolo
-// prune` applies to the same names (internal/prune/embeddedtrees.go). Held, unprobeable,
+// mid-delete) dirs this euid owns, with a lease this call can lock exclusively, at any age,
+// or past embeddedUnleasedFloor with no lease at all — the rule `yolo prune` applies
+// to the same names (internal/prune/embeddedtrees.go). Held, unprobeable,
 // another user's or too young is kept. FINAL trees are never touched here: whether another
 // build's tree is still wanted is prune's question, asked with the current build's hash.
 //
@@ -844,7 +843,7 @@ func loadFallbackLocked() {
 }
 
 // sweepDeadFallbacks removes EmbeddedFallbackPrefix dirs in dir that this euid owns and no
-// process holds: at least embeddedReapFloor old with a lease this call can lock exclusively,
+// process holds: with a lease this call can lock exclusively, at any age,
 // or past embeddedUnleasedFloor with no lease file at all (its creator writes the lease
 // immediately after the directory, so an unleased one that old was never finished).
 // Everything else — held, unprobeable, another user's, too young — is kept. It never touches

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"path/filepath"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -19,7 +20,7 @@ func preparationScopedResolver(ctx context.Context) (func(config.PackEntry) (*pa
 			return "", err
 		}
 		owned = append(owned, cleanup)
-		return dir, nil
+		return filepath.Join(filepath.Dir(dir), slug), nil
 	}
 	resolve := func(e config.PackEntry) (*packload.Pack, error) {
 		spec := config.ResolvePackSpec{

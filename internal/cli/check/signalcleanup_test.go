@@ -327,10 +327,11 @@ func runSignalCleanupCase(t *testing.T, root, home, tmp string, sig syscall.Sign
 	if filepath.Dir(staged) != tmp || !strings.HasPrefix(filepath.Base(staged), "yolo-check-pack-") {
 		t.Fatalf("captured staging path %q is not a yolo-check-pack-* tree in TMPDIR %q", staged, tmp)
 	}
-	for _, tree := range []string{fallbackRoot, processRoot} {
-		if !strings.HasPrefix(filepath.Base(tree), packload.EmbeddedFallbackPrefix) {
-			t.Fatalf("captured packload tree %q does not use the leased fallback naming", tree)
-		}
+	if !strings.HasPrefix(filepath.Base(fallbackRoot), packload.EmbeddedFallbackPrefix) {
+		t.Fatalf("fallback tree has unexpected name: %s", fallbackRoot)
+	}
+	if filepath.Base(filepath.Dir(processRoot)) != "staged-packs" {
+		t.Fatalf("staged tree outside shared store: %s", processRoot)
 	}
 	if fallbackRoot == processRoot {
 		t.Fatalf("embedded fallback and process pack roots unexpectedly alias: %q", fallbackRoot)
@@ -370,7 +371,12 @@ func runSignalCleanupCase(t *testing.T, root, home, tmp string, sig syscall.Sign
 	} else if got, want := strings.TrimSpace(string(b)), `embedded=0 process-error=true fallback="" process="" nix-stopped=true`; got != want {
 		t.Fatalf("post-fence allocation/ordering probe = %q, want %q", got, want)
 	}
-	for _, tree := range []string{staged, fallbackRoot, processRoot} {
+	state, unlock, err := packload.ProbeLease(processRoot)
+	unlock()
+	if state != packload.LeaseFree {
+		t.Fatalf("signal exit retained shared lease: %s, %v", state, err)
+	}
+	for _, tree := range []string{staged, fallbackRoot} {
 		if _, err := os.Lstat(tree); !os.IsNotExist(err) {
 			t.Errorf("%s exit left process-owned tree %q (stat error %v)", sig, tree, err)
 		}

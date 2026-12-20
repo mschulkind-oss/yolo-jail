@@ -898,7 +898,7 @@ func TestSweepAllFallbackDirsReapsDeadLeasesAcrossAllRoots(t *testing.T) {
 		}
 	}
 
-	old := time.Now().Add(-2 * embeddedReapFloor)
+	old := time.Now().Add(-20 * time.Minute)
 	mk := func(parent, name string, hold bool) string {
 		d := filepath.Join(parent, name)
 		if err := os.Mkdir(d, 0o700); err != nil {
