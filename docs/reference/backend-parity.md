@@ -30,6 +30,13 @@ Mac ([BP-D38](#BP-D38)), top-level `host_files` folder links on `seatbelt-yolo-a
 ([BP-D39](#BP-D39)), and Apple's documented `--localhost` DNS route (see
 [Unverified on macOS](#unverified-on-macos)).
 
+**Graduation is complete.** This reference replaced the design document `docs/design/backend-parity.md`
+on 2026-12-03 (`2a759ca89`, *docs: graduate backend-parity design to reference*), which deleted that
+design document and repointed every inbound link to this file. No graduation step remains. The one
+open piece of work is hardware observation of the cells under
+[Unverified on macOS](#unverified-on-macos), tracked in [`roadmap.md`](../plans/roadmap.md) among
+the owner's Mac checks; it is a Mac verification, not a design or graduation step.
+
 yolo runs jails on four setups across three backends: `podman` on Linux, `podman` on macOS,
 Apple Container (`container`), and `macos-user` (`seatbelt-self` / `seatbelt-yolo-account`).
 Every backend difference is classified in code using a six-state disposition vocabulary where
