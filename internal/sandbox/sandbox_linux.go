@@ -19,7 +19,10 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-const prSetNoNewPrivs = 38
+const (
+	prSetNoNewPrivs = 38
+	rootEnv         = "_YOLO_SANDBOX_ROOT"
+)
 
 // Run executes cfg inside an isolated Linux user+mount namespace and returns the child exit code.
 func Run(cfg Config) (int, error) {
@@ -67,6 +70,15 @@ func Run(cfg Config) (int, error) {
 		return 1, fmt.Errorf("encode sandbox config: %w", err)
 	}
 
+	newRoot, err := paths.MkdirTemp("yolo-sandbox-root-")
+	if err != nil {
+		return 1, fmt.Errorf("create staging root: %w", err)
+	}
+	// The child mounts tmpfs over this directory in its private namespace.
+	// Only the parent can remove the underlying empty directory after pivot_root
+	// and exec (or a setup failure or signal) have ended the child process.
+	defer os.Remove(newRoot)
+
 	cloneFlags := uintptr(syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS)
 	if cfg.NetMode == "none" {
 		cloneFlags |= syscall.CLONE_NEWNET
@@ -76,7 +88,7 @@ func Run(cfg Config) (int, error) {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(), stageEnv+"=child", cfgEnv+"="+string(rawCfg))
+	cmd.Env = append(os.Environ(), stageEnv+"=child", cfgEnv+"="+string(rawCfg), rootEnv+"="+newRoot)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags: cloneFlags,
 		UidMappings: []syscall.SysProcIDMap{
@@ -113,13 +125,13 @@ func RunChild() error {
 		return fmt.Errorf("decode sandbox config: %w", err)
 	}
 
-	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
-		return fmt.Errorf("make / private: %w", err)
+	newRoot := os.Getenv(rootEnv)
+	if newRoot == "" {
+		return errors.New("missing sandbox staging root in child")
 	}
 
-	newRoot, err := paths.MkdirTemp("yolo-sandbox-root-")
-	if err != nil {
-		return fmt.Errorf("create staging root: %w", err)
+	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("make / private: %w", err)
 	}
 	if err := syscall.Mount("tmpfs", newRoot, "tmpfs", 0, "mode=0755"); err != nil {
 		return fmt.Errorf("mount tmpfs root: %w", err)

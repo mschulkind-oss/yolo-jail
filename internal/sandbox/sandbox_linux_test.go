@@ -23,6 +23,61 @@ func buildSandboxBin(t *testing.T) string {
 	return bin
 }
 
+func TestSandboxRemovesStagingRoot(t *testing.T) {
+	bin := buildSandboxBin(t)
+	for _, tt := range []struct {
+		name       string
+		command    []string
+		setupError bool
+		wantCode   int
+		wantOutput string
+	}{
+		{name: "success", command: []string{"sh", "-c", "exit 0"}},
+		{name: "nonzero exit", command: []string{"sh", "-c", "exit 7"}, wantCode: 7},
+		{name: "signal", command: []string{"sh", "-c", "kill -KILL $$"}, wantCode: 255},
+		{name: "exec lookup failure", command: []string{"/no-such-sandbox-command"}, wantCode: 1, wantOutput: "look up"},
+		{name: "setup failure", command: []string{"sh", "-c", "exit 0"}, setupError: true, wantCode: 1, wantOutput: "mount --rw"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			stagingDir := filepath.Join(tmp, "staging")
+			if err := os.Mkdir(stagingDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"--workdir", filepath.Join(tmp, "work"), "--home-mode", "empty", "--transcripts-dir", filepath.Join(tmp, "transcripts")}
+			if tt.setupError {
+				file := filepath.Join(tmp, "file")
+				if err := os.WriteFile(file, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				// Fail after tmpfs and bind mounts exist, before pivot_root.
+				args = append(args, "--ro", file+":/inputs/file", "--rw", tmp+":/inputs/file/child")
+			}
+			args = append(args, "--")
+			args = append(args, tt.command...)
+			cmd := exec.Command(bin, args...)
+			cmd.Env = append(os.Environ(), "TMPDIR="+stagingDir)
+			out, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != tt.wantCode {
+				t.Fatalf("sandbox exit: %v, want code %d\n%s", err, tt.wantCode, out)
+			}
+			if !strings.Contains(string(out), tt.wantOutput) {
+				t.Fatalf("sandbox output = %q, want %q", out, tt.wantOutput)
+			}
+			// Assert before t.TempDir cleanup so it cannot hide a production leak.
+			entries, err := os.ReadDir(stagingDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if strings.HasPrefix(entry.Name(), "yolo-sandbox-root-") {
+					t.Errorf("staging root left after sandbox exit: %s", entry.Name())
+				}
+			}
+		})
+	}
+}
+
 func TestSandboxIsolationEndToEnd(t *testing.T) {
 	bin := buildSandboxBin(t)
 	tmp := t.TempDir()
