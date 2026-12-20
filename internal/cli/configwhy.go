@@ -419,6 +419,9 @@ func configWhyDefault(cfg *jsonx.OrderedMap, sources *config.Sources, steps []co
 		}
 		return "without it, the key is unset; `yolo config-ref` describes what an unset key means"
 	}
+	if len(keys) >= 2 && keys[0] == "loopholes" && keys[1] == "git-broker" {
+		return configWhyPath(steps) + " was renamed: use requests.git for what this project asks for, or allow.git for your host ceiling (`yolo allow`). For live Git standing, run `yolo access --json git`"
+	}
 	if replacement := config.RenamedKeyReplacement(keys); replacement != "" {
 		return configWhyPath(steps) + " was renamed, so use " + replacement + " instead"
 	}

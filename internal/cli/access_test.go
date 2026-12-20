@@ -733,3 +733,16 @@ func TestAccessAWSFenceSelector(t *testing.T) {
 		}
 	}
 }
+
+// `yolo access --help` states the one-command diagnostic path.
+func TestAccessHelpStatesTheDiagnosticPath(t *testing.T) {
+	rc, out, errs := runMainCaptured(t, "access", "--help")
+	if rc != 0 {
+		t.Fatalf("yolo access --help rc=%d stderr=%q", rc, errs)
+	}
+	for _, want := range []string{"yolo access --json git", "yolo access -- <cmd>", "yolo history"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("yolo access --help lacks %q:\n%s", want, out)
+		}
+	}
+}

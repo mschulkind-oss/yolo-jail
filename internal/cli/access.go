@@ -39,7 +39,10 @@ Examples:
   yolo access --json git                 # read this jail's Git broker standing
   yolo access -- gh pr merge 40          # predict before a write
   yolo access -- git push origin HEAD:refs/heads/main
-  yolo access --ask -- gh pr merge 40    # file an approval without merging`
+  yolo access --ask -- gh pr merge 40    # file an approval without merging
+
+Diagnostic path: run 'yolo access --json git' for live Git standing, 'yolo access -- <cmd>'
+to predict a command before it runs, and 'yolo history' for what already happened.`
 
 const accessSourceTimeout = 5 * time.Second
 

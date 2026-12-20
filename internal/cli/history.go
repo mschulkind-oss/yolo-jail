@@ -46,6 +46,9 @@ Flags:
   --json           The records as stored, one JSON object per line.
   --help, -h       Show this help.
 
+Not flags: history has no count flag. --last, --limit, --tail and --count are
+refused: use --since 2h (or a longer window) to widen the record instead.
+
 Examples:
   yolo history
   yolo history requests
@@ -70,6 +73,7 @@ func historyMain(args []string) int {
 	var dir, subject string
 	var since time.Time
 	var asJSON bool
+	countFlag := map[string]bool{"--last": true, "-n": true, "--limit": true, "--tail": true, "--count": true}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		name, val, glued := strings.Cut(arg, "=")
@@ -97,7 +101,13 @@ func historyMain(args []string) int {
 			}
 			asJSON = true
 		default:
-			if subject != "" || strings.HasPrefix(arg, "-") {
+			if strings.HasPrefix(arg, "-") {
+				if countFlag[name] {
+					return fail("yolo history does not take %s: it has no count flag. This launch is the default window: for an older refusal, pass `--since 2h` (or a longer window) to widen it. `--json` only changes the output format and keeps the same selection; use `yolo history requests` or `yolo history launches` to narrow it", shquote.QuoteDisplay(arg))
+				}
+				return fail("yolo history does not take %s: its flags are -C DIR, --since VALUE and --json", shquote.QuoteDisplay(arg))
+			}
+			if subject != "" {
 				return fail("yolo history does not take %s", shquote.QuoteDisplay(arg))
 			}
 			subject = arg

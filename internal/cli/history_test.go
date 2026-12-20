@@ -178,3 +178,23 @@ func TestYoloHistoryHostStoreContradictionMarked(t *testing.T) {
 		t.Fatalf("forged jail request.answered was not marked as contradicting host store:\n%s", out)
 	}
 }
+
+// `yolo history --last 5` names the flags history has, rather than only refusing it.
+func TestYoloHistoryCountFlagRefusalNamesTheRealFlags(t *testing.T) {
+	ws := historyTestWorkspace(t)
+	for _, argv := range [][]string{
+		{"history", "-C", ws, "--last", "5"},
+		{"history", "-C", ws, "requests", "--last", "5"},
+		{"history", "-C", ws, "-n", "5"},
+	} {
+		rc, _, errOut := runMainCaptured(t, argv...)
+		if rc != approvalwait.ExitUsage || !strings.Contains(errOut, "no count flag") ||
+			!strings.Contains(errOut, "--since 2h") || !strings.Contains(errOut, "older refusal") ||
+			!strings.Contains(errOut, "only changes the output format") {
+			t.Fatalf("%v: rc %d err %q", argv, rc, errOut)
+		}
+		if n := strings.Count(errOut, "yolo history --help"); n != 1 {
+			t.Fatalf("%v: help pointer appears %d times in %q", argv, n, errOut)
+		}
+	}
+}

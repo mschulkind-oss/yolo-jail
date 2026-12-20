@@ -229,6 +229,10 @@ Read the workspace event record before guessing or saying you cannot tell.
 
 ## 1. Read first, then speak
 
+For live standing, run `yolo access --json git` for Git alone, or `yolo access --json` for every
+broker at once. To predict one command before it runs, use `yolo access -- <cmd>`. What already
+happened is `yolo history`.
+
 1. Run `yolo history` for this launch's events, `yolo history requests` for every broker request,
    `yolo history r-<id>` for one request end to end, `yolo history config` for config gates and
    skips, or `yolo history launches` for launches and attaches.

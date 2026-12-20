@@ -5,6 +5,8 @@ description: "How git fetch and push work in this jail: the host broker, read an
 
 # `git` remotes in this jail
 
+**The one-command diagnostic path:** `yolo access --json git` (live Git standing), `yolo access -- <cmd>` (predict a command), and `yolo history` (what already happened).
+
 **First check whether the broker runs for this jail:** `echo "${GIT_CONFIG_COUNT:-unset}"`.
 
 - **`unset`: the git broker did not start for this launch.** It runs whenever the git pack is

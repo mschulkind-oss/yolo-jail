@@ -385,3 +385,16 @@ func TestConfigWhyPreservesUserListsAcrossWorkspaceEmptyList(t *testing.T) {
 		}
 	})
 }
+
+// A renamed git broker loophole points at its modern keys and at the live standing command.
+func TestConfigWhyPointsARenamedGitBrokerAtTheModernKeys(t *testing.T) {
+	newNamedVerbFixture(t, "", "")
+	rc, out, errs := captureStd(t, func() int {
+		return registry["config"]([]string{"config", "why", "loopholes.git-broker"})
+	})
+	for _, want := range []string{"requests.git", "allow.git", "yolo access --json git"} {
+		if rc != 0 || !strings.Contains(out, want) {
+			t.Fatalf("config why loopholes.git-broker rc=%d: want %q in stdout=%q stderr=%q", rc, want, out, errs)
+		}
+	}
+}
