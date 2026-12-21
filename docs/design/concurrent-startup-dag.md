@@ -327,3 +327,18 @@ Concurrent launch orchestration can silently regress to serial execution or leak
 - **c3:** Pin deterministic refusal precedence and canonical disclosure/warning order when multiple Region A or Region B nodes emit warnings or fail concurrently (`DAG-D3`, `DAG-D5`).
 - **c4:** Pin `SIGINT` cancellation during concurrent Region A/B execution, verifying exit `130`, sibling context cancellation, and zero leaked goroutines or child processes (`DAG-D4`).
 - **c5:** Verify `host-perf.log` emits every expected span cleanly with overlapping intervals and preserves `TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing` and warm-attach fast-path invariants under `go test -race` (`DAG-D6`).
+
+1. 💬 **OQ-DAG1: Should `item-test-startup-dag-concurrency` wait on `item-build-startup-dag-wiring`, fold into it, or narrow to trunk?**
+
+   [`startupdag.go`](../../internal/cli/run/startupdag.go) has no caller in [`run.go`](../../internal/cli/run/run.go): Region A (`loadAndValidateConfig`, `resolveRuntime`, `refreshPacks`) and Region B (`runForkBuildSlotAndRefusals`, `resolveJailPrefix`, `autoLoadImage`, inline `miseDone`) remain unwired, so `c1`–`c5` cannot pin live overlap on trunk yet.
+
+   - **Option A — Wait on wiring:** Hold this item behind [the wiring item](#route-host-pre-staging-and-fresh-launch-phases-through-the-startup-dag) and re-stage `c1`–`c5` unchanged once it lands.
+   - **Option B — Fold into wiring:** Move `c1`–`c5` into `item-build-startup-dag-wiring` and close this separate test item.
+   - **Option C — Narrow now:** Keep only pre-wiring checks here and defer live Region A/B overlap tests to a new post-wiring item.
+
+   <!-- vantage: question id=OQ-DAG1 leaning="Option A — hold item-test-startup-dag-concurrency behind item-build-startup-dag-wiring and keep c1-c5 unchanged so live Region A/B call-site overlap, refusal precedence, and SIGINT cancellation are pinned once wiring lands." -->
+
+   _Leaning:_ Option A — hold `item-test-startup-dag-concurrency` behind `item-build-startup-dag-wiring` and keep `c1`–`c5` unchanged so live Region A/B call-site overlap, refusal precedence, and `SIGINT` cancellation are pinned once wiring lands.
+
+   **Answer:**
+   > _(empty — fill in when decided)_
