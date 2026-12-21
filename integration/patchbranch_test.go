@@ -93,10 +93,13 @@ func TestPatchBranchForkMergesItsBranchAndRefusesAConflict(t *testing.T) {
 	}
 	refused := runCommand(t, t.TempDir(), append(jailRunArgs(), "--", patchFixtureBin), withHostSemantics())
 	for _, w := range []string{"ERROR: fork " + owner + ": patch branch does not merge into upstream v1.2.0 (" + v12[:8] + ")",
-		"Conflict: f.txt", " merge " + v12, "pushing the branch to its remote is optional", "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=" + owner + " yolo "} {
+		"Conflict: f.txt", " merge " + v12, "pushing the branch to its remote is optional"} {
 		if !strings.Contains(refused.combined(), w) {
 			t.Errorf("the refused launch lacks %q (rc %d):\n%s", w, refused.rc, refused.combined())
 		}
+	}
+	if !hasStartAnywayLine(refused.combined(), "YOLO_ALLOW_PATCH_FAILURES="+owner+" yolo ") {
+		t.Errorf("the refused launch's Start anyway list lacks the copyable bypass command (rc %d):\n%s", refused.rc, refused.combined())
 	}
 	if refused.rc == 0 || strings.Contains(refused.combined(), patchFixtureMarker) {
 		t.Errorf("the launch after v1.2.0 started its jail: rc %d\n%s", refused.rc, refused.combined())

@@ -226,10 +226,13 @@ func TestPatchedForkFollowsItsUpstreamAndHoldsAtAConflict(t *testing.T) {
 	}
 	for _, w := range []string{"ERROR: fork " + owner + ": patch series does not apply to upstream v1.3.0 (" + v13[:8] + ")",
 		"\nRepair:\n", "    git rebase " + v13 + "\n",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=" + owner + " yolo "} {
+		"\nStart anyway:\n"} {
 		if !strings.Contains(refused.combined(), w) {
 			t.Errorf("the refused launch lacks %q:\n%s", w, refused.combined())
 		}
+	}
+	if !hasStartAnywayLine(refused.combined(), "YOLO_ALLOW_PATCH_FAILURES="+owner+" yolo ") {
+		t.Errorf("the refused launch's Start anyway list lacks the copyable bypass command:\n%s", refused.combined())
 	}
 	out = launch("the bypassed launch after v1.3.0", withEnv("YOLO_ALLOW_PATCH_FAILURES=1"))
 	if !strings.Contains(out, runs("1.2.0")) || strings.Contains(out, patchFixtureMarker+"_1.3.0") ||
@@ -257,8 +260,23 @@ func hasPatchFailureBlock(out, owner, tag, commit, paths string) bool {
 	}
 	rest := out[i+len(head):]
 	rebase := strings.Index(rest, "    git rebase "+commit+"\n")
-	bypass := strings.Index(rest, "\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES="+owner+" ")
-	return rebase >= 0 && bypass > rebase
+	return rebase >= 0 && hasStartAnywayLine(rest[rebase:], owner+" ")
+}
+
+// hasStartAnywayLine reports whether out lists, under its Start anyway: heading, a copy-pasteable
+// command that starts with prefix on a line of its own. The explanation sits on the line above it
+// (patchrecovery.Lines), so the command line is what carries the bypass.
+func hasStartAnywayLine(out, prefix string) bool {
+	h := strings.Index(out, "\nStart anyway:\n")
+	if h < 0 {
+		return false
+	}
+	for _, line := range strings.Split(out[h:], "\n") {
+		if strings.HasPrefix(line, "  "+prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // liveCaptureEntries is the keys among keys whose entry is complete: its marker is there.
