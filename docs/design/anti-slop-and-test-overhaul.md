@@ -156,7 +156,7 @@ and cut test drag while raising confidence in real boundaries.
 3. **Speed up and rebalance integration tests (`./integration`; built in `fc1491bdc`).**
    - Keep serial package rules (`AGENTS.md`), and merge redundant container-boot tests that test
      independent read-only assertions (continuing commit `b477183cf`'s pattern).
-   - Port `nightly-shard.py`'s duration-balanced partitioning to
+   - Use duration-balanced partitioning (`go run ./tools/devgate shard select`) in
      [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)'s Linux integration shards
      (replacing the prior 2-runner round-robin split), keeping `integration-complete` exhaustive.
    - Add boundary tests where gaps exist: symlink/path containment, fail-closed broker scopes, attach
@@ -173,7 +173,8 @@ and cut test drag while raising confidence in real boundaries.
   updated `func Test` counts across `internal/cli`, `internal/cli/run`, `internal/entrypoint`, and
   `integration`; `t13`'s recorded `internal/cli` `git`-start and 570-fixture wall-time deltas (with
   their shared-host load caveat); and the offline predicted 2-shard Linux integration balance from
-  `scripts/nightly-shard.py select` over `.github/linux-integration-durations.txt` versus
+  the shard selector (now `go run ./tools/devgate shard select`) over
+  `.github/linux-integration-durations.txt` versus
   round-robin. Defer idle-host whole-suite wall-time retakes (recipes 1 and 3) and post-push CI
   shard spread (recipe 4) to [`test-suite-speed.md`](../reference/test-suite-speed.md)'s standing
   idle-host retake workflow.
