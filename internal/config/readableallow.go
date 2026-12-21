@@ -287,6 +287,11 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 	}
 	for _, name := range allow.Keys() {
 		value := readableValue(allow, name)
+		if name == authServicesName {
+			// Core's own ceiling ([allow.auth_services], authservicegrants.go), not a broker's or a
+			// pack's: validateAuthServiceGrantsConfig judges its shape.
+			continue
+		}
 		if name == allowMountsName {
 			// Core's own ceiling (RC-D24, mountsrequest.go), not a broker's or a pack's: judged
 			// by its own validator, so a broker's resolution never reports it as undeclared.
@@ -501,6 +506,11 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		return plan, err
 	}
 	for _, name := range requests.Keys() {
+		if name == authServicesName {
+			// [requests].auth_services is the workspace's auth_services request, judged by
+			// validateAuthServiceGrantsConfig, not a broker's or a pack's.
+			continue
+		}
 		if name == httpProxyConfigKey {
 			// Pack-free [requests.http_proxy.<name>] opt-ins are validated by validatePackFreeHTTPProxies.
 			continue
@@ -2469,7 +2479,7 @@ func AllowPackNudges(user *jsonx.OrderedMap, userSrc *Sources, facts AllowPackFa
 	}
 	sort.Strings(known)
 	for _, name := range allow.Keys() {
-		if name == allowMountsName || isReadableTableOff(readableValue(allow, name)) {
+		if name == allowMountsName || name == authServicesName || isReadableTableOff(readableValue(allow, name)) {
 			continue
 		}
 		pack, isKnown := facts.Names[name]

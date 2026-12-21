@@ -287,6 +287,10 @@ func CheckAuthServiceGrant(workspace string, userCfg, wsCfg *jsonx.OrderedMap, s
 	}
 }
 
+// authServicesName is the core-owned auth_services table under [allow] and [requests]: neither a
+// broker source nor a pack, so the readers skip it and validateAuthServiceGrantsConfig judges it.
+const authServicesName = "auth_services"
+
 func validateAuthServiceGrantsConfig(config *jsonx.OrderedMap, errs *[]string) {
 	if _, err := ReadAuthServiceCeiling(config); err != nil {
 		add(errs, err.Error())

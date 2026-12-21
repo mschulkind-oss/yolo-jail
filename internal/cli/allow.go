@@ -136,6 +136,9 @@ func allowRunW(args []string, out, errw io.Writer) int {
 	if len(positionals) > 0 && isReposWord(positionals[0]) {
 		return allowReposRun(positionals, dryRun, out, errw)
 	}
+	if len(positionals) > 0 && positionals[0] == "auth_services" {
+		return allowAuthServicesRun(positionals[1:], dryRun, out, errw)
+	}
 	list := "always"
 	var source, capability string
 	switch len(positionals) {

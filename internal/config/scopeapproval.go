@@ -1003,6 +1003,13 @@ func recordApproval(workspace string, wsConfig *jsonx.OrderedMap, resolved map[s
 	if err := g.record(workspace, scope); err != nil {
 		return err
 	}
+	authGrants, err := compareAuthServiceGrants(workspace, wsConfig)
+	if err != nil {
+		return err
+	}
+	if err := authGrants.persist(workspace); err != nil {
+		return err
+	}
 	return writeSnapshot(ApprovalSnapshotPath(workspace), currentJSON)
 }
 
