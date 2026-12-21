@@ -44,6 +44,8 @@ type LaunchInputContext struct {
 	MCPProven           bool
 	// GrantedAuthServices is the workspace's frozen granted [auth_services.<name>] set (GS-D4 §6).
 	GrantedAuthServices []string
+	// GrantedMCPServers is the workspace's frozen granted sign_in = "once" mcp_servers set (GS-D5).
+	GrantedMCPServers []string
 	// MCPUnproven is why MCPProven is false, in the words the launch prints; "" when unknown.
 	MCPUnproven string
 	MCPSignIn   *mcpsignin.Launch
@@ -290,6 +292,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		ProviderAllowlist:   o.launchInputAllowlists[lp.Name],
 		UnnarrowedService:   snapshotSettingBool(o.getSettingsSnapshot(lp.Name), "unnarrowed"),
 		GrantedAuthServices: o.resolvedAuthServiceGrants().Granted,
+		GrantedMCPServers:   o.resolvedMCPServerGrants(),
 	}
 	if launchInput == "call-broker-scope" {
 		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.resolvedAuthServiceGrants(), config.ApprovalAuthServicesPath(o.Workspace), o.approvedHTTPBindings)

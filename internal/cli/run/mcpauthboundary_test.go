@@ -18,7 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-const onceSlackUserConfig = `{"packs":["claude"],"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`
+const onceSlackUserConfig = `{"packs":["claude"],"allow":{"mcp_servers":{"always":["slack"]}},"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`
 
 // onceCall is one observed launcher pass or poll of the one-sign-in tier.
 type onceCall struct {
@@ -197,7 +197,9 @@ func TestMacosUserSessionKeepsTheOneSignInForItsLength(t *testing.T) {
 // ID-19: the keeper of a jail on a no-broker backend takes the sign-in over once its container
 // is gone. Deleting the exit pass in endJail fails here.
 func TestKeeperRunsTheOneSignInPassOnceTheJailIsGone(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	grantMCPServersAlways(t, home, "slack")
 	emptyLoopholeDirs(t)
 	calls, _ := recordOnceTier(t)
 	tree := t.TempDir()

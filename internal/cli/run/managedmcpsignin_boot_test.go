@@ -31,7 +31,7 @@ func TestRunManagedMCPRouteReachesProductionBootConsumer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := packHome(t)
 			integrationRoot := managedSignInFixture(t, t.TempDir(), false)
-			settings := map[string]any{"packs": []any{"claude", map[string]any{"source": integrationRoot, "name": "fixture-mcp"}}, "mcp_servers": map[string]any{"configured-alias": map[string]any{"url": "https://mcp.fixture.invalid/mcp", "sign_in": "once", "headers": map[string]any{"aUtHoRiZaTiOn": "stale", "X-Team": "t1"}}}}
+			settings := map[string]any{"packs": []any{"claude", map[string]any{"source": integrationRoot, "name": "fixture-mcp"}}, "allow": map[string]any{"mcp_servers": map[string]any{"always": []any{"configured-alias"}}}, "mcp_servers": map[string]any{"configured-alias": map[string]any{"url": "https://mcp.fixture.invalid/mcp", "sign_in": "once", "headers": map[string]any{"aUtHoRiZaTiOn": "stale", "X-Team": "t1"}}}}
 			encoded, err := json.Marshal(settings)
 			if err != nil {
 				t.Fatal(err)

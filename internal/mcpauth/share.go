@@ -36,8 +36,11 @@ type Share struct {
 	// stores their sign-ins are adopted from and written back to (MA-D17).
 	Once                 []OnceServer          `json:"once,omitempty"`
 	WithheldAuthServices []WithheldAuthService `json:"withheld_auth_services,omitempty"`
-	Sources              []Source              `json:"sources,omitempty"`
-	SignIn               *mcpsignin.Launch     `json:"sign_in,omitempty"`
+	// WithheldMCPServers names each sign_in = "once" server (no auth_service) this launch withheld
+	// because the workspace has no mcp_servers grant (GS-D5).
+	WithheldMCPServers []string          `json:"withheld_mcp_servers,omitempty"`
+	Sources            []Source          `json:"sources,omitempty"`
+	SignIn             *mcpsignin.Launch `json:"sign_in,omitempty"`
 }
 
 // KeychainSource identifies a macOS Keychain generic-password item holding an agent's store.

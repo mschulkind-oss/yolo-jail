@@ -92,6 +92,15 @@ func readMCPStatusHost(server string) (map[string]any, error) {
 		share.SignIn.Advice.MappingReadable = false
 	}
 	rows := mcpauthdaemon.ReadHostStatus(loopholes.StateDirFor("mcp-auth-broker"), share, server)
+	// A sign_in = "once" server this workspace holds no mcp_servers grant for is withheld (GS-D5),
+	// not "not one-sign-in": name the grant that makes it shared.
+	for _, withheld := range share.WithheldMCPServers {
+		if server != "" && withheld != server {
+			continue
+		}
+		rows = append(rows, map[string]any{"name": withheld, "diagnosis": "withheld: default-off, no mcp_servers grant",
+			"next_step": withheld + ": request it with `yolo request mcp_servers " + withheld + "` and allow it with `yolo allow mcp_servers on_request " + withheld + "`"})
+	}
 	for _, row := range rows {
 		if row["state"] == "retained, unused" {
 			continue

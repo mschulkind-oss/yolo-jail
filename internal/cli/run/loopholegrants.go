@@ -543,6 +543,32 @@ func (o *Options) noteLoopholeGrants(rt string, cfg *jsonx.OrderedMap) {
 	}
 }
 
+// resolvedMCPServerGrants is the workspace's granted sign_in = "once" mcp_servers set (GS-D5).
+func (o *Options) resolvedMCPServerGrants() []string {
+	return mcpServerGrantsFor(o.Workspace)
+}
+
+// mcpServerGrantsFor resolves the default-off mcp_servers grants for one workspace. A grant that
+// cannot be read is none: default-off fails closed.
+func mcpServerGrantsFor(workspace string) []string {
+	return mcpServerGrantsIn(config.UserScopeConfigOrEmpty(), workspace)
+}
+
+// mcpServerGrantsIn resolves the grants from the user config the caller already composed (the host
+// paths, which hold the user's cfg), as the auth_services grants are resolved from the same cfg.
+func mcpServerGrantsIn(userCfg *jsonx.OrderedMap, workspace string) []string {
+	if userCfg == nil {
+		return nil
+	}
+	wsCfg, _ := config.LoadWorkspaceConfig(workspace, true, func(string) {})
+	approved, _ := config.ReadApprovedMCPServers(workspace)
+	res, err := config.ResolveMCPServerGrants(userCfg, wsCfg, approved)
+	if err != nil {
+		return nil
+	}
+	return res.Granted
+}
+
 func (o *Options) resolvedAuthServiceGrants() config.AuthServiceGrantResult {
 	userCfg := config.UserScopeConfigOrEmpty()
 	wsCfg, _ := config.LoadWorkspaceConfig(o.Workspace, true, func(string) {})

@@ -178,6 +178,8 @@
     error.  A `requests` table in a legacy JSONC user config is refused.  Edit with
     [bold]yolo request <source> <capability> [resource][/bold], which writes the project's
     file, runs `yolo check`, and names the host step (`yolo config apply`).
+    [bold]requests.mcp_servers[/bold] (a list) asks for a default-off sign-in-once MCP
+    server (see [bold]mcp_servers[/bold]); `yolo request mcp_servers <server>` writes it.
 
   [bold]requests.github.working_set[/bold] / [bold]requests.github.all[/bold] — (tables, [bold]WORKSPACE SCOPE[/bold]): the GitHub
     write cells: comment_prs, comment_issues, edit_prs, edit_issues, approve_prs, merge_prs, each
@@ -3700,6 +3702,11 @@
     Add custom servers, or set a pack's or inherited server to "off" to disable it.
     A selected pack's `mcp` entry composes under this table; your same-name entry
     merges over it per field, and a removal disables it.
+    A server with sign_in = "once" and no auth_service signs in once per workspace
+    and is default-off: a workspace gets it only when your [allow.mcp_servers]
+    permits it (always, or on_request plus the workspace's request and approval).
+    Grant it with `yolo allow mcp_servers <always|on_request|never> <server>` and
+    `yolo request mcp_servers <server>`.
     Each key is a server name; its table requires exactly one of:
       • command (string): local stdio server program, on PATH or an absolute path.
       • url (string): remote endpoint. Must be https://, except http:// for localhost or

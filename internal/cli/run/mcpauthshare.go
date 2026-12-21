@@ -143,11 +143,12 @@ func mcpShareFromPacks(in LaunchInputContext, packs []*packload.Pack) ([]byte, e
 	if share.Once, share.Sources, err = onceShare(in, packs); err != nil {
 		return nil, err
 	}
-	onceAll, withheld, err := onceServersAndWithheldOf(in)
+	onceAll, withheld, withheldMCP, err := onceServersAndWithheldOf(in)
 	if err != nil {
 		return nil, err
 	}
 	share.WithheldAuthServices = withheld
+	share.WithheldMCPServers = withheldMCP
 	// With no store to adopt from, the broker still serves the header route for these servers
 	// (ID-22): a sign-in another jail's broker or `yolo host` adopted is in the one canonical
 	// store, and an agent that sends the token as a header (pi) reads it from there. Nothing
@@ -237,18 +238,23 @@ func onceShareFrom(in LaunchInputContext, packs []*packload.Pack,
 // A server is served only under the name and identity listed here, so a workspace that changes
 // a server's url or headers is refused rather than handed the user's token.
 func onceServersOf(in LaunchInputContext) ([]mcpauth.OnceServer, error) {
-	once, _, err := onceServersAndWithheldOf(in)
+	once, _, _, err := onceServersAndWithheldOf(in)
 	return once, err
 }
 
-func onceServersAndWithheldOf(in LaunchInputContext) ([]mcpauth.OnceServer, []mcpauth.WithheldAuthService, error) {
+// onceServersAndWithheldOf returns the sign_in = "once" servers this launch shares, and the ones it
+// withholds: an auth_service server the workspace lacks a grant for, and (GS-D5) a plain once server
+// the workspace has no mcp_servers grant for. Withholding is default-off, so an empty grant set
+// shares none of them.
+func onceServersAndWithheldOf(in LaunchInputContext) ([]mcpauth.OnceServer, []mcpauth.WithheldAuthService, []string, error) {
 	if in.UserOnlyMCPServers == nil || in.EffectiveMCPServers == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	names := in.UserOnlyMCPServers.Keys()
 	sort.Strings(names)
 	var once []mcpauth.OnceServer
 	var withheld []mcpauth.WithheldAuthService
+	var withheldMCP []string
 	for _, name := range names {
 		if in.MCPScopes[name].Level != "user" {
 			continue
@@ -271,6 +277,10 @@ func onceServersAndWithheldOf(in LaunchInputContext) ([]mcpauth.OnceServer, []mc
 			withheld = append(withheld, mcpauth.WithheldAuthService{Server: name, Service: authService})
 			continue
 		}
+		if authService == "" && !slices.Contains(in.GrantedMCPServers, name) {
+			withheldMCP = append(withheldMCP, name)
+			continue
+		}
 		url, _ := server["url"].(string)
 		if url == "" {
 			continue
@@ -284,7 +294,7 @@ func onceServersAndWithheldOf(in LaunchInputContext) ([]mcpauth.OnceServer, []mc
 			for key, value := range rawHeaders {
 				v, ok := value.(string)
 				if !ok {
-					return nil, nil, fmt.Errorf("mcp-auth: %s: invalid headers in approved MCP server", name)
+					return nil, nil, nil, fmt.Errorf("mcp-auth: %s: invalid headers in approved MCP server", name)
 				}
 				headers[key] = v
 			}
@@ -295,11 +305,11 @@ func onceServersAndWithheldOf(in LaunchInputContext) ([]mcpauth.OnceServer, []mc
 		}
 		identity, err := mcpIdentity(url, transport, headers, clientID)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		once = append(once, mcpauth.OnceServer{Name: name, Identity: identity, URL: url, Transport: transport, ExpectedClientID: clientID, AuthService: authService})
 	}
-	return once, withheld, nil
+	return once, withheld, withheldMCP, nil
 }
 
 // sharedStoreDir is the home-relative machine-scope directory a pack's `shared_credentials`

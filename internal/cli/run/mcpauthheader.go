@@ -38,7 +38,7 @@ func HostHeaderShare(cfg *jsonx.OrderedMap, packs []*packload.Pack, home, worksp
 	grants, _ := config.ResolveAuthServiceGrants(cfg, wsCfg, approved)
 	in := LaunchInputContext{Workspace: workspace, Container: HostOnceJail, EffectiveMCPServers: servers,
 		UserOnlyMCPServers: cfgMap(cfg, "mcp_servers"), MCPScopes: packload.MCPServerScopes(servers, cfgMap(cfg, "mcp_servers")), MCPProven: true,
-		GrantedAuthServices: grants.Granted}
+		GrantedAuthServices: grants.Granted, GrantedMCPServers: mcpServerGrantsIn(cfg, workspace)}
 	if in.UserOnlyMCPServers == nil {
 		in.UserOnlyMCPServers = servers
 		in.MCPScopes = packload.MCPServerScopes(servers, servers)

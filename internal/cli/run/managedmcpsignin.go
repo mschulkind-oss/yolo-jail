@@ -157,7 +157,8 @@ func (o *Options) freezeDeliveredMCPSignIn(staging string, packs []*packload.Pac
 	if !ok || !yes {
 		return
 	}
-	in := LaunchInputContext{EffectiveMCPServers: em, UserOnlyMCPServers: um, MCPScopes: packload.MCPServerScopes(em, um), MCPProven: true, SharedCredentialDir: frozen.SharedCredentialDir, SharedCredentialHome: frozen.SharedCredentialHome}
+	in := LaunchInputContext{EffectiveMCPServers: em, UserOnlyMCPServers: um, MCPScopes: packload.MCPServerScopes(em, um), MCPProven: true, SharedCredentialDir: frozen.SharedCredentialDir, SharedCredentialHome: frozen.SharedCredentialHome,
+		GrantedMCPServers: o.resolvedMCPServerGrants()}
 	servers, err := onceServersOf(in)
 	if err != nil {
 		return

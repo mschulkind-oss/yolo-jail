@@ -147,7 +147,7 @@ func (o *Options) onceLaunchShare(cname string, packs []*packload.Pack) (mcpauth
 	}
 	in := LaunchInputContext{Workspace: o.Workspace, Container: cname, EffectiveMCPServers: effectiveMap,
 		UserOnlyMCPServers: userMap, MCPScopes: packload.MCPServerScopes(effectiveMap, userMap), MCPProven: true,
-		GrantedAuthServices: o.resolvedAuthServiceGrants().Granted,
+		GrantedAuthServices: o.resolvedAuthServiceGrants().Granted, GrantedMCPServers: o.resolvedMCPServerGrants(),
 		SharedCredentialDir: frozen.SharedCredentialDir, SharedCredentialHome: frozen.SharedCredentialHome}
 	once, sources, err := onceShare(in, packs)
 	if err != nil {
@@ -354,7 +354,8 @@ func HostOnceSession(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent *packl
 	}
 	servers := packload.ComposeMCPServers(cfgMap(cfg, "mcp_servers"), packs, home)
 	in := LaunchInputContext{Workspace: workspace, Container: HostOnceJail, EffectiveMCPServers: servers,
-		UserOnlyMCPServers: servers, MCPScopes: packload.MCPServerScopes(servers, servers), MCPProven: true}
+		UserOnlyMCPServers: servers, MCPScopes: packload.MCPServerScopes(servers, servers), MCPProven: true,
+		GrantedMCPServers: mcpServerGrantsIn(cfg, workspace)}
 	once, sources, err := onceShareFrom(in, packs, func(pack *packload.Pack, store string) string {
 		if pack != agent {
 			return ""

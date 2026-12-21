@@ -142,6 +142,9 @@ hook="shared_credentials"
 			if tc.nonOnce {
 				delete(server, "sign_in")
 			}
+			if !tc.removed {
+				settings["allow"] = map[string]any{"mcp_servers": map[string]any{"always": []string{"fixture"}}}
+			}
 			if tc.removed {
 				settings["mcp_servers"] = map[string]any{}
 			}
@@ -153,6 +156,8 @@ hook="shared_credentials"
 				}
 				toml := fmt.Sprintf(`packs=["fixture/%s","team/fixture-mcp"]
 pack_sources={fixture={path=%q,bare=true},team={path=%q,bare=false}}
+[allow.mcp_servers]
+always=["fixture"]
 [mcp_servers.fixture]
 url="https://mcp.fixture.invalid/mcp"
 sign_in="once"
@@ -173,7 +178,7 @@ sign_in="once"
 				if tc.skillOnlyIntegration {
 					integration = `{pack="team/fixture-mcp",skills={only=["fixture-api"]}}`
 				}
-				toml := fmt.Sprintf("packs=[%s,%s]\npack_sources={fixture={path=%q,bare=true},team={path=%q,bare=false}}\n[mcp_servers.fixture]\nurl=\"https://mcp.fixture.invalid/mcp\"\nsign_in=\"once\"\n", agent, integration, filepath.Dir(root), integrationSource)
+				toml := fmt.Sprintf("packs=[%s,%s]\npack_sources={fixture={path=%q,bare=true},team={path=%q,bare=false}}\n[allow.mcp_servers]\nalways=[\"fixture\"]\n[mcp_servers.fixture]\nurl=\"https://mcp.fixture.invalid/mcp\"\nsign_in=\"once\"\n", agent, integration, filepath.Dir(root), integrationSource)
 				if err := os.WriteFile(filepath.Join(home, ".config/yolo-jail/config.toml"), []byte(toml), 0644); err != nil {
 					t.Fatal(err)
 				}

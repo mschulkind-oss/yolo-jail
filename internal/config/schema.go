@@ -662,6 +662,16 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "allow.auth_services.never.*", Scope: user, Type: SchemaTypeString},
 		{Path: "requests.auth_services", Scope: workspace, Type: SchemaTypeList},
 		{Path: "requests.auth_services.*", Scope: workspace, Type: SchemaTypeString},
+		// Default-off per-workspace grants for sign_in = "once" MCP servers (mcpservergrants.go).
+		{Path: "allow.mcp_servers", Scope: user, Type: SchemaTypeObject},
+		{Path: "allow.mcp_servers.always", Scope: user, Type: SchemaTypeList},
+		{Path: "allow.mcp_servers.always.*", Scope: user, Type: SchemaTypeString},
+		{Path: "allow.mcp_servers.on_request", Scope: user, Type: SchemaTypeList},
+		{Path: "allow.mcp_servers.on_request.*", Scope: user, Type: SchemaTypeString},
+		{Path: "allow.mcp_servers.never", Scope: user, Type: SchemaTypeList},
+		{Path: "allow.mcp_servers.never.*", Scope: user, Type: SchemaTypeString},
+		{Path: "requests.mcp_servers", Scope: workspace, Type: SchemaTypeList},
+		{Path: "requests.mcp_servers.*", Scope: workspace, Type: SchemaTypeString},
 		// Shared data artifacts and catalogs (OQ-SDA1..OQ-SDA3, SDA-D5).
 		{Path: "artifact_catalogs", Scope: both, Type: SchemaTypeList},
 		{Path: "artifact_catalogs.*", Scope: both, Type: SchemaTypeObject},

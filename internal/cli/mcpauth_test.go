@@ -93,7 +93,8 @@ func TestMCPAuthHostHeaderComposesTheUsersOwnConfig(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("YOLO_VERSION", "")
 	t.Setenv("YOLO_USER_LAYER", "")
-	writeUserConfig(t, `{"packs":["claude"],"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`)
+	// slack is granted (GS-D5 default-off): an ungranted once server is withheld, not served.
+	writeUserConfig(t, `{"packs":["claude"],"allow":{"mcp_servers":{"always":["slack"]}},"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`)
 	_, err := mcpAuthHostHeader(context.Background(), "slack", nil)
 	var refusal *mcpauthdaemon.HeaderRefusal
 	if !errors.As(err, &refusal) || refusal.Code != 1 || !strings.Contains(refusal.Message, "no agent here can sign in") ||

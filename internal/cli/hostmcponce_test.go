@@ -16,7 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-const hostOnceSlackConfig = `{"packs": ["claude"], "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`
+const hostOnceSlackConfig = `{"packs": ["claude"], "allow": {"mcp_servers": {"always": ["slack"]}}, "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`
 
 // recordHostOnce stands in for the session's poll: it records each session started, and whether
 // its stop (the last pass) ran.
@@ -82,7 +82,7 @@ func TestHostLaunchOnLinuxKeepsTheOneSignInForTheSession(t *testing.T) {
 func TestHostLaunchOnAMacSaysTheOneSignInIsNotKeptHere(t *testing.T) {
 	setHostOnceGOOS(t, "darwin")
 	started, _ := recordHostOnce(t)
-	const codexSlackConfig = `{"packs": ["codex"], "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`
+	const codexSlackConfig = `{"packs": ["codex"], "allow": {"mcp_servers": {"always": ["slack"]}}, "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`
 	rc, env, errs := hostGateRunIn(t, codexSlackConfig, nil, nil, "codex", nil)
 	if rc != 0 {
 		t.Fatalf("rc = %d:\n%s", rc, errs)
@@ -106,7 +106,7 @@ func TestHostLaunchIsSilentWithoutAOneSignInServer(t *testing.T) {
 	setHostOnceGOOS(t, "linux")
 	for name, cfg := range map[string]string{
 		"no once server": `{"packs": ["claude"], "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp"}}}`,
-		"pi":             `{"packs": ["claude", "pi"], "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`,
+		"pi":             `{"packs": ["claude", "pi"], "allow": {"mcp_servers": {"always": ["slack"]}}, "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			started, _ := recordHostOnce(t)

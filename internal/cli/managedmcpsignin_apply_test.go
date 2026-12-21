@@ -71,6 +71,8 @@ license="skills/native/LICENSE"
 			writeFile(t, filepath.Join(home, ".config/yolo-jail/config.toml"), fmt.Sprintf(`packs=%s
 host_management="own"
 pack_sources={team={path=%q,bare=false}}
+[allow.mcp_servers]
+always=["configured-alias"]
 [mcp_servers.configured-alias]
 url="https://mcp.fixture.invalid/mcp"
 sign_in="once"

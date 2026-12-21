@@ -50,6 +50,9 @@ func (o *Options) noteMCPAuthShare(in LaunchInputContext, data []byte) {
 	for _, w := range share.WithheldAuthServices {
 		o.pr(o.Stderr).print("MCP server '" + w.Server + "' (bound to auth_service '" + w.Service + "') was withheld from this launch (default-off): request it with `yolo request auth_services " + w.Service + "` and allow it with `yolo allow auth_services on_request " + w.Service + "`.")
 	}
+	for _, server := range share.WithheldMCPServers {
+		o.pr(o.Stderr).print("MCP server '" + server + "' (sign_in = \"once\") was withheld from this launch (default-off): its sign-in is one credential shared by every jail on this machine, but this workspace may use it only after it is granted. Request it with `yolo request mcp_servers " + server + "` and allow it with `yolo allow mcp_servers on_request " + server + "`.")
+	}
 	if len(share.Once) > 0 {
 		names := make([]string, 0, len(share.Once))
 		for _, server := range share.Once {
@@ -59,7 +62,7 @@ func (o *Options) noteMCPAuthShare(in LaunchInputContext, data []byte) {
 			hint := strings.ReplaceAll(source.Decl.LoginHint, "{name}", "<name>")
 			o.pr(o.Stderr).print("MCP one sign-in: " + strings.Join(names, ", ") + " signs in once for every jail on this machine (" + hint +
 				" in any jail); the host broker then holds its refresh token and keeps " + source.Pack + "'s copy fresh. " +
-				source.Pack + " keeps all its MCP sign-ins in one machine-wide file, so every jail on this machine shares them. " +
+				source.Pack + " keeps all its MCP sign-ins in one machine-wide file, so every jail on this machine shares the credential; permission to use it is per workspace (granted servers only). " +
 				"Follow adoptions and refreshes with yolo audit --service mcp-auth.")
 		}
 	}

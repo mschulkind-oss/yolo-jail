@@ -53,7 +53,7 @@ fields={access_token="accessToken",refresh_token="refreshToken",expires_at={path
 login_hint="authenticate fixture"
 `)
 	writeFile(t, filepath.Join(agentRoot, "derive.lua"), `yolo.mcp_sign_in("fixture",{native_name=function(name,key) return "plugin:"..name..":"..key end})`)
-	home := hostComputedHome(t, fmt.Sprintf(`{"packs":[%q,%q],"host_management":"own","mcp_servers":{"server":{"url":"https://mcp.fixture.invalid/mcp","sign_in":"once"}}}`, agentRoot, root))
+	home := hostComputedHome(t, fmt.Sprintf(`{"packs":[%q,%q],"host_management":"own","allow":{"mcp_servers":{"always":["server"]}},"mcp_servers":{"server":{"url":"https://mcp.fixture.invalid/mcp","sign_in":"once"}}}`, agentRoot, root))
 	readFacts := func() mcpsignin.Launch {
 		t.Helper()
 		packs := selectConfiguredHostPacks().packs

@@ -128,6 +128,8 @@ license="skills/native/LICENSE"
 	writeFile(t, filepath.Join(home, ".config/yolo-jail/config.toml"), fmt.Sprintf(`packs=["team/claude","team/bundle","mcp-auth"]
 host_management="own"
 pack_sources={team={path=%q,bare=true}}
+[allow.mcp_servers]
+always=["configured-alias"]
 [mcp_servers.configured-alias]
 url=%q
 sign_in="once"

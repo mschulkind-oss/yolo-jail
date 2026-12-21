@@ -45,7 +45,8 @@ func TestMCPAuthStatusProvisioningAdviceThroughMain(t *testing.T) {
 	old := packload.EmbeddedFS()
 	packload.SetEmbeddedFS(provisioningOriginals("fixture-provision"))
 	t.Cleanup(func() { packload.SetEmbeddedFS(old) })
-	writeUserConfig(t, `{"packs":["fixture-agent"],"mcp_servers":{"fixture-server":{"url":"https://mcp.fixture.invalid/mcp","sign_in":"once","oauth":{"client_id":"fixture-client"}}}}`)
+	// The server is granted (GS-D5), so it is shared and its advice derives; an ungranted one is withheld.
+	writeUserConfig(t, `{"packs":["fixture-agent"],"allow":{"mcp_servers":{"always":["fixture-server"]}},"mcp_servers":{"fixture-server":{"url":"https://mcp.fixture.invalid/mcp","sign_in":"once","oauth":{"client_id":"fixture-client"}}}}`)
 	before := managedMCPTreeSnapshot(t, home)
 	rc, out, errs := captureStd(t, func() int { return Main([]string{"yolo", "mcp-auth", "status", "fixture-server", "--json"}) })
 	if rc != 0 || !strings.Contains(out, "yolo pack add fixture-provision, then relaunch") || !strings.Contains(out, "https://example.invalid/fixture") || !strings.Contains(out, "0123456789abcdef0123456789abcdef01234567") {

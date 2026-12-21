@@ -142,7 +142,7 @@ callback_route=true
 	if err := os.MkdirAll(filepath.Join(home, ".config/yolo-jail"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	body := fmt.Sprintf("packs=[\"claude\",%q]\npack_sources={fixture={path=%q,bare=true}}\n[mcp_servers.configured-alias]\nurl=\"https://mcp.fixture.invalid/mcp\"\nsign_in=\"once\"\n[allow.cgroup-delegate]\noff=true\n[allow.claude-auth]\noff=true\n[allow.mcp-auth]\noff=true\n", "fixture/"+filepath.Base(root), filepath.Dir(root))
+	body := fmt.Sprintf("packs=[\"claude\",%q]\npack_sources={fixture={path=%q,bare=true}}\n[mcp_servers.configured-alias]\nurl=\"https://mcp.fixture.invalid/mcp\"\nsign_in=\"once\"\n[allow.mcp_servers]\nalways=[\"configured-alias\", \"second-alias\"]\n[allow.cgroup-delegate]\noff=true\n[allow.claude-auth]\noff=true\n[allow.mcp-auth]\noff=true\n", "fixture/"+filepath.Base(root), filepath.Dir(root))
 	if err := os.WriteFile(filepath.Join(home, ".config/yolo-jail/config.toml"), []byte(body), 0644); err != nil {
 		t.Fatal(err)
 	}

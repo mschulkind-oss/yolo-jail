@@ -41,8 +41,21 @@ func onceLaunchInput(t *testing.T, effective, user string) LaunchInputContext {
 		t.Fatal(err)
 	}
 	em, um := e.(*jsonx.OrderedMap), u.(*jsonx.OrderedMap)
+	// GS-D5: a once-server is shared only when this workspace is granted it. The helper grants
+	// every once-server the fixture declares; default-off tests build their own input with no grant.
+	var granted []string
+	for _, k := range um.Keys() {
+		if raw, ok := um.Get(k); ok {
+			if m, ok := raw.(*jsonx.OrderedMap); ok {
+				if sign, _ := m.Get("sign_in"); sign == "once" {
+					granted = append(granted, k)
+				}
+			}
+		}
+	}
 	return LaunchInputContext{Container: "jail-synthetic", Workspace: t.TempDir(), Runtime: "podman", MCPProven: true,
 		EffectiveMCPServers: em, UserOnlyMCPServers: um, MCPScopes: packload.MCPServerScopes(em, um),
+		GrantedMCPServers:   granted,
 		SharedCredentialDir: filepath.Join(paths.GlobalHome(), ".claude-shared-credentials")}
 }
 

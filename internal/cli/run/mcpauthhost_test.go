@@ -58,7 +58,7 @@ func TestHostOnceSessionAdoptsFromTheRealHomesClaudeStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg, err := jsonx.Decode([]byte(`{"packs":["claude"],"mcp_servers":{"slack":{"url":"` + base + `/mcp","sign_in":"once"}}}`))
+	cfg, err := jsonx.Decode([]byte(`{"packs":["claude"],"allow":{"mcp_servers":{"always":["slack"]}},"mcp_servers":{"slack":{"url":"` + base + `/mcp","sign_in":"once"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func stubKeychainSecurityForTest(t *testing.T) *[][]string {
 
 func keychainHeaderConfig(t *testing.T) *jsonx.OrderedMap {
 	t.Helper()
-	cfg, err := jsonx.Decode([]byte(`{"packs":["claude","codex"],"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`))
+	cfg, err := jsonx.Decode([]byte(`{"packs":["claude","codex"],"allow":{"mcp_servers":{"always":["slack"]}},"mcp_servers":{"slack":{"url":"https://mcp.slack.com/mcp","sign_in":"once"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

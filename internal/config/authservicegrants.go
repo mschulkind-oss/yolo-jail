@@ -151,15 +151,21 @@ func readServiceNameList(m *jsonx.OrderedMap, key, path string) ([]string, error
 // ceiling ([allow.auth_services]), the workspace's requests ([requests].auth_services), and
 // the workspace's approved gate record (approved).
 func ResolveAuthServiceGrants(userCfg, wsCfg *jsonx.OrderedMap, approved []string) (AuthServiceGrantResult, error) {
-	var result AuthServiceGrantResult
 	ceiling, err := ReadAuthServiceCeiling(userCfg)
 	if err != nil {
-		return result, err
+		return AuthServiceGrantResult{}, err
 	}
 	requested, err := ReadAuthServiceRequests(wsCfg)
 	if err != nil {
-		return result, err
+		return AuthServiceGrantResult{}, err
 	}
+	return resolveGrantSet(ceiling, requested, approved), nil
+}
+
+// resolveGrantSet is the default-off grant precedence shared by auth_services and mcp_servers:
+// never refuses, always grants, on_request grants only once the workspace gate approved it.
+func resolveGrantSet(ceiling AuthServiceCeiling, requested, approved []string) AuthServiceGrantResult {
+	var result AuthServiceGrantResult
 	neverSet := toStringSet(ceiling.Never)
 	alwaysSet := toStringSet(ceiling.Always)
 	onRequestSet := toStringSet(ceiling.OnRequest)
@@ -196,7 +202,7 @@ func ResolveAuthServiceGrants(userCfg, wsCfg *jsonx.OrderedMap, approved []strin
 	sort.Strings(result.Granted)
 	sort.Strings(result.Pending)
 	sort.Strings(result.Denied)
-	return result, nil
+	return result
 }
 
 func toStringSet(items []string) map[string]bool {
