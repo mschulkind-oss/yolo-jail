@@ -4,14 +4,44 @@ package sandbox_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/sandbox"
 )
+
+// requireUserNamespaces skips the test when the kernel or an LSM (AppArmor on
+// Ubuntu 24.04 runners) denies unprivileged user namespaces. It clones a
+// trivial child with the same namespace flags and id mappings that
+// yolo-sandbox's launch uses, so a skip happens only for EPERM/EACCES from that
+// clone; any other failure, or a successful probe, leaves the test running.
+func requireUserNamespaces(t *testing.T) {
+	t.Helper()
+	truePath, err := exec.LookPath("true")
+	if err != nil {
+		t.Fatalf("probe user namespaces: %v", err)
+	}
+	cmd := exec.Command(truePath)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Cloneflags:                 uintptr(syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS),
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: os.Getuid(), HostID: os.Getuid(), Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: os.Getgid(), HostID: os.Getgid(), Size: 1}},
+		GidMappingsEnableSetgroups: false,
+	}
+	err = cmd.Run()
+	if err == nil {
+		return
+	}
+	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+		t.Skipf("unprivileged user namespaces are denied on this host (AppArmor or kernel policy): %v", err)
+	}
+	t.Fatalf("probe user namespaces: %v", err)
+}
 
 func buildSandboxBin(t *testing.T) string {
 	t.Helper()
@@ -24,6 +54,7 @@ func buildSandboxBin(t *testing.T) string {
 }
 
 func TestSandboxRemovesStagingRoot(t *testing.T) {
+	requireUserNamespaces(t)
 	bin := buildSandboxBin(t)
 	for _, tt := range []struct {
 		name       string
@@ -79,6 +110,7 @@ func TestSandboxRemovesStagingRoot(t *testing.T) {
 }
 
 func TestSandboxIsolationEndToEnd(t *testing.T) {
+	requireUserNamespaces(t)
 	bin := buildSandboxBin(t)
 	tmp := t.TempDir()
 	trialDir := filepath.Join(tmp, "trial-a")
@@ -206,6 +238,7 @@ echo "OK:$YOLO_SANDBOX"
 }
 
 func TestSandboxPreservesAgentTranscriptsOnExit(t *testing.T) {
+	requireUserNamespaces(t)
 	bin := buildSandboxBin(t)
 	tmp := t.TempDir()
 	transcriptsRoot := filepath.Join(tmp, "sandbox-sessions")
