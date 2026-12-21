@@ -195,8 +195,9 @@ func TestABusyCaptureLockIsNotAFailedUpdate(t *testing.T) {
 	if !strings.Contains(e.out.String(), "claude: another `yolo capture claude` is in progress; running the installed 2.1.267") {
 		t.Errorf("the busy line was not said:\n%s", e.out)
 	}
-	if probes != 0 {
-		t.Errorf("a busy lock is no failure to judge, yet the upstream was probed %d times", probes)
+	// The one probe is the pre-capture probe (OQ-HF2); a busy lock is still no failure to judge.
+	if probes != 1 {
+		t.Errorf("a busy lock probed the upstream %d times, want the one pre-capture probe", probes)
 	}
 	e.clk.t = e.clk.t.Add(10 * time.Minute)
 	if _, _, _ = e.ensure(); e.captures != 2 {
@@ -204,42 +205,42 @@ func TestABusyCaptureLockIsNotAFailedUpdate(t *testing.T) {
 	}
 }
 
-// PD-NF3 for the pre-launch refresh: the probe follows a FAILED refresh. One whose upstream cannot
-// be reached could not check: said, not refused, and stamped, so an offline hour asks once.
-func TestAFailedPrelaunchRefreshOfflineCouldNotCheck(t *testing.T) {
-	w := newRefreshWorld(t, "exit 3")
+// OQ-HF2 Option B for the pre-launch refresh: an automatic refresh probes its registry BEFORE the
+// act, under UpstreamProbeTimeout. Offline it is not run: said, RefreshUnchecked, and the program
+// runs what is installed. Nothing is stamped, so the next start probes again.
+func TestAnOfflinePrelaunchRefreshIsProbedFirstAndNotRun(t *testing.T) {
+	w := newRefreshWorld(t, "")
 	var probed []string
 	w.f.ProbeUpstream = func(_ context.Context, url string) error {
 		probed = append(probed, url)
 		return errors.New("dial tcp: connection refused")
 	}
-	got := w.f.PrelaunchRefresh(refreshProgram(), w.stub, []string{"PATH=/usr/bin:/bin",
-		"npm_config_registry=https://registry.example.invalid/"})
-	if got.Outcome != RefreshUnchecked || got.Refused || got.Err != nil || w.runs(t) != 1 {
-		t.Fatalf("a failed refresh with an unreachable registry: %+v, %d runs, want it run once and not refused\n%s",
+	env := []string{"PATH=/usr/bin:/bin", "npm_config_registry=https://registry.example.invalid/"}
+	got := w.f.PrelaunchRefresh(refreshProgram(), w.stub, env)
+	if got.Outcome != RefreshUnchecked || got.Refused || got.Err != nil || w.runs(t) != 0 {
+		t.Fatalf("an offline start: %+v, %d runs, want it probed, not run, and not refused\n%s",
 			got, w.runs(t), w.out)
 	}
 	if len(probed) != 1 || probed[0] != "https://registry.example.invalid/" {
-		t.Errorf("the probe asked %q, want the refresh environment's registry", probed)
+		t.Errorf("the probe asked %q, want the refresh environment's registry once", probed)
 	}
-	if !strings.Contains(w.out.String(), "yolo host: pi: the pre-launch refresh (update --extensions) failed "+
-		"(it exited with status 3), and could not check for newer add-ons: https://registry.example.invalid/ is unreachable") {
+	if !strings.Contains(w.out.String(), "yolo host: pi: could not check for newer add-ons: "+
+		"https://registry.example.invalid/ is unreachable") {
 		t.Errorf("the could-not-check line was not said:\n%s", w.out)
 	}
-	if w.refresh(refreshProgram()); len(probed) != 1 || w.runs(t) != 1 {
-		t.Errorf("an offline launch inside the interval asked again (%d probes, %d runs)", len(probed), w.runs(t))
+	if w.f.PrelaunchRefresh(refreshProgram(), w.stub, env); len(probed) != 2 || w.runs(t) != 0 {
+		t.Errorf("the next offline start: %d probes, %d runs; want a second probe and still no run", len(probed), w.runs(t))
 	}
 }
 
-// PD-NF3's "after": a refresh that succeeds costs no network call of yolo's own.
-func TestASucceedingPrelaunchRefreshIsNeverProbed(t *testing.T) {
+// OQ-HF2 Option B's online half: a reachable registry is probed once before the act, and the act runs.
+func TestAnOnlinePrelaunchRefreshIsProbedFirstAndRuns(t *testing.T) {
 	w := newRefreshWorld(t, "")
-	w.f.ProbeUpstream = func(context.Context, string) error {
-		t.Errorf("a refresh that succeeded was probed")
-		return nil
-	}
-	if got := w.refresh(refreshProgram()); got.Outcome != RefreshRan || w.runs(t) != 1 {
-		t.Fatalf("a succeeding refresh: %+v, %d runs\n%s", got, w.runs(t), w.out)
+	probes := 0
+	w.f.ProbeUpstream = func(context.Context, string) error { probes++; return nil }
+	if got := w.refresh(refreshProgram()); got.Outcome != RefreshRan || w.runs(t) != 1 || probes != 1 {
+		t.Fatalf("an online start: %+v, %d runs, %d probes; want one probe then the run\n%s",
+			got, w.runs(t), probes, w.out)
 	}
 }
 
@@ -269,7 +270,7 @@ func TestAForksFailedRefreshIsJudgedByTheRegistry(t *testing.T) {
 		w.f.ProbeUpstream = func(context.Context, string) error { probes++; return nil }
 		got := w.refresh(fork())
 		var refusal *UpdateRefusal
-		if !got.Refused || !errors.As(got.Err, &refusal) || probes != 1 {
+		if !got.Refused || !errors.As(got.Err, &refusal) || probes != 2 {
 			t.Fatalf("a fork's failed refresh with its registry answering: %+v (%d probes), want the refusal\n%s",
 				got, probes, w.out)
 		}

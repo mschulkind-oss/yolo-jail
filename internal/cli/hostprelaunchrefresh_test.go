@@ -97,10 +97,6 @@ func (h *refreshHost) refreshes(t *testing.T) int {
 	return n
 }
 
-func (h *refreshHost) stamp() string {
-	return filepath.Join(paths.HostFloorDirUnder(h.home), "refresh", "pi.stamp")
-}
-
 // refreshLaunchResult is one `yolo host [flags] -- pi`.
 type refreshLaunchResult struct {
 	rc        int
@@ -175,17 +171,9 @@ func TestHostPiRefreshesItsExtensionsOnceBeforeItsExec(t *testing.T) {
 		t.Errorf("the refresh came after the starting line:\n%s", r.errs)
 	}
 
-	// Inside the interval, the next launch runs none.
-	if r := h.launch(t); r.rc != 0 || h.refreshes(t) != 1 || strings.Contains(r.errs, refreshingPi) {
-		t.Errorf("a second launch inside the interval: rc=%d, %d refreshes\n%s", r.rc, h.refreshes(t), r.errs)
-	}
-	// Past it, one more.
-	old := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(h.stamp(), old, old); err != nil {
-		t.Fatalf("the refresh left no stamp under the floor: %v", err)
-	}
-	if r := h.launch(t); r.rc != 0 || h.refreshes(t) != 2 {
-		t.Errorf("a launch past the interval: rc=%d, %d refreshes, want 2\n%s", r.rc, h.refreshes(t), r.errs)
+	// Every top-level host start is due (HF-D8): a second launch straight after runs the refresh again.
+	if r := h.launch(t); r.rc != 0 || h.refreshes(t) != 2 || !strings.Contains(r.errs, refreshingPi) {
+		t.Errorf("a second launch straight after: rc=%d, %d refreshes, want 2\n%s", r.rc, h.refreshes(t), r.errs)
 	}
 }
 
@@ -194,11 +182,10 @@ func TestHostPiRefreshesInsideTheIntervalWhenItsSettingsChange(t *testing.T) {
 	h.launch(t)
 	writeFile(t, filepath.Join(h.home, ".pi", "agent", "settings.json"), `{"packages":["npm:pi-fixture"]}`)
 	if r := h.launch(t); r.rc != 0 || h.refreshes(t) != 2 {
-		t.Errorf("a changed settings.json inside the interval: rc=%d, %d refreshes, want 2\n%s",
-			r.rc, h.refreshes(t), r.errs)
+		t.Errorf("a changed settings.json: rc=%d, %d refreshes, want 2\n%s", r.rc, h.refreshes(t), r.errs)
 	}
-	if h.launch(t); h.refreshes(t) != 2 {
-		t.Errorf("the same settings again ran the refresh again")
+	if h.launch(t); h.refreshes(t) != 3 {
+		t.Errorf("the same settings again: %d refreshes, want 3 (every host start is due)", h.refreshes(t))
 	}
 }
 
@@ -286,11 +273,12 @@ func TestHostPiStartsPastAFailedRefreshOnlyUnderTheHatchOrOffline(t *testing.T) 
 		hostfloor.ProbeUpstreamDefault = func(context.Context, string) error { return errors.New("no route to host") }
 		t.Cleanup(func() { hostfloor.ProbeUpstreamDefault = orig })
 		r := h.launch(t)
-		if r.rc != 0 || r.execEnv == nil || h.refreshes(t) != 1 {
-			t.Fatalf("offline: rc=%d, exec reached %v, %d refreshes, want the failed refresh then pi started\n%s",
+		// OQ-HF2: the registry is probed before the refresh runs, so offline the refresh never runs.
+		if r.rc != 0 || r.execEnv == nil || h.refreshes(t) != 0 {
+			t.Fatalf("offline: rc=%d, exec reached %v, %d refreshes, want no refresh and pi started\n%s",
 				r.rc, r.execEnv != nil, h.refreshes(t), r.errs)
 		}
-		if !strings.Contains(r.errs, "yolo host: pi: the pre-launch refresh (update --extensions) failed (it exited with status 7), and could not check for newer add-ons: ") {
+		if !strings.Contains(r.errs, "yolo host: pi: could not check for newer add-ons: https://registry.npmjs.org/ is unreachable (no route to host) — running what is installed") {
 			t.Errorf("the could-not-check line was not said:\n%s", r.errs)
 		}
 	})
@@ -299,10 +287,6 @@ func TestHostPiStartsPastAFailedRefreshOnlyUnderTheHatchOrOffline(t *testing.T) 
 func TestHostPiRefreshSkipsAHeldLockWithOneLine(t *testing.T) {
 	h := newRefreshHost(t, piOnItsPathCopy, "")
 	h.launch(t)
-	old := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(h.stamp(), old, old); err != nil {
-		t.Fatal(err)
-	}
 	lock := filepath.Join(paths.HostFloorDirUnder(h.home), "refresh", "pi.lock")
 	lk, err := pidlock.Acquire(lock, pidlock.NoWait, nil)
 	if err != nil {
@@ -480,9 +464,6 @@ func TestHostPiRefreshStoppedByATerminateEndsTheLaunch(t *testing.T) {
 	}
 	// A Ctrl-C ends the refresh and pi still starts.
 	h.setStub(t, "  kill -INT $PPID; exec sleep 10")
-	if err := os.Remove(h.stamp()); err != nil {
-		t.Fatal(err)
-	}
 	r = h.launch(t)
 	if r.rc != 0 || r.execEnv == nil {
 		t.Fatalf("a Ctrl-C during the refresh stopped the launch: rc=%d\n%s", r.rc, r.errs)

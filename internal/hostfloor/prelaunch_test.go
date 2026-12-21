@@ -96,7 +96,10 @@ func refreshProgram(due ...string) Program {
 
 const settingsRel = ".pi/agent/settings.json"
 
-func TestPrelaunchRefreshRunsOnceAnIntervalOnItsOwnStamp(t *testing.T) {
+// TestPrelaunchRefreshRunsAtEveryHostStartAndNotNested pins HF-D8: a top-level host start runs the
+// declared refresh every time (no stamp, no interval), a nested launch runs none, and no
+// refresh/<bin>.stamp is written.
+func TestPrelaunchRefreshRunsAtEveryHostStartAndNotNested(t *testing.T) {
 	w := newRefreshWorld(t, "")
 	t.Setenv("PRELAUNCH_AMBIENT", "from-the-test-process")
 	p := refreshProgram()
@@ -111,23 +114,20 @@ func TestPrelaunchRefreshRunsOnceAnIntervalOnItsOwnStamp(t *testing.T) {
 	if string(log) != "update --extensions|MARK=handed|AMBIENT=unset\n" {
 		t.Errorf("the stub saw %q, want the declared argv in exactly the environment handed in", log)
 	}
-	if got := w.refresh(p); got.Outcome != RefreshNone || w.runs(t) != 1 {
-		t.Errorf("a second launch inside the interval: outcome %v, %d runs; want none", got.Outcome, w.runs(t))
-	}
-	w.clock.t = w.clock.t.Add(DefaultUpdateInterval - time.Second)
-	if w.refresh(p); w.runs(t) != 1 {
-		t.Errorf("a launch a second short of the interval ran the refresh again")
-	}
-	w.clock.t = w.clock.t.Add(2 * time.Second)
 	if got := w.refresh(p); got.Outcome != RefreshRan || w.runs(t) != 2 {
-		t.Errorf("a launch past the interval: outcome %v, %d runs; want a second run", got.Outcome, w.runs(t))
+		t.Errorf("a second start: outcome %v, %d runs; want a run (no interval, HF-D8)", got.Outcome, w.runs(t))
+	}
+	w.f.Nested = true
+	if got := w.refresh(p); got.Outcome != RefreshNone || w.runs(t) != 2 {
+		t.Errorf("a nested launch: outcome %v, %d runs; want none", got.Outcome, w.runs(t))
+	}
+	w.f.Nested = false
+	if _, err := os.Stat(filepath.Join(w.f.Dir, "refresh", "pi.stamp")); !os.IsNotExist(err) {
+		t.Errorf("a refresh wrote a stamp (%v); the stamp is deleted", err)
 	}
 	// The state is the floor's own, under its 0700 prefix: never a jail's stamp or its store.
 	if st, err := os.Stat(w.f.Dir); err != nil || st.Mode().Perm() != 0o700 {
 		t.Errorf("the prefix after a refresh: %v %v, want 0700", st, err)
-	}
-	if _, err := os.Stat(filepath.Join(w.f.Dir, "refresh", "pi.stamp")); err != nil {
-		t.Errorf("no stamp under the prefix: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(w.home, ".pi-shared-npm")); !os.IsNotExist(err) {
 		t.Errorf("the host refresh touched the jails' store (the pack's lock parent): %v", err)
@@ -147,19 +147,20 @@ func TestPrelaunchRefreshWatchedContentMakesItDueInsideTheInterval(t *testing.T)
 	if got := w.refresh(p); got.Outcome != RefreshRan || w.runs(t) != 2 {
 		t.Errorf("a settings change inside the interval: outcome %v, %d runs; want a run", got.Outcome, w.runs(t))
 	}
-	if w.refresh(p); w.runs(t) != 2 {
-		t.Errorf("the same content again inside the interval ran the refresh again")
+	// Every start is due (HF-D8); watched content only adds the change trigger, so a start with the
+	// same content runs too, and the count follows the starts.
+	if w.refresh(p); w.runs(t) != 3 {
+		t.Errorf("a start with the same content inside the interval: %d runs, want 3", w.runs(t))
 	}
 	// Content, not mtime: yolo rewrites a composed file on every boot.
 	future := w.clock.t.Add(time.Minute)
 	must(t, os.Chtimes(settings, future, future))
-	if w.refresh(p); w.runs(t) != 2 {
-		t.Errorf("an mtime that moved with the content unchanged made the refresh due")
+	if w.refresh(p); w.runs(t) != 4 {
+		t.Errorf("an mtime move with the content unchanged: %d runs, want 4", w.runs(t))
 	}
-	// Back to absent, which a refresh already succeeded for: not due.
 	must(t, os.Remove(settings))
-	if w.refresh(p); w.runs(t) != 2 {
-		t.Errorf("content a refresh already succeeded with (absent) made the refresh due")
+	if w.refresh(p); w.runs(t) != 5 {
+		t.Errorf("a start with the watched file absent: %d runs, want 5", w.runs(t))
 	}
 }
 
@@ -349,9 +350,6 @@ func TestPrelaunchRefreshCtrlCEndsTheRefreshAndATerminateEndsTheLaunch(t *testin
 		}
 		if pidlock.Held(w.f.refreshLockPath("pi")) {
 			t.Error("a SIGTERM left the refresh lock held")
-		}
-		if _, err := os.Stat(filepath.Join(w.f.Dir, "refresh", "pi.stamp")); err != nil {
-			t.Errorf("a stopped refresh was not stamped: %v", err)
 		}
 	})
 }

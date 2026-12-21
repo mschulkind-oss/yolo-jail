@@ -129,9 +129,9 @@ func TestAMachineThatCannotCaptureKeepsItsCopyAndSaysNothing(t *testing.T) {
 	}
 }
 
-// TestARecaptureFailingOfflineKeepsTheInstalledCopyAndWaitsOutTheInterval is PD-NF3: the capture
-// is the check, so a capture that failed while the installer's upstream cannot be reached is a check
-// that could not run. 2.1.267 runs and the line says it could not check.
+// OQ-HF2 Option B for a capture: the installer's upstream is probed BEFORE the capture, so an
+// unreachable one means no capture runs. That is a check that could not run: the installed copy runs
+// and the line says it could not check (PD-NF3). Ensure keeps the copy and nothing is refused.
 func TestARecaptureFailingOfflineKeepsTheInstalledCopyAndWaitsOutTheInterval(t *testing.T) {
 	e := newEvergreenWorld(t)
 	e.capturing = func(string) error { return errors.New("the installer could not be downloaded") }
@@ -142,7 +142,7 @@ func TestARecaptureFailingOfflineKeepsTheInstalledCopyAndWaitsOutTheInterval(t *
 	}
 	e.clk.t = e.clk.t.Add(25 * time.Hour)
 	st, outcome, err := e.ensure()
-	if err != nil || outcome != Kept || st.Record.Version != "2.1.267" || e.captures != 1 {
+	if err != nil || outcome != Kept || st.Record.Version != "2.1.267" || e.captures != 0 {
 		t.Fatalf("Ensure = %s %+v %v after %d captures\n%s", outcome, st.Record, err, e.captures, e.out.String())
 	}
 	if len(probed) != 1 || probed[0] != "https://example.invalid/claude/install.sh" {

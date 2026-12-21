@@ -30,8 +30,8 @@ import (
 //
 // # What it keeps of the jail's launcher, and why
 //
-// Every guarantee packdecl.Refresh lists: at most once per update interval on a stamp of its own,
-// sooner when a DueOnChange file holds content no refresh has succeeded for; only where
+// Every guarantee packdecl.Refresh lists: once per host start (never in a nested launch, OQ-HF1),
+// and a DueOnChange file holding content no refresh has succeeded for is retried at a start; only where
 // `agent_updates` lets the pack move (UpdatesAllowed); bounded by the jail's UPDATE_TIMEOUT
 // (pollTimeout) with its UPDATE_GRACE (RefreshKillAfter) before the kill; stdin from /dev/null and
 // no controlling terminal (notty; program-delivery.md OQ-PD22), its output on the launch's stderr; one refresh at a time
@@ -49,9 +49,9 @@ import (
 //     against nothing. The host's lock is a flock under the floor prefix (refreshLockPath): the
 //     kernel drops it with its holder, so it needs neither the launcher's stale-lock break nor its
 //     heartbeat.
-//   - THE STAMP AND THE SEEN MARKERS ARE THE FLOOR'S TOO, under the prefix (0700, never mounted by
-//     any jail): a jail's stamp says when the jails' shared store was refreshed, which says nothing
-//     about the host's.
+//   - THE SEEN MARKERS ARE THE FLOOR'S TOO, under the prefix (0700, never mounted by any jail). There
+//     is no stamp: a refresh is due at every host start (HF-D8), and a legacy refresh/<bin>.stamp is
+//     neither read nor deleted.
 //   - IT IS NOT A STEP OF Ensure. It runs for whichever copy the launch execs — the floor's, one found
 //     on the launch PATH, or one given as a path — because what it refreshes is the program's
 //     add-ons, not the program; and `yolo host apply --assert`, which runs Ensure, must not run a
@@ -92,7 +92,7 @@ const (
 	// RefreshUnchecked: the refresh failed or timed out, and the probe that followed (PD-NF3) could
 	// not reach its upstream, so the launch runs what is installed: a refresh that cannot reach
 	// upstream cannot know there is anything newer, which PD-NF1 does not count as a failure.
-	// Stamped, so an offline hour asks once. Status keeps the failed refresh's status.
+	// Status keeps the failed refresh's status.
 	RefreshUnchecked
 )
 
@@ -124,11 +124,14 @@ type RefreshResult struct {
 // launch's, as the jail's launcher runs it in the shell's: a program may refresh what the workspace
 // names too.
 func (f *Floor) PrelaunchRefresh(p Program, exe string, env []string) RefreshResult {
+	if f.Nested {
+		return RefreshResult{}
+	}
 	return f.prelaunchRefresh(p, exe, env, false)
 }
 
 // PrelaunchRefreshManual runs the same declared owner-program refresh, explicitly requested by
-// --update, without automatic policy/stamp holds. It remains the pack's declared argv and environment.
+// --update, without automatic policy holds. It remains the pack's declared argv and environment.
 func (f *Floor) PrelaunchRefreshManual(p Program, exe string, env []string) RefreshResult {
 	return f.prelaunchRefresh(p, exe, env, true)
 }
@@ -143,9 +146,6 @@ func (f *Floor) prelaunchRefresh(p Program, exe string, env []string, manual boo
 	}
 	bin := p.Bin()
 	key := refreshContentKey(f.home(), r.DueOnChange)
-	if !manual && !f.refreshDue(bin, key) {
-		return RefreshResult{}
-	}
 	lockPath := f.refreshLockPath(bin)
 	lk, err := f.takeRefreshLock(bin)
 	if errors.Is(err, pidlock.ErrHeld) && f.contentUnseen(bin, key) {
@@ -167,24 +167,31 @@ func (f *Floor) prelaunchRefresh(p Program, exe string, env []string, manual boo
 	}
 	switch {
 	case errors.Is(err, pidlock.ErrHeld):
-		// No stamp: the holder stamps when it finishes, and a launch after that sees it.
+		// The holder records what it refreshed; a launch after that sees it.
 		f.say("%s: another refresh holds %s — running what is installed", bin, lockPath)
 		return RefreshResult{Outcome: RefreshHeld}
 	case err != nil:
 		f.say("%s: cannot take the refresh lock %s (%v) — skipping the pre-launch refresh; once %s "+
 			"is a directory you can write, a later launch runs it", bin, lockPath, err, f.refreshDir())
-		// Stamped and recorded as the launcher's are, BEST EFFORT. The launcher's stamp sits in a
-		// directory of its own, apart from the store whose lock failed, so there a refresh that
-		// cannot run says so once an interval. Here the stamp and the record live in the same
-		// prefix's refresh/, so in the usual case, a prefix that cannot be written, both writes fail
-		// too and the line is said on every launch, which keeps the broken prefix in view. A lock
-		// that fails beside a writable refresh/ (a directory where the lock file should be, say) is
-		// said once an interval, its change trigger with it.
-		f.touchRefreshStamp(bin)
+		// Recorded as the launcher's is, BEST EFFORT: a prefix that cannot be written fails this too, and
+		// the line is said on every launch, which keeps the broken prefix in view.
 		f.recordSeen(bin, key)
 		return RefreshResult{Outcome: RefreshNoLock}
 	}
 	defer lk.Release()
+
+	// PROBE BEFORE THE ACT (OQ-HF2 Option B): an automatic refresh runs the program's `update` only
+	// when its registry answers under UpstreamProbeTimeout, so an offline start waits at most that
+	// bound. Unreachable: said, not run, and the program runs what is installed.
+	if !manual {
+		if url := refreshUpstream(env); url != "" {
+			if url, why := f.probeUnderBound(url); why != nil {
+				f.say("%s: could not check for newer add-ons: %s is unreachable (%v) — running what is installed",
+					bin, url, why)
+				return RefreshResult{Outcome: RefreshUnchecked}
+			}
+		}
+	}
 
 	// SAID BEFORE IT RUNS (OQ-RO3): the refresh is the network, and a launch has no quiet mode.
 	f.say("Refreshing %s (%s)...", bin, strings.Join(r.Argv, " "))
@@ -201,23 +208,16 @@ func (f *Floor) prelaunchRefresh(p Program, exe string, env []string, manual boo
 	if refuse {
 		// THE PROBE AFTER THE FAILURE (PD-NF3), as the jail's launcher probes (_yolo_failed_act): the
 		// refresh is itself the check for newer add-ons, so a failure whose upstream cannot be reached
-		// is a check that could not run — said, stamped, and the program runs what is installed. After
+		// is a check that could not run — said, and the program runs what is installed. After
 		// rather than before: a refresh that succeeds costs no probe.
 		if url := refreshUpstream(env); url != "" {
 			if why := f.upstreamUnreachable(context.Background(), url); why != nil {
 				f.say("%s: %s failed (%v), and could not check for newer add-ons: %s is unreachable (%v) — running what is installed",
 					bin, act, failure, url, why)
-				f.touchRefreshStamp(bin)
 				res.Outcome = RefreshUnchecked
 				return res
 			}
 		}
-	}
-	// Stamped on every outcome but a refusal, as the launcher's is: the stamp throttles retries,
-	// and a refused refresh must be retried by the next launch, not skipped for an interval while
-	// the program runs with its add-ons as they were (PD-NF1).
-	if !refuse {
-		f.touchRefreshStamp(bin)
 	}
 	switch {
 	case res.Outcome == RefreshRan:
@@ -353,10 +353,7 @@ func signalsDuring(run func()) receivedSignals {
 }
 
 // The refresh's state, all under refresh/ in the prefix, so no bin name can collide with it.
-func (f *Floor) refreshDir() string { return filepath.Join(f.Dir, "refresh") }
-func (f *Floor) refreshStampPath(bin string) string {
-	return filepath.Join(f.refreshDir(), bin+".stamp")
-}
+func (f *Floor) refreshDir() string                { return filepath.Join(f.Dir, "refresh") }
 func (f *Floor) refreshSeenDir(bin string) string  { return filepath.Join(f.refreshDir(), bin+".seen") }
 func (f *Floor) refreshLockPath(bin string) string { return filepath.Join(f.refreshDir(), bin+".lock") }
 
@@ -367,19 +364,6 @@ func (f *Floor) home() string {
 		return f.Home
 	}
 	return os.Getenv("HOME")
-}
-
-// refreshDue reports whether bin's refresh is due: its watched content has never been refreshed
-// with here, there is no stamp, or the stamp is at least the update interval old.
-func (f *Floor) refreshDue(bin, key string) bool {
-	if f.contentUnseen(bin, key) {
-		return true
-	}
-	st, err := os.Stat(f.refreshStampPath(bin))
-	if err != nil {
-		return true
-	}
-	return f.now().Sub(st.ModTime()) >= f.updateInterval()
 }
 
 // contentUnseen reports whether key names watched content no refresh of bin has succeeded for. ""
@@ -399,17 +383,6 @@ func (f *Floor) takeRefreshLock(bin string) (*pidlock.Lock, error) {
 		return nil, err
 	}
 	return pidlock.Acquire(f.refreshLockPath(bin), pidlock.NoWait, nil)
-}
-
-// touchRefreshStamp moves bin's stamp to now. Best effort: a stamp that cannot be written leaves the
-// refresh due, which costs one more refresh, never a launch.
-func (f *Floor) touchRefreshStamp(bin string) {
-	path := f.refreshStampPath(bin)
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		return
-	}
-	now := f.now()
-	_ = os.Chtimes(path, now, now)
 }
 
 // recordSeen records that a refresh of bin succeeded with the watched content key names.

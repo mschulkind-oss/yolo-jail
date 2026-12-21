@@ -29,6 +29,10 @@ import (
 // lock: not a failed update (PD-NF5), since nothing was checked, so the installed version runs.
 var ErrCaptureBusy = errors.New("another capture of it is in progress")
 
+// errUpstreamUnchecked is what recaptureWhenOld returns when its installer's upstream could not be
+// probed before the capture: nothing ran, and the installed version runs (OQ-HF2 Option B).
+var errUpstreamUnchecked = errors.New("the installer's upstream could not be reached before the capture")
+
 // UpdateRefusal is the error Ensure and the pre-launch refresh return for a failed update the
 // hatch does not cover. The refusal block (Render) is already printed on the floor's Out when a
 // caller sees it; Error is the one-line form for a caller's list.
@@ -211,4 +215,12 @@ func refreshUpstream(env []string) string {
 		}
 	}
 	return defaultNpmRegistry
+}
+
+// probeUnderBound is firstUnreachable under UpstreamProbeTimeout: the probe a launch makes before an
+// expensive act (OQ-HF2 Option B), so an offline start waits at most that bound.
+func (f *Floor) probeUnderBound(urls ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), UpstreamProbeTimeout)
+	defer cancel()
+	return f.firstUnreachable(ctx, urls...)
 }

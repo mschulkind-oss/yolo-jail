@@ -449,6 +449,11 @@ func (f *Floor) refresh(ctx context.Context, p Program, st Status) (Status, Outc
 					p.Bin(), p.Bin(), rec.Version)
 				return st, Kept, nil
 			}
+			// UPSTREAM NOT PROBED (OQ-HF2): nothing was captured, so this launch checked nothing; the
+			// installed version runs, said once by recaptureWhenOld.
+			if errors.Is(err, errUpstreamUnchecked) {
+				return st, Kept, nil
+			}
 			// THE CAPTURE IS THE CHECK (PD-NF3): a capture that failed because the installer's
 			// upstream cannot be reached is a check that could not run, so the installed version
 			// runs. Any other failure, or one the probe cannot vouch for, is a failed update.
@@ -625,6 +630,16 @@ func (f *Floor) recaptureWhenOld(p Program, rec *Record, manual bool) (string, e
 	age := f.now().Sub(f.newestCaptureTime(p.Bin(), rec))
 	if !manual && age < f.captureRefreshAge() {
 		return "", nil
+	}
+	// PROBE BEFORE THE CAPTURE (OQ-HF2 Option B): the capture boots a jail or runs the vendor's
+	// installer, so an automatic one runs only when the installer's upstream answers under
+	// UpstreamProbeTimeout. Unreachable: said, not run, and the installed version runs.
+	if !manual {
+		if url, why := f.probeUnderBound(p.Install.UpdateProbeURL, p.Install.InstallerURL); why != nil {
+			f.say("%s: could not check for a newer release: %s is unreachable (%v); running the installed %s",
+				p.Bin(), url, why, rec.Version)
+			return "", errUpstreamUnchecked
+		}
 	}
 	// SAID BEFORE THE CAPTURE, which runs the vendor's installer (in a jail, or confined on the
 	// host), so a launch that waits for it says whose wait it is and how the capture runs (HP-D13; a
