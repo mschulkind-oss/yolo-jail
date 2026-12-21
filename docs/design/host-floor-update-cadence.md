@@ -10,7 +10,7 @@ next: "Build the clock-free check phase, start-token nesting gate (OQ-HF1 B), an
 
 # The host floor checks for updates once per host start, not once an hour
 
-**Status:** 2026-12-07 (evidence audited against `d72cde4d7`). Nothing built; [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) were ruled 2026-12-07 ([Decision ledger](#decision-ledger), [Appendix A](#appendix-a-evidence)); no timing here is measured.
+**Status:** 2026-12-21 (re-audited against `3de7b39e6`). Tasks `hf1` (`3db2bc261`) and `hf2` (`3de7b39e6`) are landed on trunk; `hf3` and `hf4` are not yet built. [OQ-HF1](#OQ-HF1) and [OQ-HF2](#OQ-HF2) were ruled 2026-12-07 ([Decision ledger](#decision-ledger), [Appendix A](#appendix-a-evidence)); [HF-D12](#decision-ledger) (2026-12-21) settles `CheckPhase`'s interaction with `PrepareNPM` and the 2026-12-18 lazy-readiness ruling ([`OQ-JHL1`](jit-host-launches.md#OQ-JHL1)); no timing here is measured.
 
 > **In short.** The owner's rule for launchers is "check once per start; relaunching is how you pick up a new
 > version" ([LU-D1](../reference/launcher-update-per-jail-start.md#LU-D1)). The host has no jail start, so its start is the
@@ -100,12 +100,31 @@ started inside an agent and left for weeks does not turn every later launch into
 
 After the fast local check of source/patched programs (preserving `Floor.HoldRefresh`: if a patch failure is already known to
 refuse the launch, the check phase does not start), the launch asks, **concurrently and in one phase**, every eligible program
-among the readiness set, the command's program and the MCP servers' programs. The phase has **one deadline, `FloorCheckDeadline`,
-8 s** (new, a constant, tests inject the context), not 8 s per program. A poll still running at the deadline is cancelled and
-reads as could not check. The verdicts are kept for this launch, and the later `Ensure` of that program uses its verdict and
-never polls again. If an earlier program's update fails and refuses the launch (PD-NF1), `Floor.HoldRefresh` still suppresses
-optional updates of later programs even when they already have a newer verdict.
+this launch will actually ensure. Under the owner's 2026-12-18 lazy-readiness ruling ([`OQ-JHL1`](jit-host-launches.md#OQ-JHL1)),
+a `yolo host -- <cmd>` start passes only the launched command's own floor program (when bare and not already settled) and its
+projected MCP server programs — never unrelated selected packs' floor programs, which sit behind first-use lazy launchers.
+`yolo host apply --assert` still passes all `floorPrograms(packs)` because it ensures every floor program. The phase has **one
+deadline, `FloorCheckDeadline`, 8 s** (new, a constant, tests inject the context), not 8 s per program. A poll still running at
+the deadline is cancelled and reads as could not check. The verdicts are kept for this launch, and the later `Ensure` of that
+program uses its verdict and never polls again. If an earlier program's update fails and refuses the launch (PD-NF1),
+`Floor.HoldRefresh` still suppresses optional updates of later programs even when they already have a newer verdict.
 
+- **Machine-prepared npm captures (`PrepareNPM`, [`HF-D12`](#decision-ledger)).** `Floor.CheckPhase` **never invokes
+  `Floor.PrepareNPM`** and **skips npm programs whose installed record is capture-backed (`Record.Capture != ""` when
+  `Floor.PrepareNPM != nil`)**. Production floors always wire `wireFloorOrdinaryCapture` (`internal/cli/programcapturehost.go`)
+  into `Floor.PrepareNPM` on every host, and `Floor.refresh` already calls `selectPreparedNPM` with `f.installTimeout()` (600 s)
+  before any registry poll. Under [`OQ-PD23`](../reference/program-delivery/rulings.md#OQ-PD23),
+  [`PD-NF8`](../reference/program-delivery/rulings.md#PD-NF8), and [`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1),
+  `PrepareNPM` is an admitted-generation decision rather than an 8 s read-only poll: it may trigger compatibility repair
+  (`replaceInvalidatedNPM`), print fallback or hatch disclosures (`admittedServes`), or run a foreground retry of a failed newer
+  candidate (`hostOrdinaryCheck` / `retriedAdmitted`, rendering `UpdateRefusal`). Calling `PrepareNPM` inside `CheckPhase`
+  under `FloorCheckDeadline` and again inside `refresh`'s `selectPreparedNPM` duplicates retries and refusal/disclosure output,
+  violates the warm-floor install-timeout bound (`TestAPreparedSelectionOnAWarmFloorIsBoundedByTheInstallTimeout`), and leaks
+  `npm view` onto invalidated captures. Conversely, npm programs installed via the bounded host installer (`Record.Capture == ""`,
+  covering macOS and Linux hosts without an admitted capture) stay eligible in `CheckPhase` even when `Floor.PrepareNPM != nil`:
+  they appear in the single phase progress line ([`HF-D9`](#decision-ledger)) and poll `npm view` concurrently under
+  `FloorCheckDeadline` without calling `PrepareNPM`. When `refresh` later runs `selectPreparedNPM`, a newly compatible capture
+  supersedes the verdict (`selectedChanged`), while a `nil` selection consumes the stored verdict with no second `npm view`.
 - The 8 s is the existing upstream-probe bound ([`UpstreamProbeTimeout`](../reference/program-delivery/rulings.md#PD-NF3)): an `npm view` starts
   Node before it asks the registry, so it gets more than the pack check's 5 s.
 - An installer program's check is its offline read of the capture store, so it adds no network wait to the phase.
@@ -199,6 +218,7 @@ Every row must fail if its production call site is deleted, and none waits on a 
 | HF-D9 | *Designer decision, reversible (owner may overturn).* The progress line is one per phase, printed only when a registry poll is in it | 2026-11-27 | [Disclosures](#disclosures) | no |
 | HF-D10 | *Designer decision, reversible (owner may overturn).* `yolo host apply --assert` is a start; the pack branch refresh stays [`local-pack-clones.md`](../reference/local-pack-clones.md)'s | 2026-11-27 | [`--update`…](#--update-the-capture-age-and-what-stays) | no |
 | HF-D11 | *Designer decision, reversible (owner may overturn).* Refuse-early (`Floor.HoldRefresh`, `15eb2abc1`) is preserved: source/patched checks run before the concurrent check phase starts, and an update refusal suppresses later programs' optional updates even with a newer verdict | 2026-12-02 | [The check phase](#the-check-phase) | no |
+| HF-D12 | *Designer decision, reversible (owner may overturn).* `Floor.CheckPhase` never calls `Floor.PrepareNPM` and skips capture-backed npm records (`Record.Capture != ""` when `Floor.PrepareNPM != nil`); native-installed npm records (`Record.Capture == ""`) stay eligible and appear in the `HF-D9` phase progress line even when `PrepareNPM` is wired, polling `npm view` directly under `FloorCheckDeadline`, while `Floor.refresh`'s initial `selectPreparedNPM(..., f.installTimeout())` makes the sole underlying `Floor.PrepareNPM` call per `Ensure` (later `selectPreparedNPM` calls in `newerThan`/`checkVersion` and `installNpm` reuse its cached `preparedNPM` decision, preserving `PD-NF8`/`PD-NF1` retry counts, refusal/disclosure rendering, and `TestAPreparedSelectionOnAWarmFloorIsBoundedByTheInstallTimeout`). Under [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1), a lazy `yolo host -- <cmd>` start passes only `cmd0`'s floor program and its projected MCP server programs to `CheckPhase`, never unrelated selected packs' programs; `yolo host apply --assert` still passes all `floorPrograms(packs)` | 2026-12-21 | [The check phase](#the-check-phase) | no |
 | <a id="OQ-HF1"></a>[`OQ-HF1`](#OQ-HF1) | **Owner ruling, Option B:** a launch nested inside another live host launch checks nothing (one check per start via a process-tree start token; fan-out pays once, no file to own; Option A is the fallback) | 2026-12-07 | [The start](#the-start) | no |
 | <a id="OQ-HF2"></a>[`OQ-HF2`](#OQ-HF2) | **Owner ruling, Option B:** probe upstream first under the 8 s bound before running an expensive refresh or capture act, so an offline start waits at most 8 s instead of ~68 s and online starts pay one HEAD request; the jail's matching change is a separate doc | 2026-12-07 | [Probe before expensive acts](#probe-before-expensive-acts) | no |
 
