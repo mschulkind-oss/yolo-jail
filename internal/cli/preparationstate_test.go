@@ -157,8 +157,13 @@ func TestPreparationPublicRegistrationRetainsOldGenerationWithoutAdmission(t *te
 	}
 	var out bytes.Buffer
 	statusLine := f.Key() + " [" + req.Runtime + "/" + req.Platform + "]"
-	if rc := printPreparationStatus(&out, io.Discard, false, "", false); rc != 0 || !strings.Contains(out.String(), statusLine) || !strings.Contains(out.String(), "previous build 1") || !strings.Contains(out.String(), "your earlier config") || !strings.Contains(out.String(), "original failure") {
+	compactLine := f.Key() + "  [" + req.Runtime + "/" + req.Platform + "]"
+	if rc := printPreparationStatus(&out, io.Discard, false, "", false, true); rc != 0 || !strings.Contains(out.String(), statusLine) || !strings.Contains(out.String(), "previous build 1") || !strings.Contains(out.String(), "your earlier config") || !strings.Contains(out.String(), "original failure") {
 		t.Fatalf("public all-record status misrepresented fixture diagnostics %s: rc=%d %s", statusLine, rc, out.String())
+	}
+	out.Reset()
+	if rc := printPreparationStatus(&out, io.Discard, false, "", false, false); rc != 0 || !strings.Contains(out.String(), compactLine) || strings.Contains(out.String(), "previous build") || strings.Contains(out.String(), "input:") {
+		t.Fatalf("compact status leaked verbose diagnostics %s: rc=%d %s", statusLine, rc, out.String())
 	}
 }
 
@@ -179,16 +184,16 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if rc := printPreparationStatus(&out, io.Discard, false, "", true); rc != 0 {
+	if rc := printPreparationStatus(&out, io.Discard, false, "", true, false); rc != 0 {
 		t.Fatalf("status rc=%d: %s", rc, out.String())
 	}
 	want := "stopped by yolo pack prepare stop at " + stoppedAt.Local().Format(time.RFC3339)
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("status did not name the explicit stop; want %q in:\n%s", want, out.String())
 	}
-	// An inactive phase is said once, not "inactive (inactive)".
-	if !strings.Contains(out.String(), "owner/off [podman/linux/amd64] build 1: inactive\n") {
-		t.Fatalf("inactive record misprinted:\n%s", out.String())
+	// Inactive entries are grouped once, and the verbose form says the phase once.
+	if !strings.Contains(out.String(), "Inactive (removed from config):\n  owner/off ") || !strings.Contains(out.String(), "[podman/linux/amd64]  build 1  inactive") {
+		t.Fatalf("inactive record not grouped:\n%s", out.String())
 	}
 
 	// A worker that exited on its own (no stop asked) keeps the plain line.
@@ -199,7 +204,7 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	_ = printPreparationStatus(&out, io.Discard, false, "", false)
+	_ = printPreparationStatus(&out, io.Discard, false, "", false, false)
 	if !strings.Contains(out.String(), "Background builder: not running. Run `yolo pack prepare start`") || strings.Contains(out.String(), "stopped by") {
 		t.Fatalf("an idle exit read as an explicit stop:\n%s", out.String())
 	}
@@ -208,7 +213,7 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 func TestPreparationStatusEmptyUsesGeneralizedHeading(t *testing.T) {
 	withHomeAndCwd(t)
 	var out bytes.Buffer
-	if rc := printPreparationStatus(&out, io.Discard, false, "", false); rc != 0 {
+	if rc := printPreparationStatus(&out, io.Discard, false, "", false, false); rc != 0 {
 		t.Fatalf("status rc=%d: %s", rc, out.String())
 	}
 	if got := strings.TrimSpace(out.String()); got != "No launch preparations are registered." {
@@ -235,7 +240,7 @@ func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
 		t.Fatalf("status rc=%d: %s%s", rc, out.String(), errOut.String())
 	}
 	got := out.String()
-	if !strings.Contains(got, "yolo-packs/pi-fork/pi [macos-user/darwin/arm64] build 2: pending") {
+	if !strings.Contains(got, "yolo-packs/pi-fork/pi  [macos-user/darwin/arm64]  build 2  pending") {
 		t.Fatalf("active entry missing from default status:\n%s", got)
 	}
 	if strings.Contains(got, "owner/old-container") || strings.Contains(got, "owner/off") || strings.Contains(got, "[container/linux/arm64]") {
@@ -251,8 +256,9 @@ func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
 		t.Fatalf("status --all rc=%d: %s%s", rc, out.String(), errOut.String())
 	}
 	gotAll := out.String()
-	if !strings.Contains(gotAll, "owner/old-container [container/linux/arm64] build 1: unresolved (inactive)") ||
-		!strings.Contains(gotAll, "owner/off [podman/linux/amd64] build 1: inactive") {
+	if !strings.Contains(gotAll, "Inactive (removed from config):\n") ||
+		!strings.Contains(gotAll, "owner/old-container") || !strings.Contains(gotAll, "[container/linux/arm64]") || !strings.Contains(gotAll, "build 1  unresolved") ||
+		!strings.Contains(gotAll, "owner/off") || !strings.Contains(gotAll, "build 1  inactive") {
 		t.Fatalf("--all did not show inactive entries:\n%s", gotAll)
 	}
 	if strings.Contains(gotAll, "inactive entries hidden") {
@@ -263,6 +269,70 @@ func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
 	errOut.Reset()
 	if rc := packPrepare([]string{"status", "--bogus"}, &out, &errOut, false); rc != 2 {
 		t.Fatalf("status --bogus rc=%d, want 2", rc)
+	}
+}
+
+// Compact status names the log once, prints one line per entry without identity hashes, and
+// groups removed-from-config tombstones instead of repeating their reason for each key.
+func TestPreparationStatusCompactRendersOneLinePerEntry(t *testing.T) {
+	withHomeAndCwd(t)
+	const removedReason = "the user-configured pack selection no longer authorizes this key for background preparation; select its owner pack"
+	input := strings.Repeat("ab", 32)
+	if err := withPreparationState(func(s *preparationState) error {
+		s.Subscriptions = []preparationRecord{
+			{Key: "owner/ok", Runtime: "podman", Platform: "linux/amd64", Generation: 4, Active: true, Phase: "admitted", InputIdentity: input, ServingEntry: input, Log: "per-entry.log"},
+			{Key: "owner/broken", Runtime: "podman", Platform: "linux/amd64", Generation: 2, Active: true, Phase: "failed", Reason: "build exited 2", RetryAt: time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC), InputIdentity: input, Log: "per-entry.log"},
+			{Key: "owner/gone-1", Runtime: "podman", Platform: "linux/amd64", Generation: 1, Phase: "unresolved", Reason: removedReason, InputIdentity: input},
+			{Key: "owner/gone-2", Runtime: "podman", Platform: "linux/amd64", Generation: 1, Phase: "unresolved", Reason: removedReason, InputIdentity: input},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	if rc := packPrepare([]string{"status", "--all"}, &out, &errOut, false); rc != 0 {
+		t.Fatalf("status --all rc=%d: %s%s", rc, out.String(), errOut.String())
+	}
+	got := out.String()
+	if n := strings.Count(got, "Log: "); n != 1 {
+		t.Errorf("log path printed %d times, want once in the header:\n%s", n, got)
+	}
+	if strings.Contains(got, "log: ") || strings.Contains(got, "per-entry.log") {
+		t.Errorf("compact status repeated per-entry log lines:\n%s", got)
+	}
+	if strings.Contains(got, input) || strings.Contains(got, "input:") || strings.Contains(got, "ready to use:") {
+		t.Errorf("compact status printed identity hashes:\n%s", got)
+	}
+	if strings.Contains(got, removedReason) || strings.Count(got, "Inactive (removed from config):") != 1 {
+		t.Errorf("compact status repeated the removed-pack paragraph or missed the grouped section:\n%s", got)
+	}
+	if !strings.Contains(got, "  owner/broken  [podman/linux/amd64]  build 2  failed") ||
+		!strings.Contains(got, "      reason: build exited 2") ||
+		!strings.Contains(got, "      retry after: 2026-11-14T09:00:00Z") {
+		t.Errorf("failed entry lacks its reason or retry time:\n%s", got)
+	}
+	if strings.Contains(got, "reason: "+removedReason) {
+		t.Errorf("tombstone reason printed in compact status:\n%s", got)
+	}
+
+	out.Reset()
+	if rc := packPrepare([]string{"status", "--all", "-v"}, &out, &errOut, false); rc != 0 {
+		t.Fatalf("status --all -v rc=%d: %s", rc, errOut.String())
+	}
+	verbose := out.String()
+	if n := strings.Count(verbose, "Log: "); n != 1 {
+		t.Errorf("verbose header printed the log %d times, want once:\n%s", n, verbose)
+	}
+	if !strings.Contains(verbose, "owner/ok [podman/linux/amd64] build 4: admitted\n  input: "+input) ||
+		!strings.Contains(verbose, "  ready to use: "+input) ||
+		!strings.Contains(verbose, "  log: per-entry.log") ||
+		strings.Count(verbose, "reason: "+removedReason) != 2 {
+		t.Errorf("--verbose lost per-entry identities, logs or reasons:\n%s", verbose)
+	}
+	out.Reset()
+	if rc := packPrepare([]string{"status", "--verbose"}, &out, &errOut, false); rc != 0 || strings.Contains(out.String(), "gone-1") {
+		t.Errorf("--verbose without --all showed hidden inactive entries rc=%d:\n%s", rc, out.String())
 	}
 }
 

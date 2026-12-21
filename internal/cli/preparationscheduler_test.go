@@ -132,7 +132,7 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 		after, _ := readPreparationSnapshot(f.Key())
 		var status bytes.Buffer
 		statusLine := f.Key() + " [podman/" + patchedTestPlatform + "]"
-		if code := printPreparationStatus(&status, io.Discard, false, "", false); code != 0 || after.Phase != "admitted" || after.ServingEntry != before.ServingEntry || !strings.Contains(status.String(), statusLine) || !strings.Contains(status.String(), "ready to use: "+before.ServingEntry) {
+		if code := printPreparationStatus(&status, io.Discard, false, "", false, true); code != 0 || after.Phase != "admitted" || after.ServingEntry != before.ServingEntry || !strings.Contains(status.String(), statusLine) || !strings.Contains(status.String(), "ready to use: "+before.ServingEntry) {
 			t.Fatalf("public all-record status lost fixture identity or actual admission: %+v status=%s", after, status.String())
 		}
 	}
@@ -630,7 +630,7 @@ func TestPreparationStatusDoesNotMutateOrConsumeOutcomes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	if rc := printPreparationStatus(&out, io.Discard, false, poolKeyA, true); rc != 0 {
+	if rc := printPreparationStatus(&out, io.Discard, false, poolKeyA, true, true); rc != 0 {
 		t.Fatalf("status rc=%d", rc)
 	}
 	after, err := os.ReadFile(preparationStatePath())

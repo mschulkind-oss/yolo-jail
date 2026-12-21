@@ -11,7 +11,10 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-func printPreparationStatus(out, errw io.Writer, color bool, key string, all bool) int {
+// printPreparationStatus renders the background builder's state and its registered entries. The
+// default is one line per entry; verbose adds the input and ready-to-use identities, the retained
+// previous build and each entry's build log. The log path is named once, in the header.
+func printPreparationStatus(out, errw io.Writer, color bool, key string, all, verbose bool) int {
 	state, err := loadPreparationState()
 	if err != nil {
 		fmt.Fprintf(errw, "preparation status: %v\n", err)
@@ -39,50 +42,36 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string, all boo
 		}
 		pr.Printf("Background builder: not running. Run `yolo pack prepare start` to resume it.")
 	}
+	pr.Printf("Log: %s", backgroundAdvanceLog())
 
 	records := append([]preparationRecord(nil), state.Subscriptions...)
 	sortPreparationRecords(records)
-	found := false
+	var shown, inactive []preparationRecord
 	hiddenInactive := 0
 	for _, r := range records {
 		if key != "" && (r.Key != key || r.Runtime != captureRuntime() || r.Platform != capture.Platform()) {
 			continue
 		}
-		if key == "" && !all && (!r.Active || r.Phase == "inactive") {
+		isInactive := !r.Active || r.Phase == "inactive"
+		if key == "" && !all && isInactive {
 			hiddenInactive++
 			continue
 		}
-		found = true
-		phase := r.Phase
-		if phase == "" {
-			phase = "pending"
+		if isInactive {
+			inactive = append(inactive, r)
+		} else {
+			shown = append(shown, r)
 		}
-		pr.Printf("%s [%s/%s] build %d: %s%s", r.Key, r.Runtime, r.Platform, r.Generation, phase,
-			map[bool]string{true: " (inactive)", false: ""}[!r.Active && phase != "inactive"])
-		if r.Retained != nil && (r.Retained.Generation != r.Generation || r.Retained.InputIdentity != r.InputIdentity) {
-			pr.Printf("  previous build %d (from your earlier config): %s", r.Retained.Generation, richtext.Escape(r.Retained.Phase))
-			if r.Retained.Reason != "" {
-				pr.Printf("  retained reason: %s", richtext.Escape(r.Retained.Reason))
-			}
-			if r.Retained.Log != "" {
-				pr.Printf("  retained log: %s", r.Retained.Log)
-			}
+	}
+	if verbose {
+		for _, r := range append(shown, inactive...) {
+			printPreparationEntryVerbose(pr, r)
 		}
-		pr.Printf("  input: %s", r.InputIdentity)
-		if r.ServingEntry != "" {
-			pr.Printf("  ready to use: %s", r.ServingEntry)
-		}
-		if !r.At.IsZero() {
-			pr.Printf("  updated: %s", r.At.Format(time.RFC3339))
-		}
-		if !r.RetryAt.IsZero() {
-			pr.Printf("  retry after: %s", r.RetryAt.Format(time.RFC3339))
-		}
-		if r.Reason != "" {
-			pr.Printf("  reason: %s", richtext.Escape(r.Reason))
-		}
-		if r.Log != "" {
-			pr.Printf("  log: %s", r.Log)
+	} else {
+		printPreparationRows(pr, shown)
+		if len(inactive) > 0 {
+			pr.Printf("Inactive (removed from config):")
+			printPreparationRows(pr, inactive)
 		}
 	}
 	if key == "" && hiddenInactive > 0 {
@@ -92,10 +81,92 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string, all boo
 		}
 		pr.Printf("[dim]%d inactive %s hidden; run `yolo pack prepare status --all` to show them.[/dim]", hiddenInactive, noun)
 	}
-	if key != "" && !found {
+	if key != "" && len(shown)+len(inactive) == 0 {
 		pr.Printf("[dim]No preparation subscription is recorded for %s.[/dim]", richtext.Escape(key))
 	}
 	return 0
+}
+
+// printPreparationRows prints one aligned line per entry: key, runtime/platform, build, phase and
+// the time it was last updated. Only failed, held and error entries add their reason, and the
+// retry time when one is set.
+func printPreparationRows(pr richtext.Printer, records []preparationRecord) {
+	if len(records) == 0 {
+		return
+	}
+	rows := make([][4]string, 0, len(records))
+	for _, r := range records {
+		updated := "-"
+		if !r.At.IsZero() {
+			updated = r.At.Format(time.RFC3339)
+		}
+		rows = append(rows, [4]string{r.Key, fmt.Sprintf("[%s/%s]", r.Runtime, r.Platform),
+			fmt.Sprintf("build %d", r.Generation), preparationPhaseName(r) + "  " + updated})
+	}
+	var widths [3]int
+	for _, row := range rows {
+		for i := range widths {
+			widths[i] = max(widths[i], len(row[i]))
+		}
+	}
+	for i, row := range rows {
+		r := records[i]
+		line := fmt.Sprintf("  %-*s  %-*s  %-*s  %s", widths[0], row[0], widths[1], row[1], widths[2], row[2], row[3])
+		pr.Printf("%s", richtext.Escape(line))
+		if preparationPhaseNeedsReason(r.Phase) {
+			if r.Reason != "" {
+				pr.Printf("%s", richtext.Escape("      reason: "+r.Reason))
+			}
+			if !r.RetryAt.IsZero() {
+				pr.Printf("%s", richtext.Escape("      retry after: "+r.RetryAt.Format(time.RFC3339)))
+			}
+		}
+	}
+}
+
+// printPreparationEntryVerbose prints one entry with every identity and diagnostic the record holds.
+func printPreparationEntryVerbose(pr richtext.Printer, r preparationRecord) {
+	phase := preparationPhaseName(r)
+	pr.Printf("%s [%s/%s] build %d: %s%s", r.Key, r.Runtime, r.Platform, r.Generation, phase,
+		map[bool]string{true: " (inactive)", false: ""}[!r.Active && r.Phase != "inactive"])
+	if r.Retained != nil && (r.Retained.Generation != r.Generation || r.Retained.InputIdentity != r.InputIdentity) {
+		pr.Printf("  previous build %d (from your earlier config): %s", r.Retained.Generation, richtext.Escape(r.Retained.Phase))
+		if r.Retained.Reason != "" {
+			pr.Printf("  retained reason: %s", richtext.Escape(r.Retained.Reason))
+		}
+		if r.Retained.Log != "" {
+			pr.Printf("  retained log: %s", r.Retained.Log)
+		}
+	}
+	pr.Printf("  input: %s", r.InputIdentity)
+	if r.ServingEntry != "" {
+		pr.Printf("  ready to use: %s", r.ServingEntry)
+	}
+	if !r.At.IsZero() {
+		pr.Printf("  updated: %s", r.At.Format(time.RFC3339))
+	}
+	if !r.RetryAt.IsZero() {
+		pr.Printf("  retry after: %s", r.RetryAt.Format(time.RFC3339))
+	}
+	if r.Reason != "" {
+		pr.Printf("  reason: %s", richtext.Escape(r.Reason))
+	}
+	if r.Log != "" {
+		pr.Printf("  log: %s", r.Log)
+	}
+}
+
+func preparationPhaseName(r preparationRecord) string {
+	if r.Phase == "" {
+		return "pending"
+	}
+	return r.Phase
+}
+
+// preparationPhaseNeedsReason reports the phases whose reason the compact status shows: the ones
+// that need the user to act or wait.
+func preparationPhaseNeedsReason(phase string) bool {
+	return phase == "failed" || phase == "held" || phase == "error"
 }
 
 func packPrepare(args []string, out, errw io.Writer, color bool) int {
@@ -105,17 +176,19 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 	}
 	switch args[0] {
 	case "status":
-		all := false
+		all, verbose := false, false
 		for _, arg := range args[1:] {
 			switch arg {
 			case "--all":
 				all = true
+			case "--verbose", "-v":
+				verbose = true
 			default:
-				fmt.Fprintf(errw, "yolo pack prepare status: unknown flag %q — use `yolo pack prepare status [--all]`\n", arg)
+				fmt.Fprintf(errw, "yolo pack prepare status: unknown flag %q — use `yolo pack prepare status [--all] [--verbose]`\n", arg)
 				return 2
 			}
 		}
-		return printPreparationStatus(out, errw, color, "", all)
+		return printPreparationStatus(out, errw, color, "", all, verbose)
 	case "start":
 		if len(args) != 1 {
 			fmt.Fprintln(errw, "yolo pack prepare: use `yolo pack prepare start`, `stop` or `status`")

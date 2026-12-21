@@ -43,7 +43,7 @@ func packStatusKey(args []string, out, errw io.Writer, color bool) int {
 			if rc != 0 {
 				return rc
 			}
-			return printPreparationStatus(out, errw, color, key, true)
+			return printPreparationStatus(out, errw, color, key, true, true)
 		}
 	}
 	// Not in what resolved: before saying nothing selected builds it, say so when its pack is
@@ -53,7 +53,7 @@ func packStatusKey(args []string, out, errw io.Writer, color bool) int {
 		return rc
 	}
 	rc := printBuildLine(richtext.Printer{W: out, Color: color}, errw, forks, key)
-	if statusRC := printPreparationStatus(out, errw, color, key, true); statusRC != 0 {
+	if statusRC := printPreparationStatus(out, errw, color, key, true, true); statusRC != 0 {
 		return statusRC
 	}
 	return rc
