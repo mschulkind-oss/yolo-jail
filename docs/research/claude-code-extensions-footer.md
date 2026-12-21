@@ -1,20 +1,20 @@
 ---
 title: "Claude Code's hooks modules: moving yolo's Claude footer from a status-line command into an extension"
-date: 2026-12-02
-status: accepted
-stage: DECIDED
-next: "Take the human live look in step 3 (a fresh jail with the statusLine default removed, checking where the status entry sits, whether the warning style reads badly, whether keyboard hints return, model-id readability, and effort level after the first request), then build step 4 to drop the statusLine default per CM-D1. Steps 1 (465de3b48, 043f8e08b) and 2 (dormant packs/claude/skills/yolo/ plugin, skills_tier = \"namespaced\", adapter tests, and offline claude plugin validate/test) are built."
+date: 2026-12-21
+status: in-review
+stage: DESIGN
+next: "Rule OQ-CM4 — take step 3's human live look in a fresh jail without the statusLine default so step 4 can drop statusLine with $.ui.status as built, switch to PromptHint.tail first, or keep statusLine."
 tags: [research, claude, footer, statusline, extensions, hooks-modules, plugins, packs, wire-bridge]
-summary: "Claude Code 2.1.287 added hooks modules, which its changelog calls Claude Mods: a plugin runs a TypeScript or JavaScript module inside Claude and can draw a status entry under the prompt, add text to the hint line, or draw a band above the prompt. Most of yolo's Claude footer can move into one. The plugin runs `yolo internal footer` once per session for the billing route and the setup (`{yolo.setup}`), which are fixed for the process, and redraws the model and effort level from Claude's own events. That ends the process Claude starts on every refresh, should bring back the keyboard hints Claude hides whenever any status line is set (inferred from Claude's docs, not seen live), puts yolo's segment beside a user's own status line instead of being replaced by it, and lets a fix reach the host, where today's command is frozen after its first fill. The costs: a version floor (2.1.287), an early-access API that Anthropic can switch off remotely, a model id where the status line had a display name, no effort level until the first request, and a status entry Claude draws in its warning style, a ⚠ in the warning color, read from the binary and not yet seen live. It ships through the plugin route yolo already has, a plugin in the claude pack's skills folder (`packs/claude/skills/yolo/`, with `skills_tier = \"namespaced\"` in `packs/claude/pack.toml`). Step 1 (the code-running disclosure fix) landed on 2026-10-03 (`465de3b48`, plus `043f8e08b`), and step 2 (the dormant plugin, adapter tests, and offline `claude plugin validate --strict` + `claude plugin test` per CM-D3) landed on 2026-12-02. OQ-CM1..OQ-CM3 are settled as designer decisions CM-D1..CM-D3 (reversible by the owner); step 3's human live look gates dropping the `statusLine` default in step 4."
+summary: "Claude Code 2.1.287 added hooks modules, which its changelog calls Claude Mods: a plugin runs a TypeScript or JavaScript module inside Claude and can draw a status entry under the prompt, add text to the hint line, or draw a band above the prompt. Most of yolo's Claude footer can move into one. The plugin runs `yolo internal footer` once per session for the billing route and the setup (`{yolo.setup}`), which are fixed for the process, and redraws the model and effort level from Claude's own events. That ends the process Claude starts on every refresh, should bring back the keyboard hints Claude hides whenever any status line is set (inferred from Claude's docs, not seen live), puts yolo's segment beside a user's own status line instead of being replaced by it, and lets a fix reach the host, where today's command is frozen after its first fill. The costs: a version floor (2.1.287), an early-access API that Anthropic can switch off remotely, a model id where the status line had a display name, no effort level until the first request, and a status entry Claude draws in its warning style, a ⚠ in the warning color, read from the binary and not yet seen live. It ships through the plugin route yolo already has, a plugin in the claude pack's skills folder (`packs/claude/skills/yolo/`, with `skills_tier = \"namespaced\"` in `packs/claude/pack.toml`). Step 1 (the code-running disclosure fix) landed on 2026-10-03 (`465de3b48`, plus `043f8e08b`), and step 2 (the dormant plugin, adapter tests, and offline `claude plugin validate --strict` + `claude plugin test` per CM-D3) landed on 2026-12-02 (`e3d7dec18`). OQ-CM1..OQ-CM3 are settled as designer decisions CM-D1..CM-D3 (reversible by the owner); step 4 is parked on OQ-CM4 (step 3's human live look)."
 ---
 
 # Claude Code's hooks modules: moving yolo's Claude footer from a status-line command into an extension
 
-**Status:** 2026-12-02 (researched 2026-10-03; audited at `f1e7b6617`). Build-order step 1 (plugin disclosure fix, `465de3b48`, hooks-module launch line, `043f8e08b`) and step 2 (dormant `packs/claude/skills/yolo/` plugin, `skills_tier = "namespaced"`, adapter tests, and offline `claude plugin validate --strict` + `claude plugin test`) are built; steps 3–4 remain (step 3's human live look gates dropping the `statusLine` default in step 4). [OQ-CM1](#OQ-CM1)–[OQ-CM3](#OQ-CM3) are settled as designer decisions [CM-D1](#CM-D1)–[CM-D3](#CM-D3) (reversible by the owner). The maintainer asked: *"Claude Code just added
+**Status:** 2026-12-21 (researched 2026-10-03; audited at `f1e7b6617`; step 2 landed in `e3d7dec18`). Build-order step 1 (plugin disclosure fix, `465de3b48`, hooks-module launch line, `043f8e08b`) and step 2 (dormant `packs/claude/skills/yolo/` plugin, `skills_tier = "namespaced"`, adapter tests, and offline `claude plugin validate --strict` + `claude plugin test`, `e3d7dec18`) are built; step 4 is parked on step 3's human live look ([OQ-CM4](#OQ-CM4)). [OQ-CM1](#OQ-CM1)–[OQ-CM3](#OQ-CM3) are settled as designer decisions [CM-D1](#CM-D1)–[CM-D3](#CM-D3) (reversible by the owner). The maintainer asked: *"Claude Code just added
 JavaScript or TypeScript extensions. I want you to explore how much of what we did for the status bar can be moved
 over to extensions and improved by doing that."*
 
-**Needs your ruling:** None — [CM-D1](#CM-D1)–[CM-D3](#CM-D3) are designer decisions (2026-12-02, reversible by the owner).
+**Needs your ruling:** [OQ-CM4](#OQ-CM4) (step 3's human live look gating step 4). [CM-D1](#CM-D1)–[CM-D3](#CM-D3) remain designer decisions (2026-12-02, reversible by the owner).
 
 How this round was done:
 
@@ -65,7 +65,7 @@ How this round was done:
 **What it is.** The claude pack's settings defaults set `statusLine` to `yolo internal footer` with Claude's six
 provider switches, seven plain-words labels, three bridged routes and the template
 `{stdin.model.display_name}{ · |stdin.effort.level} · yolo: {yolo.billing} · {yolo.setup}`
-([pack.toml:150](../../packs/claude/pack.toml#L150), READ). The renderer:
+([pack.toml:153](../../packs/claude/pack.toml#L153), READ). The renderer:
 
 - reads the setup (`YOLO_SETUP` in a launched session, `host-self` outside one) from `config.InJail()` ([footer.go:81-88](../../internal/footer/footer.go#L81-L88), [footer.go:168-169](../../internal/footer/footer.go#L168-L169));
 - reads the billing route from the agent's env by three rules in order
@@ -238,17 +238,15 @@ reference:124).
 `<pack>/skills/<plugin>/.claude-plugin/plugin.json` ([pluginpack.go:762-771](../../internal/pluginpack/pluginpack.go#L762-L771)),
 and a skills contribution carries it ([plugins.go:27-34](../../internal/packload/plugins.go#L27-L34)). The claude
 pack's `[[skills]]` contribution has no `from`, so the conventional `skills/` folder applies
-([pack.toml:138-139](../../packs/claude/pack.toml#L138-L139)). At `f1e7b6617`, `packs/claude/` holds `briefing/`,
-`derive.lua`, `pack.toml`, and `skills/yolo-claude/SKILL.md` (READ), so step 2 adds `packs/claude/skills/yolo/`
-beside `yolo-claude/`. **Step 2 must also set `skills_tier = "namespaced"` in `packs/claude/pack.toml`:** at
-`f1e7b6617`, `packs/claude/pack.toml` declares no `skills_tier` (defaulting to `TierFlat`), under which
-`DeliverPlugin` takes `deliverPluginFlat` and refuses hooks modules
+([pack.toml:139-140](../../packs/claude/pack.toml#L139-L140)). `packs/claude/skills/yolo/` sits beside
+`packs/claude/skills/yolo-claude/`, and `packs/claude/pack.toml` sets `skills_tier = "namespaced"`
+([pack.toml:57](../../packs/claude/pack.toml#L57)) so `DeliverPlugin` delivers the wrapped plugin tree whole
+at `~/.claude/skills/yolo/` ([plugin.go:134-136](../../internal/hostskills/plugin.go#L134-L136)) instead of
+taking `deliverPluginFlat`, which refuses hooks modules
 ([plugin.go:118-123](../../internal/hostskills/plugin.go#L118-L123),
-[plugin.go:259-290](../../internal/hostskills/plugin.go#L259-L290)). With `skills_tier = "namespaced"`, the
-wrapped plugin tree lands whole at `~/.claude/skills/yolo/`
-([plugin.go:134-136](../../internal/hostskills/plugin.go#L134-L136)); per `PN-D9`
+[plugin.go:259-290](../../internal/hostskills/plugin.go#L259-L290)). Per `PN-D9`
 ([compose.go:1254-1280](../../internal/hostskills/compose.go#L1254-L1280)), regular pack skills (`yolo-claude/`)
-are always delivered flat regardless of `skills_tier`, so adding it affects only wrapped plugins. The embed takes
+are always delivered flat regardless of `skills_tier`, so `skills_tier = "namespaced"` affects only wrapped plugins. The embed takes
 dot-folders (`all:claude`, [embed.go:96](../../packs/embed.go#L96)). One writer serves both notches. In a jail
 `~/.claude/skills` is a read-only bind of yolo's staging copy
 ([assemble.go:936-944](../../internal/cli/run/assemble.go#L936-L944), and `ro` in this jail's `/proc/self/mountinfo`,
@@ -302,16 +300,17 @@ flag is decided remotely. So there is no seamless fallback. What remains:
   ([Appendix B](#appendix-b-the-prototype)). Such a frozen yolo value survives in two places:
   - a host file `yolo host apply` filled before;
   - a jail, because the claude settings surface folds your host file in (`readsHost`,
-    [pack.toml:150](../../packs/claude/pack.toml#L150)).
+    [pack.toml:153](../../packs/claude/pack.toml#L153)).
 - **yolo does not remove that frozen value.** A dropped default *"is not yolo's output to retire"*, and that rule is
   a standing ruling ([compose.go:282-303](../../internal/agentcfg/compose.go#L282-L303)). The narrow exception, a
   value the target cannot load, does not apply, because the old command still runs
   ([rejectedvalues.go:1-20](../../internal/agentcfg/rejectedvalues.go#L1-L20)). So `yolo host apply` names
   the next step instead: one line saying the `statusLine` is yolo's old footer command, and that deleting it brings
   Claude's hints back while the plugin draws the segment.
-- **Plugin-only default once the live look passes ([CM-D1](#CM-D1)).** Step 2 ships the plugin dormant beside the
-  `statusLine` default; step 4 drops the `statusLine` default once step 3's human live look confirms the rendering
-  (switching to `PromptHint.tail` first if the status entry's warning style reads badly).
+- **Plugin-only default once the live look passes ([CM-D1](#CM-D1), parked on [OQ-CM4](#OQ-CM4)).** Step 2 ships the
+  plugin dormant beside the `statusLine` default; step 4 is parked until [OQ-CM4](#OQ-CM4) records step 3's human
+  live look and rules whether to drop `statusLine` with `$.ui.status` as built, switch to `PromptHint.tail` first,
+  or keep `statusLine`.
 
 **Tests.** Keep `FOOTER_ARGS` a JSON array in the module, so `internal/footer`'s adapter tests can read and run it
 as they do pi's (`TestExtensionAdaptersSetOneYoloStatus`, `TestBridgedRoutesAreMarked`,
@@ -386,11 +385,12 @@ Build order:
    discloses it ([§6](#6-delivery-through-yolos-existing-plugin-mechanism)). Extend `internal/footer/adapters_test.go`
    to read its `FOOTER_ARGS`, and wire `claude plugin validate --strict` (on the source tree) and offline
    `claude plugin test` per [CM-D3](#CM-D3).
-   **Done 2026-12-02** (`packs/claude/skills/yolo/`, `skills_tier = "namespaced"` in `packs/claude/pack.toml`,
+   **Done 2026-12-02** (`e3d7dec18`: `packs/claude/skills/yolo/`, `skills_tier = "namespaced"` in `packs/claude/pack.toml`,
    `internal/hostskills/compose.go` slot-layer plugin dedup, `internal/footer/adapters_test.go`, and the
    `AGENTS.md` offline carve-out; validated with `claude plugin validate --strict` and 6/6 `claude plugin test`
    cases against Claude Code 2.1.334).
-3. **One live look,** a human check, since no test may start an agent. In a fresh nested jail with the default
+3. **One live look ([OQ-CM4](#OQ-CM4)),** a human check, since automated runs and tests may not start an
+   interactive Claude session ([AGENTS.md](../../AGENTS.md)). In a fresh nested jail with the `statusLine` default
    removed, check:
    - where the status entry sits;
    - whether it reads as a warning, the `⚠` and the warning color the binary suggests;
@@ -400,23 +400,40 @@ Build order:
 
    If the status entry sits badly or reads as a warning, try `PromptHint.tail` instead, and check it beside a
    user's own `statusLine` too, since that line thins the hint row.
-4. **Drop the `statusLine` default** once step 3's live look passes, per [CM-D1](#CM-D1). `yolo host apply` names
-   the deletion where a frozen yolo command remains.
+4. **Drop the `statusLine` default (parked on [OQ-CM4](#OQ-CM4))** once step 3's live look is ruled: remove the
+   `statusLine` default in [pack.toml:153](../../packs/claude/pack.toml#L153) and add the `yolo host apply`
+   deletion hint for frozen host commands per [CM-D1](#CM-D1) (switching
+   [register.ts](../../packs/claude/skills/yolo/hooks/register.ts) to `PromptHint.tail` first if [OQ-CM4](#OQ-CM4)
+   picks option B, or keeping `statusLine` if it overturns [CM-D1](#CM-D1)).
 5. **Later, with the cost and failover design:** the bridge publishes per-model state, and the plugin reads it once
    per turn.
 6. **When the doorbell is built:** its Claude deliverer as a hooks module ([§7.1](#71-the-doorbell-deliverer)).
 
 ## 9. Open Questions
 
-None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
-([CM-D1](#CM-D1) / [OQ-CM1](#OQ-CM1), [CM-D2](#CM-D2) / [OQ-CM2](#OQ-CM2), and
-[CM-D3](#CM-D3) / [OQ-CM3](#OQ-CM3) are designer decisions from 2026-12-02 that the owner may overturn).
+Earlier questions ([OQ-CM1](#OQ-CM1)–[OQ-CM3](#OQ-CM3)) are settled as designer decisions in the
+[Decision Ledger](#decision-ledger) ([CM-D1](#CM-D1)–[CM-D3](#CM-D3)). Step 4 is parked on one owner-only ruling:
+
+1. 💬 **OQ-CM4: After step 3's live look, how should step 4 handle Claude's footer?**
+
+   The footer plugin ships dormant beside the `statusLine` default, and automated runs cannot start an interactive Claude session. In a fresh jail with `statusLine` removed, check status-entry placement, its `⚠` warning style, returning keyboard hints, model-ID readability, and effort after the first request:
+
+   - **A — Drop `statusLine` as built.** Remove the default, add a host-apply deletion hint, and keep `$.ui.status`.
+   - **B — Switch to `PromptHint.tail` first.** Draw dim hint-line text (checked beside a custom `statusLine`), then drop the default.
+   - **C — Keep `statusLine`.** Retain the status-line default if the live plugin footer is worse than hidden hints.
+
+   <!-- vantage: question id=OQ-CM4 leaning="A (Drop statusLine as built) — contingent on step 3's live look confirming $.ui.status placement, warning-style readability, returning keyboard hints, model-ID readability, and first-request effort; pick B if the warning style jars." -->
+
+   _Leaning:_ A (Drop `statusLine` as built) — contingent on step 3's live look confirming `$.ui.status` placement, warning-style readability, returning keyboard hints, model-ID readability, and first-request effort; pick B if the warning style jars.
+
+   **Answer:**
+   > _(empty — fill in when decided)_
 
 ## Decision Ledger
 
 | ID | Decision | Date | Section | Built? |
 |---|---|---|---|---|
-| <a id="CM-D1"></a><a id="OQ-CM1"></a>**CM-D1 ([OQ-CM1](#OQ-CM1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Plugin only: drop the `statusLine` default once step 3's human live look passes; the plugin yields to any `yolo internal footer` `statusLine` it finds.** In a jail, `packs/claude` installs Claude unpinned so the 2.1.287 floor holds; dropping the default recovers Claude's keyboard hints (the one loss [DIR-FT2](../reference/agent-footer.md#DIR-FT2) could not avoid) and ends the per-refresh process. Step 3's human live look remains the explicit gate before step 4 drops the default (switching to `PromptHint.tail` first if the status entry's warning style reads badly). On the host, a previously frozen `yolo internal footer` `statusLine` is left untouched per `LayerAsserted`, the plugin yields to it, and `yolo host apply` prints a one-line next step naming its deletion. **Rejected:** **B** (ship both) — plugin yields everywhere, so nothing improves; **C** (status line only) — keeps the hint loss, per-refresh subprocess, and frozen host command | 2026-12-02 | [§4](#4-what-an-extension-makes-newly-possible), [§6](#6-delivery-through-yolos-existing-plugin-mechanism), [§8](#8-recommendation) | partial (step 1 disclosure built in `465de3b48`; step 2 dormant plugin built; step 3 live look and step 4 default drop remain) |
+| <a id="CM-D1"></a><a id="OQ-CM1"></a>**CM-D1 ([OQ-CM1](#OQ-CM1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Plugin only: drop the `statusLine` default once step 3's human live look passes; the plugin yields to any `yolo internal footer` `statusLine` it finds.** In a jail, `packs/claude` installs Claude unpinned so the 2.1.287 floor holds; dropping the default recovers Claude's keyboard hints (the one loss [DIR-FT2](../reference/agent-footer.md#DIR-FT2) could not avoid) and ends the per-refresh process. Step 3's human live look remains the explicit gate before step 4 drops the default (switching to `PromptHint.tail` first if the status entry's warning style reads badly). On the host, a previously frozen `yolo internal footer` `statusLine` is left untouched per `LayerAsserted`, the plugin yields to it, and `yolo host apply` prints a one-line next step naming its deletion. **Rejected:** **B** (ship both) — plugin yields everywhere, so nothing improves; **C** (status line only) — keeps the hint loss, per-refresh subprocess, and frozen host command | 2026-12-02 | [§4](#4-what-an-extension-makes-newly-possible), [§6](#6-delivery-through-yolos-existing-plugin-mechanism), [§8](#8-recommendation) | partial (step 1 disclosure built in `465de3b48`; step 2 dormant plugin built in `e3d7dec18`; step 3 live look and step 4 default drop parked on [OQ-CM4](#OQ-CM4)) |
 | <a id="CM-D2"></a><a id="OQ-CM2"></a>**CM-D2 ([OQ-CM2](#OQ-CM2))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Show both: yolo's status entry stays beside a user's own `statusLine`; the plugin yields only to yolo's own `yolo internal footer` command.** Because the status entry and `statusLine` row are separate sites, [DIR-FT2](../reference/agent-footer.md#DIR-FT2)'s "add, never remove" reaches a user's own `statusLine` too. Users who want to hide yolo's segment disable `yolo@skills-dir`; users who previously invoked `yolo internal footer` from their own `statusLine` script can drop that call. **Rejected:** **B** (yield to any `statusLine`) — hides yolo's billing and setup segment whenever a user has any custom status line | 2026-12-02 | [§4](#4-what-an-extension-makes-newly-possible), [§6](#6-delivery-through-yolos-existing-plugin-mechanism), [§8](#8-recommendation) | yes (`packs/claude/skills/yolo/hooks/register.ts`, `tests/footer.test.ts`) |
 | <a id="CM-D3"></a><a id="OQ-CM3"></a>**CM-D3 ([OQ-CM3](#OQ-CM3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — Allow offline `claude plugin validate --strict` (on the source tree) and `claude plugin test` in CI, calling the real binary with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`, and `YOLO_NO_LAUNCH_FLAGS=1`.** `claude plugin test` runs Claude's real engine dispatch over an early-access API under a kit that throws on unanswered events and opens zero network connections (measured via `strace`). Adopting this adds an explicit offline carve-out to `AGENTS.md`'s `--version`-only rule for `claude plugin validate`/`test`, while `internal/footer/adapters_test.go` continues to test `FOOTER_ARGS` in Go without requiring `claude`. **Rejected:** **B** (Node stand-in `$` only) — leaves early-access API drift invisible until a live session breaks | 2026-12-02 | [§6](#6-delivery-through-yolos-existing-plugin-mechanism), [§8](#8-recommendation) | yes (`AGENTS.md`, `internal/footer/adapters_test.go`) |
 
@@ -469,7 +486,7 @@ None. Every filed question is settled in the [Decision Ledger](#decision-ledger)
 - `hooks/hooks.json`: `{"modules": ["./register.ts"]}`.
 - `hooks/register.ts`, which:
   - holds `FOOTER_ARGS` as JSON: the claude pack's command with the template `{yolo.billing} · {yolo.notch}` in the
-    2026-10-03 prototype (step 2 updates this to `{yolo.billing} · {yolo.setup}` to match `packs/claude/pack.toml:150`);
+    2026-10-03 prototype (step 2 updates this to `{yolo.billing} · {yolo.setup}` to match `packs/claude/pack.toml:153`);
   - on `session.start` in an interactive session (never a `-p` run or the SDK, desktop included), yields to a yolo
     `statusLine` found through `$.settings.read()`,
     else runs the renderer once through `$.process.run` (2 s timeout, stdin closed), reads `$.session.model()`
