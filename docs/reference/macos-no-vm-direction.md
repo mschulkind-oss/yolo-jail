@@ -8,15 +8,16 @@ covers:
   - internal/containerbuilder/
   - internal/config/validate.go
 tags: [macos, backends, nix, decision, packages, builder]
-summary: "The standing macOS direction: runtime, builder and packages are three orthogonal axes, and the two macOS backends compose into one product rather than competing — macos-user as the fast native path and the intended default (explicit opt-in today; auto-detection still picks Apple Container), an Apple Container cell as the fallback that needs real Linux. Includes the acceptance bar that separates a yolo backend from a sandbox wrapper, why Colima is refused, and what each macOS path measured, performance first: macos-user native on files and memory, the VM backends faster at starting processes and slower on shared files."
+summary: "The standing macOS direction: runtime, builder and packages are three orthogonal axes, and the two macOS backends compose into one product rather than competing — macos-user as the native path and the intended default (explicit opt-in today; auto-detection still picks Apple Container), an Apple Container cell as the fallback that needs real Linux. Includes the acceptance bar that separates a yolo backend from a sandbox wrapper, why Colima is refused, and what each macOS path measured, performance first: macos-user native on files and memory, the VM backends faster at starting processes and slower on shared files."
 ---
 
 # The macOS direction — three axes, one composed product
 
 **Status:** CURRENT as of 2026-09-09, verified against `d14bdab7`.
 
-yolo ships **two** macOS paths and they are not competing backends: `macos-user` is the fast
-native one, and an Apple Container cell is the fallback for what native darwin cannot cover.
+yolo ships **two** macOS paths and they are not competing backends: `macos-user` is the native
+one, at native speed on the workspace's files and giving memory back as soon as it is freed, and
+an Apple Container cell is the fallback for what native darwin cannot cover.
 This document is the standing decision behind that shape, and the vocabulary that keeps the
 recurring argument from restarting.
 
@@ -30,11 +31,12 @@ recurring argument from restarting.
 > auto-detect order is the step that has not been taken.
 
 **The problem it answers.** On Linux a jail starts in seconds and just works. On macOS every
-container runtime interposes a **Linux VM**: slow to start, a RAM ceiling you have to guess
-ahead of time, that RAM permanently held while it runs, plus the whole class of VM problems —
-disk-image growth, a filesystem boundary over the workspace, daemon lifecycle. The goal is a
-macOS path as fast and convenient as Linux, with **no VM and no RAM pre-commitment**, without
-throwing away the things that make this yolo rather than a sandbox wrapper.
+container runtime interposes a **Linux VM**: a fresh start of several seconds, a RAM ceiling
+fixed when the VM boots, every page the guest touches held until it stops, and every file shared
+with the Mac costing a round trip, plus the rest of the class of VM problems — disk-image growth
+and daemon lifecycle. The goal is a macOS path as fast and convenient as Linux, with **no VM and
+no RAM held after use**, without throwing away the things that make this yolo rather than a
+sandbox wrapper.
 
 **Measured since:** both macOS paths ran the same benchmark on one Mac on 2026-10-02 and 2026-10-03; [What each macOS path costs, measured](#what-each-macos-path-costs-measured) gives the results dimension by dimension.
 
@@ -56,9 +58,10 @@ matrix cell), [`../guides/macos.md`](../../userguide/guides/macos.md) (user-faci
 
 **As of 2026-10-04.** Every figure but the cold-first-launch row comes from one Mac, and each
 links to the run that produced it; [Caveats](#caveats) says what that Mac and those runs were.
-This section reports. The rulings in this document are unchanged, and
-[What the numbers bear on](#what-the-numbers-bear-on) names the two sentences of theirs that the
-numbers bear on: they contradict the warning, and parts of the problem statement.
+This section reports. The standing rulings in this document are unchanged;
+[What the numbers bear on](#what-the-numbers-bear-on) records the three prose sentences reworded
+to match these measurements under designer decision
+[MB-D9](../research/macos-backend-performance.md#MB-D9) (reversible by the owner).
 
 **Labels.** **MEASURED** is a recorded run, through yolo unless it says *without yolo*.
 **SOURCED** is read in a named outside source, **READ** in this repository's code or docs.
@@ -235,23 +238,30 @@ and the rest on VM-local disks, against the same work under `macos-user`.
 
 ### What the numbers bear on
 
-Both are standing text of this ruling document, and stay as written until the maintainer
-rewords them:
+The standing rulings of this document — the three axes, pursuing both macOS paths as one composed
+product with `macos-user` as the intended native default and Apple Container as the fallback —
+are unchanged. Three prose sentences that overstated or contradicted the measurements above were
+reworded on 2026-12-21 under designer decision
+[MB-D9](../research/macos-backend-performance.md#MB-D9) (settling
+[OQ-MB2](../research/macos-backend-performance.md#OQ-MB2); reversible by the owner):
 
-- **The problem statement** ([lines 32-37](#L32-L37)) calls a Mac container VM "slow to start", its
-  RAM a ceiling "to guess ahead of time", and that RAM "permanently held". Measured: a fresh launch
-  took 6.9 s with auto-capture off, 2.5 s of it the VM's boot and boot script, against
-  `macos-user`'s 5.5 s; a second terminal attaches in 1.8 s (M3), where `macos-user` needs another
-  fresh launch; yolo picks the ceiling, half of host RAM and at least 4 GB; and the RAM is held, as
-  stated.
-- **The warning under [Refuted alternatives](#refuted-alternatives)** says a VM "still reserves RAM
-  up front". VZ backs guest memory on first touch instead (SOURCED,
-  [memory](../research/macos-backend-performance.md#22-memory-backed-on-first-touch-kept-until-the-container-stops)).
+- **The opening and [They compose into one product](#they-compose-into-one-product)** dropped
+  bare "fast" in favor of `macos-user`'s measured advantages (native file speed and immediate
+  memory return), since Apple Container is faster at re-entry (1.8 s attach vs. a 5.5 s fresh
+  launch) and at starting processes (M11, M12).
+- **The problem statement** replaced "slow to start", "a RAM ceiling you have to guess ahead of
+  time", "permanently held", and "no RAM pre-commitment" with the measured behavior: a fresh
+  launch took 6.9 s with auto-capture off (2.5 s of it the VM's boot and boot script) against
+  `macos-user`'s 5.5 s, a second terminal attaches in 1.8 s (M3), yolo picks the boot-time
+  ceiling (half of host RAM, at least 4 GB), touched pages stay held until the VM stops (M4),
+  and shared workspace files run 3 to 5 times native (M5 to M7).
+- **The warning under [Refuted alternatives](#refuted-alternatives)** dropped "boots slowly" and
+  "reserves RAM up front", since VZ backs guest memory on first touch instead (SOURCED,
+  [memory](../research/macos-backend-performance.md#22-memory-backed-on-first-touch-kept-until-the-container-stops))
+  and the VM boot is under a second of a multi-second launch.
 
-The research lists every correction it owes in
-[its corrections section](../research/macos-backend-performance.md#9-corrections-the-results-feed),
-and [OQ-MB2](../research/macos-backend-performance.md#OQ-MB2) asks the maintainer to rule on its
-drafted rewordings.
+The full before-and-after record sits in
+[the benchmark's corrections section](../research/macos-backend-performance.md#9-corrections-the-results-feed).
 
 ### When to refresh this
 
@@ -284,7 +294,7 @@ image to produce. "Which builder?" is a question *inside* the container track.
 
 ### They compose into one product
 
-- **`macos-user` is the fast native path, and the intended default.** No VM, `packages:`
+- **`macos-user` is the native path, and the intended default.** No VM, `packages:`
   through darwin nix. Selecting it is still explicit (see the note at the top).
 - **The container cell is the fallback** for what native darwin cannot cover: a declared
   package with no darwin build, or a user who wants VM-grade isolation over Seatbelt.
@@ -363,11 +373,11 @@ the mechanism and the platform escape hatch.
 > [!WARNING]
 > **"No emulation" is not the argument, and using it once cost the backend.** The first
 > excision argued that the container is already native arm64 so there is no emulation to
-> avoid. True, and it answers the wrong question: a *native* arm64 Linux VM still boots slowly,
-> still reserves RAM up front, still holds it, and still puts a filesystem boundary between the
-> host and the workspace. **Emulation and overhead are different things.** `macos-user` was the
-> only thing that actually removed the VM, and it was deleted on an argument about something
-> else.
+> avoid. True, and it answers the wrong question: a *native* arm64 Linux VM still has to boot,
+> still holds every page its guest touches until it stops, and still puts a filesystem boundary
+> between the host and the workspace. **Emulation and overhead are different things.**
+> `macos-user` was the only thing that actually removed the VM, and it was deleted on an argument
+> about something else.
 
 > [!WARNING]
 > **A user's own persistent Linux builder is an escape hatch, not a shipped option.** Someone

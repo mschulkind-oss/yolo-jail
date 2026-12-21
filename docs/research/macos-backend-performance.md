@@ -1,9 +1,9 @@
 ---
 title: "Is macos-user faster than Apple Container? What the sources say, and a benchmark to find out"
 date: 2026-10-01
-status: in-review
-stage: DESIGN
-next: "The maintainer rules OQ-MB2 (approve or reword the direction's ruled sentences drafted in §9), and files the Results section's defects 3 and 4; one Mac session confirms that auto-capture stores claude, codex and agy (fixed from the code 2026-10-03, OQ-PD24 to OQ-PD26) and measures Apple Container's stock-tag warm launch (added 2026-11-12), re-runs macos-user's go_test (M8) now that the harness trusts the clone's mise.toml, runs M11 and M12 with and without the developer-tool setting, re-runs §7's two-jail check by hand on container 1.5.0, and runs Podman Machine through yolo on the Mac's applehv machine, once an agent adds that arm to Appendix A"
+status: accepted
+stage: DECIDED
+next: "File the Results section's defects 3 and 4; one Mac session confirms that auto-capture stores claude, codex and agy (fixed from the code 2026-10-03, OQ-PD24 to OQ-PD26) and measures Apple Container's stock-tag warm launch (added 2026-11-12), re-runs macos-user's go_test (M8) now that the harness trusts the clone's mise.toml, runs M11 and M12 with and without the developer-tool setting, re-runs §7's two-jail check by hand on container 1.5.0, and runs Podman Machine through yolo on the Mac's applehv machine, once an agent adds that arm to Appendix A"
 tags: [research, macos, apple-container, macos-user, performance, memory, benchmark, virtiofs]
 summary: "The maintainer asked for a benchmark instead of an assumption: is macos-user really faster than Apple Container? Sources answer part of it. Apple Container gives each container its own small VM; the VM takes RAM only as the guest touches it, but keeps every page it touched until the container stops, so the maintainer's reading is half right. CPU work should run within a few percent of native, while file work in the shared workspace is where the VM probably costs most: about 2.7 times native in one published measurement of the same macOS file sharing, and 6 to 9 times by Apple's maintainer's rough figures for builds. The doc lists every claim the repo makes about the two backends' speed and memory, a protocol for one Mac running both against one workspace, and a POSIX sh harness that runs the protocol and writes the results table. It measures; it does not choose a backend."
 vantage:
@@ -12,8 +12,12 @@ vantage:
 
 # Is macos-user faster than Apple Container? What the sources say, and a benchmark to find out
 
-**Status:** 2026-10-01 (audited and compacted 2026-12-02 against `a83d1709`); research and a benchmark protocol. One question is ruled and built:
-[OQ-MB1](#OQ-MB1), what backs an Apple Container jail's `/mise` (2026-10-05). MEASURED on one
+**Status:** 2026-10-01 (audited and compacted 2026-12-02 against `a83d1709`; [OQ-MB2](#OQ-MB2)
+settled 2026-12-21 as designer decision [MB-D9](#MB-D9), reversible by the owner); research and a
+benchmark protocol. One question is ruled by the maintainer and built:
+[OQ-MB1](#OQ-MB1), what backs an Apple Container jail's `/mise` (2026-10-05); the second
+([OQ-MB2](#OQ-MB2)) is settled as designer decision [MB-D9](#MB-D9) and applied to
+[the macOS direction](../reference/macos-no-vm-direction.md). MEASURED on one
 Mac: Apple Container and the native control on 2026-10-02, macos-user and the native control on
 2026-10-03, and the two-jail volume check ([§8](#8-results),
 [§7](#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk)). The two backends were
@@ -27,17 +31,18 @@ upstream source was read on 2026-09-30, at apple/container `0a48a1bd` (one day a
 and apple/containerization `f24df2ac` (1.5.0 is built on its tag 0.47.0). yolo code citations were
 first taken at `a5665814` and re-verified against `a83d1709`.
 
-**Needs your ruling:** [OQ-MB2](#OQ-MB2).
+**Needs your ruling:** None. ([MB-D9](#MB-D9) settles [OQ-MB2](#OQ-MB2) as a designer decision
+that the owner may overturn.)
 
 **The question,** in the maintainer's words (2026-09-30): *"we need to benchmark if there is
 actually a performance advantage to Mac OS user performance rather than just assuming it. Even
 though we will continue with both implementations, I think we need to know this."* The prompt was
 reading that Apple Container "dynamically allocates RAM and will return it to the operating
-system", which would make it close to an ordinary container. That reading contradicts
+system", which would make it close to an ordinary container. That reading contradicted
 [the macOS direction](../reference/macos-no-vm-direction.md), whose premise is that a Mac's
 container VM holds its RAM for as long as it runs
-([direction, problem statement](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product)) and whose warning says it
-reserves that RAM up front ([direction, warning](../reference/macos-no-vm-direction.md#refuted-alternatives)).
+([direction, problem statement](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product)) and whose warning then said it
+reserves that RAM up front ([direction, warning](../reference/macos-no-vm-direction.md#refuted-alternatives); reworded 2026-12-21 under [MB-D9](#MB-D9)).
 
 > **In short.**
 >
@@ -797,12 +802,13 @@ and fourth are not filed yet.
 
 ## 9. Corrections the results feed
 
-**Made 2026-10-08**, all but the direction doc's own sentences: that doc's text is a ruling, so
-this section drafts new wording for the maintainer to approve and changes nothing there. The
-direction already points at
+**Made 2026-10-08** for the surrounding docs, and **2026-12-21** for
+[the macOS direction](../reference/macos-no-vm-direction.md)'s three prose sentences under
+designer decision [MB-D9](#MB-D9) (settling [OQ-MB2](#OQ-MB2); reversible by the owner). The
+direction's standing rulings are unchanged, and it points at
 [its measured section](../reference/macos-no-vm-direction.md#what-each-macos-path-costs-measured).
 
-**Done:**
+**Done (2026-10-08):**
 
 - **`platform-comparison.md`**'s macOS column (that doc was deleted 2026-10-16)
   now carries the measured launch, file and CPU figures in place of "~2-3s", "near-native" and
@@ -823,32 +829,39 @@ direction already points at
 - **This doc's code citations** name a file and a function instead of a line range, and its
   citations of other docs name a section, so they cannot drift again.
 
-**Drafted, for the maintainer to approve.** Each quotes the direction's sentence as it stands,
-then a replacement that keeps the ruling and states the measurement.
+**Applied to [the macOS direction](../reference/macos-no-vm-direction.md) under [MB-D9](#MB-D9)
+(designer decision, 2026-12-21, reversible by the owner).** Option A of [OQ-MB2](#OQ-MB2) —
+approve all three rewordings below and update the direction's
+[What the numbers bear on](../reference/macos-no-vm-direction.md#what-the-numbers-bear-on) section
+(plus its frontmatter `summary:`) — keeps every standing ruling intact while removing the prose
+contradictions against the same document's measured section. Rejected alternatives: **B** (wait
+for custom maintainer wording while contradicted claims stay live in a `CURRENT` reference doc)
+and **C** (leave the contradicted sentences beside the measured section).
 
 1. **The opening**
    ([direction](../reference/macos-no-vm-direction.md#the-macos-direction--three-axes-one-composed-product)),
-   now: *"`macos-user` is the fast native one, and an Apple Container cell is the fallback for what
-   native darwin cannot cover."* Draft: *"`macos-user` is the native one, at native speed on the
+   was: *"`macos-user` is the fast native one, and an Apple Container cell is the fallback for what
+   native darwin cannot cover."* Now: *"`macos-user` is the native one, at native speed on the
    workspace's files and giving memory back as soon as it is freed, and an Apple Container cell
    is the fallback for what native darwin cannot cover."* Same change to the first bullet under
-   [They compose into one product](../reference/macos-no-vm-direction.md#they-compose-into-one-product):
-   *"`macos-user` is the native path, and the intended default."* Reason: measured, `macos-user`
-   is faster on shared files and memory, and slower at re-entry and at starting processes
-   ([side by side](#the-two-backends-side-by-side)), so "fast" alone overstates it.
-2. **The problem statement**, now: *"slow to start, a RAM ceiling you have to guess ahead of time,
+   [They compose into one product](../reference/macos-no-vm-direction.md#they-compose-into-one-product)
+   and the frontmatter `summary:`: *"`macos-user` is the native path, and the intended default."*
+   Reason: measured, `macos-user` is faster on shared files and memory, and slower at re-entry and
+   at starting processes ([side by side](#the-two-backends-side-by-side)), so "fast" alone
+   overstates it.
+2. **The problem statement**, was: *"slow to start, a RAM ceiling you have to guess ahead of time,
    that RAM permanently held while it runs, plus the whole class of VM problems — disk-image
    growth, a filesystem boundary over the workspace, daemon lifecycle"* and *"no VM and no RAM
-   pre-commitment"*. Draft: *"a fresh start of several seconds, a RAM ceiling fixed when the VM
+   pre-commitment"*. Now: *"a fresh start of several seconds, a RAM ceiling fixed when the VM
    boots, every page the guest touches held until it stops, and every file shared with the Mac
    costing a round trip, plus the rest of the class of VM problems — disk-image growth and daemon
    lifecycle"* and *"no VM and no RAM held after use"*. Reason: a fresh Apple Container launch took
    6.9 s against `macos-user`'s 5.5 s (M1), and an attach 1.8 s (M3); yolo, not the user, picks
    the ceiling (C3); the RAM is held (M4); shared file work ran 3 to 5 times native (M5 to M7).
 3. **The warning under
-   [Refuted alternatives](../reference/macos-no-vm-direction.md#refuted-alternatives)**, now:
+   [Refuted alternatives](../reference/macos-no-vm-direction.md#refuted-alternatives)**, was:
    *"a native arm64 Linux VM still boots slowly, still reserves RAM up front, still holds it, and
-   still puts a filesystem boundary between the host and the workspace."* Draft: *"a native arm64
+   still puts a filesystem boundary between the host and the workspace."* Now: *"a native arm64
    Linux VM still has to boot, still holds every page its guest touches until it stops, and still
    puts a filesystem boundary between the host and the workspace."* Reason: VZ backs guest memory
    on first touch and reserves none up front (C4), and the VM's boot is under a second of a launch
@@ -856,25 +869,9 @@ then a replacement that keeps the ruling and states the measurement.
 
 ## Open Questions
 
-1. 💬 **OQ-MB2: Do the three drafted rewordings above replace the direction's ruled sentences?**
-
-   You read [the macOS direction](../reference/macos-no-vm-direction.md) and it says `macos-user`
-   is "the fast native one" and that a Mac container VM is "slow to start" and "reserves RAM up
-   front". The benchmark measured `macos-user` faster on shared files and memory and slower at
-   re-entry and starting processes, and found that a VM backs memory on first touch. The direction
-   is a ruling, so only you can change its words.
-
-   - **A.** Approve all three drafts as written; an agent applies them to the direction and its
-     [What the numbers bear on](../reference/macos-no-vm-direction.md#what-the-numbers-bear-on) section.
-   - **B.** Reword some or all of them yourself.
-   - **C.** Keep the ruled sentences, with the measured section beside them as today.
-
-   <!-- vantage: question id=OQ-MB2 leaning="A. Each draft keeps the ruling and states only what was measured, and the sentences as ruled now contradict the measured section of the same document." -->
-
-   _Leaning:_ A. Each draft keeps the ruling and states only what was measured, and the sentences as ruled now contradict the measured section of the same document.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+None. Every filed question is settled in the [Decision ledger](#10-decision-ledger)
+([OQ-MB2](#OQ-MB2) / [MB-D9](#MB-D9) is settled as a designer decision that the owner may
+overturn).
 
 **Left to the maintainer.** A VM jail with the folders only it uses on VM-local disks would be
 faster than `macos-user` at installing, testing and setting up a database (INFERRED, from
@@ -905,6 +902,7 @@ self-hosted Mac since 2026-10-06.
 | <a id="MB-D6"></a>MB-D6 | *Implementation decision.* `yolo stores` gives each tool disk a row in a section of its own, keyed by its container name as the durable dirs are, with its workspace and prune's verdict taken from the reaper's own state. It is sized by the bytes its image occupies (allocated blocks), the one store not sized by apparent size, since a sparse image's apparent size is its ceiling | 2026-10-05 | ✅ `TestToolDiskRows`, `TestAllocatedBytesIsTheSparseImagesCostNotItsCeiling` |
 | <a id="MB-D7"></a>MB-D7 | *Implementation decision.* The briefing's storage classes move Apple Container's `/mise` from "every workspace on this machine" to "per workspace" | 2026-10-05 | ✅ `TestThePersistenceMapIsTheMountPlan`, `TestTheAppleContainerSectionSaysWhatIsTrueThere` |
 | <a id="MB-D8"></a>MB-D8 | *Implementation decision.* Nothing is copied from the shared disk: each workspace's first launch after the change starts an empty `/mise` and installs its tools again, the one download per workspace the ruling accepted. Copying would need a jail that mounts the shared disk, which one other jail's holding it is enough to refuse. The integration harness removes each test workspace's disk with the workspace, so the Mac that runs the suite does not collect one per test | 2026-10-05 | ✅ `integration/harness_test.go`'s `forceRemoveContainer` |
+| <a id="MB-D9"></a><a id="OQ-MB2"></a>MB-D9 ([OQ-MB2](#OQ-MB2)) | *Designer decision (2026-12-21, reversible by the owner).* **Option A — apply all three [§9](#9-corrections-the-results-feed) drafted rewordings to [the macOS direction](../reference/macos-no-vm-direction.md) (the opening and "They compose into one product", the problem statement, and the Refuted alternatives warning, plus its frontmatter `summary:`) and update its [What the numbers bear on](../reference/macos-no-vm-direction.md#what-the-numbers-bear-on) section.** Each edit keeps the standing macOS direction rulings intact (three orthogonal axes; pursue both paths as one composed product with `macos-user` as the intended native default and Apple Container as fallback) while aligning the prose with the measured section of the same document: `macos-user` is native on shared files and memory return rather than unconditionally "fast", a fresh VM launch takes several seconds with yolo picking the boot-time RAM ceiling (`appleContainerDefaultMemory` / `appliedResourceLimits`) and holding touched pages until stop, and VZ backs memory on first touch rather than reserving RAM up front. Rejected alternatives: **B** (wait for custom maintainer wording while contradicted claims stay live in a `CURRENT` reference doc) and **C** (leave the contradicted sentences beside the measured section) | 2026-12-21 | ✅ applied to [`macos-no-vm-direction.md`](../reference/macos-no-vm-direction.md) ([§9](#9-corrections-the-results-feed)) |
 
 ## Fast-moving — verify before building
 
