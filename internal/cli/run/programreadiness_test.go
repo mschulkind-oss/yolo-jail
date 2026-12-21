@@ -157,3 +157,17 @@ func TestAssembleRunCmdStagesTheLaunchInvocationAsAMountNotAnEnvVar(t *testing.T
 		})
 	}
 }
+
+func TestLaunchInvocationMountpointExistsInHomeSkeleton(t *testing.T) {
+	sk, err := buildHomeSkeleton(t.TempDir(), nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("buildHomeSkeleton: %v", err)
+	}
+	fi, err := os.Lstat(filepath.Join(sk.dir, paths.LaunchInvocationFileName))
+	if err != nil {
+		t.Fatalf("home skeleton missing mountpoint %s (crun fails with ENOENT on :ro /home/agent): %v", paths.LaunchInvocationFileName, err)
+	}
+	if !fi.Mode().IsRegular() {
+		t.Fatalf("home skeleton %s mode = %v, want regular file", paths.LaunchInvocationFileName, fi.Mode())
+	}
+}

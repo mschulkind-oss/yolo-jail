@@ -68,5 +68,6 @@ func HomeFileMountpoints() []string {
 		".yolo-socat.log",
 		".yolo-entrypoint.lock",
 		".yolo-ca-bundle.crt",
+		LaunchInvocationFileName,
 	}
 }
