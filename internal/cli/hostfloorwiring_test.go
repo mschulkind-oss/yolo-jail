@@ -133,7 +133,7 @@ func TestTheProductionFloorsRefreshRecapturesAnInstallerAgentThroughTheCaptureAc
 		f := productionHostFloor(out, progs)
 		f.GOOS = "linux"
 		f.Node.BaseURL = "http://127.0.0.1:1/test-guard-no-node-download"
-		f.UpdateInterval, f.CaptureRefreshAge = time.Nanosecond, time.Nanosecond
+		f.CaptureRefreshAge = time.Nanosecond
 		return f
 	}
 	t.Cleanup(func() { newHostFloor = orig })
@@ -178,7 +178,7 @@ func TestTheProductionFloorRunsTheInstalledCopyWhileAnotherCaptureHoldsTheLock(t
 		f := productionHostFloor(out, progs)
 		f.GOOS = "linux"
 		f.Node.BaseURL = "http://127.0.0.1:1/test-guard-no-node-download"
-		f.UpdateInterval, f.CaptureRefreshAge = time.Nanosecond, time.Nanosecond
+		f.CaptureRefreshAge = time.Nanosecond
 		f.ProbeUpstream = func(context.Context, string) error { return nil }
 		return f
 	}
@@ -313,7 +313,6 @@ func TestAgentUpdatesReachesTheFloorsRefresh(t *testing.T) {
 			orig := newHostFloor
 			newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
 				f := orig(out, progs)
-				f.UpdateInterval = time.Nanosecond
 				return f
 			}
 			t.Cleanup(func() { newHostFloor = orig })

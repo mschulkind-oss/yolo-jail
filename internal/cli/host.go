@@ -1067,7 +1067,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// YOLO_ALLOW_MISSING_PROGRAMS is set — the jail's readiness act, at the host.
 	var ready hostReadiness
 	trace.phase(errw, "host.readiness", "Checking the programs packs declare", func(w io.Writer) bool {
-		ready, rc = hostReadinessAct(launch.packs, cmd, w, act)
+		ready, rc = hostReadinessActMode(launch.packs, cmd, w, act, flags.update)
 		return rc == 0
 	})
 	if rc != 0 {
@@ -1102,9 +1102,9 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		var refreshRC int
 		trace.phase(errw, "host.prelaunch_refresh", "Refreshing "+filepath.Base(cmd[0])+" before launch", func(w io.Writer) bool {
 			if flags.update {
-				refreshRC = hostPrelaunchRefreshFresh(launch, prog, progs, target, childPath, w)
+				refreshRC = hostPrelaunchRefreshFresh(launch, prog, progs, ready, target, childPath, w)
 			} else {
-				refreshRC = hostPrelaunchRefresh(launch, prog, progs, target, childPath, w)
+				refreshRC = hostPrelaunchRefresh(launch, prog, progs, ready, target, childPath, w)
 			}
 			return refreshRC == 0
 		})

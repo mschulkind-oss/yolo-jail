@@ -985,6 +985,11 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 		// patched fork with none says which act builds it.
 		floor.Advance, floor.NoAdvance = nil, survey.advanceDeferred
 	}
+	// THE JIT CHECK PHASE OF A WRITE (HF-D10): one concurrent version check over every program the
+	// selection declares, so the write loop's Ensure calls consume its verdicts instead of polling.
+	if write {
+		floor.CheckPhase(context.Background(), progs)
+	}
 	rc := 0
 	// note records a row for the machine document (hostApplyDoc.HostFloor), which only the dry
 	// run emits, so the dry run's rows are the ones it carries.
@@ -1223,7 +1228,7 @@ func resolveHostLaunchTarget(packs []*packload.Pack, cmd0 string, lp *hostpath.L
 	if !ok {
 		return onPath()
 	}
-	floor := newHostFloor(errw, progs)
+	floor := ready.launchFloor(errw, progs)
 	sp := hostActSpan("resolve_target.floor")
 	st, _, err := floor.Ensure(withActInterrupt(context.Background(), act), prog)
 	sp.End()
@@ -1454,18 +1459,18 @@ func hostRefreshProgram(packs []*packload.Pack, cmd0 string) (hostfloor.Program,
 // and this returns 1. A SIGTERM or SIGHUP that stopped the refresh returns the status to end the
 // launch with, as the jail's launcher ends.
 func hostPrelaunchRefresh(launch *hostComposition, prog hostfloor.Program, progs []hostfloor.Program,
-	target, childPath string, errw io.Writer) int {
-	return hostPrelaunchRefreshMode(launch, prog, progs, target, childPath, errw, false)
+	ready hostReadiness, target, childPath string, errw io.Writer) int {
+	return hostPrelaunchRefreshMode(launch, prog, progs, ready, target, childPath, errw, false)
 }
 
 func hostPrelaunchRefreshFresh(launch *hostComposition, prog hostfloor.Program, progs []hostfloor.Program,
-	target, childPath string, errw io.Writer) int {
-	return hostPrelaunchRefreshMode(launch, prog, progs, target, childPath, errw, true)
+	ready hostReadiness, target, childPath string, errw io.Writer) int {
+	return hostPrelaunchRefreshMode(launch, prog, progs, ready, target, childPath, errw, true)
 }
 
 func hostPrelaunchRefreshMode(launch *hostComposition, prog hostfloor.Program, progs []hostfloor.Program,
-	target, childPath string, errw io.Writer, fresh bool) int {
-	floor := newHostFloor(errw, progs)
+	ready hostReadiness, target, childPath string, errw io.Writer, fresh bool) int {
+	floor := ready.launchFloor(errw, progs)
 	var res hostfloor.RefreshResult
 	if fresh {
 		res = floor.PrelaunchRefreshManual(prog, target, launch.refreshEnviron(childPath))
@@ -1550,13 +1555,17 @@ func (c *hostComposition) childEnviron(childPath string) []string {
 	if config.InJail() {
 		return env
 	}
-	out := make([]string, 0, len(env)+1)
+	out := make([]string, 0, len(env)+2)
 	for _, kv := range env {
 		if !strings.HasPrefix(kv, "PATH=") {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "PATH="+childPath)
+	out = append(out, "PATH="+childPath)
+	// THE START TOKEN (hoststarttoken.go): the child inherits this host start's token, so a launch
+	// nested under it knows it is nested. A token this start could not mint is not forwarded.
+	token, _ := hostStartToken(os.Environ())
+	return withHostStartToken(out, token)
 }
 
 // hostFloorNixMaterialize is darwinpkg.MaterializeAt, a package var so CLI tests can inject a

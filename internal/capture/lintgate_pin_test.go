@@ -55,6 +55,8 @@ var unanalyzedFiles = map[string]string{
 		"constraint set, for serialdaemon's reason below.",
 	"internal/cli/run/procstart_other.go": "`!linux && !darwin` is the completeness arm of " +
 		"osProcessStartTime's constraint set, for serialdaemon's reason above.",
+	"internal/cli/hoststarttoken_other.go": "`!linux && !darwin` is the completeness arm of " +
+		"platformProcStart's constraint set, for serialdaemon's reason above.",
 	"internal/serialdaemon/serial_other.go": "`!linux && !darwin` is the completeness arm of " +
 		"serialdaemon's constraint set, not a target: the tree does not compile under " +
 		"GOOS=windows at all, so a third lint pass would report a broken build rather than a " +

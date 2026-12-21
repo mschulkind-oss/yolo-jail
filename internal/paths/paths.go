@@ -385,6 +385,12 @@ const (
 // before any jail exists.
 const AllowMissingProgramsEnv = "YOLO_ALLOW_MISSING_PROGRAMS"
 
+// HostStartTokenEnv carries the process-tree start token of a host start (OQ-HF1 Option B,
+// internal/cli/hoststarttoken.go): "<pid>:<start-unix-nanos>" of the process that minted it. A launch
+// started with a live token is nested inside that host start and checks nothing. It is set in a
+// child's environment only, never in the launching process's own.
+const HostStartTokenEnv = "YOLO_HOST_START_TOKEN"
+
 // AllowPatchFailuresEnv is the patch-application failure's bypass (docs/reference/patched-forks.md
 // PF-D81): set to 1 in front of a foreground launch, it runs an intact admitted build in place of a
 // patch series that fails to apply, skipping that subject's advance. It admits no failed or

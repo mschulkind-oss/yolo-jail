@@ -202,9 +202,13 @@ func TestHostTimingResolveTargetCoversTheFloorInstall(t *testing.T) {
 	got := captureHostExec(t)
 	var during string
 	inner := newHostFloor
+	first := true
 	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
-		data, _ := os.ReadFile(run.HostNotchPerfLogPath())
-		during = string(data)
+		if first {
+			first = false
+			data, _ := os.ReadFile(run.HostNotchPerfLogPath())
+			during = string(data)
+		}
 		return inner(out, progs)
 	}
 	t.Cleanup(func() { newHostFloor = inner })
@@ -215,8 +219,8 @@ func TestHostTimingResolveTargetCoversTheFloorInstall(t *testing.T) {
 	if n := len(dist.NpmCalls("install")); n != 1 {
 		t.Fatalf("npm install ran %d times, want the first launch's one install", n)
 	}
-	if !strings.Contains(during, "start  host.resolve_target") || strings.Contains(during, "end    host.resolve_target") {
-		t.Errorf("the floor was built outside an open host.resolve_target span:\n%s", during)
+	if !strings.Contains(during, "start  host.readiness") || strings.Contains(during, "end    host.readiness") {
+		t.Errorf("the shared floor was built outside an open host.readiness span (the launch's one floor, OQ-JHL1):\n%s", during)
 	}
 	if !strings.Contains(errw.String(), "  host.resolve_target\n") {
 		t.Errorf("the table lacks host.resolve_target:\n%s", errw.String())

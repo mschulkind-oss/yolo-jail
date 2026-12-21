@@ -47,7 +47,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_NIX_HOST_DAEMON", nixHostStoreLinuxEnv, StorePackagesOptInEnv,
 		"YOLO_NO_HOST_LOOPBACK", "YOLO_ALLOW_STALE_IMAGE", AllowSourceSkewEnv,
 		"YOLO_ALLOW_LIVE_WORKSPACE", paths.AllowUnreachableServicesEnv,
-		paths.AllowMissingProvidersEnv, paths.AllowMissingProgramsEnv,
+		paths.AllowMissingProvidersEnv, paths.AllowMissingProgramsEnv, paths.HostStartTokenEnv,
 		config.AllowUnmetCapabilitiesEnv,
 		paths.NoProgramReadinessEnv, entrypoint.SerialProvisionEnv, AllowAttachSkewEnv, patchrecovery.AllowPatchFailuresEnv,
 		patchrecovery.AllowOlderUpstreamEnv, patchrecovery.UseCachedGoodEnv,

@@ -12,7 +12,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
@@ -35,7 +34,6 @@ func failedUpdateHost(t *testing.T) *floortest.Dist {
 	orig := newHostFloor
 	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
 		f := orig(out, progs)
-		f.UpdateInterval = time.Nanosecond
 		return f
 	}
 	t.Cleanup(func() { newHostFloor = orig })

@@ -69,6 +69,19 @@ var hostBrewTapLookPath = exec.LookPath
 // (ensureMCPPrograms) does not run the same install a second time on one launch.
 type hostReadiness struct {
 	settled map[string]bool
+	// floor is the launch's one floor, the JIT check phase's (OQ-JHL1): target resolution and the
+	// pre-launch refresh reuse it, so a verdict the phase polled is consumed rather than polled again.
+	floor *hostfloor.Floor
+}
+
+// launchFloor is the launch's one floor: the readiness phase's, re-pointed at errw, or a new one
+// when the act never built one (a jail, or no command).
+func (r hostReadiness) launchFloor(errw io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+	if r.floor == nil {
+		return newHostFloor(errw, progs)
+	}
+	r.floor.Out = errw
+	return r.floor
 }
 
 // done reports whether the act already settled bin on this launch.
@@ -219,6 +232,12 @@ func hostFreshProgramPreparation(packs []*packload.Pack, cmd0 string, errw io.Wr
 // exit code: nonzero when a program could not be installed and the bypass is not set, the refusal
 // already printed on errw.
 func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act *run.ActInterrupt) (hostReadiness, int) {
+	return hostReadinessActMode(packs, cmd, errw, act, false)
+}
+
+// hostReadinessActMode is hostReadinessAct for a launch that may be an explicit --update (update),
+// which bypasses nesting (hostLaunchNested).
+func hostReadinessActMode(packs []*packload.Pack, cmd []string, errw io.Writer, act *run.ActInterrupt, update bool) (hostReadiness, int) {
 	r := hostReadiness{settled: map[string]bool{}}
 	if config.InJail() || len(cmd) == 0 {
 		// No floor in a jail: the jail's own act already ran at its boot.
@@ -254,10 +273,12 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 			unrelated = append(unrelated, p)
 		}
 	}
-	if len(patched) == 0 && len(brewTap) == 0 && len(unrelated) == 0 {
-		return r, 0
-	}
+	// THE JIT CHECK PHASE (OQ-JHL1, lazy readiness): one concurrent version check over cmd0's own
+	// program and the programs its projected MCP servers run, before any act here or the target
+	// resolution after it. A launch nested in a live host start (OQ-HF1 Option B) checks nothing.
 	floor := newHostFloor(errw, progs)
+	floor.Nested = hostLaunchNested(update)
+	r.floor = floor
 	floor.PatchBypassCommand = "yolo host -- " + shquote.Quote(cmd0)
 	ctx := withActInterrupt(context.Background(), act)
 	var failed []hostReadinessFailure
@@ -337,6 +358,10 @@ func hostReadinessAct(packs []*packload.Pack, cmd []string, errw io.Writer, act 
 			fmt.Fprintf(errw, "yolo host: ⚠ %s\n", hostUnrelatedPatchWarning(p, ps.PatchFailure))
 		}
 	}
+	// THE CHECK PHASE runs after the source/patched and brew checks and before the refusal decision:
+	// a refusal already known set HoldRefresh, which makes CheckPhase a no-op, so a refused launch
+	// starts no optional check for any later program (REFUSE EARLY).
+	floor.CheckPhase(ctx, hostCheckScope(packs, progs, cmd0))
 	if len(failed) == 0 {
 		return r, 0
 	}
@@ -430,4 +455,38 @@ func formatHostReadinessError(err error) string {
 		}
 	}
 	return msg
+}
+
+// hostCheckScope is the programs the launch's JIT check phase polls: cmd0's own program, then the
+// programs of the MCP servers the composed packs project (ensureMCPPrograms's set, in its order).
+func hostCheckScope(packs []*packload.Pack, progs []hostfloor.Program, cmd0 string) []hostfloor.Program {
+	var scope []hostfloor.Program
+	seen := map[string]bool{}
+	if prog, ok := floorProgram(progs, cmd0); ok {
+		scope = append(scope, prog)
+		seen[cmd0] = true
+	}
+	composed, _ := hostMCPPacks(packs)
+	for _, held := range packload.HeldMCPServers(composed) {
+		bin := held.Server.Bin
+		if bin == "" || seen[bin] {
+			continue
+		}
+		seen[bin] = true
+		if prog, ok := floorProgram(progs, bin); ok {
+			scope = append(scope, prog)
+		}
+	}
+	return scope
+}
+
+// hostLaunchNested is whether this launch runs inside a live host start (OQ-HF1 Option B). An
+// explicit --update is never nested: it asks for fresh programs, which no automatic check
+// or refresh of an enclosing start stands in for.
+func hostLaunchNested(update bool) bool {
+	if update {
+		return false
+	}
+	_, nested := hostStartToken(os.Environ())
+	return nested
 }
