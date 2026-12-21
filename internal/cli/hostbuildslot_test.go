@@ -78,8 +78,16 @@ func TestHostBuildSlotCapsHoldersAtK(t *testing.T) {
 	default:
 	}
 	releases[0]()
-	retry <- time.Time{}
-	(<-got)()
+	var rel func()
+	for {
+		select {
+		case rel = <-got:
+			goto freed
+		case retry <- time.Time{}:
+		}
+	}
+freed:
+	rel()
 	for _, r := range releases[1:] {
 		r()
 	}
@@ -183,8 +191,15 @@ func TestHostBuildSlotWaitRestoresBuildJailPhase(t *testing.T) {
 	}
 	frames.reset()
 	holder()
-	retry <- time.Time{}
-	r := <-done
+	var r result
+	for {
+		select {
+		case r = <-done:
+			goto acquired
+		case retry <- time.Time{}:
+		}
+	}
+acquired:
 	if !r.ok {
 		t.Fatal("slot refused")
 	}

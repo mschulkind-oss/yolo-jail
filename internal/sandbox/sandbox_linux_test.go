@@ -16,24 +16,22 @@ import (
 )
 
 // requireUserNamespaces skips the test when the kernel or an LSM (AppArmor on
-// Ubuntu 24.04 runners) denies unprivileged user namespaces. It clones a
-// trivial child with the same namespace flags and id mappings that
-// yolo-sandbox's launch uses, so a skip happens only for EPERM/EACCES from that
-// clone; any other failure, or a successful probe, leaves the test running.
+// Ubuntu 24.04 runners) denies unprivileged user namespaces. It clones
+// /proc/self/exe (the same executable path yolo-sandbox re-execs, so AppArmor
+// policies that exempt /bin/true but confine unprofiled binaries are caught)
+// with the same namespace flags and id mappings that yolo-sandbox's launch
+// uses, so a skip happens only for EPERM/EACCES from that clone; any other
+// failure, or a successful probe, leaves the test running.
 func requireUserNamespaces(t *testing.T) {
 	t.Helper()
-	truePath, err := exec.LookPath("true")
-	if err != nil {
-		t.Fatalf("probe user namespaces: %v", err)
-	}
-	cmd := exec.Command(truePath)
+	cmd := exec.Command("/proc/self/exe", "-test.list", "^$")
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 uintptr(syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS),
 		UidMappings:                []syscall.SysProcIDMap{{ContainerID: os.Getuid(), HostID: os.Getuid(), Size: 1}},
 		GidMappings:                []syscall.SysProcIDMap{{ContainerID: os.Getgid(), HostID: os.Getgid(), Size: 1}},
 		GidMappingsEnableSetgroups: false,
 	}
-	err = cmd.Run()
+	err := cmd.Run()
 	if err == nil {
 		return
 	}
