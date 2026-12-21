@@ -19,6 +19,19 @@ type PodmanWorkloadsConflict struct {
 	RunningContainers *int // nil when the connection is not queryable
 }
 
+// PodmanWorkloadsRefusal is a refused start whose Recovery already names the command to run and
+// ends with the retry. A caller prints it as the whole next step.
+type PodmanWorkloadsRefusal struct {
+	Cause    error
+	Recovery string
+}
+
+func (e *PodmanWorkloadsRefusal) Error() string {
+	return fmt.Sprintf("podman machine start %s failed: %v\n%s", PodmanWorkloadsMachine, e.Cause, e.Recovery)
+}
+
+func (e *PodmanWorkloadsRefusal) Unwrap() error { return e.Cause }
+
 func (c PodmanWorkloadsConflict) Recovery() string {
 	count := "running container count unavailable"
 	if c.RunningContainers != nil {

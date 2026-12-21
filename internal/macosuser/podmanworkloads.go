@@ -207,7 +207,7 @@ func ensurePodmanWorkloads(h podmanHost) (ready PodmanWorkloadsReady, err error)
 	case "stopped":
 		if _, err := h.run(bin, "machine", "start", PodmanWorkloadsMachine); err != nil {
 			if conflict := workloadsConflict(h, bin); conflict != nil {
-				return PodmanWorkloadsReady{}, fmt.Errorf("podman machine start %s failed: %w\n%s", PodmanWorkloadsMachine, err, conflict.Recovery())
+				return PodmanWorkloadsReady{}, &PodmanWorkloadsRefusal{Cause: err, Recovery: conflict.Recovery()}
 			}
 			return PodmanWorkloadsReady{}, fmt.Errorf("podman machine start %s failed: %w; inspect it with: podman machine inspect %s, then retry the launch", PodmanWorkloadsMachine, err, PodmanWorkloadsMachine)
 		}

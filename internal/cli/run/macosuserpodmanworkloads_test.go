@@ -186,3 +186,58 @@ func TestProductionOptionsDispatchToTheRealVerifier(t *testing.T) {
 		t.Fatal("fillDefaults does not install macosuser.EnsurePodmanWorkloads as the verifier")
 	}
 }
+
+// TestPodmanWorkloadsRefusalPrintsOneRecoveryStep pins the refused-verify wording: a conflict
+// refusal already names the stop command and the retry, so the launch adds no second period and
+// no generic `yolo check` line; a refusal without a recovery keeps the generic line.
+func TestPodmanWorkloadsRefusalPrintsOneRecoveryStep(t *testing.T) {
+	running := 2
+	conflict := macosuser.PodmanWorkloadsConflict{Name: "podman-machine-default", State: "running", RunningContainers: &running}
+	cases := []struct {
+		name   string
+		err    error
+		want   []string
+		absent []string
+	}{
+		{
+			name: "conflict",
+			err: &macosuser.PodmanWorkloadsRefusal{Cause: errors.New("exit status 125: only one VM can be active at a time"),
+				Recovery: conflict.Recovery()},
+			want:   []string{"podman machine stop podman-machine-default\nThen retry the launch.\nNothing was launched."},
+			absent: []string{"..", "Fix it with: yolo check"},
+		},
+		{
+			name:   "generic",
+			err:    errors.New("could not inspect yolo-workloads"),
+			want:   []string{"Fix it with: yolo check (then retry the launch)"},
+			absent: []string{".."},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			o := &Options{Setup: setup.MustBuiltIn("seatbelt-self"), Stderr: &stderr,
+				approvedLoopholeGrants: pmwGranted(),
+				EnsurePodmanWorkloads: func() (macosuser.PodmanWorkloadsReady, error) {
+					return macosuser.PodmanWorkloadsReady{}, tc.err
+				}}
+			fillDefaults(o)
+			o.Stderr = &stderr
+			_, active, refused := o.podmanWorkloadsForLaunch("podman", nil)
+			if active || !refused {
+				t.Fatalf("want a refusal, active=%v refused=%v", active, refused)
+			}
+			out := stderr.String()
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q:\n%s", want, out)
+				}
+			}
+			for _, bad := range tc.absent {
+				if strings.Contains(out, bad) {
+					t.Errorf("unexpected %q:\n%s", bad, out)
+				}
+			}
+		})
+	}
+}

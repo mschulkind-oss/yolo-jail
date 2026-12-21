@@ -1,6 +1,7 @@
 package run
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
@@ -35,6 +36,12 @@ func (o *Options) podmanWorkloadsForLaunch(rt string, cfg *jsonx.OrderedMap) (re
 		}
 		verified, err := ensure()
 		if err != nil {
+			var refusal *macosuser.PodmanWorkloadsRefusal
+			if errors.As(err, &refusal) {
+				pr.print("podman-workloads is granted, but the yolo-workloads Podman machine did not verify: " +
+					err.Error() + "\nNothing was launched.")
+				return ready, false, true
+			}
 			pr.print("podman-workloads is granted, but the yolo-workloads Podman machine did not verify: " +
 				err.Error() + ". Nothing was launched. Fix it with: yolo check (then retry the launch)")
 			return ready, false, true
