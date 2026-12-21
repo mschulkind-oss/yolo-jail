@@ -69,6 +69,9 @@ func TestMain(m *testing.M) {
 	// under test runs the real host half (`yolo internal daemon wire-bridge`) and never this
 	// package's tests again, which is what a bare os.Executable() self-exec would do.
 	if len(os.Args) > 1 && os.Args[1] == testAsYoloArg {
+		if path := os.Getenv(testFloorFixtureEnv); path != "" {
+			loadTestFloorFixture(path)
+		}
 		os.Exit(Main(append([]string{"yolo"}, os.Args[2:]...)))
 	}
 	// Generated Claude security shims self-exec this test binary in the fixture. The
@@ -95,6 +98,7 @@ func TestMain(m *testing.M) {
 	// THE PINNED YOLO (hostpin.go) of a host launch under test is a script that runs this test binary
 	// as `yolo` (above): the host-side bundle every launch here resolves, in place of the real one.
 	removeYoloStandIn := installYoloStandIn()
+	hostLazyLauncherYolo = func() (string, error) { return testStandInYolo(), nil }
 	depInstallRun = func(cmd string, _ []string, _ io.Writer, _ bool) error {
 		return fmt.Errorf("test guard: refusing to run a pack's install hint %q — override "+
 			"depInstallRun in your test if the install itself is what you are exercising", cmd)

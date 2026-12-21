@@ -3,12 +3,16 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
@@ -439,4 +443,74 @@ func TestTheProductionFloorMaterializesForItsCapturePlatform(t *testing.T) {
 	if got := productionHostFloor(io.Discard, nil).CapturePlatform; got != "plan9/mips" {
 		t.Fatalf("the production floor's CapturePlatform = %q, want hostFloorCapturePlatform's plan9/mips", got)
 	}
+}
+
+// testFloorFixtureEnv names a JSON file (testFloorFixture) that a child spawned as `yolo`
+// (testAsYoloArg) reads to wire the same fake floor its parent test uses: the child cannot share the
+// parent's newHostFloor closure. Test binaries only; cmd/yolo has no such knob.
+const testFloorFixtureEnv = "YOLO_TEST_FLOOR_FIXTURE"
+
+// testFloorFixture is withTestFloorOn's wiring as data.
+type testFloorFixture struct {
+	URL, SHA256, Platform, GOOS, GOARCH string
+	Environ                             []string
+	LoaderRoot                          string
+	StandInYolo                         string
+	UpdateInterval                      time.Duration
+}
+
+// writeTestFloorFixture saves dist's wiring (and updateInterval, when non-zero) for a child to load
+// and returns the file's path.
+func writeTestFloorFixture(t *testing.T, dist *floortest.Dist, updateInterval time.Duration) string {
+	t.Helper()
+	data, err := json.Marshal(testFloorFixture{URL: dist.URL, SHA256: dist.SHA256, Platform: dist.Platform,
+		GOOS: dist.GOOS, GOARCH: dist.GOARCH, Environ: dist.Environ(), LoaderRoot: floorLoaderRoot(t),
+		StandInYolo: testStandInYolo(), UpdateInterval: updateInterval})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(floortest.ResolvedTemp(t), "floor-fixture.json")
+	writeFile(t, path, string(data))
+	return path
+}
+
+// loadTestFloorFixture wires this child's floor like withTestFloorOn, from the file at path.
+func loadTestFloorFixture(path string) {
+	var fx testFloorFixture
+	data, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(data, &fx)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "test floor fixture:", err)
+		os.Exit(2)
+	}
+	prepareOpenAIAuthHost = func(hostPrelaunch, io.Writer) (managedOpenAIHostLaunch, error) { return nil, nil }
+	hostLazyLauncherYolo = func() (string, error) { return fx.StandInYolo, nil }
+	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
+		f := productionHostFloor(out, progs)
+		f.GOOS, f.GOARCH = fx.GOOS, fx.GOARCH
+		f.Node = hostfloor.NodeDist{BaseURL: fx.URL, Shipped: floortest.Shipped,
+			Pinned: map[string]string{fx.Platform: fx.SHA256}}
+		f.Environ = append(os.Environ(), fx.Environ...)
+		f.Capture = func(bin string) error {
+			return errors.New("test guard: refusing to run `yolo capture " + bin + "`")
+		}
+		f.Build = func(p hostfloor.Program, commit string) (*capture.Entry, error) {
+			return nil, errors.New("test guard: refusing to build " + p.Bin() + " at " + commit)
+		}
+		f.Advance = func(_ context.Context, p hostfloor.Program, _ *hostfloor.Record) hostfloor.PatchedState {
+			return hostfloor.PatchedState{Reason: "test guard: refusing to advance " + p.Bin()}
+		}
+		f.Root = fx.LoaderRoot
+		if fx.UpdateInterval > 0 {
+			f.UpdateInterval = fx.UpdateInterval
+		}
+		return f
+	}
+}
+
+// testStandInYolo is the stand-in yolo installYoloStandIn wrote: the yolo a test's launchers exec.
+func testStandInYolo() string {
+	return filepath.Join(testYoloStandInRoot, "bin", runtime.GOOS+"-"+runtime.GOARCH, "yolo")
 }

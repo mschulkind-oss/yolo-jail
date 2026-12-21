@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
-	"github.com/mschulkind-oss/yolo-jail/internal/hostpath"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 // OQ-JHL1 at the call site (docs/design/jit-host-launches.md): a host launch installs ONLY the
@@ -66,36 +66,6 @@ func TestEveryFloorCommandHasAFirstUseLauncher(t *testing.T) {
 	}
 }
 
-// c3 at first use: the launcher's command, run by an agent that reaches it through the child PATH,
-// installs its program and then runs it. Running `othercli` through the launch is that path.
-func TestAFirstUseLauncherInstallsItsProgramOnce(t *testing.T) {
-	dist, _ := twoProgramFixture(t, "")
-	got := captureHostExec(t)
-	var errw bytes.Buffer
-	if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 0 {
-		t.Fatalf("rc=%d\n%s", rc, errw.String())
-	}
-	if floorHolds("othercli") {
-		t.Fatalf("premise: othercli installed before its first use")
-	}
-	errw.Reset()
-	if rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
-		t.Fatalf("first use of othercli: rc=%d execed=%v\n%s", rc, got.execed, errw.String())
-	}
-	if !floorHolds("othercli") {
-		t.Errorf("first use did not install othercli:\n%s", errw.String())
-	}
-	n := 0
-	for _, call := range dist.NpmCalls("install") {
-		if strings.Contains(call, "othercli-pkg") {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("othercli's package was installed %d times, want once", n)
-	}
-}
-
 // c3: a launcher for a command no selected pack delivers any more is removed on the next launch, so a
 // retired program cannot be run through a stale launcher.
 func TestAStaleFirstUseLauncherIsRemovedByTheNextLaunch(t *testing.T) {
@@ -136,69 +106,128 @@ func TestAHostLaunchWritesNoLauncherForAnMCPServerProgram(t *testing.T) {
 	}
 }
 
-// c4: a same-named executable earlier on the ambient PATH runs directly: the child PATH the launch
-// hands out resolves the user's own command before the first-use launcher, so yolo host is never
-// entered for it.
-func TestAnAmbientPATHCopyOfAFirstUseCommandRunsDirectly(t *testing.T) {
-	twoProgramFixture(t, "")
-	userDir := stubBins(t, "othercli")
-	ambient := userDir + string(os.PathListSeparator) + "/usr/bin"
-	childPath := hostChildPath(hostpath.New(ambient, nil, nil, paths.Home()), paths.HostFloorDir()+"/bin")
-	t.Setenv("PATH", childPath)
-	got, err := exec.LookPath("othercli")
+// hostLazyChild runs `sh -c bin` the way an agent under `yolo host` does: PATH is childPath, the
+// launch's own, and the child is a real process. A first-use launcher on that PATH execs the
+// stand-in yolo (a test binary run as yolo, TestMain) with the floor fixture at fixture, so the
+// install runs hermetically against the parent test's fake Node distribution and npm registry.
+func hostLazyChild(t *testing.T, childPath, fixture, bin string) (string, error) {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", bin)
+	cmd.Env = testtmp.ChildEnv([]string{
+		"PATH=" + childPath,
+		"HOME=" + os.Getenv("HOME"),
+		"XDG_CONFIG_HOME=" + os.Getenv("XDG_CONFIG_HOME"),
+		"YOLO_VERSION=",
+		testFloorFixtureEnv + "=" + fixture,
+	})
+	cmd.Dir = t.TempDir()
+	var out, errw bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errw
+	err := cmd.Run()
 	if err != nil {
-		t.Fatal(err)
+		t.Logf("child `%s` stderr:\n%s", bin, errw.String())
 	}
-	if want := filepath.Join(userDir, "othercli"); got != want {
-		t.Errorf("othercli resolves to %s on the child PATH, want the user's %s", got, want)
-	}
+	return out.String(), err
 }
 
-// c4: the same for a copy the user keeps in a host_path folder: it comes before the launcher dir, so
-// the child runs that copy directly.
-func TestAHostPathCopyOfAFirstUseCommandRunsDirectly(t *testing.T) {
-	twoProgramFixture(t, "")
-	hostDir := stubBins(t, "othercli")
-	childPath := hostChildPath(hostpath.New("/usr/bin", []string{hostDir}, nil, paths.Home()), paths.HostFloorDir()+"/bin")
-	t.Setenv("PATH", childPath)
-	got, err := exec.LookPath("othercli")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(hostDir, "othercli"); got != want {
-		t.Errorf("othercli resolves to %s on the child PATH, want the host_path copy %s", got, want)
-	}
-}
-
-// c4: a child that invokes a provisioned command whose newer version the vendor now publishes
-// updates it on that first use, through the launcher, and runs the updated copy.
-func TestAStaleProvisionedFirstUseCommandIsUpdatedOnItsUse(t *testing.T) {
-	dist, _ := twoProgramFixture(t, "")
-	captureHostExec(t)
-	var errw bytes.Buffer
-	if rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil); rc != 0 || !floorHolds("othercli") {
-		t.Fatalf("setup: first use of othercli: rc=%d\n%s", rc, errw.String())
-	}
-	dist.Publish("othercli-pkg", "2.0.0", "bin=othercli")
-	orig := newHostFloor
-	newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Floor {
-		f := orig(out, progs)
-		f.UpdateInterval = time.Nanosecond
-		return f
-	}
-	t.Cleanup(func() { newHostFloor = orig })
+// hostLazyLaunchPath launches sometool and returns the PATH its child gets.
+func hostLazyLaunchPath(t *testing.T) string {
+	t.Helper()
 	got := captureHostExec(t)
-	errw.Reset()
-	if rc := hostExec(nil, []string{"othercli"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
-		t.Fatalf("use of stale othercli: rc=%d execed=%v\n%s", rc, got.execed, errw.String())
+	var errw bytes.Buffer
+	if rc := hostExec(nil, []string{"sometool"}, io.Discard, &errw, nil); rc != 0 || !got.execed {
+		t.Fatalf("launch: rc=%d execed=%v\n%s", rc, got.execed, errw.String())
 	}
-	var installs []string
+	return envValue(got.env, "PATH")
+}
+
+func installsOf(dist *floortest.Dist, pkg string) int {
+	n := 0
 	for _, call := range dist.NpmCalls("install") {
-		if strings.Contains(call, "othercli-pkg") {
-			installs = append(installs, call)
+		if strings.Contains(call, pkg) {
+			n++
 		}
 	}
-	if len(installs) != 2 {
-		t.Errorf("othercli-pkg installs = %q, want the first-use install then the update on the stale use", installs)
+	return n
+}
+
+// c3 at first use: a child that runs an unprovisioned selected command reaches its launcher through
+// the launch's PATH, which installs the program (once) and runs the installed copy.
+func TestHostLaunchFirstUseLauncherInstallsItsProgramOnce(t *testing.T) {
+	dist, _ := twoProgramFixture(t, "")
+	fixture := writeTestFloorFixture(t, dist, 0)
+	childPath := hostLazyLaunchPath(t)
+	if floorHolds("othercli") {
+		t.Fatalf("premise: othercli installed before its first use")
+	}
+	for i := 0; i < 2; i++ {
+		out, err := hostLazyChild(t, childPath, fixture, "othercli")
+		if err != nil || !strings.HasPrefix(out, "node:") {
+			t.Fatalf("use %d of othercli: err=%v out=%q, want the installed copy to run", i+1, err, out)
+		}
+	}
+	if !floorHolds("othercli") {
+		t.Errorf("first use did not install othercli")
+	}
+	if n := installsOf(dist, "othercli-pkg"); n != 1 {
+		t.Errorf("othercli's package was installed %d times over two uses, want once", n)
+	}
+}
+
+// c4: a child that runs a provisioned command whose newer version the vendor now publishes updates it
+// on that use, through the launcher, and runs the updated copy.
+func TestHostLaunchStaleProvisionedCommandIsUpdatedOnItsUse(t *testing.T) {
+	dist, _ := twoProgramFixture(t, "")
+	childPath := hostLazyLaunchPath(t)
+	if _, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist, 0), "othercli"); err != nil || !floorHolds("othercli") {
+		t.Fatalf("setup: first use of othercli: err=%v", err)
+	}
+	dist.Publish("othercli-pkg", "2.0.0", "bin=othercli")
+	stale := writeTestFloorFixture(t, dist, time.Nanosecond)
+	if out, err := hostLazyChild(t, childPath, stale, "othercli"); err != nil || !strings.HasPrefix(out, "node:") {
+		t.Fatalf("use of stale othercli: err=%v out=%q", err, out)
+	}
+	if n := installsOf(dist, "othercli-pkg"); n != 2 {
+		t.Errorf("othercli-pkg installs = %d, want the first-use install then the update on the stale use", n)
+	}
+}
+
+// userStub is an executable `bin` in a new dir that prints "user <bin>".
+func userStub(t *testing.T, bin string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, bin), "#!/bin/sh\necho user "+bin+"\n")
+	if err := os.Chmod(filepath.Join(dir, bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// c4: a same-named executable on the ambient PATH runs directly: the child PATH the launch hands out
+// resolves the user's command before the first-use launcher, so yolo host is never entered for it.
+func TestHostChildPathAmbientCopyOfAFirstUseCommandRunsDirectly(t *testing.T) {
+	dist, _ := twoProgramFixture(t, "")
+	t.Setenv("PATH", userStub(t, "othercli")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	childPath := hostLazyLaunchPath(t)
+	out, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist, 0), "othercli")
+	if err != nil || out != "user othercli\n" {
+		t.Errorf("child ran othercli: err=%v out=%q, want the user's own copy", err, out)
+	}
+	if floorHolds("othercli") || installsOf(dist, "othercli-pkg") != 0 {
+		t.Errorf("the user's copy ran, yet yolo installed othercli")
+	}
+}
+
+// c4: the same for a copy in a host_path folder.
+func TestHostChildPathHostPathCopyOfAFirstUseCommandRunsDirectly(t *testing.T) {
+	hostDir := userStub(t, "othercli")
+	dist, _ := twoProgramFixture(t, `,"host_path":["`+hostDir+`"]`)
+	childPath := hostLazyLaunchPath(t)
+	out, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist, 0), "othercli")
+	if err != nil || out != "user othercli\n" {
+		t.Errorf("child ran othercli: err=%v out=%q, want the host_path copy", err, out)
+	}
+	if floorHolds("othercli") || installsOf(dist, "othercli-pkg") != 0 {
+		t.Errorf("the host_path copy ran, yet yolo installed othercli")
 	}
 }

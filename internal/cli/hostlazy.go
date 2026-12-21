@@ -62,6 +62,10 @@ func hostLazyLauncherBins(packs []*packload.Pack) []string {
 	return bins
 }
 
+// hostLazyLauncherYolo is the yolo a launcher execs: this one. A test points it at its stand-in yolo,
+// because the test binary is not a yolo.
+var hostLazyLauncherYolo = os.Executable
+
 // syncHostLazyLaunchers makes paths.HostLazyBinDir hold exactly the launchers for packs' commands:
 // it writes the missing and stale ones and removes launchers of commands no selected pack
 // delivers any more. Only regular files in that directory are touched. A jail has no floor and
@@ -70,7 +74,7 @@ func syncHostLazyLaunchers(packs []*packload.Pack) error {
 	if config.InJail() {
 		return nil
 	}
-	yolo, err := os.Executable()
+	yolo, err := hostLazyLauncherYolo()
 	if err != nil {
 		return fmt.Errorf("find this yolo to write its first-use launchers: %w", err)
 	}
