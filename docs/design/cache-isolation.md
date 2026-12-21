@@ -2,7 +2,7 @@
 title: "Ordinary jail caches must not be a writable free-for-all"
 status: accepted
 stage: DECIDED
-next: "Complete the companion plan sketch (docs/design/cache-isolation-plan.md) against the current tree and implement slices S1–S5 (then S6 after Mac checks N1–N4 and A1–A5)"
+next: "Promote docs/design/cache-isolation-plan.md to status: accepted, stage: DECIDED with planning-actions: none, depends-on: [cache-isolation.md], and ## Tasks (### Task s1–s5, plus s6 gated on Mac checks N1–N4 and A1–A5) re-mapped against the current tree"
 tags: [design, storage, security]
 ---
 
@@ -407,6 +407,15 @@ Completion must demonstrate, using harmless offline fixtures rather than live ag
   `seatbelt-self`, and `seatbelt-yolo-account` provide separate applicable evidence. Native path
   overrides, deny-default profile rules, concurrent sessions, and the actual native reclaimer
   must run natively before claims of support.
+
+### Companion-plan hand-off
+
+Promoting [the companion plan sketch](cache-isolation-plan.md) from `stage: SKETCH` to an
+executable plan requires YAML frontmatter carrying `status: accepted`, `stage: DECIDED`,
+`planning-actions: none`, and `depends-on` listing `cache-isolation.md`, plus a `## Tasks`
+section whose headings use `### Task <local_id>: <Title>` (with `- **After:**`, `- **Seat:**`,
+`- **Waits on questions:**`, and `- **Criteria:**`) covering slices S1–S5 as one coordinated
+vertical slice under P5 and S6 separately gated on Mac hardware checks N1–N4 and A1–A5.
 
 ## 9. Decision ledger
 

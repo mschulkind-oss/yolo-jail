@@ -2,10 +2,10 @@
 title: "Sketch: trace private cache delivery and safe reclaim before building"
 status: draft
 stage: SKETCH
-next: "Re-map source anchors against the current tree and implement slices S1–S5 (then S6 after Mac checks N1–N4 and A1–A5)"
+planning-actions: none
+next: "Re-map source anchors against the current tree, keep planning-actions: none and depends-on: [cache-isolation.md], promote to status: accepted and stage: DECIDED, and author ## Tasks (### Task s1–s5, plus s6 gated on Mac checks N1–N4 and A1–A5)"
 depends-on:
-  - cache-isolation.md#OQ-CI1
-  - cache-isolation.md#OQ-CI2
+  - cache-isolation.md
 tags: [plan, storage, security]
 ---
 
@@ -83,7 +83,7 @@ No user cache was inventoried and no account was modified.
 
 Run in this jail against `8f52d3561`. Nested podman here is **rootful with `--userns=host`**
 (`podman info` reports `rootless=false`, crun 1.30, podman 5.8.7), so the
-[rootless carve-out](../../AGENTS.md#testing) applies to every Linux result below.
+[rootless carve-out](../../AGENTS.md#testing--workflow) applies to every Linux result below.
 `go test -short` of `internal/prune`, `internal/macosuser`, `internal/entrypoint`,
 `internal/cli/stores`, `internal/hostcas` and `internal/cli/run` passed. That baseline covers
 every existing fixture named [below](#tests-lead-the-later-implementation-not-this-document-stage).
@@ -426,7 +426,10 @@ install or teardown. Linux runs cannot settle them. Report `podman info --format
 **Design is `DECIDED`** ([CI-D9](cache-isolation.md#CI-D9) selects workspace-private persistent scope id `w`;
 [CI-D10](cache-isolation.md#CI-D10) keeps offered 30-day age cleanup with no budget key; both are designer decisions
 reversible by the owner). Each slice lands with its failing test first and a control that fails when its call site is deleted.
-Re-map anchors against the current tree before starting.
+Re-map anchors against the current tree before starting. When promoting this sketch to `status: accepted` and
+`stage: DECIDED`, preserve `planning-actions: none` and `depends-on: [cache-isolation.md]` in frontmatter and
+express slices S1–S6 under `## Tasks` as `### Task <local_id>: <Title>` blocks (each with `- **After:**`,
+`- **Seat:**`, `- **Waits on questions:**`, and `- **Criteria:**`).
 
 | Slice | Production change | Proves | Backends |
 | :--- | :--- | :--- | :--- |
