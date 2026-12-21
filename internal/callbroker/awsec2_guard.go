@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/awsebs"
@@ -123,6 +124,9 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 			reason: fmt.Sprintf("EC2 fence %q is not defined in host user config (`[aws_ec2_fences.%s]`); nothing ran. Ask the human to define it with `yolo config set aws_ec2_fences.%s.* ... --user`", fenceName, fenceName, fenceName),
 		}
 	}
+	if call.Argv[0] == "ec2" && (call.Argv[1] == "run-instances" || call.Argv[1] == "start-instances") {
+		defer h.lockAWSEC2Quota(fenceName)()
+	}
 	fencedCtx := withAWSEC2Fence(ctx, fence)
 	preflight := func(pctx context.Context, argv []string) ([]byte, []byte, int, error) {
 		// Pre-flight describe calls must never stream to the jail's response writer.
@@ -155,6 +159,16 @@ func (h *CLIHandler) runProgramWithFences(ctx context.Context, call Classificati
 	}
 	call.Argv = enforced.Argv
 	return h.program.run(fencedCtx, call, stdin)
+}
+
+// lockAWSEC2Quota holds one fence's quota lock until the returned func runs. A quota-gated
+// launch counts the fence's live instances and then launches; without the lock two overlapping
+// counts both see room, and both launch past max_instances.
+func (h *CLIHandler) lockAWSEC2Quota(fenceName string) func() {
+	lock, _ := h.awsEC2QuotaLocks.LoadOrStore(fenceName, &sync.Mutex{})
+	mu := lock.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
 }
 
 func defaultEBSUpload(ctx context.Context, workspace string, fence config.AWSEC2Fence, spec awsec2.EBSUploadSpec, tags []awsec2.Tag) (CLIResult, error) {

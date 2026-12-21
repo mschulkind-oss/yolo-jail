@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -58,6 +59,9 @@ type CLIHandler struct {
 	// declaration is the selected declaration the last currentAuthority proved equal to
 	// the launch's pinned hash; routedContextFor reads its context block from it.
 	declaration atomic.Pointer[loopholedecl.CallBroker]
+	// awsEC2QuotaLocks maps each EC2 fence name to the *sync.Mutex that serializes its
+	// quota-gated launches (see lockAWSEC2Quota).
+	awsEC2QuotaLocks sync.Map
 	// followRoot is the directory of broker sources a follows rule reads a working set from;
 	// empty is the host's paths.BrokerDir. Tests inject one.
 	followRoot string

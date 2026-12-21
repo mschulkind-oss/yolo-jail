@@ -513,3 +513,94 @@ func TestEC2FenceSelectorThroughLiveBroker(t *testing.T) {
 		t.Fatalf("shipped shim selector: %v %s", err, out)
 	}
 }
+
+// TestRunProgramWithFencesSerializesParallelQuotaLaunches pins the quota check and the
+// launch as one step per fence. The fake describe waits until both calls have counted
+// (bounded, so a serialized run still finishes), so without the per-fence lock both see
+// zero live instances and both launch past max_instances.
+func TestRunProgramWithFencesSerializesParallelQuotaLaunches(t *testing.T) {
+	dir := t.TempDir()
+	launchedLog := filepath.Join(dir, "launched.log")
+	arrivedLog := filepath.Join(dir, "arrived.log")
+	awsBin := filepath.Join(dir, "aws")
+	script := `#!/bin/sh
+dir="` + dir + `"
+if [ "$1" = "ec2" ] && [ "$2" = "describe-instances" ]; then
+  echo arrived >> "$dir/arrived.log"
+  i=0
+  while [ "$(wc -l < "$dir/arrived.log" | tr -d ' ')" -lt 2 ] && [ "$i" -lt 40 ]; do sleep 0.05; i=$((i+1)); done
+  printf '{"Reservations":[{"Instances":['
+  sep=""
+  while read -r id; do
+    printf '%s{"InstanceId":"%s","State":{"Name":"running"},"Tags":[{"Key":"ManagedBy","Value":"yolo-jail"},{"Key":"Workspace","Value":"bench"}]}' "$sep" "$id"
+    sep=","
+  done < "$dir/launched.log" 2>/dev/null
+  printf ']}]}\n'
+  exit 0
+fi
+echo "i-$$" >> "$dir/launched.log"
+echo '{"Instances":[{"InstanceId":"i-new"}]}'
+`
+	if err := os.WriteFile(awsBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prog, err := pinCLI(awsBin, []string{"PATH"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &CLIHandler{
+		input:   callbrokerinput.Launch{Source: "aws"},
+		program: prog,
+		now:     func() time.Time { return time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC) },
+		loadAWSEC2Fences: func() (map[string]config.AWSEC2Fence, error) {
+			return map[string]config.AWSEC2Fence{
+				"bench": {
+					Name:             "bench",
+					Tags:             map[string]string{"ManagedBy": "yolo-jail", "Workspace": "bench"},
+					InstanceTypes:    []string{"c7i.4xlarge"},
+					MaxInstances:     1,
+					MaxVolumeGB:      100,
+					MaxTTL:           4 * time.Hour,
+					Subnets:          []string{"subnet-11111111"},
+					SecurityGroups:   []string{"sg-22222222"},
+					ShutdownBehavior: "terminate",
+				},
+			}, nil
+		},
+	}
+
+	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	runCall := Classification{
+		Argv:        []string{"ec2", "run-instances", "--image-id", "ami-01234567", "--instance-type", "c7i.4xlarge"},
+		StdinSHA256: emptySHA256,
+		Writes: []Write{{
+			Cell:  "ec2_mutate",
+			Chain: []Resource{{Type: "ec2_resource", ID: "ec2://bench/run-instances"}, {Type: "location", ID: "ec2://bench"}},
+		}},
+	}
+	const parallel = 2
+	errs := make(chan error, parallel)
+	for i := 0; i < parallel; i++ {
+		go func() {
+			_, err := h.runProgramWithFences(context.Background(), runCall, nil)
+			errs <- err
+		}()
+	}
+	refused := 0
+	for i := 0; i < parallel; i++ {
+		if err := <-errs; err != nil {
+			if !strings.Contains(err.Error(), "max_instances") {
+				t.Fatalf("expected a quota refusal, got %v", err)
+			}
+			refused++
+		}
+	}
+	launched := 0
+	if data, err := os.ReadFile(launchedLog); err == nil {
+		launched = strings.Count(string(data), "\n")
+	}
+	if launched != 1 || refused != 1 {
+		arrived, _ := os.ReadFile(arrivedLog)
+		t.Fatalf("parallel launches past max_instances=1: launched=%d refused=%d arrivals=%q", launched, refused, arrived)
+	}
+}
