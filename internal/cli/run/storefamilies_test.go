@@ -8,6 +8,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
@@ -138,5 +139,53 @@ func TestRunStoreGCPassPackTreesReclaimsUnusedAndDeclinesOnBadLock(t *testing.T)
 		if _, err := os.Stat(filepath.Join(trees, keep)); err != nil {
 			t.Errorf("kept tree %s missing: %v", keep, err)
 		}
+	}
+}
+
+// TestStoreGCPassCapsTheSharedCacheBySize pins c5: `yolo internal store-gc` (this pass) reaches the
+// OQ-GSM2 byte cap over the allowlisted shared cache/, evicting the oldest file over the line and
+// leaving an ad-hoc top-level dir under cache/ alone.
+func TestStoreGCPassCapsTheSharedCacheBySize(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+	origHigh, origTarget := prune.CacheSizeHighBytes, prune.CacheSizeTargetBytes
+	prune.CacheSizeHighBytes, prune.CacheSizeTargetBytes = 150, 100
+	t.Cleanup(func() { prune.CacheSizeHighBytes, prune.CacheSizeTargetBytes = origHigh, origTarget })
+
+	cache := filepath.Join(paths.GlobalStorage(), "cache")
+	write := func(rel string, age time.Duration) string {
+		p := filepath.Join(cache, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, 100), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := time.Now().Add(-age)
+		if err := os.Chtimes(p, when, when); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	oldest := write("uv/a/oldest", 3*time.Hour)
+	newest := write("uv/a/newest", time.Minute)
+	adhoc := write("adhoc-tool/big", 48*time.Hour)
+
+	o := &Options{Now: time.Now, Getenv: os.Getenv, IsMacOS: false}
+	pass := storegc.New(o.Now).NewPass()
+	if _, err := o.runStoreGCPassWithRuntime("", pass, func() bool { return false }); err != nil {
+		t.Fatalf("runStoreGCPassWithRuntime: %v", err)
+	}
+	if _, err := os.Stat(oldest); !os.IsNotExist(err) {
+		t.Errorf("the oldest allowlisted file over the cap should be evicted, stat err=%v", err)
+	}
+	if _, err := os.Stat(newest); err != nil {
+		t.Errorf("the newest file should survive once the target is met: %v", err)
+	}
+	if _, err := os.Stat(adhoc); err != nil {
+		t.Errorf("an ad-hoc top-level dir under cache/ must never be swept: %v", err)
 	}
 }

@@ -221,6 +221,7 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 	auths = append(auths,
 		passFamily(storegc.FamilyClasses, func(cp *storegc.Pass) {
 			step := o.slotStep(cp)
+			step(func() { o.capSharedCacheSize(guard) })
 			if rt != "" && rt != "macos-user" { // parity: NotApplicable — macos-user has no container store outputs
 				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
 			}

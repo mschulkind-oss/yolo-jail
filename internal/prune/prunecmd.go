@@ -1789,7 +1789,24 @@ func Run(opts Options) int {
 		} else if !from.IsStart() {
 			p.line(fmt.Sprintf("  [dim]resumed at %s/%s, where the last removal stopped; %s[/dim]", from.Sub, from.Path, res.Describe()))
 		}
+		// The OQ-GSM2 byte cap over the same allowlist (built in; no key). It runs after the age
+		// cutoff, so it only ever evicts what the cutoff left, oldest mtime first.
+		sized := PurgeCacheToSize(joinPath(gs, "cache"), CachePurgeDefaultSubdirs, opts.CacheRelocations,
+			CacheSizeHighBytes, CacheSizeTargetBytes, apply, nil, purgeClock().Add(CachePurgeBudget))
+		if sized.Evicted {
+			p.line(fmt.Sprintf("  over the %s cap (%s allowlisted): %s oldest-first, %s across %s files",
+				FmtBytes(CacheSizeHighBytes), FmtBytes(sized.Total), verb(apply, "would remove", "removed"),
+				FmtBytes(sized.Bytes), fmtComma(sized.Files)))
+			for _, f := range sized.Failed {
+				p.line(fmt.Sprintf("  [yellow]could not finish removing %s — check its permissions and run "+
+					"`yolo prune --apply` again[/yellow]", f))
+			}
+			if sized.Partial {
+				p.line(fmt.Sprintf("  [yellow]size pass stopped at the %s budget — run `yolo prune --apply` again[/yellow]", CachePurgeBudget))
+			}
+		}
 		ledger.add("caches", "cache files", cacheBytes)
+		ledger.add("caches", "cache files (size cap)", sized.Bytes)
 	}
 
 	// --- Sealed build cache purge (age-based, SBC-D5) ---

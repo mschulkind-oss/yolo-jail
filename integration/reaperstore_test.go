@@ -50,6 +50,7 @@ var reaperStampNames = []string{
 	"last-embedded-packs-reap",
 	"last-store-outputs-reap",
 	"last-cache-reap",
+	"last-cache-size-reap",
 	"last-copilot-pkg-reap",
 	"last-copilot-pkg-macos-user-reap",
 	"last-mise-versions-reap",

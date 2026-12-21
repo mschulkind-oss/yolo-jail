@@ -318,6 +318,7 @@ func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname s
 				step := o.slotStep(p)
 				step(func() { o.reapSupersededStoreOutputs(rt, guard) })
 				step(func() { o.measureAndPurgeCache(reclaimConsent, guard) })
+				step(func() { o.capSharedCacheSize(guard) })
 				step(func() { o.reapHostArchiveBuckets(guard) })
 				step(func() { o.reapSealedBuildCache(guard) })
 				step(func() { o.reapCopilotPkgVersions(rt, guard) })
@@ -546,6 +547,34 @@ func (o *Options) measureAndPurgeCache(consent reclaimConsent, guard prune.Guard
 	}
 }
 
+// capSharedCacheSize is the OQ-GSM2 byte cap on the allowlisted shared cache/: built in and
+// automatic (no config key, OQ-DF4), debounced on its own stamp, run by the launch slot and by
+// `yolo internal store-gc`. Host-only, like the cache purge it sits beside.
+func (o *Options) capSharedCacheSize(guard prune.Guard) {
+	if o.inJail() {
+		return
+	}
+	due, done := o.classDebounce(CacheSizeHousekeepingClass)
+	if !due {
+		return
+	}
+	res := prune.PurgeCacheToSize(filepath.Join(paths.GlobalStorage(), "cache"), prune.CachePurgeDefaultSubdirs,
+		nil, prune.CacheSizeHighBytes, prune.CacheSizeTargetBytes, true, guard,
+		o.capToSlot(cacheWalkDeadline("size")))
+	if res.Evicted && res.Files > 0 {
+		o.housekeepingNote("cache: over the %s cap, reclaimed %s oldest-first across %d file(s)",
+			prune.FmtBytes(prune.CacheSizeHighBytes), prune.FmtBytes(res.Bytes), res.Files)
+	}
+	for _, f := range res.Failed {
+		o.housekeepingNote("cache: could not finish removing %s; check its permissions, then the next pass retries", f)
+	}
+	if res.Partial {
+		o.housekeepingNote("cache: size pass stopped at its time budget; the next pass continues")
+		return
+	}
+	done()
+}
+
 // cacheAgeDays is §5.3's unchanged 30-day rule.
 const cacheAgeDays = 30
 
@@ -753,6 +782,9 @@ const LoopholeStateHousekeepingClass = "loophole-state"
 // CacheHousekeepingClass is the shared cache's offered-tier measurement and purge
 // (measureAndPurgeCache), by its debounce name.
 const CacheHousekeepingClass = "cache"
+
+// CacheSizeHousekeepingClass debounces capSharedCacheSize on its own stamp.
+const CacheSizeHousekeepingClass = "cache-size"
 
 // classDebounce is §5.3's "at most once per 24 h PER STORE CLASS", generalised
 // from the image reap's single `last-image-reap` stamp exactly as the design
