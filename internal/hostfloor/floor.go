@@ -463,13 +463,6 @@ func (f *Floor) pollTimeout() time.Duration {
 	return DefaultPollTimeout
 }
 
-func (f *Floor) updateInterval() time.Duration {
-	if f.UpdateInterval > 0 {
-		return f.UpdateInterval
-	}
-	return DefaultUpdateInterval
-}
-
 func (f *Floor) captureRefreshAge() time.Duration {
 	if f.CaptureRefreshAge > 0 {
 		return f.CaptureRefreshAge
