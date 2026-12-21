@@ -145,3 +145,55 @@ func TestPackFreeHTTPProxyRefusesDuplicateListenAtLaunch(t *testing.T) {
 		t.Fatalf("expected duplicate listen startup refusal, got plan=%v refusal=%v", plan, o.startupRefusal)
 	}
 }
+
+// TestPackFreeHTTPProxyAppleContainerDeclinedNotice pins PFHP-D8 at the production call site
+// (discloseLoopholes): on runtime "container" a granted pack-free proxy names itself and the next
+// step, and a workspace it is not granted to prints nothing (PFHP-D6).
+func TestPackFreeHTTPProxyAppleContainerDeclinedNotice(t *testing.T) {
+	home := evalTempDirRun(t)
+	t.Setenv("HOME", home)
+	ws := filepath.Join(home, "code", "explainers")
+	other := filepath.Join(home, "code", "other")
+	for _, d := range []string{ws, other} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tokFile := filepath.Join(home, "tts-token")
+	if err := os.WriteFile(tokFile, []byte("secret-tts-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rawCfg, err := jsonx.Decode([]byte(`{
+		"http_proxy": {
+			"litellm-tts": {
+				"url": "http://127.0.0.1:4000",
+				"token_file": "` + filepath.ToSlash(tokFile) + `",
+				"listen": "127.0.0.1:8320",
+				"env": "LITELLM_TTS_URL",
+				"allowed_routes": ["/v1/audio/speech"],
+				"allowed_methods": ["POST"],
+				"workspaces": ["` + filepath.ToSlash(ws) + `"]
+			}
+		}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := rawCfg.(*jsonx.OrderedMap)
+
+	var granted bytes.Buffer
+	og := &Options{Workspace: ws, Stderr: &granted, runtime: "container"}
+	og.discloseLoopholes("container", cfg, nil, nil)
+	if !strings.Contains(granted.String(), "litellm-tts") ||
+		!strings.Contains(granted.String(), "--setup podman-self") ||
+		!strings.Contains(granted.String(), "--setup seatbelt-self") {
+		t.Fatalf("granted proxy on container: want notice naming litellm-tts and both setups, got:\n%s", granted.String())
+	}
+
+	var ungranted bytes.Buffer
+	oo := &Options{Workspace: other, Stderr: &ungranted, runtime: "container"}
+	oo.discloseLoopholes("container", cfg, nil, nil)
+	if strings.Contains(ungranted.String(), "litellm-tts") || strings.Contains(ungranted.String(), "--setup") {
+		t.Fatalf("non-granted workspace on container printed a proxy notice (PFHP-D6/D8): %q", ungranted.String())
+	}
+}

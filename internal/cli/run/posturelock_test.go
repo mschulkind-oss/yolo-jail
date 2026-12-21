@@ -615,8 +615,9 @@ var lockedCensus = map[string]string{
 	"artifacts": "Honored Honored Honored Honored",
 	// why: user-scope OAuth service registrations have host-only custody across all four setups
 	"auth_services": "Honored Honored Honored Honored",
-	// why: pack-free HTTP auth proxies (PFHP-D1..PFHP-D6) are validated and served across setups
-	"http_proxy": "Honored Honored Honored Honored",
+	// why: pack-free HTTP auth proxies (PFHP-D1..PFHP-D6) are validated and served across setups; Apple Container
+	// declines them (HostServiceAdmittedOn) and says so at launch with the next step (PFHP-D8)
+	"http_proxy": "Honored Honored Warned Honored",
 	// why: user-scope aws-broker EC2/SSM tag fences (YOLO-JAIL-102) are validated and enforced on the host across setups
 	"aws_ec2_fences":      "Honored Honored Honored Honored",
 	"briefing_provenance": "Honored Honored Honored Honored",

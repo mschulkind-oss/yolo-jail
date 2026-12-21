@@ -90,6 +90,27 @@ var runNoticeSamples = map[string]func(t *testing.T) string{
 		}))
 		return buf.String()
 	},
+	"container/macOS http_proxy": func(t *testing.T) string {
+		home := evalTempDirRun(t)
+		t.Setenv("HOME", home)
+		ws := filepath.Join(home, "code", "explainers")
+		if err := os.MkdirAll(ws, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tok := filepath.Join(home, "tok")
+		if err := os.WriteFile(tok, []byte("tok"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := jsonx.Decode([]byte(`{"http_proxy": {"litellm-tts": {"url": "http://127.0.0.1:4000",
+			"token_file": "` + filepath.ToSlash(tok) + `", "listen": "127.0.0.1:8320", "workspaces": ["` + filepath.ToSlash(ws) + `"]}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		o := &Options{Workspace: ws, Stderr: &buf, runtime: "container"}
+		o.discloseLoopholes("container", raw.(*jsonx.OrderedMap), nil, nil)
+		return buf.String()
+	},
 }
 
 // flat collapses a printed line's wrapping, so a check reads words rather than layout.

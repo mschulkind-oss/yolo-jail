@@ -1045,6 +1045,8 @@ func (o *Options) startLoopholesDisclosed(cname, rt string, cfg *jsonx.OrderedMa
 // is the launch's composed jail-daemon payload (jailDaemonsFor), the one both arms run.
 func (o *Options) discloseLoopholes(rt string, cfg *jsonx.OrderedMap, packs []*packload.Pack,
 	payload []loopholes.JailDaemonSpec) {
+	// A granted pack-free HTTP proxy this backend declines to start is said here, with its next step (PFHP-D8).
+	o.noteHTTPProxyDeclinedOn(rt, cfg)
 	// What the spawn starts, by its own selection (hostServiceNames): a daemon whose loophole is
 	// switched off is declared by its pack and started by nobody, so it is not announced.
 	starting := o.hostServiceNames(rt, cfg)

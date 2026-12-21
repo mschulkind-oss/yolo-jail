@@ -533,11 +533,15 @@ var configKeys = map[string]Entry{
 		Guide:          []string{"`auth_services`"},
 	},
 	"http_proxy": {
-		PodmanLinux:    honored("pack-free, workspace-scoped HTTP/SSE auth proxies (internal/config/httpproxy.go, internal/loopholes/corehttpproxy.go) front host-fenced token_file upstreams over loopback-TLS"),
-		PodmanMac:      honored("the same pack-free HTTP/SSE auth proxy host daemon reached from the VM over loopback-TLS"),
-		AppleContainer: honored("validated in user scope with zero footprint for non-granted workspaces (PFHP-D6)"),
-		MacosUser:      honored("the same pack-free HTTP/SSE auth proxy host daemon and sandboxed loopback adapter"),
-		Guide:          []string{"`http_proxy`"},
+		PodmanLinux: honored("pack-free, workspace-scoped HTTP/SSE auth proxies (internal/config/httpproxy.go, internal/loopholes/corehttpproxy.go) front host-fenced token_file upstreams over loopback-TLS"),
+		PodmanMac:   honored("the same pack-free HTTP/SSE auth proxy host daemon reached from the VM over loopback-TLS"),
+		AppleContainer: warnedSaying("noteHTTPProxyDeclinedOn (packfreehttpproxynotice.go) names each granted pack-free proxy Apple Container declines to start (HostServiceAdmittedOn); a non-granted workspace starts and prints nothing (PFHP-D6, PFHP-D8)", Notice{
+			Says: "pack-free HTTP proxies are not started on Apple Container",
+			Then: "Launch with `--setup podman-self` or `--setup seatbelt-self` to run it.",
+			By:   "run.noteHTTPProxyDeclinedOn",
+		}),
+		MacosUser: honored("the same pack-free HTTP/SSE auth proxy host daemon and sandboxed loopback adapter"),
+		Guide:     []string{"`http_proxy`"},
 	},
 	"aws_ec2_fences": {
 		PodmanLinux:    honored("user-scope host-enforced EC2/SSM tag fences, shape/count/volume/TTL caps, and network pins (internal/config/awsec2fences.go, internal/awsec2/) enforced by aws-broker on the host"),
