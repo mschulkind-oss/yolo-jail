@@ -10,6 +10,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-21
+
+`seatbelt-self` jails on macOS can now run container workloads through a shared Podman machine, host launches install commands just in time and converge per surface, and AWS brokers gain explicit EC2 fence selection alongside serialized parallel launch quotas.
+
+### Added
+
+**Run container workloads from macOS `seatbelt-self` jails.** Enable the `podman-workloads` loophole to reach a shared, zero-mount `yolo-workloads` Podman machine from inside Seatbelt jails without widening host filesystem access. `yolo check` and `yolo stores` report its socket, status, resources, and disk usage, and the VM stops automatically to reclaim RAM when the last `podman-workloads` session exits without touching user-owned Podman machines.
+
+**Select among configured AWS EC2 fences explicitly.** Choose a named EC2 fence per call with `YOLO_AWS_FENCE` when a workspace grants more than one fence, and merge caller tag specifications with fence tags.
+
+**Mediate MCP server elicitations on the host.** Typed-form and URL elicitations from jailed MCP servers are mediated on the host and shown read-only in the browser approval queue.
+
+**Install host-managed commands just in time.** Host launches install only the command you invoke right away and bring in the rest on first use, while retiring dropped packs without waiting on a manual apply.
+
+**Check Claude subscription usage and diagnose package library links.** Run `yolo claude-auth usage` on the host to inspect Claude usage without exposing credentials inside jails, and run `yolo check --libs` to diagnose missing shared-library links in jail packages.
+
+**Preserve `yolo-sandbox` agent transcripts on exit.** `yolo-sandbox` keeps per-run agent transcripts in durable storage and binds `.yolo/bin` and `mise` tools into the sandbox environment.
+
+### Changed
+
+- **Host build jails are capped per runtime and report host CPU pressure.** Parallel fork builds now share a host-wide slot cap per runtime and display a host CPU busy hint when the machine is under contention.
+- **`yolo pack prepare status` prints a compact one-line table.** Default output shows one aligned line per entry with a single log header; pass `--verbose` (`-v`) for full per-entry hashes and details.
+- **Host preparation checks coalesce across launches, and skill resolution overlaps in parallel.** Concurrent launches share in-flight preparation checks with short-lived freshness stamps, and sourced-skill fetches and host-floor status probes run concurrently.
+- **Copy-pasteable bypass and retry commands stay clean.** Launch refusals emit pure runnable commands without inline comments or duplicate recovery lines, and suppress cascading not-built warnings after a patch refusal.
+
+### Fixed
+
+- Parallel AWS EC2 broker calls serialize per fence across the quota check and launch so concurrent `run-instances` and `start-instances` calls no longer overshoot `max_instances`.
+- `yolo host apply` no longer adopts untracked skills that a configured pack already delivers, preventing self-inflicted local-pack collisions on launch.
+- Startup config prompts release workspace locks while waiting so concurrent launches do not stall behind an interactive prompt.
+- Git broker refusals explain withheld authority, history flags, and diagnostic paths, child repositories inherit broker URL rewrites, and audit appends survive early client cancellation.
+- Selected pack load failures surface directly, live broker reloads skip unrecognized future shipped packs, and in-jail config validation ignores host-local pack load errors.
+- Guest `npm` MCP server refreshes stay in a writable prefix and run only for workspaces that consume them.
+- Jail `ldconfig` honors configured cache paths, and `yolo prune --session-strays` cleans up stray session directories.
+
 ## [0.22.0] - 2026-12-16
 
 macOS now defaults to `seatbelt-self` for fast native confinement, packs and workspaces gain host-side OAuth custody, shared data artifacts, published asset catalogs, named execution environments, and fine-grained GitHub and CLI brokers, and warm macOS relaunches and fork builds are substantially faster.
