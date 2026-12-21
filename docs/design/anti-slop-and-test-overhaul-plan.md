@@ -6,7 +6,7 @@ summary: "Tree-grounded hand-off for the three anti-slop releases: move the mess
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute the two remaining tasks: Task t11 (v0.23 onboarding audit under AS-D6) and Task t20 (cold-reader pass and graduation)"
+next: "Execute the one remaining task: Task t20 (cold-reader pass and graduation under AS-D7)"
 depends-on:
   - anti-slop-and-test-overhaul.md
 ---
@@ -15,11 +15,10 @@ depends-on:
 
 **Design stamped at:** `0f838ce5f` (2026-12-16; originally `89231c0f24c664b7d8361cec39b65a1ce08469a5`, 2026-12-04)
 
-**Status:** DECIDED, 2026-12-04 (refreshed 2026-12-16 against `0f838ce5f`): 18 of 20 tasks (`t1`–`t10` and `t12`–`t19`) are built on trunk (`AS-D1`–`AS-D5` landed).
-**Remaining:** Task `t11` (`docs`, `v0.23` onboarding audit under `AS-D6`) and Task `t20` (`verify`,
-cold-reader pass and graduation). Originally written against `89231c0f24c664b7d8361cec39b65a1ce08469a5`
+**Status:** DECIDED, 2026-12-04 (refreshed 2026-12-21 against `86b4c5f65`): 19 of 20 tasks (`t1`–`t19`) are built on trunk (`AS-D1`–`AS-D6` landed; `AS-D7` settled 2026-12-21).
+**Remaining:** Task `t20` (`verify`, cold-reader pass and graduation under `AS-D7`). Originally written against `89231c0f24c664b7d8361cec39b65a1ce08469a5`
 (2026-12-04). Planning only; no runtime changed by this document. **Design:**
-[anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md) (`AS-D1`–`AS-D6` settled; all six
+[anti-slop-and-test-overhaul.md](anti-slop-and-test-overhaul.md) (`AS-D1`–`AS-D7` settled; all seven
 are designer decisions, reversible by the owner).
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is
 first to be wrong. Never twist code to match an overtaken plan. Stop and report without committing if a
@@ -40,8 +39,8 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 | `internal/cli/patchedfork_test.go` (`newPatchedFixture`) | Shared `t.Setenv` / package-global hooks decoupled. |
 | `.github/workflows/ci.yml`, `scripts/nightly-shard.py`, a Linux durations table | Linux integration shards balanced by measured duration instead of round-robin. |
 | `README.md`, `userguide/` | Stale facts fixed and an editorial pass (v0.26; built in `t17`, `t18`). |
-| `docs/lab-reports/YYYY-MM-DD-v023-onboarding-audit.md` | **Remaining (`t11`):** dated lab report recording clean-state CLI onboarding transcripts/timings, audit of the `AS-D3` narrative captures, concrete follow-up fixes, and the owed real-host operator witness checklist (`AS-D6`). |
-| `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/plans/README.md`, `docs/plans/roadmap.md`, `docs/reference/test-suite-speed.md`, `docs/research/message-rewrites/README.md` | **Remaining (`t20`):** verify all three layer rubrics, record durable retirement row and preserve `#AS-D5` in `test-suite-speed.md`, `git rm` the design and plan, and repoint every inbound link. |
+| `docs/lab-reports/2026-12-21-v023-onboarding-audit.md` | **Built (`t11`, `86b4c5f65`):** dated lab report recording clean-state CLI onboarding transcripts/timings, audit of the `AS-D3` narrative captures (`L1`–`L9`, `C1`–`C13`), concrete follow-up fixes, and the owed real-host operator witness checklist (`AS-D6`). |
+| `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/plans/README.md`, `docs/plans/roadmap.md`, `docs/plans/milestone-reset-audit-2026-12-19.md`, `docs/reference/test-suite-speed.md`, `docs/research/message-rewrites/README.md` | **Remaining (`t20`):** check all three layer rubrics under `AS-D7`, record durable retirement row (including built status and explicit residual jargon/follow-up findings/deferred checks), preserve `#AS-D5` in `test-suite-speed.md`, `git rm` the design and plan, and repoint or delink every inbound link. |
 
 ## Reuse and engineering choices
 
@@ -257,7 +256,7 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **Seat:** docs
 - **After:** t9, t10
 - **Waits on questions:** none
-- **Status:** remaining
+- **Status:** built (`86b4c5f65`, `docs/lab-reports/2026-12-21-v023-onboarding-audit.md`)
 - **Scope:** `docs/lab-reports/`
 - **Verify:** `scripts/vantage-check.sh docs/lab-reports/<new report>.md`
 - **Criteria:**
@@ -402,11 +401,11 @@ dirty, a fix crosses a task's fence, or an out-of-scope gate fails.
 - **After:** t11, t16, t18, t19
 - **Waits on questions:** none
 - **Status:** remaining
-- **Scope:** `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/research/message-rewrites/README.md`
-- **Verify:** `scripts/vantage-check.sh docs/design/ docs/reference/test-suite-speed.md docs/plans/roadmap.md docs/plans/README.md docs/research/message-rewrites/README.md` and `rg -n 'anti-slop-and-test-overhaul' docs userguide README.md AGENTS.md` returns only the retirement note in `docs/plans/README.md` (with no link to deleted files)
+- **Scope:** `docs/design/anti-slop-and-test-overhaul.md`, `docs/design/anti-slop-and-test-overhaul-plan.md`, `docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/plans/milestone-reset-audit-2026-12-19.md`, `docs/research/message-rewrites/README.md`
+- **Verify:** `scripts/vantage-check.sh docs/design/ docs/reference/test-suite-speed.md docs/plans/roadmap.md docs/plans/README.md docs/plans/milestone-reset-audit-2026-12-19.md docs/research/message-rewrites/README.md` and `rg -n '\]\([^)]*anti-slop-and-test-overhaul' docs userguide README.md AGENTS.md` returns nothing (any remaining mention of `anti-slop-and-test-overhaul` in `docs/plans/README.md` or the historical census `docs/plans/milestone-reset-audit-2026-12-19.md` is plain text with no link to deleted files)
 - **Criteria:**
-  - **c1:** Each layer's acceptance rubric (`v0.23`, `v0.25`, `v0.26`) is checked against the tree and its result, together with the built status of `AS-D1`–`AS-D6` (naming `t11`'s lab report path for `AS-D6`), is recorded in a durable retirement row in `docs/plans/README.md`, and `AS-D5`'s summary and `#AS-D5` anchor are preserved in `docs/reference/test-suite-speed.md` so inbound `#AS-D5` links stay live.
-  - **c2:** With every rubric met, `docs/design/anti-slop-and-test-overhaul.md` and `docs/design/anti-slop-and-test-overhaul-plan.md` are retired with `git rm` (the lasting rules already live in `docs/reference/plain-language-principle.md`, `docs/reference/test-suite-speed.md`, and `AGENTS.md`), and every inbound link (`docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/research/message-rewrites/README.md`) is updated so `vantage-check` passes cleanly.
-- **Change:** Status and retirement of the design and this plan.
-- **Fence:** Docs only.
+  - **c1:** Each layer's acceptance rubric (`v0.23`, `v0.25`, `v0.26`) is checked against the tree under `AS-D7` and its actual result — both what passed and is guarded (`t1`–`t19`, `AS-D1`–`AS-D7`, including `t10`'s zero-ID/design-path AST guard in `internal/cli/jargon_test.go` and `internal/tty/jargon_test.go`, and `t11`'s lab report `docs/lab-reports/2026-12-21-v023-onboarding-audit.md` for `AS-D6`) and what remains open or deferred (residual internal-noun literals outside `t10`'s guard: shipped `working set` in `internal/cli/approve.go`, `yolo surface`, `notch=` in `internal/cli/run/launchcontext.go` `launch.log`, `doorway` in `internal/cli/packupgrade.go`, and `keeper` in `internal/cli/run/keeperframe.go`; `t11`'s follow-up findings `L1`–`L9` and `C1`–`C13` including open owner calls `L1`, `C2`, `C4`; `AS-D6` owed real-host macOS and rootless-Linux witnesses; `AS-D5` deferred idle-host whole-suite and CI shard retakes; and `v0.26` fresh-host quick-start execution and human read-through) — is recorded honestly in a durable retirement row in `docs/plans/README.md`, and `AS-D5`'s summary and `#AS-D5` anchor are preserved in `docs/reference/test-suite-speed.md` so inbound `#AS-D5` links stay live.
+  - **c2:** With `t1`–`t19` verified on trunk and the `AS-D7` rubric results, explicit residue, and follow-up pointers recorded in `docs/plans/README.md`, `docs/design/anti-slop-and-test-overhaul.md` and `docs/design/anti-slop-and-test-overhaul-plan.md` are retired with `git rm` (the lasting rules already live in `docs/reference/plain-language-principle.md`, `docs/reference/test-suite-speed.md`, and `AGENTS.md`, and the onboarding findings and witness checklist live in `docs/lab-reports/2026-12-21-v023-onboarding-audit.md`), and every inbound link (`docs/reference/test-suite-speed.md`, `docs/plans/roadmap.md`, `docs/plans/README.md`, `docs/plans/milestone-reset-audit-2026-12-19.md`, `docs/research/message-rewrites/README.md`) is repointed or delinked so `vantage-check` passes cleanly with zero links to deleted files.
+- **Change:** Status and retirement of the design and this plan under `AS-D7`.
+- **Fence:** Docs only; does not modify Go code or claim the `t11` follow-ups or residual internal nouns are resolved.
 - **Commit:** `docs(design): close the anti-slop overhaul`
