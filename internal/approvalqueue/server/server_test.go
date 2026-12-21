@@ -626,6 +626,15 @@ func TestNoMutationRouteExistsAndNoCookieIsEverSet(t *testing.T) {
 				if m == "POST" && p == "/api/session" {
 					continue
 				}
+				// POST /api/decision is the one other POST route: it is the only route that
+				// changes anything, and it runs only with a live nonce, digest and token. This
+				// body has neither, so it must be refused without running yolo.
+				if m == "POST" && p == "/api/decision" {
+					if resp.StatusCode == 200 {
+						t.Errorf("%s %s accepted a decision with no nonce", m, p)
+					}
+					continue
+				}
 				if resp.StatusCode == 200 || resp.StatusCode >= 500 {
 					t.Errorf("%s %s: %d", m, p, resp.StatusCode)
 				}

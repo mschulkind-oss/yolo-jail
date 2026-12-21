@@ -27,6 +27,12 @@ func FuzzApprovalHTTPHandler(f *testing.F) {
 	f.Add("127.0.0.1:8123", "", "", "", "/api/state", "GET", "x")
 	f.Add("127.0.0.1:8123", "http://evil.example", "same-origin", "bearer LIVE", "/api/stream", "GET", "")
 	f.Add("localhost:8123", "", "same-site", "Bearer ", "/api/state/", "POST", "LIVE")
+	// The decision route: with the live bearer and good Host/Origin it still refuses, because
+	// the fuzz server has no Decider (503) and an empty body is no decision (400/401/403).
+	f.Add("127.0.0.1:8123", "http://127.0.0.1:8123", "same-origin", "Bearer LIVE", "/api/decision", "POST", "LIVE")
+	f.Add("127.0.0.1:8123", "http://evil.example", "cross-site", "Bearer LIVE", "/api/decision", "POST", "LIVE")
+	f.Add("127.0.0.1:8123", "", "", "", "/api/decision", "POST", "")
+	f.Add("evil.example:8123", "http://evil.example:8123", "same-origin", "Bearer LIVE", "/api/decision", "GET", "x")
 	f.Fuzz(func(t *testing.T, host, origin, sfs, authz, path, method, code string) {
 		const port = 8123
 		goodHost := fmt.Sprintf("127.0.0.1:%d", port)
@@ -79,6 +85,11 @@ func FuzzApprovalHTTPHandler(f *testing.F) {
 		}
 		r := &http.Request{Method: method, URL: &url.URL{Path: path}, Header: hdr, Host: host, Body: http.NoBody}
 		status := do(r)
+		// The decision route never runs without a Decider: a fuzzed request must not be able to
+		// reach an executing decision (the fuzz server is wired with none).
+		if path == "/api/decision" && status == http.StatusOK {
+			t.Fatalf("/api/decision answered 200 with no decider wired")
+		}
 		if (path == "/api/state" || path == "/api/stream") && status == http.StatusOK {
 			switch {
 			case host != goodHost:

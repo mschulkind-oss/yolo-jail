@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalqueue/hub"
+	"github.com/mschulkind-oss/yolo-jail/internal/approvalqueue/model"
 )
 
 // CSP is the Content-Security-Policy every response carries (trust-boundary doc §5).
@@ -26,6 +27,12 @@ type Config struct {
 	Assets         fs.FS         // index.html, app.js, app.css
 	Logger         *log.Logger   // counts, errors and peers only; never a code, token or header
 	StreamInterval time.Duration // the stream sends at least this often; default 5 s
+
+	// Decider runs one approve or deny (POST /api/decision); nil refuses every decision with 503.
+	Decider Decider
+	// Refresh re-reads yolo's store, applies the snapshot to Hub, and returns it. It is the
+	// revalidation read of browser-trust-boundary.md §6 steps 4 and 6; nil refuses decisions.
+	Refresh func(ctx context.Context) model.Input
 }
 
 // Server is the read-only HTTP server.
@@ -37,6 +44,9 @@ type Server struct {
 	mu     sync.Mutex // guards http and closed (Serve races Close)
 	http   *http.Server
 	closed bool
+
+	decideMu sync.Mutex // one decision at a time (§6 step 3)
+	nonces   nonceTable
 }
 
 // New makes a Server.
@@ -161,6 +171,13 @@ func (s *Server) Handler(port int) http.Handler {
 			return
 		}
 		switch r.URL.Path {
+		case "/api/decision":
+			if r.Method != http.MethodPost {
+				h.Set("Allow", "POST")
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			s.decide(w, r)
 		case "/api/state":
 			if r.Method != http.MethodGet {
 				w.WriteHeader(http.StatusMethodNotAllowed)
@@ -245,7 +262,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 func (s *Server) state(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	w.Write(EncodeJSON(s.cfg.Hub.Published()))
+	w.Write(EncodeJSON(s.render()))
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request, tok string) {
@@ -263,7 +280,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, tok string) {
 		if !s.cfg.Auth.Valid(tok) {
 			return false
 		}
-		if _, err := w.Write(append(append([]byte("data: "), EncodeJSON(s.cfg.Hub.Published())...), '\n', '\n')); err != nil {
+		if _, err := w.Write(append(append([]byte("data: "), EncodeJSON(s.render())...), '\n', '\n')); err != nil {
 			return false
 		}
 		fl.Flush()

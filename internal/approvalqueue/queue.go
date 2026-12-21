@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/approvalqueue/decider"
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalqueue/hub"
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalqueue/model"
 	"github.com/mschulkind-oss/yolo-jail/internal/approvalqueue/server"
@@ -168,7 +169,22 @@ func run(ctx context.Context, env Env) error {
 		fmt.Fprintf(env.Stdout, "%d failed attempts to use the link; someone on this machine or a jail may be guessing. "+
 			"The code is 128-bit, so guessing cannot succeed; press Enter for a new link if yours stops working.\n", n)
 	}
-	srv := server.New(server.Config{Hub: h, Auth: auth, Assets: pageFS, Logger: logger})
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("cannot find your home directory for a decision: %w", err)
+	}
+	// A decision re-reads yolo's store with the same snapshot the page uses, applies it, and only
+	// then runs "yolo approve" (browser-trust-boundary.md §6 steps 4 to 6).
+	refresh := func(ctx context.Context) model.Input {
+		res := sup.Snapshot(ctx)
+		if res.Input == nil {
+			return nil
+		}
+		h.Apply(res.Input)
+		return res.Input
+	}
+	srv := server.New(server.Config{Hub: h, Auth: auth, Assets: pageFS, Logger: logger,
+		Decider: &decider.Runner{Yolo: yoloPath, Home: home}, Refresh: refresh})
 	l, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return fmt.Errorf("cannot listen on %s: %w; try --listen 127.0.0.1:0", *listen, err)
