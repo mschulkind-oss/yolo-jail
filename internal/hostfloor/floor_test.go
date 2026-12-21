@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostlease"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
@@ -363,13 +364,17 @@ func TestCheckPhaseRunsConcurrentlyWithoutLockAndFeedsEnsure(t *testing.T) {
 }
 
 // TestCheckPhaseRunsEligibleChecksConcurrently proves with a channel rendezvous (no sleeps) that
-// CheckPhase runs eligible checks concurrently rather than serially.
+// CheckPhase runs eligible checks concurrently rather than serially. Two native programs meet in
+// ResolveCapture, the offline read a native check makes, so the rendezvous does not depend on
+// CheckPhase calling PrepareNPM (HF-D12).
 func TestCheckPhaseRunsEligibleChecksConcurrently(t *testing.T) {
-	w := newWorld(t)
-	w.publish("pkg-a", "1.0.0", "bin=a")
-	w.publish("pkg-b", "1.0.0", "bin=b")
-	pA := npmProgram("a", "a", "pkg-a")
-	pB := npmProgram("b", "b", "pkg-b")
+	w := newLinuxWorld(t)
+	cs := newCaptureStore(t)
+	cs.add("alpha", "1.0.0", true)
+	cs.add("beta", "1.0.0", true)
+	w.floor.ResolveCapture = cs.resolve
+	w.floor.Capture = func(string) error { t.Fatal("a capture ran although the store had one"); return nil }
+	pA, pB := installerProgram("alpha", "alpha"), installerProgram("beta", "beta")
 	for _, p := range []Program{pA, pB} {
 		if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
 			t.Fatal(err)
@@ -377,21 +382,18 @@ func TestCheckPhaseRunsEligibleChecksConcurrently(t *testing.T) {
 	}
 	entered := make(chan string, 2)
 	release := make(chan struct{})
-	w.floor.PrepareNPM = func(ctx context.Context, p Program, _ string, _ bool) (*PreparedNPM, error) {
-		entered <- p.Bin()
-		select {
-		case <-release:
-			return nil, nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	resolve := w.floor.ResolveCapture
+	w.floor.ResolveCapture = func(bin string) (*capture.Entry, error) {
+		entered <- bin
+		<-release
+		return resolve(bin)
 	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		w.floor.CheckPhase(context.Background(), []Program{pA, pB})
 	}()
-	// Both goroutines must enter PrepareNPM before either is released; serial execution would hang here.
+	// Both goroutines must enter ResolveCapture before either is released; serial execution would hang here.
 	gotA := <-entered
 	gotB := <-entered
 	if gotA == gotB {
@@ -399,6 +401,74 @@ func TestCheckPhaseRunsEligibleChecksConcurrently(t *testing.T) {
 	}
 	close(release)
 	<-done
+}
+
+// TestCheckPhaseSkipsCaptureBackedNPMRecordsWhenPrepareNPMIsSet (HF-D12): a capture-backed npm
+// record is decided by PrepareNPM in refresh, so CheckPhase neither calls PrepareNPM nor polls npm.
+func TestCheckPhaseSkipsCaptureBackedNPMRecordsWhenPrepareNPMIsSet(t *testing.T) {
+	w := newWorld(t)
+	w.publish("opencode-ai", "1.0.0", "bin=opencode")
+	p := npmProgram("opencode", "opencode", "opencode-ai")
+	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := w.floor.readRecord("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Capture = "opencode-captured"
+	if err := w.floor.writeRecord(rec); err != nil {
+		t.Fatal(err)
+	}
+	w.publish("opencode-ai", "2.0.0", "bin=opencode")
+	calls := 0
+	w.floor.PrepareNPM = func(context.Context, Program, string, bool) (*PreparedNPM, error) {
+		calls++
+		return nil, nil
+	}
+	views := len(w.npmCalls("view"))
+	w.floor.CheckPhase(context.Background(), []Program{p})
+	if calls != 0 || len(w.npmCalls("view")) != views {
+		t.Fatalf("CheckPhase on a capture-backed record: %d PrepareNPM calls, %d npm views", calls, len(w.npmCalls("view"))-views)
+	}
+	if _, ok := w.floor.checkVerdicts["opencode"]; ok {
+		t.Errorf("CheckPhase recorded a verdict for a capture-backed record")
+	}
+	if strings.Contains(w.out.String(), "checking opencode for newer versions") {
+		t.Errorf("CheckPhase printed a progress line for a capture-backed record:\n%s", w.out.String())
+	}
+}
+
+// TestCheckPhasePollsNativeNPMRecordsWhenPrepareNPMIsSet (HF-D12): an npm record installed by the
+// bounded installer (Record.Capture == "") polls npm view once in CheckPhase, prints the one phase
+// progress line, and never calls PrepareNPM.
+func TestCheckPhasePollsNativeNPMRecordsWhenPrepareNPMIsSet(t *testing.T) {
+	w := newWorld(t)
+	w.publish("opencode-ai", "1.0.0", "bin=opencode")
+	p := npmProgram("opencode", "opencode", "opencode-ai")
+	if _, _, err := w.floor.Ensure(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	w.publish("opencode-ai", "2.0.0", "bin=opencode")
+	calls := 0
+	w.floor.PrepareNPM = func(context.Context, Program, string, bool) (*PreparedNPM, error) {
+		calls++
+		return nil, nil
+	}
+	views := len(w.npmCalls("view"))
+	w.floor.CheckPhase(context.Background(), []Program{p})
+	if calls != 0 {
+		t.Errorf("CheckPhase called PrepareNPM %d times for a native-installed record", calls)
+	}
+	if got := len(w.npmCalls("view")) - views; got != 1 {
+		t.Errorf("CheckPhase polled npm view %d times, want 1", got)
+	}
+	if n := strings.Count(w.out.String(), "checking opencode for newer versions (at most 8 s)"); n != 1 {
+		t.Errorf("phase progress line printed %d times, want 1:\n%s", n, w.out.String())
+	}
+	if v, ok := w.floor.checkVerdicts["opencode"]; !ok || v.newer != "2.0.0" {
+		t.Errorf("CheckPhase verdict = %+v, %v; want newer 2.0.0", v, ok)
+	}
 }
 
 // TestRefreshSkipsInstallWhenLockReReadFindsVersionAlreadyInstalled: CheckPhase records a newer

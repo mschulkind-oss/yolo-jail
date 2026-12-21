@@ -287,7 +287,12 @@ func (f *Floor) CheckPhase(ctx context.Context, programs []Program) {
 			if packdecl.NpmSpecIsPinned(version) {
 				continue
 			}
-			if f.PrepareNPM == nil {
+			// A capture-backed record is decided by PrepareNPM in refresh (HF-D12): the phase never
+			// calls PrepareNPM and never polls for it.
+			if f.PrepareNPM != nil && st.Record.Capture != "" {
+				continue
+			}
+			if st.Record.Capture == "" {
 				npmBins = append(npmBins, bin)
 			}
 		}
@@ -528,19 +533,6 @@ func (f *Floor) checkVersion(ctx context.Context, p Program, rec *Record, timeou
 			if selected, err := f.selectPreparedNPM(ctx, p, nodeBin, f.ManualUpdate, timeout); err != nil {
 				return "", err
 			} else if selected != nil {
-				if selected.Compatibility == rec.Recipe && selected.EntryKey == rec.Capture {
-					return "", nil
-				}
-				return selected.Version, nil
-			}
-		} else if f.PrepareNPM != nil {
-			checkCtx, cancel := context.WithTimeout(ctx, timeout)
-			selected, err := f.PrepareNPM(checkCtx, p, nodeBin, false)
-			cancel()
-			if err != nil {
-				return "", err
-			}
-			if selected != nil {
 				if selected.Compatibility == rec.Recipe && selected.EntryKey == rec.Capture {
 					return "", nil
 				}
