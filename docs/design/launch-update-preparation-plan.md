@@ -70,8 +70,8 @@ credential widening, agent registry or second builder. Explicit pins/version con
 strict patch failures, historical cached-good recovery and running-session stability survive.
 Unsupported legacy installers retain their honest bounded existing route.
 
-Scheduler, tree, patched-program, recorded plain-pin, host next-launch and Apple check-only
-work proceeds through the [source map](#source-map) above.
+Scheduler, tree, patched-program, recorded plain-pin, optional proactive host/jail pre-warming, and Apple check-only
+work proceeds through the [source map](#source-map) above. **Amended 2026-12-21 (pending build):** under [`LUP-R1`](launch-update-preparation.md#LUP-R1) (`ff86372d6`) and [`LUP-D1`](launch-update-preparation.md#LUP-D1)–[`LUP-D5`](launch-update-preparation.md#LUP-D5), `agent_updates = "next-launch"` and `"launch"` string modes and offline launch delivery are retired; every fresh `agent_updates = true` launch probes with `LaunchCheckThrottle = 0` and builds synchronously, while `preparationscheduler.go` remains as optional proactive pre-warming (`yolo pack prepare start|stop|status`) for `agent_updates = true` packs and `shareddemand.go:286` stops attributing self-spawned `--shared-demand` workers to another yolo.
 
 ### Implemented independent contracts
 

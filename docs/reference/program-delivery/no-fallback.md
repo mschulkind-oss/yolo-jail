@@ -124,7 +124,7 @@ floor:
 | npm launcher, pinned: declaration moved, install failed | Refuses, offline included (`PD-NF6`); `agent_updates` hold runs installed copy |
 | Native launcher: update verb or installer re-run failed/timed out | Post-failure upstream probe (`PD-NF3`): answering refuses; unreachable runs installed copy; undownloadable installer is could-not-check |
 | Pre-launch refresh (`pi update --extensions`) failed/timed out | Post-failure probe (`PD-NF3`): answering refuses; unreachable runs installed copy |
-| Background (`next-launch`) refresh failed | Next launch retries in front of program and refuses if it fails again |
+| Background (`next-launch`) refresh failed *(retired 2026-12-21 by [`LUP-R1`](../../design/launch-update-preparation.md#LUP-R1), `ff86372d6`, pending build)* | On current trunk only: next launch retries in front of program and refuses if it fails again; path removed under [`LUP-D1`](../../design/launch-update-preparation.md#LUP-D1) |
 | Stale yolo-installed MCP server refresh failed or timed out | `npm view` first; newer version that fails refuses agent command; unreachable keeps installed server |
 | Update act interrupted by Ctrl-C | Runs installed copy (`PD-NF4`) |
 | Another invocation holds update lock | Runs installed copy (`PD-NF5`) |
