@@ -472,19 +472,6 @@ func (r *packBrokerRig) callAsync(op, stdin string, argv ...string) <-chan packB
 	return done
 }
 
-// waitHolding returns when the named request is pending: the held call has filed it.
-func (r *packBrokerRig) waitHolding(id string) {
-	r.t.Helper()
-	r.waitFor("request "+id, func() bool {
-		for _, q := range r.pending() {
-			if q.ID == id {
-				return true
-			}
-		}
-		return false
-	})
-}
-
 // waitNewPending returns the one pending request a held call filed.
 func (r *packBrokerRig) waitNewPending() brokerstore.Request {
 	r.t.Helper()
@@ -599,25 +586,17 @@ func TestPackBrokerCLIEndToEnd(t *testing.T) {
 		t.Fatalf("predict write: rc=%d out=%q pending=%d", rc, out, len(r.pending()))
 	}
 
-	// Pre-ask files the request without running anything and without waiting.
-	rc, out = r.call("ask", "", "update", "a1", done)
-	pending := r.pending()
-	if len(pending) != 1 || !strings.Contains(out, pending[0].ID) {
-		t.Fatalf("pre-ask: rc=%d out=%q pending=%+v\n%s", rc, out, pending, r.log())
-	}
-	if _, writes := fx.inspect(); writes != 0 {
-		t.Fatalf("a filed request ran the write: %d", writes)
-	}
-
-	// The human sees the request and denies it with a note while an act is held for the answer;
-	// the held call returns the note to the jail and the write never runs.
+	// The human sees the request and denies it with a note while an act is held for the answer.
+	// The held act files the request itself, and the wait is on that filing: a denial can then
+	// only land on the act's own request, which it reads whether or not the act has reached its
+	// hold yet, so the held call returns the note either way.
+	held := r.callAsync("act", "", "update", "a1", done)
+	filed := r.waitNewPending()
 	view, vrc := r.host("approve", "--json")
-	if vrc != 0 || !strings.Contains(view, pending[0].ID) {
+	if vrc != 0 || !strings.Contains(view, filed.ID) {
 		t.Fatalf("yolo approve --json rc=%d:\n%s", vrc, view)
 	}
-	held := r.callAsync("act", "", "update", "a1", done)
-	r.waitHolding(pending[0].ID)
-	if out, rc := r.host("approve", pending[0].ID, "--deny", "--note", "use the review state instead"); rc != 0 {
+	if out, rc := r.host("approve", filed.ID, "--deny", "--note", "use the review state instead"); rc != 0 {
 		t.Fatalf("deny: rc=%d\n%s", rc, out)
 	}
 	if got := <-held; got.rc == 0 || !strings.Contains(got.out, "use the review state instead") {
@@ -625,6 +604,17 @@ func TestPackBrokerCLIEndToEnd(t *testing.T) {
 	}
 	if _, writes := fx.inspect(); writes != 0 {
 		t.Fatalf("a denied request ran the write: %d", writes)
+	}
+
+	// Pre-ask files the request without running anything and without waiting. It asks for the
+	// other command: the denied one is quiet for ten minutes.
+	rc, out = r.call("ask", "", "update", "a1", reviewed)
+	pending := r.pending()
+	if len(pending) != 1 || !strings.Contains(out, pending[0].ID) {
+		t.Fatalf("pre-ask: rc=%d out=%q pending=%+v\n%s", rc, out, pending, r.log())
+	}
+	if _, writes := fx.inspect(); writes != 0 {
+		t.Fatalf("a filed request ran the write: %d", writes)
 	}
 
 	// Approve once: the held act continues in place, runs exactly one write, and the allowance is spent.
