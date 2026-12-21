@@ -997,15 +997,29 @@ $ awk '/^````sh$/ { p = 1; next } p && /^````$/ { exit } p' docs/research/macos-
 $ sh /tmp/macos-backend-bench.sh
 ```
 
-**Settings,** all environment variables: `BENCH_BACKENDS` (default `container macos-user native`),
+**Settings,** all environment variables: `BENCH_BACKENDS` (default `container macos-user native`; add `podman` to measure the Podman Machine),
 `BENCH_PHASES` (default `launch memory io cpu spawn disk`), `BENCH_RUNS`, `BENCH_ATTACH_RUNS`,
 `BENCH_BUILD_RUNS`, `BENCH_FILES`, `BENCH_LOAD_MB`, `BENCH_SETTLE`, `BENCH_JOBS`, `BENCH_SRC_URL`
 and `BENCH_SRC_REF` (a branch or tag of yolo-jail to clone for M8 and M10; a local checkout path
 works as the URL). Two more override the preflight's refusals, which name them:
 `BENCH_ALLOW_RUNNING=1` (Apple Container jails or `_yolojail` processes already running; it
-leaves those processes out of its waits and readings) and `BENCH_ALLOW_RUNNER=1` (a loaded
-Actions runner). The fixtures stay in the workspace between runs; delete
+leaves those processes out of its waits and readings), `BENCH_ADMIT_RUNNING_PODMAN=1` (a Podman
+Machine already running; the harness then measures it as it is and never stops it) and
+`BENCH_ALLOW_RUNNER=1` (a loaded Actions runner). The fixtures stay in the workspace between runs; delete
 `/Users/Shared/yolo/bench-macos-backends` when done.
+
+**The Podman arm (`podman`).** Podman Machine on applehv, machine `podman-machine-default`, launched
+through `yolo` with `YOLO_SETUP=podman-self` and `CONTAINER_CONNECTION` naming that machine. One VM
+shares every podman jail, so its memory and disk are the machine's totals, never one jail's; the
+report gives its column as a factual comparison with no verdict. Before any launch the preflight
+requires: podman on PATH; the machine present, on applehv, rootless, and sharing `BENCH_WS` (read from
+the machine's config file, since `podman machine inspect` has no share list); a `yolo check
+--no-build` pass for `podman-self`; and no `yolo-workloads` lease, which blocks a return to Podman even
+when the machine is stopped. The harness starts a stopped machine and stops it again only if it started
+it; a machine already running is refused unless `BENCH_ADMIT_RUNNING_PODMAN=1` admits it. Each refusal
+names one command to run. **Not yet run:** only the syntax (`sh -n`) and the JSON readers (state, machine
+config, system df) have been checked on Linux, with fixtures. The start, stop, lease, and share paths have
+not run against stubs or on a Mac.
 
 **How far it has been checked.** MEASURED in a Linux jail on 2026-10-01, and again on 2026-10-02
 after two pre-checks, one reading every Mac command the harness runs against Apple's sources and
@@ -1124,8 +1138,163 @@ sandbox_list() { # sandbox_list [more ps columns]
 sandbox_procs() { sandbox_list | awk 'END { print NR }'; }
 ignore_sandbox() { SANDBOX_IGNORE=$(sandbox_list | awk -v s="$SANDBOX_IGNORE" '{ s = s (s == "" ? "" : " ") $2 } END { print s }'); }
 
+# ---------------------------------------------------------------- podman
+# The podman backend is one Podman Machine (applehv, rootless) that every podman jail shares, so its
+# memory and disk are the machine's, never one jail's. The harness stops only a machine it started.
+# A machine already running when the harness began is refused unless BENCH_ADMIT_RUNNING_PODMAN=1
+# admits it, and then the harness leaves it running. Connection identity is never printed.
+PM_MACHINE=podman-machine-default
+PM_OWNED=
+PM_LEASES=$HOME/.local/share/yolo-jail/locks/yolo-workloads-leases
+pm() { CONTAINER_CONNECTION=$PM_MACHINE podman "$@"; }
+# pm_state [name]: running, stopped, absent, or unknown when podman's machine list did not answer
+# or did not affirm the state
+pm_state() {
+  pm_out=$(podman machine list --format json 2>>"$R/harness.log") || { echo unknown; return 0; }
+  ps_s=$(printf '%s' "$pm_out" | node "$CTL/machine.js" state "${1:-$PM_MACHINE}" 2>>"$R/harness.log")
+  echo "${ps_s:-unknown}"
+}
+# pm_config_file: the machine's config file, which holds its share list (machine inspect has no
+# Mounts field). Empty when neither template answers; each error goes to harness.log.
+pm_config_file() {
+  d=$(podman machine inspect "$PM_MACHINE" --format '{{.ConfigDir.Path}}' 2>>"$R/harness.log") && [ -n "$d" ] &&
+    { echo "$d/$PM_MACHINE.json"; return 0; }
+  p=$(podman machine inspect "$PM_MACHINE" --format '{{.ConfigPath.Path}}' 2>>"$R/harness.log") && [ -n "$p" ] && echo "$p"
+  return 0
+}
+# podman_lease_held: a yolo-workloads lease holds the machine, stopped or not. A listing that fails
+# counts as held: an unknown lease is not a free machine.
+podman_lease_held() {
+  [ -e "$PM_LEASES" ] || return 1
+  lh=$(ls -A "$PM_LEASES" 2>>"$R/harness.log") || return 0
+  [ -n "$lh" ]
+}
+# running_pods: the yolo- containers on the machine, or ? (and status 1) when podman cannot say
+running_pods() {
+  rp=$(pm ps --format '{{.Names}}' 2>>"$R/harness.log") || { echo '?'; return 1; }
+  printf '%s\n' "$rp" | awk '/^yolo-/ { n++ } END { print n + 0 }'
+}
+# podman_stop_owned: stop the machine only if this harness started it, with no lease held and no
+# yolo jail running. Otherwise it is left running, and the report says so.
+podman_stop_owned() {
+  [ -n "$PM_OWNED" ] || return 0
+  PM_OWNED=
+  if podman_lease_held; then
+    unmeasured "podman: a yolo-workloads lease is held, so $PM_MACHINE was left running; release it, then run podman machine stop $PM_MACHINE"
+    return 0
+  fi
+  rp=$(running_pods)
+  if [ "$rp" != 0 ]; then
+    unmeasured "podman: $rp yolo jails are running or unknown on $PM_MACHINE, so it was left running; once they end, run podman machine stop $PM_MACHINE"
+    return 0
+  fi
+  podman machine stop "$PM_MACHINE" >>"$R/harness.log" 2>&1 || true
+  if [ "$(pm_state)" = stopped ]; then
+    echo "podman machine $PM_MACHINE: stopped by this harness after the run" >>"$R/podman-owner.txt"
+  else
+    unmeasured "podman: $PM_MACHINE did not stop, so it was left running; run podman machine stop $PM_MACHINE"
+  fi
+}
+# podman_preflight: every check that must pass before the podman backend can run; each refusal
+# drops the backend with the one command that fixes it. Nothing is started before the lease and the
+# machine's config have passed.
+podman_preflight() {
+  if ! has podman; then drop_backend podman "podman is not on PATH; install it (brew install podman)"; return 0; fi
+  if podman_lease_held; then
+    drop_backend podman "a yolo-workloads lease is held, so $PM_MACHINE cannot go back to Podman; end the yolo-workloads jails, then run yolo check"; return 0
+  fi
+  pst=$(pm_state)
+  case $pst in
+    absent) drop_backend podman "there is no Podman Machine $PM_MACHINE; create it with podman machine init --provider applehv -v <folder> $PM_MACHINE"; return 0 ;;
+    unknown) drop_backend podman "podman machine list did not answer (see $R/harness.log); fix podman first"; return 0 ;;
+    starting) drop_backend podman "$PM_MACHINE is still starting, so it is not started again; wait, then run podman machine list and rerun the benchmark"; return 0 ;;
+  esac
+  cfgf=$(pm_config_file)
+  if [ -z "$cfgf" ] || [ ! -r "$cfgf" ]; then drop_backend podman "the config of $PM_MACHINE cannot be read (see $R/harness.log); run podman machine inspect $PM_MACHINE"; return 0; fi
+  cfgout=$(node "$CTL/machine.js" config "$cfgf" "$BENCH_WS" 2>>"$R/harness.log")
+  vt=$(echo "$cfgout" | awk '$1 == "vmtype" { print $2 }')
+  if [ "$vt" != applehv ]; then drop_backend podman "$PM_MACHINE is not on applehv (${vt:-unknown}); the backend is measured on applehv only; recreate it with podman machine init --provider applehv $PM_MACHINE"; return 0; fi
+  if [ "$(echo "$cfgout" | awk '$1 == "shared" { print $2 }')" != yes ]; then drop_backend podman "BENCH_WS is not under a folder $PM_MACHINE shares with its VM; recreate it with podman machine rm $PM_MACHINE, then podman machine init --provider applehv -v <folder> $PM_MACHINE"; return 0; fi
+  if [ "$pst" = running ]; then
+    if [ -z "${BENCH_ADMIT_RUNNING_PODMAN:-}" ]; then
+      die "Podman Machine $PM_MACHINE is running, so its waits and memory readings would not be this harness's alone; stop it with podman machine stop $PM_MACHINE, or set BENCH_ADMIT_RUNNING_PODMAN=1 to measure it as it is (the harness never stops a machine it did not start)"
+    fi
+    echo "podman machine $PM_MACHINE: running when the harness began, admitted by BENCH_ADMIT_RUNNING_PODMAN; the harness does not stop it" >"$R/podman-owner.txt"
+  else
+    say "podman: starting $PM_MACHINE (the harness stops it again when it ends)"
+    if ! podman machine start "$PM_MACHINE" >>"$R/harness.log" 2>&1; then
+      drop_backend podman "podman machine start $PM_MACHINE failed (see $R/harness.log); run podman machine start $PM_MACHINE by hand"; return 0
+    fi
+    PM_OWNED=1
+    echo "podman machine $PM_MACHINE: started by this harness; stopped when it ends" >"$R/podman-owner.txt"
+  fi
+  rl=$(pm info --format '{{.Host.Security.Rootless}}' 2>>"$R/harness.log")
+  if [ "$rl" != true ]; then
+    podman_stop_owned
+    drop_backend podman "$PM_MACHINE is not rootless (${rl:-unknown}); the backend is measured rootless only; stop it, then run podman machine set --rootful=false $PM_MACHINE"; return 0
+  fi
+  # the share, read and written at the guest path the jails use: the host writes a token, the guest
+  # appends its own, and the host must read both back
+  pr="$BENCH_WS/.yolo-podman-probe-$$"
+  printf 'host-%s\n' "$$" >"$pr"
+  if ! podman machine ssh "$PM_MACHINE" sh -c "grep -q 'host-$$' '$pr' && printf 'guest-%s\n' '$$' >>'$pr'" >>"$R/harness.log" 2>&1 || ! grep -q "guest-$$" "$pr"; then
+    rm -f "$pr"; podman_stop_owned
+    drop_backend podman "$PM_MACHINE does not read and write $BENCH_WS at the same path in its VM (see $R/harness.log); fix the share, then run yolo check"; return 0
+  fi
+  rm -f "$pr"
+  if ! (cd "$BENCH_WS" && YOLO_SETUP=podman-self CONTAINER_CONNECTION=$PM_MACHINE yolo check --no-build >"$R/out/podman-check.txt" 2>&1); then
+    podman_stop_owned
+    drop_backend podman "yolo check --no-build fails for podman-self (see $R/out/podman-check.txt); fix what it names"; return 0
+  fi
+  say "podman: $PM_MACHINE is rootless on applehv, shares $BENCH_WS, and yolo check --no-build passes"
+  podman_stop_owned
+}
+
+# podman_enter: the guard before the harness enters Podman from another backend. A yolo-workloads
+# machine that runs (or cannot be read) or a live lease refuses, and names the command that fixes it.
+podman_enter() {
+  case $(pm_state yolo-workloads) in
+    absent | stopped) ;;
+    running) say "podman: yolo-workloads is running, so $PM_MACHINE cannot be measured alone; run: podman machine stop yolo-workloads, then run again"; return 1 ;;
+    *) say "podman: cannot tell whether yolo-workloads is running (see $R/harness.log); run: podman machine list, then run again"; return 1 ;;
+  esac
+  if podman_lease_held; then say "podman: a yolo-workloads lease is held; end those jails, then run: yolo check"; return 1; fi
+  ps_now=$(pm_state)
+  case $ps_now in
+    running | stopped) ;;
+    *) say "podman: $PM_MACHINE is $ps_now (see $R/harness.log); run: podman machine list, then run again"; return 1 ;;
+  esac
+  if [ "$ps_now" = stopped ]; then
+    say "podman: starting $PM_MACHINE (the harness stops it when it leaves Podman)"
+    if ! podman machine start "$PM_MACHINE" >>"$R/harness.log" 2>&1; then
+      say "podman: podman machine start $PM_MACHINE failed (see $R/harness.log); run: podman machine start $PM_MACHINE"; return 1
+    fi
+    PM_OWNED=1
+    echo "podman machine $PM_MACHINE: started by this harness on each entry; stopped when it leaves Podman" >"$R/podman-owner.txt"
+  fi
+  return 0
+}
+# transition_to <backend>: the one place a backend switch is guarded. Leaving Podman stops the default
+# machine only if the harness started it; entering Podman runs podman_enter. A refused entry sets
+# PODMAN_BLOCKED, and the launches of that pass do not run.
+LAST_B=
+PODMAN_BLOCKED=
+transition_to() {
+  if [ "$LAST_B" = podman ] && [ "$1" != podman ]; then podman_stop_owned; fi
+  PODMAN_BLOCKED=
+  if [ "$1" = podman ] && [ "$LAST_B" != podman ]; then podman_enter || PODMAN_BLOCKED=1; fi
+  if [ -z "$PODMAN_BLOCKED" ] || [ "$1" != podman ]; then LAST_B=$1; fi
+}
+# podman_facts: the shared VM's own settings, for env.txt
+podman_facts() {
+  mem=$(podman machine inspect "$PM_MACHINE" --format '{{.Resources.Memory}}' 2>>"$R/harness.log") || mem=unknown
+  cpus=$(podman machine inspect "$PM_MACHINE" --format '{{.Resources.CPUs}}' 2>>"$R/harness.log") || cpus=unknown
+  echo "shared VM: memory ${mem} MiB, cpus ${cpus} (one VM for every podman jail)"
+}
+
 cleanup() {
   if [ -n "$SUDO_KEEPER" ]; then kill "$SUDO_KEEPER" 2>/dev/null || true; fi
+  podman_stop_owned 2>/dev/null || true
   if [ -n "$BG_PID" ]; then kill "$BG_PID" 2>/dev/null || true; fi
   : >"$CTL/stop-hold" 2>/dev/null || true
   if [ -d "$CTL/mem" ]; then release_mem 2>/dev/null || true; fi
@@ -1168,6 +1337,7 @@ preflight() {
       die "processes already run as _yolojail (listed above); end that macos-user session so the waits and the memory readings are this harness's alone, or set BENCH_ALLOW_RUNNING=1 to leave exactly these out"
     ignore_sandbox
   fi
+  if in_list podman "$BENCH_BACKENDS"; then podman_preflight; fi
   [ -n "$(printf '%s' $BENCH_BACKENDS)" ] || die "no backend is left to measure"
   # A self-hosted Actions runner on this Mac takes Apple Container CI jobs (apple-container.yml),
   # which launch jails and load images in the middle of the run.
@@ -1203,6 +1373,7 @@ record_env() {
     echo "hw.memsize=$memsize hw.ncpu=$ncpu"
     echo "p-cores=$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo -) e-cores=$(sysctl -n hw.perflevel1.physicalcpu 2>/dev/null || echo -)"
     echo "yolo=$(yolo --version 2>&1 | head -1)"
+    if in_list podman "$BENCH_BACKENDS"; then echo "podman=$(podman --version 2>&1 | head -1)"; podman_facts; fi
     if has container; then echo "container=$(container --version 2>&1 | head -1)"; fi
     if has nix; then echo "nix=$(nix --version 2>&1 | head -1)"; fi
     echo "git=$(git --version) node=$(node --version) npm=$(npm --version)"
@@ -1277,6 +1448,7 @@ EOF
   printf 'package main\n\nvar n string\n\nfunc main() {\n\tif len(n) == 0 {\n\t\tprintln("unset")\n\t}\n}\n' >"$FIX/fresh/main.go"
   write_env
   write_timer
+  write_machine
   write_payload
 }
 
@@ -1342,6 +1514,48 @@ child.on("close", (code) => {
   clearInterval(stopper);
   if (!failed) fs.writeFileSync(out, `${ready.toFixed(0)} ${ms().toFixed(0)} ${code === null ? 128 : code}\n`);
 });
+EOF
+}
+
+# The host-side JSON readers for the podman backend: machine.js state|config|df (see the calls).
+write_machine() {
+  cat >"$CTL/machine.js" <<'EOF'
+// machine.js state <name>: stdin is `podman machine list --format json`; prints running, starting,
+//   stopped, absent, or unknown (not a list, or not JSON). starting is Running false with Starting true.
+// machine.js config <file> <ws>: <file> is the machine's config (MachineConfig). Prints "vmtype <VMType>"
+//   and "shared yes|no": whether <ws> lies under a Source in its Mounts. Unreadable prints "vmtype unknown".
+// machine.js df: stdin is `podman system df --format json`; prints "<Type> <KiB>" per row, from RawSize
+//   or Size when a number; the rows with neither print "<Type> -".
+const fs = require("fs");
+const [mode, a, b] = process.argv.slice(2);
+if (mode === "state") {
+  let list;
+  try { list = JSON.parse(fs.readFileSync(0, "utf8")); } catch (e) { list = null; }
+  if (!Array.isArray(list)) { console.log("unknown"); process.exit(0); }
+  const m = list.find((x) => x && x.Name === a);
+  // stopped needs Running === false, as an affirmative reading; a missing field is unknown
+  if (!m) console.log("absent");
+  else if (m.Running === true) console.log("running");
+  else if (m.Running === false && m.Starting === true) console.log("starting");
+  else if (m.Running === false) console.log("stopped");
+  else console.log("unknown");
+} else if (mode === "config") {
+  let cfg = null;
+  try { cfg = JSON.parse(fs.readFileSync(a, "utf8")); } catch (e) { cfg = null; }
+  if (!cfg) { console.log("vmtype unknown"); console.log("shared no"); process.exit(0); }
+  console.log("vmtype " + (typeof cfg.VMType === "string" ? cfg.VMType : "unknown"));
+  const under = (src) => b === src || b.startsWith(src.endsWith("/") ? src : src + "/");
+  const mounts = Array.isArray(cfg.Mounts) ? cfg.Mounts : [];
+  console.log("shared " + (mounts.some((m) => m && typeof m.Source === "string" && under(m.Source)) ? "yes" : "no"));
+} else if (mode === "df") {
+  let rows = null;
+  try { rows = JSON.parse(fs.readFileSync(0, "utf8")); } catch (e) { rows = null; }
+  if (!Array.isArray(rows)) process.exit(1);
+  for (const r of rows) {
+    const v = typeof r.RawSize === "number" ? r.RawSize : r.Size;
+    console.log(String(r.Type || "?") + " " + (typeof v === "number" ? Math.round(v / 1024) : "-"));
+  }
+}
 EOF
 }
 
@@ -1534,6 +1748,18 @@ launch() {
           yolo run --accept-config-changes -- bash -c "$3")
       fi
       ;;
+    podman)
+      # the lease guard runs before every podman launch: a lease blocks a return to Podman even when stopped
+      if [ -n "$PODMAN_BLOCKED" ]; then return 1; fi
+      if podman_lease_held; then say "podman: a yolo-workloads lease is held, so this launch does not run"; return 1; fi
+      if [ -n "${4:-}" ]; then
+        (cd "$BENCH_WS" && YOLO_SETUP=podman-self CONTAINER_CONNECTION=$PM_MACHINE YOLO_TIMING=1 "$NODE" "$CTL/timer.js" "$2" "$MARK" \
+          yolo run --timing --accept-config-changes -- bash -c "$3")
+      else
+        (cd "$BENCH_WS" && YOLO_SETUP=podman-self CONTAINER_CONNECTION=$PM_MACHINE YOLO_TIMING=1 "$NODE" "$CTL/timer.js" "$2" "$MARK" \
+          yolo run --accept-config-changes -- bash -c "$3")
+      fi
+      ;;
     native)
       (cd "$BENCH_WS" && HOME=$NATIVE_HOME PATH=$NATIVE_PATH "$NODE" "$CTL/timer.js" "$2" "$MARK" bash -c "$3")
       ;;
@@ -1558,7 +1784,7 @@ end_bg() {
 # payload_cmd <phase> <backend>: the bash -c string that runs the payload from the workspace
 payload_cmd() {
   case $2 in
-    container) echo "cd /workspace || exit 90; exec bash bench/ctl/payload.sh $1 $2" ;;
+    container | podman) echo "cd /workspace || exit 90; exec bash bench/ctl/payload.sh $1 $2" ;;
     *) echo "cd '$BENCH_WS' || exit 90; exec bash bench/ctl/payload.sh $1 $2" ;;
   esac
 }
@@ -1570,6 +1796,7 @@ wait_quiet() {
     case $1 in
       container) if [ -z "$(running_jails)" ]; then return 0; fi ;;
       macos-user) if [ "$(sandbox_procs)" -eq 0 ]; then return 0; fi ;;
+      podman) if [ "$(running_pods)" = 0 ]; then return 0; fi ;;
       *) return 0 ;;
     esac
     wq_i=$((wq_i + 1))
@@ -1579,6 +1806,7 @@ wait_quiet() {
       case $1 in
         container) running_jails >>"$R/leftovers-$1.txt"; echo >>"$R/leftovers-$1.txt" ;;
         macos-user) sandbox_list etime=,rss=,command= >>"$R/leftovers-$1.txt"; ignore_sandbox ;;
+        podman) running_pods >>"$R/leftovers-$1.txt"; echo >>"$R/leftovers-$1.txt" ;;
       esac
       return 0
     fi
@@ -1618,29 +1846,29 @@ launch_phase() {
     wait_quiet "$1"
     lp_i=$((lp_i + 1))
   done
-  if [ "$1" = container ]; then
+  if [ "$1" = container ] || [ "$1" = podman ]; then
     rm -f "$CTL/stop-hold"
-    launch_bg container "$R/hold-container" "$(payload_cmd hold container)"
+    launch_bg "$1" "$R/hold-$1" "$(payload_cmd hold "$1")"
     lp_i=0
-    until grep -q "$MARK" "$R/hold-container.log" 2>/dev/null; do
+    until grep -q "$MARK" "$R/hold-$1.log" 2>/dev/null; do
       lp_i=$((lp_i + 1))
-      if [ "$lp_i" -gt 600 ] || [ -s "$R/hold-container" ]; then break; fi
+      if [ "$lp_i" -gt 600 ] || [ -s "$R/hold-$1" ]; then break; fi
       sleep 1
     done
-    if grep -q "$MARK" "$R/hold-container.log" 2>/dev/null; then
+    if grep -q "$MARK" "$R/hold-$1.log" 2>/dev/null; then
       lp_i=1
       while [ "$lp_i" -le "$BENCH_ATTACH_RUNS" ]; do
         sleep 2
-        launch container "$R/attach-$lp_i" "$MARK_CMD"
-        record_launch container attach "$lp_i" "$R/attach-$lp_i"
+        launch "$1" "$R/attach-$1-$lp_i" "$MARK_CMD"
+        record_launch "$1" attach "$lp_i" "$R/attach-$1-$lp_i"
         lp_i=$((lp_i + 1))
       done
     else
-      unmeasured "container: the holding session never became ready, so attach is not measured (see $R/hold-container.log)"
+      unmeasured "$1: the holding session never became ready, so attach is not measured (see $R/hold-$1.log)"
     fi
     : >"$CTL/stop-hold"
-    end_bg "$R/hold-container" "container: the holding session"
-    wait_quiet container
+    end_bg "$R/hold-$1" "$1: the holding session"
+    wait_quiet "$1"
   fi
   mkdir -p "$R/perf-$1"
   cp "$BENCH_WS/.yolo/host-perf.log" "$R/perf-$1/" 2>/dev/null || true
@@ -1672,7 +1900,7 @@ sample() {
   [ -n "$mp" ] || mp=-
   rss=- mem=- helpers=-
   case $1 in
-    container)
+    container | podman)
       if [ -n "$VM_PID" ] && kill -0 "$VM_PID" 2>/dev/null; then
         rss=$(ps -o rss= -p "$VM_PID" | awk '{ printf "%d", $1 / 1024 }')
         topout=$(top -l 1 -pid "$VM_PID" -stats mem 2>&1 | tail -1 | tr -d ' ')
@@ -1685,7 +1913,12 @@ sample() {
           *) mem=- ;;
         esac
       fi
-      helpers=$(ps -axo rss=,comm= | awk '/container-(apiserver|runtime-linux|core-images|network-vmnet)/ { s += $1 } END { printf "%d", s / 1024 }')
+      if [ "$1" = container ]; then
+        helpers=$(ps -axo rss=,comm= | awk '/container-(apiserver|runtime-linux|core-images|network-vmnet)/ { s += $1 } END { printf "%d", s / 1024 }')
+      else
+        # the podman machine's helper, shared by every podman jail: the VM's, not one jail's
+        helpers=$(ps -axo rss=,comm= | awk '/gvproxy/ { s += $1 } END { printf "%d", s / 1024 }')
+      fi
       ;;
     macos-user)
       rss=$(sandbox_list | awk '{ s += $3 } END { printf "%d", s / 1024 }')
@@ -1707,6 +1940,55 @@ find_vm_pid() {
   echo "vm_pid=${VM_PID:--}" >>"$R/env.txt"
 }
 
+# find_running_vm: podman's one shared VM was started before the memory session, so it is the one
+# Virtualization process running now. More or fewer than one is not attributed to podman.
+# find_running_vm: the shared VM is the one Virtualization process whose command line names the
+# machine (podman-machine-default) and that was running when the memory session began. Zero or more
+# than one is not attributed to podman, and the footprint is marked unmeasured.
+find_running_vm() {
+  VM_PID=$(ps -axo pid=,command= | awk -v m="$PM_MACHINE" '/Virtualization|vfkit/ && index($0, m) { print $1 }')
+  n=$(printf '%s\n' "$VM_PID" | awk 'NF { n++ } END { print n + 0 }')
+  if [ "$n" -ne 1 ]; then
+    unmeasured "podman: $n processes name $PM_MACHINE as a VM, so the shared VM's own footprint is not recorded (see procs-*.txt)"
+    VM_PID=
+  fi
+  echo "podman_vm_pid=${VM_PID:--}" >>"$R/env.txt"
+}
+
+# bench_jail_suffix: the name suffix this workspace's podman jail carries. yolo names a jail
+# yolo-<basename>-<8 hex of sha256 of the resolved workspace>-<setup>, so the suffix is computed from
+# $BENCH_WS the same way. Empty when the workspace cannot be resolved or hashed.
+bench_jail_suffix() {
+  bj_path=$(cd "$BENCH_WS" 2>/dev/null && pwd -P) || return 0
+  bj_h=$(printf '%s' "$bj_path" | { sha256sum 2>/dev/null || shasum -a 256 2>/dev/null; } | awk '{ print substr($1, 1, 8) }')
+  case $bj_h in *[!0-9a-f]* | '') return 0 ;; ????????) echo "-$bj_h-podman-self" ;; esac
+}
+# podman_after_jail: what the memory session left once its jail was removed, read before any stop.
+# jail_removed is yes only when the full container inventory (exited containers included, ps -a)
+# holds no container with this benchmark jail's name; a jail that exited but still exists is no. An
+# unanswered query or an unidentifiable jail is unknown. vm_present is yes when the machine runs with
+# its one VM process; absent when it is stopped with none. Anything unread is unknown.
+podman_after_jail() {
+  pj_all=$(pm ps -a --format '{{.Names}}' 2>>"$R/harness.log")
+  pj_rc=$?
+  pj_sfx=$(bench_jail_suffix)
+  if [ "$pj_rc" -ne 0 ] || [ -z "$pj_sfx" ]; then pj_removed=unknown; pj_jails=?
+  else
+    pj_jails=$(printf '%s\n' "$pj_all" | awk -v s="$pj_sfx" '
+      substr($0, 1, 5) == "yolo-" && length($0) > length(s) && substr($0, length($0) - length(s) + 1) == s { n++ }
+      END { print n + 0 }')
+    case $pj_jails in 0) pj_removed=yes ;; *) pj_removed=no ;; esac
+  fi
+  pj_state=$(pm_state)
+  pj_n=$(ps -axo pid=,command= | awk -v m="$PM_MACHINE" '/Virtualization|vfkit/ && index($0, m) { n++ } END { print n + 0 }')
+  case $pj_state:$pj_n in
+    running:1) pj_vm=yes ;;
+    stopped:0 | absent:0) pj_vm=absent ;;
+    *) pj_vm=unknown ;;
+  esac
+  echo "after the memory session: jail_removed=$pj_removed jail_containers=$pj_jails machine_state=$pj_state vm_present=$pj_vm vm_processes=$pj_n" >>"$R/podman-after-jail.txt"
+  if [ "$pj_removed" != yes ] || [ "$pj_vm" = unknown ]; then unmeasured "podman: after the memory session jail_removed=$pj_removed and vm_present=$pj_vm (see podman-after-jail.txt); the teardown record is incomplete"; fi
+}
 # wait_state <state> <timeout-s>: wait for the memory session to report a state
 wait_state() {
   ws_i=0
@@ -1735,6 +2017,7 @@ memory_phase() {
   wait_quiet "$B"
   ps -axo pid=,rss=,comm= >"$R/procs-before-$B.txt"
   VM_PID=
+  if [ "$B" = podman ]; then find_running_vm; fi
   sample "$B" before
   say "$B: memory session (idle, then three $LOAD_MB MiB loads, each followed by $BENCH_SETTLE s)"
   launch_bg "$B" "$R/mem-$B" "$(payload_cmd mem "$B")"
@@ -1769,6 +2052,7 @@ memory_phase() {
   wait_quiet "$B"
   sleep 10
   sample "$B" "exited+10s"
+  if [ "$B" = podman ]; then podman_after_jail; fi
 }
 
 # ---------------------------------------------------------------- the rest
@@ -1791,6 +2075,16 @@ disk_phase() {
         add container "Apple Container data root (du)" "$(kib "$HOME/Library/Application Support/com.apple.container")"
         container system df >"$R/container-system-df.txt" 2>&1 ||
           unmeasured "container system df failed; only the du figure is recorded"
+        ;;
+      podman)
+        # one machine, shared by every podman jail: these are the machine's totals, never one jail's
+        add podman "Podman Machine state (du, ~/.local/share/containers/podman/machine; shared VM)" "$(kib "$HOME/.local/share/containers/podman/machine")"
+        if pm system df --format json >"$R/podman-system-df.json" 2>>"$R/harness.log" &&
+          node "$CTL/machine.js" df <"$R/podman-system-df.json" >"$R/podman-df.tsv"; then
+          while read -r dt kb; do add podman "podman $dt, shared VM (podman system df)" "$kb"; done <"$R/podman-df.tsv"
+        else
+          unmeasured "podman system df failed; only the du figure is recorded"
+        fi
         ;;
       macos-user)
         if [ -e "$FLOOR" ] && has nix; then
@@ -1850,7 +2144,7 @@ verdict() { echo "$1 $2" | awk '{
   if ((hi - lo) / lo >= 0.10 && apart) printf "%s faster, x%.2f\n", ($2 < $6) ? "container" : "macos-user", hi / lo
   else print "no difference shown" }'; }
 row() {
-  sc=$(values container "$1" | stats); sm=$(values macos-user "$1" | stats); sn=$(values native "$1" | stats)
+  sc=$(values container "$1" | stats); sm=$(values macos-user "$1" | stats); sn=$(values native "$1" | stats); sp=$(values podman "$1" | stats)
   v=$(verdict "$sc" "$sm")
   if [ "$1" = go_test ]; then
     gc=$(gomode container); gu=$(gomode macos-user)
@@ -1858,7 +2152,7 @@ row() {
       v="not compared: packages ok/FAIL differ ($(echo "$gc" | tr ' ' /) against $(echo "$gu" | tr ' ' /))"
     fi
   fi
-  printf '| `%s` | %s | %s | %s | %s |\n' "$1" "$(fmt "$sc")" "$(fmt "$sm")" "$(fmt "$sn")" "$v"
+  printf '| `%s` | %s | %s | %s | %s | %s |\n' "$1" "$(fmt "$sc")" "$(fmt "$sm")" "$(fmt "$sn")" "$v" "$(fmt "$sp")"
 }
 # held <backend> <after-label> <compared-with>: MiB the backend still holds over a baseline. It
 # compares footprint with footprint when both rows have one, else resident with resident.
@@ -1887,8 +2181,11 @@ report() {
     echo "ok and FAIL counts most of that backend's runs share (listed below), and it compares two"
     echo "backends only when those counts are equal."
     echo
-    echo "| Metric | container | macos-user | native | container against macos-user |"
-    echo "|---|---|---|---|---|"
+    echo "Podman is one shared VM for every podman jail, so its column is a factual comparison with no"
+    echo "verdict: the VM's share of one launch is not measured. Its memory and disk are the machine's total."
+    echo
+    echo "| Metric | container | macos-user | native | container against macos-user | podman (factual, no verdict) |"
+    echo "|---|---|---|---|---|---|"
     for m in fresh_ready fresh_total attach_ready attach_total git_status rg_tree npm_ci go_test \
       node_loop go_build_pinned go_build_all spawn_loop exec_first exec_again; do
       row "$m"
@@ -1935,7 +2232,7 @@ report() {
     echo
     echo "Still held $BENCH_SETTLE s after each load ended, against the idle reading:"
     echo
-    for b in container macos-user; do
+    for b in container macos-user podman; do
       for l in anon-freed tmp-freed cache-read; do
         echo "- $b, $l: $(held "$b" "$l+${BENCH_SETTLE}s" idle)"
       done
@@ -1948,6 +2245,8 @@ report() {
     echo "|---|---|---|"
     awk -F'\t' '{ printf "| %s | %s | %s |\n", $1, $2, $3 }' "$R/disk.tsv" 2>/dev/null || true
     echo
+    if [ -f "$R/podman-owner.txt" ]; then cat "$R/podman-owner.txt"; echo; fi
+    if [ -f "$R/podman-after-jail.txt" ]; then echo "Podman teardown record (M4, read before any stop):"; cat "$R/podman-after-jail.txt"; echo; fi
     echo "## Not measured in this run"
     echo
     if [ -s "$R/unmeasured.txt" ]; then cat "$R/unmeasured.txt"; else echo "- nothing beyond what the doc lists"; fi
@@ -1960,7 +2259,10 @@ preflight
 record_env
 setup_fixtures
 for b in $BENCH_BACKENDS; do
-  if [ "$b" != native ]; then warmup "$b"; fi
+  if [ "$b" != native ]; then
+    transition_to "$b"
+    if [ -n "$PODMAN_BLOCKED" ]; then unmeasured "$b: its warm-up did not run, because the Podman entry was refused (see the message above)"; else warmup "$b"; fi
+  fi
 done
 # The control runs macos-user's own darwin tools, which its warm-up launch has just built.
 if [ -d "$FLOOR/bin" ]; then NATIVE_PATH=$FLOOR/bin:/usr/bin:/bin:/usr/sbin:/sbin; else NATIVE_PATH=$PATH; fi
@@ -1976,6 +2278,7 @@ fi
 for p in launch memory io cpu spawn; do
   in_list "$p" "$BENCH_PHASES" || continue
   for b in $BENCH_BACKENDS; do
+    transition_to "$b"
     case $p in
       launch) launch_phase "$b" ;;
       memory) memory_phase "$b" ;;
@@ -1984,5 +2287,6 @@ for p in launch memory io cpu spawn; do
   done
 done
 if in_list disk "$BENCH_PHASES"; then disk_phase; fi
+podman_stop_owned
 report
 ````
