@@ -23,12 +23,12 @@ Both halves are source-built at the plan's base. The implementation commits are 
 
 | Decision | Source present at this tree | Verification limit |
 | :--- | :--- | :--- |
-| `CH-D1` | `internal/image/copiercache.go` hashes `flake.nix`, `flake.lock`, and the mapped host Nix system; the key helpers cover supported systems and fall through on missing/unsupported inputs. | Source and unit tests exist; a targeted test run is still owed by this hand-off. |
-| `CH-D2` | `copierCachePath`, `cachedImageCopier`, `writeCopierCache`, and `BuildImageCopier` provide the cache record, executable-binary validation, atomic best-effort write, and rebuild-on-miss path. | This confirms source shape, not a fresh passing test run. |
-| `CH-D3` | `ensureCopierOutLink` repairs the durable out-link on a hit, and `BuildImageCopier` calls `rootOutLink` for both hits and successful misses. | Root registration is pinned by injected seams, not by a real Nix GC or real host-root witness. |
-| `CH-D4` | `internal/cli/run/run.go` starts `housekeepingSlots.Go(...)` only after `kp.relay` returns `ready == true` and before `runArmedSession`; `housekeepingslot_test.go` pins the readiness/nonblocking handoff. | This confirms source shape and the Linux test seam, not a real Podman storage-lock benchmark. |
+| `CH-D1` | `internal/image/copiercache.go` hashes `flake.nix`, `flake.lock`, and the mapped host Nix system; the key helpers cover supported systems and fall through on missing/unsupported inputs. | Targeted `ch1` unit run passed at `bac169ad3d65` (Task `ch1`'s `Verify` command, 7 named `./internal/image` tests, `ok`, `0.271s`). |
+| `CH-D2` | `copierCachePath`, `cachedImageCopier`, `writeCopierCache`, and `BuildImageCopier` provide the cache record, executable-binary validation, atomic best-effort write, and rebuild-on-miss path. | Covered by the same `bac169ad3d65` `ch1` targeted unit run (`ok`, `0.271s`); unit-seam evidence only. |
+| `CH-D3` | `ensureCopierOutLink` repairs the durable out-link on a hit, and `BuildImageCopier` calls `rootOutLink` for both hits and successful misses. | Covered by the same `bac169ad3d65` `ch1` targeted unit run (`ok`, `0.271s`); root registration is pinned by injected seams, not by a real Nix GC or real host-root witness. |
+| `CH-D4` | `internal/cli/run/run.go` starts `housekeepingSlots.Go(...)` only after `kp.relay` returns `ready == true` and before `runArmedSession`; `housekeepingslot_test.go` pins the readiness/nonblocking handoff. | Targeted `ch2` unit run passed at `bac169ad3d65` (Task `ch2`'s `Verify` command, 10 named `./internal/cli/run` tests, `ok`, `1.774s`); Linux unit/AST-pin evidence only, not a real Podman storage-lock contention benchmark or native macOS backend witness. |
 
-Commits named by the accepted design and the later tree agree: `07e503a43` owns `CH-D4`, and `0062d681c` owns the `CH-D1`–`CH-D3` source slice. The design's prose and `Built` values that still say `CH-D1`–`CH-D3` are not built are therefore stale metadata on the current tree, not permission to redesign or duplicate the cache.
+Commits named by the accepted design and the later tree agree: `07e503a43` owns `CH-D4`, and `0062d681c` owns the `CH-D1`–`CH-D3` source slice. Fresh targeted unit runs at `bac169ad3d65` using the exact `Verify` commands under Tasks `ch1` and `ch2` below (`ch1`: 7 named `./internal/image` tests `ok` in `0.271s`; `ch2`: 10 named `./internal/cli/run` tests `ok` in `1.774s`; zero failures, no code changes) verified both slices at the unit/AST-pin level without exercising real-host Nix GC, native Podman storage-lock contention, or native macOS backends. The design's prose and `Built` values that still say `CH-D1`–`CH-D3` are not built are therefore stale metadata on the current tree, not permission to redesign or duplicate the cache.
 
 ## Map
 
@@ -103,14 +103,14 @@ Commits named by the accepted design and the later tree agree: `07e503a43` owns 
 ### Task ch3: Graduate the accepted design's build status after fresh evidence
 
 - **After:** ch1, ch2
-- **Seat:** docs
+- **Seat:** design
 - **Waits on questions:** none
-- **Scope:** `docs/design/copier-cache-and-housekeeping-handoff.md` only, plus documentation-local link/status checks. Do not alter the four decisions, implementation code, `flake.nix`, `imageIdentity`, or `CHANGELOG.md`.
-- **Verify:** `git diff --check -- docs/design/copier-cache-and-housekeeping-handoff.md` and re-run any changed documentation links or referenced symbols against the landed paths.
+- **Scope:** `docs/design/copier-cache-and-housekeeping-handoff.md` only, plus documentation-local link/status checks. Assigned to the `design` seat (`.tillr.toml` default `work-then-judge@v1`) because only the designer may edit design documents under `docs/design/`. Do not alter the four decisions, implementation code, `flake.nix`, `imageIdentity`, or `CHANGELOG.md`.
+- **Verify:** `git diff --check -- docs/design/copier-cache-and-housekeeping-handoff.md`, `uvx vantage-check docs/design/copier-cache-and-housekeeping-handoff.md`, and verify any changed documentation links or referenced symbols against the landed paths. Do not re-run Go test suites on the `design` seat; cite the fresh `ch1` and `ch2` targeted unit runs already recorded at `bac169ad3d65` in `## Built-source ledger at this tree` above (`ch1`: 7 named `./internal/image` tests `ok` in `0.271s`; `ch2`: 10 named `./internal/cli/run` tests `ok` in `1.774s`).
 - **Criteria:**
   - **c1:** Frontmatter `next` no longer instructs the reader to implement already-landed CH-D1–CH-D3, and the status paragraph describes both the cache and housekeeping handoff as source-built on the verified tree.
   - **c2:** The CH-D1–CH-D4 Decision Ledger `Built` rows are truthful, and the Section 5 queue hand-off is marked complete or retired rather than re-dispatching the same landed work.
-  - **c3:** The graduation names the fresh targeted verification from `ch1` and `ch2`; it does not claim a real-host Nix-GC or Podman lock-contention witness that the unit tests did not provide.
+  - **c3:** The graduation names the fresh targeted verification from `ch1` and `ch2` (recorded at `bac169ad3d65` in `## Built-source ledger at this tree`); it does not claim a real-host Nix-GC or Podman lock-contention witness that the unit tests did not provide.
   - **c4:** The design remains `status: accepted`, and CH-D1–CH-D4 behavior, non-goals, rejected alternatives, and the existing source references remain unchanged except for verified status facts.
 
 ## Completion proof
