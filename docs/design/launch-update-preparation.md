@@ -34,10 +34,10 @@ It includes the settled [machine-level CLI/MCP capture architecture](../referenc
 - **P1 — Pack authority:** selected pack declarations define programs, sources, recipes, platforms and ownership. No tool-name switch or agent registry.
 - **P2 — Admission before delivery:** checks and candidate builds do not constitute a usable generation. Existing guarded admission, completion receipts and compare-and-swap remain authoritative.
 - **P3 — Preparation is not rendering:** timers may update build/capture stores and outcome records, never host agent settings, host floor links, workspace homes or running-jail copies.
-- **P4 — Policy survives speed:** user-scope `agent_updates` controls automatic timing. Absent/true/`launch` retains foreground behavior; `next-launch` enables ongoing preparation; false freezes an established revision automatically. Explicit human update overrides that automatic freeze and stamps/backoff, not explicit source constraints. With no good artifact or recorded initial identity, preserve today's initial cold resolution and mandatory readiness; do not invent held bytes. Plain fork standing branch pins move only through authorized manual resolution, never on a timer.
+- **P4 — Policy survives speed (updated 2026-12-21 owner ruling):** user-scope `agent_updates` is strictly boolean (`true` / `false`, globally or per-pack map keyed by pack name with `"*"` default; absent defaults to `true`). `true` retains synchronous probe/build at launch (with Ctrl-C skip-wait, shared-demand deduplication, and optional background pre-warming); `false` freezes an established revision automatically. String modes (`"launch"`, `"next-launch"`) are retired and rejected as plain invalid configuration values with no legacy migration or deprecation mention. Explicit human update overrides that automatic freeze and stamps/backoff, not explicit source constraints. With no good artifact or recorded initial identity, preserve today's initial cold resolution and mandatory readiness; do not invent held bytes. Plain fork standing branch pins move only through authorized manual resolution, never on a timer.
 - **P5 — Failure evidence survives:** known applicable patch failures refuse affected launches under [PF-D81](../reference/patched-forks.md#PF-D81), even with a serving build. Background completion, notice consumption and busy skips cannot clear that evidence.
 
-A normal `next-launch` launch reads a valid admitted build without network/check/build waits,
+A normal launch with optional background pre-warming enabled reads a valid admitted build without network/check/build waits,
 except cold establishment where neither usable build nor authorized fallback exists.
 A changed recipe/series/platform is not a valid serving build. The existing explicit
 [PF-D82](../reference/patched-forks.md#PF-D82) historical cached-good route stays separate: validate the prior receipt and runtime,
@@ -50,7 +50,7 @@ the next applicable launch must enforce it.
 | Outcome | Current source / remaining contract |
 | :--- | :--- |
 | Built extension trees, patched or empty-series | Keyed pool, copy and Podman launch-triggered detached advance exist. Add ongoing scheduling and shared visibility. |
-| Patched fork programs | Advance/admission exists; extend timing to `next-launch`, retaining fatal patch semantics and explicit historical recovery. |
+| Patched fork programs | Advance/admission exists; keep synchronous launch #1 probe/build + optional background pre-warming, retaining fatal patch semantics and explicit historical recovery. |
 | Plain source forks | Timer may build a missing artifact at its recorded standing pin, never move that pin. Manual update reuses authorized manual pin resolution; explicit tag/commit constraints still apply. Unchanged admitted inputs reuse their artifact. |
 | Captured ordinary programs | Reuse host capture/floor machinery for immutable machine-level artifacts under [OQ-PD23](../reference/program-delivery/rulings.md#decision-ledger); supported warm-update producer and consumers are connected in the candidate, with final real-runtime acceptance outstanding. |
 | Declared programs not capturable on a platform | Keep their supported installer/readiness route; say unsupported preparation explicitly. No timer executes an unsealed host installer. |
@@ -87,7 +87,7 @@ No OS login service, root daemon or hidden package installation is introduced.
    refused merely because detachment is unauthorized. These keys have no cross-process shared ownership
    or producer-exit survival. Cancellation refuses freshness even when an old good build exists; a
    detached worker never executes their staged or workspace manifests.
-3. User-selected `next-launch` packs seed the set; a launch can add an authorized key/platform actually needed by that launch.
+3. User-selected packs with `agent_updates = true` (default) seed the optional pre-warming set; a launch can add an authorized key/platform actually needed by that launch.
    Duplicate keys coalesce. No recursive scan of workspaces, all shipped packs or unselected programs.
 4. Reread user policy before each dispatch and before admission. Removed/off selections cancel automatic
    work without moving its pointer after revocation. A manual request may override automatic off, but

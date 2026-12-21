@@ -121,12 +121,11 @@ Because `~/.yolo/bin/launch` precedes `/bin`, anti-shadowing is enforced at gene
 not freeze or redirect updates. A pack cannot opt itself out.
 
 Allowed values (global or per-pack map keyed by **pack name**, with `"*"` as the default key; a
-specific pack key beats `"*"`, and absent defaults to `true` / `"launch"`):
+specific pack key beats `"*"`, and absent defaults to `true`):
 
 | Value | Meaning |
 | :--- | :--- |
-| `true` or `"launch"` (default) | Program updates and pre-launch refreshes run at launch |
-| `"next-launch"` | Program's own update still runs at launch; its hourly pre-launch refresh (`refresh` contribution, e.g. `pi update --extensions`) runs detached in the background for the next launch ([`OQ-PD30`](rulings.md#OQ-PD30), [`OQ-PD31`](rulings.md#OQ-PD31)). A `due_on_change` refresh still runs at launch. At `yolo host`, `"next-launch"` behaves as `true` |
+| `true` (default) | Program updates and pre-launch refreshes run at launch (with Ctrl-C skip-wait, shared-demand deduplication, and optional background pre-warming) |
 | `false` | Updates and stale refreshes are held; cold installs of absent programs/servers still run |
 
 ---
@@ -151,12 +150,6 @@ Every **update act** — a pack's update verb or its pre-launch refresh — runs
 - **Lock cleanup:** `SIGTERM` or `SIGHUP` releases the install-prefix or refresh lock before ending
   the launcher with the signal. Lock release runs with `SIGINT` ignored so double `Ctrl-C` cannot
   strand a held lock.
-- **Background refresh (`"next-launch"`):** the launcher re-enters itself via
-  `yolo internal no-terminal --detach --log=FILE`, logging to
-  `~/.local/state/yolo/refresh/<bin>.log` (rotated past 1 MiB). It prints one disclosure line before
-  `exec`, records failures (and provisional "did not finish" notices for killed jobs) so the next
-  launch prints them once, and respects the same lock, stamp, and bound
-  ([`OQ-PD31`](rulings.md#OQ-PD31)).
 
 An npm package without a verb updates via `npm install -g` (and an installer without a verb re-runs
 its installer); neither has the 60 s `no-terminal` time bound, and `Ctrl-C` during either still runs
