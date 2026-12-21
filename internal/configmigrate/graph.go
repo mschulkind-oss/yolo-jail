@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -189,7 +190,7 @@ func Discover(req Request) (*Graph, error) {
 	seen := map[string]*File{}
 	if req.UserConfigDir != "" {
 		top, err := g.topLevel(req.UserConfigDir, paths.UserConfigTOMLName,
-			[]string{paths.UserConfigLegacyJSONCName, paths.UserConfigLegacyJSONName}, ScopeUser)
+			[]string{paths.UserConfigLegacyJSONCName, paths.UserConfigLegacyJSONName}, ScopeUser, seen)
 		if err != nil {
 			return nil, err
 		}
@@ -229,7 +230,7 @@ func Discover(req Request) (*Graph, error) {
 			// a jail the host's file cannot be written, and the proof names the host's
 			// `yolo allow` line instead.
 			top, err := g.topLevel(req.baseUserDir(), paths.UserConfigTOMLName,
-				[]string{paths.UserConfigLegacyJSONCName, paths.UserConfigLegacyJSONName}, ScopeUser)
+				[]string{paths.UserConfigLegacyJSONCName, paths.UserConfigLegacyJSONName}, ScopeUser, seen)
 			if err != nil {
 				return nil, err
 			}
@@ -254,14 +255,18 @@ func Discover(req Request) (*Graph, error) {
 			{paths.WorkspaceConfigTOMLName, paths.WorkspaceConfigLegacyJSONCName, paths.WorkspaceConfigLegacyJSONName},
 			{paths.WorkspaceLocalConfigTOMLName, paths.WorkspaceLocalConfigLegacyJSONCName, paths.WorkspaceLocalConfigLegacyJSONName},
 		} {
-			top, err := g.topLevel(req.Workspace, names[0], names[1:], ScopeProject)
+			top, err := g.topLevel(req.Workspace, names[0], names[1:], ScopeProject, seen)
 			if err != nil {
 				return nil, err
 			}
 			if top == nil {
 				continue
 			}
-			g.project = append(g.project, top)
+			if !slices.Contains(g.project, top) {
+				g.project = append(g.project, top)
+			}
+		}
+		for _, top := range g.project {
 			if err := g.walk(top, seen); err != nil {
 				return nil, err
 			}
@@ -424,7 +429,7 @@ func (g *Graph) markRespelled() {
 }
 
 // topLevel finds the one top-level file among a TOML name and its old names, refusing two.
-func (g *Graph) topLevel(dir, tomlName string, oldNames []string, scope Scope) (*File, error) {
+func (g *Graph) topLevel(dir, tomlName string, oldNames []string, scope Scope, seen map[string]*File) (*File, error) {
 	var found []string
 	for _, name := range append([]string{tomlName}, oldNames...) {
 		p := filepath.Join(dir, name)
@@ -448,11 +453,30 @@ func (g *Graph) topLevel(dir, tomlName string, oldNames []string, scope Scope) (
 		}
 		return nil, config.SiblingCollisionError(paths)
 	}
-	f, err := g.read(filepath.Join(dir, found[0]), "", scope)
+	logical := filepath.Join(dir, found[0])
+	physical, err := filepath.EvalSymlinks(logical)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", logical, err)
+	}
+	physical, err = filepath.Abs(physical)
+	if err != nil {
+		return nil, err
+	}
+	if prior, ok := seen[physical]; ok {
+		if prior.Scope != scope {
+			return nil, fmt.Errorf("%s is included by both the user and the project config; a migration converts it once for one of them. Give each its own copy, then run `yolo config migrate` again", logical)
+		}
+		prior.Logical = logical
+		prior.Via = ""
+		prior.topName = found[0]
+		return prior, nil
+	}
+	f, err := g.read(logical, "", scope)
 	if err != nil {
 		return nil, err
 	}
 	f.topName = found[0]
+	seen[f.Physical] = f
 	return f, nil
 }
 
@@ -574,11 +598,27 @@ func (g *Graph) fragments(dir string, seen map[string]*File) error {
 		if info, err := os.Stat(logical); err != nil || !info.Mode().IsRegular() {
 			continue
 		}
+		physical, err := filepath.EvalSymlinks(logical)
+		if err != nil {
+			return fmt.Errorf("resolve %s: %w", logical, err)
+		}
+		physical, err = filepath.Abs(physical)
+		if err != nil {
+			return err
+		}
+		if prior, ok := seen[physical]; ok {
+			if prior.Scope != ScopeUser {
+				return fmt.Errorf("%s is included by both the user and the project config; a migration converts it once for one of them. Give each its own copy, then run `yolo config migrate` again", logical)
+			}
+			prior.fragment = true
+			continue
+		}
 		f, err := g.read(logical, "", ScopeUser)
 		if err != nil {
 			return err
 		}
 		f.fragment = true
+		seen[f.Physical] = f
 		if err := g.walk(f, seen); err != nil {
 			return err
 		}
