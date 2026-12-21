@@ -229,7 +229,7 @@ the retired backend.
 
 ## Open questions
 
-1. 💬 **OQ-ORB1: Should OrbStack setup create a yolo-owned machine or configure a user-selected one?**
+1. 💬 <a id="OQ-ORB1"></a>**OQ-ORB1: Should OrbStack setup create a yolo-owned machine or configure a user-selected one?**
 
    Sam has OrbStack and Homebrew `podman` on a Mac and runs `yolo check` to launch a jail on
    OrbStack. Today `yolo check` only probes `podman machine info` and advises `podman machine init`,
