@@ -125,6 +125,7 @@ func TestAMoveNeverReapsABuildAnotherAdvanceHasNotSettled(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	standInCPUs(t, 8) // two builds at once, whatever the runner's CPU count
 	fx, _, _, _, _, _ := firstAdvance(t)
 	fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)
@@ -205,6 +206,7 @@ func TestABuildThatLosesTheSwapIsReapedAndHandsTheWinner(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	standInCPUs(t, 8) // two builds at once, whatever the runner's CPU count
 	fx, _, _, _, _, _ := firstAdvance(t)
 	v13 := fx.commit(t, "v1.3.0", map[int]string{14: "fourteen", 20: "twenty"})
 	fx.later(2 * time.Hour)

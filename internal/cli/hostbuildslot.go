@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	goruntime "runtime"
 	"sync"
 	"time"
 
@@ -31,8 +30,7 @@ var errHostBuildSlotCancelled = errors.New("the wait for a host build slot was c
 
 // Seams: tests replace them.
 var (
-	hostBuildSlotDir  = func() string { return filepath.Join(paths.GlobalStorage(), "locks") }
-	hostBuildSlotCPUs = goruntime.NumCPU
+	hostBuildSlotDir = func() string { return filepath.Join(paths.GlobalStorage(), "locks") }
 	// hostBuildSlotRetry is the channel that wakes a waiting caller to try every slot again; the
 	// kernel offers no wait on "any of K locks".
 	hostBuildSlotRetry = func() <-chan time.Time { return time.After(250 * time.Millisecond) }
@@ -43,7 +41,9 @@ var (
 // slot frees or cancel closes (errHostBuildSlotCancelled). A lock-directory or lock failure other
 // than "held" returns that error with no release: the caller runs without a slot.
 func acquireHostBuildSlot(rt string, cancel <-chan struct{}, onWait func(k int)) (release func(), err error) {
-	k := run.SlotBuildJailsOn(rt, hostBuildSlotCPUs())
+	// K is the same bound the build pools run at (poolCPUs), so a test that stands a machine in for
+	// the pools stands it in for the slot too; on a runner of fewer CPUs K would be 1 beneath them.
+	k := run.SlotBuildJailsOn(rt, poolCPUs())
 	dir := hostBuildSlotDir()
 	waited := false
 	for {

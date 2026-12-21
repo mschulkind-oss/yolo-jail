@@ -18,11 +18,11 @@ import (
 func hostSlotSeams(t *testing.T, dir string, cpus int) chan time.Time {
 	t.Helper()
 	retry := make(chan time.Time)
-	oldDir, oldCPUs, oldRetry := hostBuildSlotDir, hostBuildSlotCPUs, hostBuildSlotRetry
+	oldDir, oldRetry := hostBuildSlotDir, hostBuildSlotRetry
 	hostBuildSlotDir = func() string { return dir }
-	hostBuildSlotCPUs = func() int { return cpus }
 	hostBuildSlotRetry = func() <-chan time.Time { return retry }
-	t.Cleanup(func() { hostBuildSlotDir, hostBuildSlotCPUs, hostBuildSlotRetry = oldDir, oldCPUs, oldRetry })
+	t.Cleanup(func() { hostBuildSlotDir, hostBuildSlotRetry = oldDir, oldRetry })
+	standInCPUs(t, cpus)
 	return retry
 }
 
