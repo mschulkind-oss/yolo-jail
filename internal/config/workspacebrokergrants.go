@@ -152,7 +152,7 @@ func workspaceBrokerGrants(cfg *jsonx.OrderedMap, workspace string, declarations
 		}
 		// A named table's requests for this source land on its own repository (GW-D76), never on
 		// the unqualified lines' targets; the reason is said where it cannot be placed.
-		if repos, ok := asMap(readableValue(cfg, "repos")); ok && policy.RemoteHost != brokerscope.AnyRemoteHost {
+		if repos, ok := asMap(readableValue(cfg, "repos")); ok {
 			for _, name := range repos.Keys() {
 				namedTable, ok := asMap(readableValue(repos, name))
 				if !ok {
@@ -161,6 +161,34 @@ func workspaceBrokerGrants(cfg *jsonx.OrderedMap, workspace string, declarations
 				// A repo-only table declares its repository and asks nothing under it.
 				namedRequests, ok := asMap(readableValue(namedTable, "requests"))
 				if !ok {
+					continue
+				}
+				if policy.RemoteHost == brokerscope.AnyRemoteHost {
+					var directCaps []string
+					for _, capability := range namedRequests.Keys() {
+						val := readableValue(namedRequests, capability)
+						if _, isTable := asMap(val); isTable {
+							continue
+						}
+						if capability == d.ReadCapability || inList(d.PendingCapabilities, capability) || legacyKind(policy, capability) == "" {
+							continue
+						}
+						directCaps = append(directCaps, capability)
+					}
+					if len(directCaps) == 0 {
+						continue
+					}
+					target, err := namedRequestTarget(workspace, policy, namedRepoOf(name, namedTable))
+					if err != nil {
+						got.Unplaced = appendReadableDifference(got.Unplaced, source+" repos."+name+": "+err.Error())
+						continue
+					}
+					for _, capability := range directCaps {
+						kind := legacyKind(policy, capability)
+						for _, placed := range readableRequestGrants(kind, readableValue(namedRequests, capability), []ReadableRepository{target}) {
+							add(placed.Grant)
+						}
+					}
 					continue
 				}
 				asked, ok := asMap(readableValue(namedRequests, source))

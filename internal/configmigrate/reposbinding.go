@@ -156,7 +156,7 @@ func (in legacyRepos) add(source, kind string, value any, file string) {
 // false for any other path or pair, which keep the refusal they had. The copied unqualified line
 // and an explicit grant on the same repository are both the old reader's union (GW-D80).
 func unionNamedRequest(path []string, prior, value any) (any, bool) {
-	if len(path) != 5 || path[0] != "repos" || path[2] != "requests" {
+	if (len(path) != 4 && len(path) != 5) || path[0] != "repos" || path[2] != "requests" {
 		return nil, false
 	}
 	switch p := prior.(type) {
@@ -410,23 +410,27 @@ func retainedNamedWrites(values *jsonx.OrderedMap, from map[string][]string, in 
 				}
 			}
 		}
+		formatLine := func(key string, v any) string {
+			line := key + " = " + jsonx.MustDumpsCompact(v)
+			all := notes
+			if made := from[key]; len(made) > 0 {
+				all = append(append([]string(nil), notes...), "from "+strings.Join(made, " and "))
+			}
+			if len(all) > 0 {
+				line += " (" + strings.Join(all, "; ") + ")"
+			}
+			return line
+		}
 		for _, source := range requests.Keys() {
 			asked, ok := mapAt(requests, source)
 			if !ok {
+				v, _ := requests.Get(source)
+				out = append(out, formatLine("repos."+name+".requests."+source, v))
 				continue
 			}
 			for _, kind := range asked.Keys() {
 				v, _ := asked.Get(kind)
-				key := "repos." + name + ".requests." + source + "." + kind
-				line := key + " = " + jsonx.MustDumpsCompact(v)
-				all := notes
-				if made := from[key]; len(made) > 0 {
-					all = append(append([]string(nil), notes...), "from "+strings.Join(made, " and "))
-				}
-				if len(all) > 0 {
-					line += " (" + strings.Join(all, "; ") + ")"
-				}
-				out = append(out, line)
+				out = append(out, formatLine("repos."+name+".requests."+source+"."+kind, v))
 			}
 		}
 	}

@@ -83,16 +83,17 @@ func target(t *testing.T, p *MigrationPlan, old string) Target {
 	return Target{}
 }
 
-// A legacy branch grant scoped to one of two remotes has no request spelling: a request names
-// refs on every remote. The plan shows the exact difference and nothing is written.
+// A legacy branch grant on a repository that is not a remote of the workspace has no request
+// spelling: a request names refs on the workspace's remotes. The plan shows the exact difference
+// and nothing is written.
 func TestPlanRefusesOnInequality(t *testing.T) {
 	env(t)
 	ws := realDir(t)
-	gitRemotes(t, ws, "https://github.com/acme/one.git", "git@github.com:acme/two.git")
+	gitRemotes(t, ws, "https://github.com/acme/one.git")
 	old := `{
   "packages": ["just"],
   "brokered": {"git": {"grants": [
-    {"kind": "branch", "repo": "github.com/acme/one", "branch": "main"}
+    {"kind": "branch", "repo": "github.com/acme/other", "branch": "main"}
   ]}}
 }
 `
@@ -112,7 +113,7 @@ func TestPlanRefusesOnInequality(t *testing.T) {
 	found := false
 	for _, d := range p.Differences {
 		if d.Layer == "project config" && d.Path == "brokered" && d.After == "(absent)" &&
-			strings.Contains(d.Before, `"repo": "github.com/acme/one"`) {
+			strings.Contains(d.Before, `"repo": "github.com/acme/other"`) {
 			found = true
 		}
 	}
@@ -120,7 +121,7 @@ func TestPlanRefusesOnInequality(t *testing.T) {
 		t.Fatalf("differences do not name the scoped grant exactly: %+v", p.Differences)
 	}
 	msg := err.Error()
-	for _, want := range []string{"github.com/acme/one", "every remote of this workspace", "wrote nothing", "yolo config migrate"} {
+	for _, want := range []string{"github.com/acme/other", "every remote of this workspace", "wrote nothing", "yolo config migrate"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("refusal lacks %q:\n%s", want, msg)
 		}
@@ -135,9 +136,9 @@ func TestPlanRefusesOnInequality(t *testing.T) {
 		t.Fatal("the old file changed")
 	}
 
-	// Control: with the workspace's one remote, the same grant is the request and the plan is equal.
+	// Control: with the workspace's one remote matching the grant, the same grant is the request and the plan is equal.
 	ws2 := realDir(t)
-	gitRemotes(t, ws2, "https://github.com/acme/one.git")
+	gitRemotes(t, ws2, "https://github.com/acme/other.git")
 	write(t, filepath.Join(ws2, "yolo-jail.jsonc"), old)
 	p2 := plan(t, Request{Workspace: ws2})
 	if !p2.Equal {

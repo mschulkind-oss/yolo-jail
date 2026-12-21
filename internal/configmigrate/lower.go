@@ -768,13 +768,54 @@ func grantRequest(entry any, declaration config.ReadableBrokerDeclaration, ctx l
 		return "a " + strconv.Quote(kindText) + " grant with keys other than " + keys + " has no request spelling. " + noSpellingYet
 	}
 	if declaration.Brokered.RemoteHost == brokerscope.AnyRemoteHost {
-		if !soleRemote(ctx.remotes, repoText) {
-			return grantScopeReason(ctx.remotes, repoText)
+		if soleRemote(ctx.remotes, repoText) {
+			sink.add(dotted([]string{"requests", declaration.Brokered.Source, capability}), refText)
+			return ""
 		}
-		sink.add(dotted([]string{"requests", declaration.Brokered.Source, capability}), refText)
-		return ""
+		if declaration.Brokered.Source == "git" {
+			return namedGitGrant(repoText, capability, refText, ctx, sink)
+		}
+		return grantScopeReason(ctx.remotes, repoText)
 	}
 	return namedHostGrant(repoText, declaration.Brokered.Source, capability, refText, ctx, sink)
+}
+
+// namedGitGrant converts a git grant targeting a specific host/owner/repo in a multi-remote
+// (or non-sole-remote) workspace into direct `[repos.<name>.requests]` lines (GW-D76, GW-D77).
+func namedGitGrant(repo, capability, ref string, ctx loweringContext, sink grantSink) string {
+	if repo == brokerscope.AnyRepo {
+		return grantScopeReason(ctx.remotes, repo)
+	}
+	if strings.Contains(repo, "*") || strings.Count(repo, "/") != 2 {
+		return notPlainRepoReason(repo, "git", legacyJSONCList)
+	}
+	if ctx.repos == nil {
+		return "the workspace's repositories are not known here. " + noSpellingYet
+	}
+	var matched *namedRemote
+	for i := range ctx.repos.remotes {
+		if strings.EqualFold(ctx.repos.remotes[i].repo, repo) {
+			matched = &ctx.repos.remotes[i]
+			break
+		}
+	}
+	if matched == nil {
+		return grantScopeReason(ctx.remotes, repo)
+	}
+	if matched.name != "all" && !nameUnsafe.MatchString(matched.name) {
+		if owner, taken := ctx.repos.taken[matched.name]; !taken || strings.EqualFold(owner, repo) {
+			ctx.repos.taken[matched.name] = repo
+			sink.add(dotted([]string{"repos", matched.name, "requests", capability}), ref)
+			return ""
+		}
+	}
+	name, ok := ctx.repos.claimRepoName(repo)
+	if !ok {
+		return fmt.Sprintf("the name %s is taken by another repository in this workspace; run `yolo request repos <alias> %s`, then `yolo config migrate` again", name, repo)
+	}
+	sink.declare(name, repo)
+	sink.add(dotted([]string{"repos", name, "requests", capability}), ref)
+	return ""
 }
 
 // namedHostGrant converts a grant on a named host (GW-D79, GW-D80): a grant on the origin
