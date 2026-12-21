@@ -120,7 +120,10 @@ func TestAssembleRunCmdStagesTheLaunchInvocationAsAMountNotAnEnvVar(t *testing.T
 			o, _ := pastaHostOptions(t, "/ws", home, false)
 			o.Getenv = func(string) string { return "" }
 			o.Invocation = []string{"--with-credentials", "zai", "--", "bash", "-lc", "echo ${ZAI_API_KEY-}"}
-			wsState := t.TempDir()
+			wsState, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatalf("resolve temp dir: %v", err)
+			}
 			argv := o.assembleRunCmd(relocationInput(t, rt, wsState, nil))
 
 			if _, ok := envValue(argv, paths.LaunchInvocationEnv); ok {
