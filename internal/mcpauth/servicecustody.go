@@ -216,6 +216,34 @@ func (s *ServiceCustodyStore) Read() (ServiceCustodyFile, error) {
 	return snapshot, err
 }
 
+// Delete removes the record for service under records.lock and atomically persists the
+// remaining records at 0600. It reports whether a record was removed; (false, nil) means
+// no record existed (GS-D3). Sibling records and client_secret_file / config are untouched.
+func (s *ServiceCustodyStore) Delete(service string) (bool, error) {
+	if !ServiceNamePattern.MatchString(service) {
+		return false, fmt.Errorf("mcp-auth: invalid service name %q", service)
+	}
+	removed := false
+	err := s.WithLock(func(file *ServiceCustodyFile) error {
+		kept := file.Records[:0:0]
+		for _, r := range file.Records {
+			if r.Service == service {
+				removed = true
+				continue
+			}
+			kept = append(kept, r)
+		}
+		if removed {
+			file.Records = kept
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return removed, nil
+}
+
 // LockRefresh acquires the per-service refresh lock so concurrent consumers coalesce to a
 // single token refresh per window (GS-D3).
 func (s *ServiceCustodyStore) LockRefresh(service string) (func() error, error) {
@@ -340,18 +368,8 @@ func writeServiceCustody(root *os.Root, filename string, file ServiceCustodyFile
 		return err
 	}
 	data = append(data, '\n')
-	f, err := paths.OpenRegularFileBeneath(root, filename)
-	if err == nil {
-		if err := f.Chmod(0o600); err != nil {
-			f.Close()
-			return err
-		}
-		f.Close()
-	}
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return paths.WriteRegularFileBeneath(root, filename, data, 0o600)
+	// GS-D3: write-and-rename, so a reader or crash never sees a torn records.json.
+	return renameInto(root, filename, data)
 }
 
 // ServiceBroker manages host-only token refresh for [auth_services.<name>] registrations

@@ -65,7 +65,7 @@ var commandHelp = []struct{ name, blurb string }{
 	{"claude-auth", "Claude subscription: 'token' and 'usage' for host daemons; 'status', 'inspect', 'refresh', 'logout'"},
 	// The GitHub Copilot twin (CWB-D3): manages the host broker's credentials.json.
 	{"copilot-auth", "Copilot subscription: 'token' for granted host daemons; 'login', 'import', 'status', 'logout'"},
-	{"auth", "Manage host-only OAuth sign-ins for user-scope [auth_services.<name>]: 'login', 'status'"},
+	{"auth", "Manage host-only OAuth sign-ins for user-scope [auth_services.<name>]: 'login', 'status', 'logout'"},
 	{"loopholes", "List the host features wired into jails, and check that each one works"},
 	// Beside the login verbs: it hands an agent the one MCP sign-in every jail shares.
 	{"mcp-auth", "Print an MCP server's Authorization header from the one shared sign-in: 'header <server>'"},

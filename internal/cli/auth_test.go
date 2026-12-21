@@ -11,16 +11,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 )
 
 func TestAuthDispatchAndHelp(t *testing.T) {
 	rc, _, stderr := captureDispatchRC(t, []string{"auth"})
-	if rc != 2 || !strings.Contains(stderr, "Usage: yolo auth <login|status>") {
+	if rc != 2 || !strings.Contains(stderr, "Usage: yolo auth <login|status|logout>") {
 		t.Fatalf("`yolo auth` rc=%d stderr=%q", rc, stderr)
 	}
 
 	rc, stdout, stderr := captureDispatchRC(t, []string{"auth", "--help"})
-	if rc != 0 || !strings.Contains(stdout, "Usage: yolo auth <login|status>") {
+	if rc != 0 || !strings.Contains(stdout, "Usage: yolo auth <login|status|logout>") {
 		t.Fatalf("`yolo auth --help` rc=%d stdout=%q stderr=%q", rc, stdout, stderr)
 	}
 
@@ -176,5 +178,87 @@ scopes = ["read"]
 	}
 	if strings.Contains(string(recBytes), "cli-secret-never-leaks") {
 		t.Fatal("records.json must never store client_secret")
+	}
+}
+
+func TestAuthLogoutRefusesInJailAndValidatesName(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	rc := authMain([]string{"logout", "example"}, true, &stdout, &stderr, defaultAuthDeps())
+	if rc != 2 || !strings.Contains(stderr.String(), "run it on the host") {
+		t.Fatalf("in-jail logout rc=%d stderr=%q", rc, stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	rc = authMain([]string{"logout", "../bad"}, false, &stdout, &stderr, defaultAuthDeps())
+	if rc != 2 || !strings.Contains(stderr.String(), "invalid service name") {
+		t.Fatalf("invalid logout name rc=%d stderr=%q", rc, stderr.String())
+	}
+}
+
+func TestAuthLogoutRemovesRecordIdempotently(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	userToml := "[auth_services.example-svc]\ntype = \"oauth2\"\nclient_id = \"example-client\"\n" +
+		"[auth_services.other-svc]\ntype = \"oauth2\"\nclient_id = \"other-client\"\n"
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(userToml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	custodyDir := filepath.Join(home, ".local", "share", "yolo-jail", "service-auth")
+	deps := authDeps{custodyDir: custodyDir, now: time.Now}
+
+	store, err := mcpauth.NewServiceCustodyStore(custodyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tok = "logout-refresh-never-printed"
+	if err := store.WithLock(func(file *mcpauth.ServiceCustodyFile) error {
+		file.Version = 1
+		file.Records = []mcpauth.ServiceRecord{
+			{Service: "example-svc", Generation: 1, State: "live", RefreshToken: tok, ExpiresAtMS: time.Now().Add(time.Hour).UnixMilli()},
+			{Service: "other-svc", Generation: 1, State: "live", RefreshToken: "other-refresh", ExpiresAtMS: time.Now().Add(time.Hour).UnixMilli()},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	rc := authMain([]string{"logout", "example-svc"}, false, &stdout, &stderr, deps)
+	if rc != 0 || strings.Contains(stdout.String()+stderr.String(), tok) {
+		t.Fatalf("logout rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	rc = authMain([]string{"status", "example-svc"}, false, &stdout, &stderr, deps)
+	if rc != 0 || !strings.Contains(stdout.String(), "example-svc (public, client=example-client): not_signed_in") {
+		t.Fatalf("status after logout rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
+	}
+
+	// Sibling preserved.
+	snap, err := store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Records) != 1 || snap.Records[0].Service != "other-svc" {
+		t.Fatalf("siblings after logout = %+v", snap.Records)
+	}
+
+	// Second logout is a clean no-op.
+	stdout.Reset()
+	stderr.Reset()
+	rc = authMain([]string{"logout", "example-svc"}, false, &stdout, &stderr, deps)
+	if rc != 0 || !strings.Contains(stdout.String(), "not signed in") || stderr.Len() != 0 {
+		t.Fatalf("idempotent logout rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
 	}
 }

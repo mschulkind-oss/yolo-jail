@@ -20,7 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-const authUsage = `Usage: yolo auth <login|status> [service]
+const authUsage = `Usage: yolo auth <login|status|logout> [service]
 
 Manage host-only OAuth sign-ins for user-scope [auth_services.<name>]
 registrations. Client secrets and refresh tokens stay strictly in host custody
@@ -32,6 +32,10 @@ Subcommands:
                        inside a jail.
   status [service]     Show token-free registration and custody status for all
                        registered services, or one named service (--json).
+  logout <service>     Remove the host custody sign-in record for <service>. Leaves
+                       user config and client_secret_file untouched. Refuses
+                       inside a jail; logging out of a service that is not signed
+                       in is a harmless no-op.
 
 status flags:
   --json               Emit machine-readable JSON status.
@@ -41,7 +45,8 @@ status flags:
 Examples:
   yolo auth login example
   yolo auth status
-  yolo auth status --json`
+  yolo auth status --json
+  yolo auth logout example`
 
 type authDeps struct {
 	httpClient  *http.Client
@@ -171,6 +176,38 @@ func authMain(args []string, inJail bool, stdout, stderr io.Writer, deps authDep
 		expires := time.UnixMilli(rec.ExpiresAtMS).UTC().Format(time.RFC3339)
 		fmt.Fprintf(stdout, "Signed in to %s (generation %d, expires %s; stored in host custody %s).\n",
 			rec.Service, rec.Generation, expires, deps.custodyDir)
+		return 0
+
+	case "logout":
+		if inJail {
+			fmt.Fprintln(stderr, "yolo auth logout: run it on the host. Inside a jail, "+
+				"host-only client_secret and refresh tokens are not accessible.")
+			return 2
+		}
+		if len(args) != 2 {
+			fmt.Fprintln(stderr, "usage: yolo auth logout <service>")
+			return 2
+		}
+		service := args[1]
+		if !mcpauth.ServiceNamePattern.MatchString(service) {
+			fmt.Fprintf(stderr, "yolo auth logout: invalid service name %q\n", service)
+			return 2
+		}
+		custody, err := mcpauth.NewServiceCustodyStore(deps.custodyDir)
+		if err != nil {
+			fmt.Fprintln(stderr, "yolo auth logout:", err)
+			return 1
+		}
+		removed, err := custody.Delete(service)
+		if err != nil {
+			fmt.Fprintln(stderr, "yolo auth logout:", err)
+			return 1
+		}
+		if !removed {
+			fmt.Fprintf(stdout, "%s is not signed in; nothing to remove.\n", service)
+			return 0
+		}
+		fmt.Fprintf(stdout, "Signed out of %s (removed host custody record in %s).\n", service, deps.custodyDir)
 		return 0
 
 	case "status":

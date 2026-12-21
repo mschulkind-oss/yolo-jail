@@ -257,3 +257,55 @@ func TestServiceBrokerQuarantinesDefinitiveFailure(t *testing.T) {
 		t.Fatalf("expected definitive failure to quarantine after 1 call, got %d", calls.Load())
 	}
 }
+
+func TestServiceCustodyDeleteRemovesOnlyMatchingRecord(t *testing.T) {
+	dir := evalTempDir(t)
+	store, err := NewServiceCustodyStore(dir)
+	if err != nil {
+		t.Fatalf("NewServiceCustodyStore: %v", err)
+	}
+	if err := store.WithLock(func(file *ServiceCustodyFile) error {
+		file.Version = storeVersion
+		file.Records = []ServiceRecord{
+			{Service: "alpha", Generation: 1, State: "live", RefreshToken: "rt-a"},
+			{Service: "beta", Generation: 2, State: "live", RefreshToken: "rt-b"},
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	before, err := os.Stat(filepath.Join(dir, "records.json"))
+	if err != nil {
+		t.Fatalf("Stat before delete: %v", err)
+	}
+	removed, err := store.Delete("alpha")
+	if err != nil || !removed {
+		t.Fatalf("Delete(alpha) = (%v, %v), want (true, nil)", removed, err)
+	}
+	snap, err := store.Read()
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if len(snap.Records) != 1 || snap.Records[0].Service != "beta" || snap.Records[0].RefreshToken != "rt-b" || snap.Records[0].Generation != 2 {
+		t.Fatalf("siblings not preserved: %+v", snap.Records)
+	}
+	info, err := os.Stat(filepath.Join(dir, "records.json"))
+	if err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+	if os.SameFile(before, info) {
+		t.Fatal("Delete rewrote records.json in place; want an atomic write-and-rename replacement (GS-D3)")
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("records.json mode = %o, want 0600", info.Mode().Perm())
+	}
+
+	removed, err = store.Delete("alpha")
+	if err != nil || removed {
+		t.Fatalf("second Delete(alpha) = (%v, %v), want (false, nil)", removed, err)
+	}
+	if _, err := store.Delete("../bad"); err == nil {
+		t.Fatal("Delete must reject an invalid service name")
+	}
+}
