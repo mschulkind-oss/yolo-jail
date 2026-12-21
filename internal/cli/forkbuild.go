@@ -1518,9 +1518,8 @@ func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *po
 	release, ok := it.build()
 	if !ok {
 		if it.refused() {
-			// Not a Ctrl-C: another key's patch series does not apply and this launch refuses for it.
-			epr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("Warning: %s was not built — another "+
-				"program's patch series does not apply, so this launch started no further builds.", b.Fork.Bin)))
+			// Not a Ctrl-C: another key's patch series does not apply and this launch refuses for it. The
+			// refusal's ERROR block says so once, so no per-program warning repeats it.
 			return entrypoint.ForkDelivery{Reason: buildOf(b) + " was not started: another fork's patch series " +
 				"does not apply and the launch started no further builds"}
 		}

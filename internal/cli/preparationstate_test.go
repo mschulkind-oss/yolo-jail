@@ -200,7 +200,7 @@ func TestPreparationStatusNamesAnExplicitStop(t *testing.T) {
 	}
 	out.Reset()
 	_ = printPreparationStatus(&out, io.Discard, false, "", false)
-	if !strings.Contains(out.String(), "Background builder: not running. Run yolo pack prepare start") || strings.Contains(out.String(), "stopped by") {
+	if !strings.Contains(out.String(), "Background builder: not running. Run `yolo pack prepare start`") || strings.Contains(out.String(), "stopped by") {
 		t.Fatalf("an idle exit read as an explicit stop:\n%s", out.String())
 	}
 }
@@ -263,5 +263,20 @@ func TestPreparationStatusHidesInactiveByDefaultAndShowsWithAll(t *testing.T) {
 	errOut.Reset()
 	if rc := packPrepare([]string{"status", "--bogus"}, &out, &errOut, false); rc != 2 {
 		t.Fatalf("status --bogus rc=%d, want 2", rc)
+	}
+}
+
+// The next-launch notice names a command the CLI accepts: `status` takes no key argument.
+func TestNextLaunchNoticeNamesAValidStatusCommand(t *testing.T) {
+	src, err := os.ReadFile("preparationforks.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "prepare status %s") {
+		t.Error("preparationforks.go prints `yolo pack prepare status` with a key, which the command rejects")
+	}
+	var out, errw strings.Builder
+	if rc := packPrepare([]string{"status", "--all"}, &out, &errw, false); strings.Contains(errw.String(), "unknown flag") {
+		t.Errorf("status --all rejected: rc=%d %s", rc, errw.String())
 	}
 }

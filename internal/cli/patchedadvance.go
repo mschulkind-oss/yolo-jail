@@ -562,8 +562,8 @@ func mergeAdvanceOperationContext(parent, scope context.Context) (context.Contex
 func (a *advance) interruptedLine() {
 	f := a.f
 	if a.o.slot.refused() {
-		a.warn("%s: not built — another program's patch series does not apply, so this launch started no "+
-			"further builds; %s builds it, or `yolo capture %s` now", f.Label(), a.next(), f.CaptureArg())
+		// The launch refuses for another program's patch series, and its ERROR block says so once;
+		// a "not built" warning per skipped program would only repeat it.
 		return
 	}
 	if a.serves() {

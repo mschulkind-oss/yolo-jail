@@ -29,15 +29,15 @@ func printPreparationStatus(out, errw io.Writer, color bool, key string, all boo
 	case preparationAlive:
 		pr.Printf("Background builder: running (pid %d).", record.PID)
 	case preparationUnknown:
-		pr.Printf("Background builder: yolo could not tell whether it is running (%v). Its records are kept. Run yolo pack prepare status again.", probeErr)
+		pr.Printf("Background builder: yolo could not tell whether it is running (%v). Its records are kept. Run `yolo pack prepare status` again.", probeErr)
 	default:
 		// A new incarnation rewrites the worker record, so a recorded stop request is the last
 		// worker's: it stopped because it was asked to, and stays stopped until resumed.
 		if state.Worker.StopRequested && !state.Worker.StoppedAt.IsZero() {
-			pr.Printf("Background builder: not running. It was stopped by yolo pack prepare stop at %s. Run yolo pack prepare start to resume it.", state.Worker.StoppedAt.Local().Format(time.RFC3339))
+			pr.Printf("Background builder: not running. It was stopped by yolo pack prepare stop at %s. Run `yolo pack prepare start` to resume it.", state.Worker.StoppedAt.Local().Format(time.RFC3339))
 			break
 		}
-		pr.Printf("Background builder: not running. Run yolo pack prepare start to resume it.")
+		pr.Printf("Background builder: not running. Run `yolo pack prepare start` to resume it.")
 	}
 
 	records := append([]preparationRecord(nil), state.Subscriptions...)
@@ -141,10 +141,10 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 			return 0
 		}
 		if err := ensurePreparationScheduler(); err != nil {
-			fmt.Fprintf(errw, "yolo pack prepare start: yolo could not start the background builder (%v). Run yolo pack prepare start again.\n", err)
+			fmt.Fprintf(errw, "yolo pack prepare start: yolo could not start the background builder (%v). Run `yolo pack prepare start` again.\n", err)
 			return 1
 		}
-		fmt.Fprintln(out, "The background builder is running. Run yolo pack prepare status to see progress.")
+		fmt.Fprintln(out, "The background builder is running. Run `yolo pack prepare status` to see progress.")
 		return 0
 	case "stop":
 		if len(args) != 1 {
@@ -157,15 +157,15 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 			return 0
 		}
 		if live == preparationUnknown {
-			fmt.Fprintf(errw, "yolo pack prepare stop: yolo could not tell whether the background builder is running (%v), so it stopped nothing. Run yolo pack prepare status, then try again.\n", err)
+			fmt.Fprintf(errw, "yolo pack prepare stop: yolo could not tell whether the background builder is running (%v), so it stopped nothing. Run `yolo pack prepare status`, then try again.\n", err)
 			return 1
 		}
 		if err := controlPreparationWorker(context.Background(), preparationRoot(), record.Identity, "stop"); err != nil {
-			fmt.Fprintf(errw, "yolo pack prepare stop: %v. Run yolo pack prepare status to check.\n", err)
+			fmt.Fprintf(errw, "yolo pack prepare stop: %v. Run `yolo pack prepare status` to check.\n", err)
 			return 1
 		}
 
-		fmt.Fprintln(out, "Asked the background builder to stop. It finishes the builds it has started, then exits. Run yolo pack prepare status to check.")
+		fmt.Fprintln(out, "Asked the background builder to stop. It finishes the builds it has started, then exits. Run `yolo pack prepare status` to check.")
 		return 0
 	default:
 		fmt.Fprintf(errw, "yolo pack prepare: unknown action %q — use start, stop or status\n", args[0])

@@ -705,6 +705,9 @@ func TestAPatchRefusalIsNotReportedAsACtrlC(t *testing.T) {
 	if strings.Contains(out.String(), "Ctrl-C") {
 		t.Errorf("a patch refusal was said as a Ctrl-C: %q", out.String())
 	}
+	if strings.Contains(out.String(), "not built") {
+		t.Errorf("a patch refusal repeated a per-program warning the refusal block already gives: %q", out.String())
+	}
 }
 
 // A patch failure the check record already holds stops the pool's unstarted builds BEFORE the key takes

@@ -180,14 +180,14 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 	}
 	if spawn {
 		if err := ensurePreparationScheduler(); err != nil {
-			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run yolo pack prepare start to try again\n", err)
+			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run `yolo pack prepare start` to try again\n", err)
 			return err
 		}
 		pr := richtext.Printer{W: w, Color: color}
 		for _, pin := range ordered {
 			if preparationForkEligible(pin.Fork, req.Runtime, req.Platform) {
-				pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run yolo pack prepare status %s to see progress (log %s)",
-					pin.Fork.Label(), pin.Fork.Key(), backgroundAdvanceLog())))
+				pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run `yolo pack prepare status` to see progress (log %s)",
+					pin.Fork.Label(), backgroundAdvanceLog())))
 			}
 		}
 	}
