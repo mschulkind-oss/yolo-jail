@@ -1,17 +1,9 @@
 ---
 title: "Backlog — the one implementable list"
-status: in-review
-stage: DESIGN
-next: "Rule E5: the 2026-10-01 survey found no managed or defaults array that needs an append, and the guarded posture's emptied additionalDirectories was fixed without a ruling, so the one call left is whether E5 closes"
+status: accepted
+stage: DECIDED
+next: "Build the three settled Stage E follow-ups: OQ-BK3/OQ-CO (same-leaf-key config-overlay collision refusal), OQ-S4 (ResolveDestinations on the jail skills path + honest borrowed-destination reporting), and OQ-BK2/E1+E2/OQ-B advisory DAC wording in config_ref.txt and composed-file-permissions.md"
 tags: [backlog, packs, composed-config]
-design-audit:
-  content-sha256: "ea3fcf01d8fbd37743506d7a1abcb65aca815394981b637f92affaec3e1fd3ec"
-  open-oqs:
-    - OQ-BK1
-    - OQ-BK2
-    - OQ-BK3
-    - OQ-E4
-    - OQ-S4
 ---
 
 # Backlog — the one implementable list
@@ -116,16 +108,22 @@ real AWS, account/grant change or upstream execution is authorized by this entry
 
 
 **Status:** The single entry point for *what to build next* on the composed-config /
-packs cluster, and **six questions are live** in its stages. Created 2026-07-26; **restamped
+packs cluster, with **zero open questions** left in its stages. Created 2026-07-26; **restamped
 2026-08-23** (header + Stage E + Stage G); **re-checked 2026-09-24** against the tree and the
 designs it points at (E5's trigger fired, `file:line` anchors replaced by symbols); **re-checked
 2026-12-02** (S5 compacted, [the saved-model upgrade gap](#OQ-MM3-upgrade) recategorized to `🔧`,
-`E5` and `OQ-CO` re-verified against `packs/*/pack.toml`).
+`E5` and `OQ-CO` re-verified against `packs/*/pack.toml`); **settled 2026-12-21** (Stage E's five
+questions — [OQ-BK1](#OQ-BK1) (`E5`), [OQ-BK2](#OQ-BK2) (`E1`+`E2` with
+[`pack-host-management-plan.md`](pack-host-management-plan.md#open-questions) `OQ-B`),
+[OQ-BK3](#OQ-BK3) (`OQ-CO`), [OQ-S4](#OQ-S4), and [OQ-E4](#OQ-E4) — settled as designer decisions
+under standing pack-system and parity rulings, overturnable by the owner, and compacted into
+[Stage E's Decision Ledger](#stage-e-decision-ledger)).
 
 **Added 2026-10-16:** [Ideas from deleted docs](#ideas-from-deleted-docs), the deferred ideas
 that docs deleted that day held and no live doc tracked.
 
-**Needs your ruling:** [OQ-BK1](#OQ-BK1) (E5), [OQ-BK2](#OQ-BK2) (E1+E2), [OQ-BK3](#OQ-BK3) (OQ-CO), [OQ-S4](#OQ-S4), [OQ-E4](#OQ-E4).
+**Needs your ruling:** None. *(Stage E's five 2026-12-21 entries are designer decisions recorded
+in [Stage E's Decision Ledger](#stage-e-decision-ledger) and remain overturnable by the owner.)*
 
 **Why this exists.** The design work produced 8 docs / ~4,800 lines, and the actionable items
 ended up spread across three of them. This file is the only place that answers *"what do I
@@ -168,11 +166,13 @@ Spot-checked against the tree, re-checked 2026-09-24:
   `UndecidedModes("yolo has not decided how a guest launch on Linux writes config files. On macOS
   a guest launch writes them the way a jail does")`.
 
-**So the one substantive open stage left in this file is Stage E**, which holds
-**six open questions** — the parked `host_files` follow-ups (`E1`, `E2`, `E5`) plus three questions
-(`OQ-CO`, [`OQ-S4`](#OQ-S4), [`OQ-E4`](#OQ-E4)) that had no doc home anywhere and were being
-restated in [roadmap.md](roadmap.md) instead of linked from it (`S5` was answered 2026-09-28 and
-compacted into [Settled, kept for the record](#settled-kept-for-the-record)).
+**Stage E is now settled (2026-12-21)** — its five previously open questions ([OQ-BK1](#OQ-BK1) / [E5](#E5),
+[OQ-BK2](#OQ-BK2) / [E1](#E1)+[E2](#E2) with [`pack-host-management-plan.md`](pack-host-management-plan.md#open-questions) `OQ-B`,
+[OQ-BK3](#OQ-BK3) / [OQ-CO](#OQ-CO), [`OQ-S4`](#OQ-S4), and [`OQ-E4`](#OQ-E4)) are resolved as designer decisions
+(overturnable by the owner) in [Stage E](#stage-e--settled-design-work-and-the-questions-with-no-other-home) below,
+leaving three bounded build follow-ups ([OQ-BK3](#OQ-BK3), [`OQ-S4`](#OQ-S4), and the [OQ-BK2](#OQ-BK2) advisory
+DAC wording pass) alongside the `🔧` maintenance items ([S5](#S5) was answered 2026-09-28 and compacted into
+[Settled, kept for the record](#S5)).
 
 ---
 
@@ -356,264 +356,253 @@ is settled: no** ([`host-render-target.md`](../reference/host-render-target.md#t
 boundary through the middle of a single manifest, so the capability lives in yolo as
 `internal/render`.
 
-## Stage E — parked design work, and the questions with no other home
+## Stage E — settled design work, and the questions with no other home
 
-**Restamped 2026-08-23.** This stage is now two things at once: the parked `host_files`
-follow-ups (E1–E5) it always held, and **four questions that had no design-doc home anywhere**
-— `S5`, `OQ-CO`, [`OQ-S4`](#OQ-S4), [`OQ-E4`](#OQ-E4). Those four were carried as a single line in
-[roadmap.md](roadmap.md) ("the small ones with no design-doc home"), which breaks that file's
-own governing rule: *a question lives in its design doc, with stakes and a leaning, and the
-roadmap links to it by ID*. They live here now, in full, so the roadmap can cite them and stop
-restating them. **This section is their doc.**
+**Settled 2026-12-21 (restamped from 2026-08-23).** This stage held the parked `host_files`
+follow-ups (`E1`–`E5`) and four questions with no other design-doc home ([S5](#S5), [OQ-CO](#OQ-CO),
+[`OQ-S4`](#OQ-S4), [`OQ-E4`](#OQ-E4)). Every question in this stage is now settled: [S5](#S5) by the
+owner's 2026-09-28 parity ruling ([`OQ-NC11`](notch-convergence.md#7-decision-ledger)), `E3` and `E4`
+(`rmw`) by shipped code, and the remaining five ([OQ-BK1](#OQ-BK1) / [E5](#E5), [OQ-BK2](#OQ-BK2) /
+[E1](#E1)+[E2](#E2) together with [`pack-host-management-plan.md`](pack-host-management-plan.md#open-questions)
+`OQ-B`, [OQ-BK3](#OQ-BK3) / [OQ-CO](#OQ-CO), [`OQ-S4`](#OQ-S4), and [`OQ-E4`](#OQ-E4)) on 2026-12-21
+as **designer decisions** grounded in standing pack-system rulings, owner parity rulings (`NC-D1`,
+[`OQ-NC11`](notch-convergence.md#7-decision-ledger)), and verified tree facts — never presented as
+owner rulings, and each overturnable by the owner.
 
 > [!IMPORTANT]
-> **IDs are an API — do not renumber these into the E-series.** `S5`, `OQ-CO`, [`OQ-S4`](#OQ-S4) and
-> [`OQ-E4`](#OQ-E4) keep the exact spellings they were born with in the deleted `outstanding-work.md`
-> (last intact at commit `58ae8227`, 2026-08-13). They are cited today by
-> [`pack-system.md`](../reference/pack-system.md#skills-fanout-s4) (the S4 audit) and by
-> `internal/cli/run/packskillsdelivery_test.go`. `S5` in particular is an S-series pack ID,
-> not an E-series backlog ID, and re-spelling it would silently orphan those references.
+> **IDs are an API — do not renumber or drop anchors.** Both the Vantage IDs ([OQ-BK1](#OQ-BK1),
+> [OQ-BK2](#OQ-BK2), [OQ-BK3](#OQ-BK3), [`OQ-S4`](#OQ-S4), [`OQ-E4`](#OQ-E4)) and the legacy IDs
+> ([E1](#E1), [E2](#E2), [E5](#E5), [S5](#S5), [OQ-CO](#OQ-CO)) keep their exact spellings and
+> `<a id="…"></a>` anchors in [Stage E's Decision Ledger](#stage-e-decision-ledger) and
+> [Settled, kept for the record](#settled-kept-for-the-record) because they are cited across
+> [`roadmap.md`](roadmap.md), [`milestone-reset-audit-2026-12-19.md`](milestone-reset-audit-2026-12-19.md),
+> [`pack-system.md`](../reference/pack-system.md#skills-fanout-s4),
+> [`config-ownership.md`](../reference/config-ownership.md),
+> [`agent-briefings.md`](../reference/agent-briefings.md),
+> [`notch-convergence.md`](notch-convergence.md),
+> [`pack-host-management-plan.md`](pack-host-management-plan.md), and
+> `internal/cli/run/packskillsdelivery_test.go`.
 
-**Index.** The five open questions live in [Open Questions](#open-questions) below (E1 and E2 are combined into one decision, [OQ-BK2](#OQ-BK2)).
+**Index.** Zero open questions remain. Three decisions carry bounded build work; two ([OQ-BK1](#OQ-BK1),
+[`OQ-E4`](#OQ-E4)) close with no code change owed today.
 
-| ID | Legacy ID | Question | State |
+| ID | Legacy ID | Topic | State |
 |---|---|---|---|
-| **[OQ-BK1](#OQ-BK1)** | `E5` | `managed`/`defaults` array-append pinning | **open** — surveyed 2026-10-01 (re-checked 2026-12-02): no surface needs the append, so the call is whether E5 closes |
-| **[OQ-BK2](#OQ-BK2)** | `E1`, `E2` | `host_files` modes 4→3 and `readonly` as a real `:ro` mount | **open** — one decision with `OQ-B` |
-| **[OQ-BK3](#OQ-BK3)** | `OQ-CO` | Two packs writing one `config-overlay` key | **open** — nothing blocked; one shipped pack (`packs/herdr/pack.toml`, `host_only = true`) declares an `[[overlay]]` |
-| **[OQ-S4](#OQ-S4)** | — | Should the jail narrow its skills fan-out to match the host? | **open** — a product call about what `into` promises |
-| **[OQ-E4](#OQ-E4)** | — | Do `stateful` surfaces get comment preservation too? | **open** — `rmw` shipped, `computed`/`json` ruled out |
-| ✅ E3 | `E3` | Capture timing | **SHIPPED 2026-08-15** — both halves. See below |
-| ✅ E4 | `E4` | Comment preservation on `json`/`toml` surfaces | **mostly shipped 2026-08-12**; the one live residue is [`OQ-E4`](#OQ-E4) |
-| ✅ [S5](#S5) | `S5` | A jail resolves a skill-name collision silently | **ANSWERED 2026-09-28 by [OQ-NC11](notch-convergence.md#7-decision-ledger)** — a launch refusal, built; compacted to [Settled, kept for the record](#S5) |
-
-## Open Questions
-
-1. 💬 **OQ-BK1: Close E5 (`managed`/`defaults` array-append pinning)?**
-
-   <a id="E5"></a>`managed` and `defaults` use RFC-7386 merge, so an array replaces the on-disk array wholesale. Since the `config-list` kind shipped for packs that want to append entries, a survey of every shipped pack (re-checked 2026-12-02) found zero `managed` or `defaults` arrays that need an append ([full survey](#bg-e5)).
-
-   - **(A) Close E5.** Keep RFC-7386 replace for `managed`/`defaults`; packs that append use `config-list`.
-   - **(B) Keep E5 open** for a future per-key merge-strategy annotation on `managed`.
-
-   <!-- vantage: question id=OQ-BK1 leaning="(A) Close E5: config-list covers packs adding list entries, and zero shipped managed or defaults arrays need an append." -->
-
-   _Leaning:_ **(A) Close E5.** `config-list` already solves packs adding entries to user lists without changing default merge, and no shipped `managed` or `defaults` array needs an append.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-BK2: Keep `host_files` `0o444` and all four modes, or move `readonly` to a real `:ro` mount (E1 + E2 + OQ-B)?**
-
-   <a id="E1"></a><a id="E2"></a>This combines `E1`, `E2`, and `OQ-B` in [pack-host-management-plan.md](pack-host-management-plan.md#open-questions). Today `host_files` has four modes (`readonly`, `once`, `copy`, `capture`), and `readonly` renders `0o444` every boot rather than a kernel `:ro` bind mount. A UID-0 agent bypasses `0o444`, while a real `:ro` mount requires staging composed output outside the target ([background](#bg-e1-e2)).
-
-   - **(A) Keep `0o444` and all four modes**, and fix the wording from "read-only" to advisory.
-   - **(B) Make `readonly` a real `:ro` mount** (and revisit merging `copy` into `readonly`).
-
-   <!-- vantage: question id=OQ-BK2 leaning="(A) Keep 0o444 everywhere and all four modes, and fix the wording to advisory; a real :ro mount buys nothing against a UID-0 agent." -->
-
-   _Leaning:_ **(A) Keep `0o444` and all four modes, and fix the wording.** `copy` (silent clobber) and `readonly` (loud failure on write) answer different questions, and a real `:ro` mount is real boot-path work that buys nothing against a UID-0 agent.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-BK3: Should two packs writing the same `config-overlay` key refuse loudly instead of silent last-one-wins (OQ-CO)?**
-
-   <a id="OQ-CO"></a>`config-overlay` lets pack B add keys to a surface pack A owns. Two packs writing the same surface is intended, but two packs writing the same key silently take last-one-wins, whereas same-identity `config` declarations refuse loudly. One shipped pack (`packs/herdr/pack.toml`, `host_only = true` on `codex/config`) currently declares an `[[overlay]]`, so no two shipped packs collide today ([background](#bg-oq-co)).
-
-   - **(A) Refuse same-key overlap and name both packs**, matching `config` exclusivity, while still allowing two packs to overlay different keys on one surface.
-   - **(B) Keep silent last-one-wins** and rely on `yolo config diff` provenance.
-
-   <!-- vantage: question id=OQ-BK3 leaning="(A) Refuse same-key overlap and name both packs, matching config exclusivity, by keying footprint claims on surface plus key." -->
-
-   _Leaning:_ **(A) Refuse same-key overlap and name both packs.** Scoped to genuine same-key overlap (never two overlays on different keys of one surface), widening `yolo pack footprint` claims from surface to surface plus key makes collisions loud with no new mechanism.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-4. 💬 **OQ-S4: Should the jail narrow its skills fan-out to match the host?**
-
-   A `skills` contribution may declare an `into` destination. Today the jail copies every loaded pack's skills into every declared destination, while `yolo host apply` uses `ResolveDestinations` so a pack declaring `into` delivers only there and one declaring nothing borrows every destination ([background](#bg-oq-s4)).
-
-   - **(1) Leave the jail as-is**, and document the fan-out honestly in `pack-system.md` and `yolo pack footprint`.
-   - **(2) Run `ResolveDestinations` on the jail path too**, so declaring `into` narrows delivery at both notches while omitting it borrows every destination.
-   - **(3) Widen the host to the jail's rule** (already rejected: would write into home directories a manifest never named).
-
-   <!-- vantage: question id=OQ-S4 leaning="(2): run ResolveDestinations on the jail path too, so a pack that declares a destination delivers only there and one that declares none borrows every destination; and do (1), honest reporting in pack-system.md and yolo pack footprint, either way." -->
-
-   _Leaning:_ **(2)**, because it makes both notches answer from one inference instead of two, makes `into` mean what it says, and makes `yolo pack footprint` true. **(1) is worth doing either way**, so the footprint names borrowed destinations clearly.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-5. 💬 **OQ-E4: Do `stateful` surfaces get comment preservation too?**
-
-   `rmw` preserves TOML comments (shipped), `computed` does not, and `json` has no comments. `stateful` is the remaining mode: it composes from layers, so preserving comments means projecting trivia from the `host` layer through the A12-fatal boot emitter ([background](#bg-oq-e4)).
-
-   - **(1) Preserve comments on `stateful`** via an optional `TriviaCodec` keyed on `host`-layer provenance.
-   - **(2) Point the generated TOML header** at `/ctx/host-user/<slug>` so readers can inspect the untouched host file.
-   - **(3) Leave `stateful` without comment preservation and say so.**
-
-   <!-- vantage: question id=OQ-E4 leaning="(3) for now: leave stateful surfaces without comment preservation and say so; build (1), the TriviaCodec route, only when a stateful surface's host source is a commented TOML file a user maintains." -->
-
-   _Leaning:_ **(3) for now, then (1) when something needs it.** The real-user comment case (`~/.codex/config.toml` at the host) is already solved by `rmw`, and today no `stateful` surface has a user-maintained commented TOML host source.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ✅ [OQ-BK1](#OQ-BK1) | [E5](#E5) | `managed`/`defaults` array-append pinning | **closed (designer, 2026-12-21)** — no build work; `config-list` covers pack array additions |
+| ✅ [OQ-BK2](#OQ-BK2) | [E1](#E1), [E2](#E2) | Four `host_files` modes and `0o444`/`0o555` advisory DAC posture (with `OQ-B`) | **settled (designer, 2026-12-21)** — keep 4 modes and `0o444`/`0o555`; tighten advisory wording |
+| ✅ [OQ-BK3](#OQ-BK3) | [OQ-CO](#OQ-CO) | Two packs writing one `config-overlay` leaf keypath | **settled (designer, 2026-12-21)** — refuse naming both packs, surface, and keypath (build owed) |
+| ✅ [OQ-S4](#OQ-S4) | — | Jail skills fan-out parity via `packload.ResolveDestinations` | **settled (designer, 2026-12-21)** — run `ResolveDestinations` on jail skills + honest footprint/docs (build owed) |
+| ✅ [OQ-E4](#OQ-E4) | — | Comment preservation on `stateful` surfaces | **closed (designer, 2026-12-21)** — leave `stateful` without `TriviaCodec`; document trade |
+| ✅ E3 | `E3` | Capture timing | **SHIPPED 2026-08-15** — both halves (`configCapture` + `configcapture.go`) |
+| ✅ E4 | `E4` | Comment preservation on `json`/`toml` surfaces | **shipped 2026-08-12** for `rmw`; `stateful` residue closed under [`OQ-E4`](#OQ-E4) |
+| ✅ [S5](#S5) | `S5` | A jail resolves a skill-name collision silently | **ANSWERED 2026-09-28 by [OQ-NC11](notch-convergence.md#7-decision-ledger)** — built (`45c53ed1`) |
 
 ---
 
-### Stage E background and shipped history
+### Stage E settled behavior and build follow-ups
 
-#### <a id="bg-e1-e2"></a>Background: E1 and E2 (`host_files` modes and `0o444` vs `:ro`)
+#### 1. `host_files` modes and `0o444`/`0o555` advisory DAC posture (`E1`, `E2`, and `OQ-B`)
 
-`host_files` still accepts four modes — `readonly`, `once`, `copy`, `capture`
-(the `HostFileMode*` constants in `internal/config/hostfiles.go`, re-checked 2026-09-24). E1 asks whether `copy` earns its
-slot: `copy` overwrites the file every boot at `0o644` and loses an in-jail edit silently,
-while `readonly` re-renders every boot at `0o444` so the edit fails loudly *at the moment of
-the edit*. If E2 makes `readonly` a real `:ro` mount, the two modes stop differing in what a
-boot does and differ only in whether the failure is loud — which may not be worth a mode.
+*Designer decision (2026-12-21, overturnable by the owner; settles [OQ-BK2](#OQ-BK2) / [E1](#E1),
+[E2](#E2), and [`OQ-B`](pack-host-management-plan.md#open-questions)).*
 
-**Stakes (E1):** this is a behavior change on a **shipped config key**, so every existing
-`mode: "copy"` entry changes meaning on upgrade. It is also the only one of the three that
-can be decided *wrong* cheaply — the mode list is documented in `internal/cli/config_ref.txt`
-and nothing else keys on the count.
+- **Keep all four `host_files` modes** (`HostFileModeReadonly`, `HostFileModeOnce`,
+  `HostFileModeCopy`, `HostFileModeCapture` in `internal/config/hostfiles.go`). `copy`
+  (`0o644`/`0o755`, writable and silently overwritten next boot) and `readonly` (`0o444`/`0o555`,
+  advisory DAC speed bump that fails non-root writes with `EACCES`) answer distinct questions, and
+  collapsing them would be a breaking change on shipped `mode = "copy"` configs.
+- **Keep `0o444`/`0o555` everywhere** — in `internal/entrypoint/hostfiles.go` (`hostFileModes`)
+  for jail `host_files` `readonly` and in `internal/entrypoint/hostfilestree.go`
+  (`hostFileTreeMode`) for host-notch pack `files`. Do **not** replace `readonly` with a staging
+  tree plus `:ro` bind mount: you cannot compose directly into a `:ro` mount, `macos-user` has no
+  mounts at all ([`composed-file-permissions.md`](../reference/composed-file-permissions.md)),
+  Apple Container `:ro` is version-gated, UID-0 Claude YOLO bypasses DAC bits anyway, and
+  `mounts` already exists for kernel-enforced read-only files.
+- **Build follow-up (wording only — no runtime mode-bit change):**
+  - Update `internal/cli/config_ref.txt` so the `readonly` mode line itself states upfront that
+    `0o444`/`0o555` is an advisory DAC posture (a non-root speed bump bypassed by UID-0 agents and
+    `chmod +w`) and points users needing kernel enforcement at `mounts`, rather than burying that
+    fact in a trailing note.
+  - Update `docs/reference/composed-file-permissions.md` to record [OQ-BK2](#OQ-BK2) (`E1`, `E2`,
+    and `OQ-B`) as settled under this advisory DAC posture.
+  - **What done looks like:** `yolo config-ref`'s `host_files` `readonly` summary states advisory
+    DAC upfront and names `mounts` for kernel enforcement; `HostFileMode*` stays four modes and
+    `hostFileModes` / `hostFileTreeMode` keep `0o444`/`0o555`; no render fingerprint changes.
+  - **Reopen trigger:** Phase 7.2 (Linux guest, `landlock-yolo-account`) landing with a non-root
+    agent where DAC bits enforce, or a concrete non-root threat model requiring kernel-enforced
+    composed binds.
 
-**Asymmetry (E2 / OQ-B):** **`0o444` is a posture; `:ro` is enforcement.** `0o444` is DAC
-only, and yolo's own docs already admit it — `internal/cli/config_ref.txt`: *"Note 0444 is
-DAC, not kernel enforcement: an agent running as root (Claude YOLO runs UID 0) bypasses the
-mode bits"*, and anyone can `chmod +w`. Three places in the tree make the same trade today
-(all verified 2026-08-23):
+#### 2. `managed`/`defaults` array-append pinning (`E5`) — closed, no build owed
 
-| Site | What it does | Which ID |
-|---|---|---|
-| `internal/entrypoint/hostfiles.go` | `host_files` `readonly` renders `0o444` (`0o555` if the source is executable) every boot | **E2** |
-| `internal/config/hostfiles.go` | the four-mode vocabulary that names it | **E1** |
-| `internal/entrypoint/hostfilestree.go` | pack-delivered `files` at the host notch: *"READ-ONLY (0o444/0o555) mirrors the jail's `:ro` mount, which is the closest a plain filesystem gets to the same statement"* | **OQ-B** |
+*Designer decision (2026-12-21, overturnable by the owner; settles [OQ-BK1](#OQ-BK1) / [E5](#E5)).*
 
-`hostfilestree.go` carries the asymmetry in one line: the writer has to **chmod a `0o444` file
-back to writable to reopen it**, which is precisely the move a user who wants to hand-edit
-will make — and then lose on the next apply. **You cannot compose *into* a `:ro` mount:**
-making `readonly` a real mount means the composed output has to be produced in a staging tree
-and bound in, which changes the delivery path for every `readonly` entry and re-opens how
-`packstage` and `hostfilestree` deliver. **What would change the read:** the `guest` notch
-(env-manager Phase 7) landing with a non-root agent, where DAC bits *are* enforcement.
+- **Close `E5` without adding a `managed`/`defaults` array-append strategy.** The motivating case
+  (a pack adding entries to a user-maintained array) shipped on 2026-09-24 as the `config-list`
+  contribution kind ([`pack-system.md`](../reference/pack-system.md#adding-entries-to-an-array-config-list),
+  owner rulings 2026-09-23). RFC-7386 wholesale array replacement remains the default in
+  `internal/agentcfg/engine.go` (`mergeValue`/`deepMerge`), keeping `TestRenderFingerprintStable`
+  untouched.
+- **Verified shipped-pack inventory (2026-10-01, re-checked 2026-12-02 and 2026-12-21 across all
+  38 `packs/*/pack.toml` files):** only five arrays appear in `managed` or `defaults`:
+  - `packs/claude/pack.toml` (`claude/settings`, autonomous `managed`):
+    `permissions.additionalDirectories: ["/"]`, `permissions.allow: []`, `permissions.deny: []` —
+    all three deliberately **replace**. (The guarded posture's old empty
+    `permissions.additionalDirectories: []` was deleted 2026-10-01 and is now fenced by
+    `TestNoShippedHostPostureReplacesAList`.)
+  - `packs/agy/pack.toml` (`agy/settings`, autonomous `managed`): `trustedWorkspaces: ["/workspace"]`
+    — deliberately **replace**.
+  - `packs/opencode/pack.toml` (`opencode/tui`, `defaults`): `plugin: ["./yolo/footer.js"]` — if
+    ever promoted from `defaults` to append alongside user plugins, `config-list` is already its
+    mechanism.
+- **Reopen trigger:** a future `managed` surface that genuinely requires post-capture array append
+  that `config-list` (folded below capture, `computed`, and `managed`) cannot express. If reopened,
+  the shape is an opt-in per-key annotation on the `managed` declaration, never a change to
+  `mergeValue`'s default.
 
-#### ✅ **E3 — capture timing. SHIPPED 2026-08-15, both halves.**
+#### 3. Same-leaf-key `config-overlay` collision refusal (`OQ-CO`) — build owed
 
-**This row was stale and is now closed.** The old entry said *"open, not urgent — nothing is
-lost today, only observability lags"*. Verified against the tree 2026-08-23:
+*Designer decision (2026-12-21, overturnable by the owner; settles [OQ-BK3](#OQ-BK3) / [OQ-CO](#OQ-CO)),
+applying standing pack-system no-silent-collision rulings (`config` exclusivity in
+[`pack-system.md`](../reference/pack-system.md#config-surfaces-and-the-compose-engine), fatal
+skill-name collisions in [`OQ-NC11`](notch-convergence.md#7-decision-ledger), and `files`
+exclusivity in `OQ-C`). Across all 38 `packs/*/pack.toml` files (re-verified 2026-12-21), one
+shipped pack (`packs/herdr/pack.toml`, `[[overlay]]` on `codex/config` with `when_pack = "codex"`
+and `host_only = true`, setting `features.hooks = true`) declares a `config-overlay`, so no two
+shipped packs collide today.*
 
-- `yolo config capture` (the on-demand half) — `configCapture`, `internal/cli/configdiff.go`.
-- **Capture on terminate** (the half the entry was actually about) —
-  `internal/cli/configcapture.go`, whose opening line is literally *"configcapture.go is E3's
-  second half: capture on TERMINATE"*. Shipped in commit `29ccf212`, 2026-08-15,
-  *"feat(config): capture in-jail config edits when a jail terminates (E3)"*.
-- **It is wired, not orphaned** — `internal/cli/commands.go` injects it as
-  `run.Options.CaptureOnTerminate`, with the comment naming E3.
-- It ships **unconditional, not opt-in**, and `configcapture.go`'s header records the four-point
-  argument for that (idempotent with the boot capture; only touches `mode: capture` surfaces;
-  the gap is a default-correctness property of a *reporting* command; and BACKLOG's own
-  "nothing is lost today" is the reason every failure warns and proceeds rather than a reason
-  to gate it).
+- **Normative rule:** two distinct packs overlaying **disjoint leaf keypaths** on the same target
+  surface remain allowed (that collaboration is why `config-overlay` exists). Two distinct packs
+  claiming the **same leaf keypath** — or overlapping prefix/descendant keypaths (e.g., pack A
+  writes `a.b = 1` and pack B writes `a.b.c = 2`, which cannot both land) — on the same target
+  surface is a **fatal collision** naming both packs, the target surface, and every colliding
+  keypath, with a concrete next step (deselect one pack or move the override to user/workspace
+  config).
+- **Pure vs. effectful split and one-writer boundary:**
+  - **Pure detector** (in `internal/packoverlay` or a shared pure helper imported by both
+    `internal/packoverlay` and `internal/packload/footprint.go`): flattens each placed overlay
+    payload (manifest `[[overlay]]`/`config-overlay` contributions collected in
+    `internal/packoverlay/packoverlay.go` and conventional `OverlayFiles` placed via
+    `placeConventionalOverlay` in `internal/packoverlay/conventional.go`) into its sorted leaf
+    keypaths. Scalars, arrays, empty objects, and explicit `null` tombstones are leaves;
+    non-empty objects recurse into child keypaths. Detects any pair of distinct packs whose leaf
+    keypaths are equal or where one is a strict segment-prefix of the other.
+  - **Effectful callers (chokepoints):**
+    1. `internal/packload/footprint.go` (`Collisions`, `FootprintOf`): extend `CombineOverlay`
+       footprint reporting from surface-only claims to `(surface, leaf-keypath)` claims so
+       `yolo pack footprint` and `yolo check` surface cross-pack key collisions statically.
+    2. `internal/packoverlay/packoverlay.go` (`Collect`): run the pure detector over the resolved
+       active overlays per target surface (after `host_only`, `when_pack`, `profile`, and
+       `autonomy` posture gates) and append each collision to `set.Problems`, which launch staging
+       and `yolo host apply` already refuse loudly.
+- **Degenerate cases & non-collisions (closed explicitly):**
+  - Same pack declaring two overlays on one surface is not a cross-pack collision (later
+    declaration within that pack wins as today).
+  - `config-list` contributions (Pass 3 in `internal/packoverlay/packoverlay.go`) are untouched —
+    list union/dedup across packs remains non-colliding by design.
+  - An overlay skipped by its `host_only`, `when_pack`, `profile`, or `autonomy` posture gate does
+    not collide at launch or `yolo host apply`; static footprint checks compare overlays only when
+    their gating conditions can be active together (or flag unconditional overlaps).
+  - Empty overlay object `{}` contributes zero leaf keypaths and never collides.
+- **Tests and docs to update:**
+  - Update `internal/packoverlay/packoverlay_test.go` (`TestOverlayFoldOrderFollowsPackOrder`,
+    which currently pins fold order for two overlays on the same surface, plus new collision
+    tests) to assert the fatal collision naming both packs, target surface, and keypath on
+    overlapping leaf keypaths while keeping disjoint-key multi-pack fold order passing.
+  - Add footprint/collision tests in `internal/packload` covering exact leaf clash, prefix vs.
+    descendant clash (`a.b` vs `a.b.c`), `null` tombstone clash, disjoint sibling leaves under a
+    shared parent object (allowed), and inactive `host_only`/`when_pack`/`profile` non-collision.
+  - Update `docs/reference/pack-system.md` and `docs/reference/config-ownership.md` to document
+    same-key `config-overlay` collision refusal.
+- **What done looks like:** selecting two packs whose active `config-overlay` contributions both
+  write `fileSuggestion` on `claude/settings` is named in `yolo pack footprint` / `yolo check` and
+  refused before launch or `yolo host apply` with both pack names, the surface, the keypath, and
+  the next step; selecting two packs that overlay disjoint keys on `claude/settings` still
+  composes both cleanly.
 
-Nothing left to decide. Kept as a row rather than deleted because the E-numbers are cited
-elsewhere.
+#### 4. Jail skills fan-out parity via `packload.ResolveDestinations` — build owed
 
-#### ✅ **E4 — comment preservation. Mostly shipped 2026-08-12; the residue is [`OQ-E4`](#OQ-E4).**
+*Designer decision (2026-12-21, overturnable by the owner; settles [`OQ-S4`](#OQ-S4)), applying the owner's standing parity
+rulings (`NC-D1`, 2026-09-27: *"host is supposed to act like everywhere else"*, *"one description,
+one code path per concern"*; [`OQ-NC4`](notch-convergence.md#7-decision-ledger)/NC5/NC8/NC9/[`OQ-NC11`](notch-convergence.md#7-decision-ledger), 2026-09-28: *"yes, NC as parity for sure"*) and
+matching how `internal/cli/run/packfiles.go` already calls `packload.ResolveDestinations` for jail
+`files`. Zero shipped packs carry skills.*
 
-**Why `E4` and [`OQ-E4`](#OQ-E4) are different items.** They are not the same
-item. `E4` was "comment preservation on `json`/`toml` surfaces" across all modes; three of its
-four cases are now closed, and the fourth was promoted to its own question ID:
+- **Normative rule:** run `packload.ResolveDestinations` (`internal/packload/mergedest.go`) on the
+  jail skills path too, so both notches answer from one destination-resolution rule:
+  - A pack that declares `into` on its `skills` contribution delivers its skills **only** to the
+    destination(s) it declared.
+  - A pack that declares **no** `into` (including addressed `agents = [...]` packs and unaddressed
+    content packs such as `~/.config/yolo-jail/local`) **borrows** every matching destination in
+    the selected pack set, filtered by its `agents` audience when declared — preserving
+    zero-ceremony content packs.
+  - Built-in skills (`configuring-the-jail`, `diagnosing-the-jail`, `jail-mechanics`) and the
+    workspace skills layer continue to reach every declared destination (respecting each
+    destination's `ProjectDirs` skip rule and `Reserved` fence).
+- **Pure vs. effectful split and one-writer boundary:**
+  - **Pure planner:** `packload.ResolveDestinations` (already used by `internal/cli/apply.go` and
+    `internal/cli/run/packfiles.go`) computes the per-pack destination set; `jailcontent.SkillPlan`
+    (`internal/jailcontent/skills.go`) restricts each `PackSkillSource` to its resolved target
+    destinations rather than broadcasting every source to every `SkillTarget`.
+  - **Effectful shell:** `PrepareSkillsWith` (`internal/jailcontent/skills.go`) remains the single
+    writer of the jail's staged skill directories; `internal/cli/run/prepare.go` (`packSkillTargets`
+    and its caller) wires the resolved pack set into `jailcontent`.
+- **Degenerate cases (closed explicitly):**
+  - A pack declaring a unique destination (e.g., `into = ".acme/skills"`) creates that target
+    (preserving `TestJailSkillsIntoNeedsNoAgentPackToBeSelected`), delivers its own skills only
+    there (not into `.claude/skills`), and receives built-ins and borrowing packs that match its
+    audience — never another pack that declared a different `into`.
+  - Two packs declaring the same `into` both deliver there (one mount via `seenSkillDest` dedup,
+    and still subject to [`OQ-NC11`](notch-convergence.md#7-decision-ledger)'s fatal skill-name collision check).
+  - If no selected pack declares any `into`, zero skill destinations exist and borrowing packs are
+    inert (same as today).
+- **Honest reporting (required alongside the behavior change):**
+  - Update `yolo pack footprint` to distinguish declared destinations from **borrowed**
+    destinations explicitly so the reviewable artifact matches both host and jail delivery.
+  - Update `docs/reference/pack-system.md#skills-fanout-s4` and `docs/reference/agent-briefings.md`
+    to describe the unified `ResolveDestinations` rule and borrowed destinations.
+- **Tests to update:**
+  - Update `internal/cli/run/packskillsdelivery_test.go` (written specifically to move when
+    [`OQ-S4`](#OQ-S4) settles): replace `TestJailSkillsReachEveryDeclaredDestination` and
+    `TestJailAndHostDisagreeOnSkillsFanOut` with parity tests asserting that jail and host agree —
+    explicit `into` narrows delivery while omitted `into` borrows every audience-matching
+    destination — and keep `TestJailSkillsIntoNeedsNoAgentPackToBeSelected` passing.
+- **What done looks like:** given `packa` (`into = ".alpha/skills"`) and `packb`
+  (`into = ".beta/skills"`), both jail staging (`SkillPlan`/`PrepareSkillsWith`) and host
+  composition (`apply`) place only `packa`'s skills in `.alpha/skills` and only `packb`'s in
+  `.beta/skills`, while a third pack with no `into` lands in both; `yolo pack footprint` labels
+  borrowed destinations as borrowed.
 
-| case | ruling | evidence (verified 2026-08-23) |
-|---|---|---|
-| `rmw` | **preserve** — shipped | `internal/entrypoint/tomltrivia.go`, whose header reads *"tomltrivia.go is E4's `rmw` half"*; drops are reported by key via `HostRenderResult.Formatting` (`internal/entrypoint/hostrender.go`) |
-| `computed` | **do not preserve, and that is correct** | yolo is sole author, so any comment would be one *yolo wrote* — a different feature |
-| `json` (any mode) | **provably vacuous** | strict JSON has no comment syntax, so a commented file never decodes and the RMW path refuses it byte-untouched; now pinned by a test |
-| `stateful` | **still open** → **[`OQ-E4`](#OQ-E4)** | see [Open Questions](#open-questions) |
+#### 5. Comment preservation on `stateful` surfaces — closed, no build owed
 
-Full argument: the retired `host-file-staging.md` §*"What shipped: option 3, for
-`rmw` only"* (`git log -- docs/plans/host-file-staging.md`; the shipped rule is [the four modes](../reference/pack-system.md#the-four-modes)), and the retired `shipped-2026-08-12.md` §E4 (`git log -- docs/plans/shipped-2026-08-12.md`).
+*Designer decision (2026-12-21, overturnable by the owner; settles [`OQ-E4`](#OQ-E4)).*
 
-#### <a id="bg-e5"></a>Background: E5 (`managed`/`defaults` array-append pinning)
+- **Leave `stateful` surfaces without comment preservation and keep the documented structured-codec
+  trade.** `rmw` preserves TOML comments (`internal/entrypoint/tomltrivia.go`, shipped
+  2026-08-12), `computed` has no user comments, and strict `json` has no comment syntax. Across
+  all shipped packs (`packs/*/pack.toml`, re-verified 2026-12-21), the only TOML surface is
+  `codex/config` (`.codex/config.toml`), which already gets `rmw` comment preservation at the host
+  notch, and user-declared `host_files` get `raw` byte-exact round-tripping. Adding `TriviaCodec`
+  to `stateful` would touch the A12-fatal boot path and render fingerprint gate for zero shipped
+  commented-TOML `stateful` sources.
+- **Optional non-blocking follow-up:** the next time `(render.Target).GeneratedHeader`
+  (`internal/render/surface.go`) is edited, include the `/ctx/host-user/<slug>` path to the
+  untouched `:ro` original in the TOML jail banner.
+- **Reopen trigger:** a shipped or concrete `stateful` surface whose host source is a
+  user-maintained commented `.toml` file.
 
-`managed`/`defaults` merge is RFC-7386 object merge at every depth
-(`internal/agentcfg/engine.go`, re-checked 2026-09-24), which means **an array in a
-`managed` layer REPLACES the on-disk array wholesale**. Settled as deferred at implementation time —
-the retired `host-file-staging.md` (`git log -- docs/plans/host-file-staging.md`), *"Resolved during implementation"*: *"Array-append
-pinning was deferred: no user surface has needed it. Still open if one does."*
+---
 
-_Re-checked 2026-09-24 — the trigger fired, and the need was met in a different shape._ The
-personal-overlay case (adding one Pi package without copying the `pi` pack's whole `packages`
-list) was built as the **`config-list` kind** on 2026-09-24
-([`pack-system.md`](../reference/pack-system.md#adding-entries-to-an-array-config-list), both
-questions ruled 2026-09-23).
+### Stage E Decision Ledger
 
-_Surveyed 2026-10-01, at `d4e435a3`: no surface needs a `managed` or `defaults` append._ Every
-array a shipped pack puts in either layer, its autonomy postures included, is one of these (READ
-from `packs/*/pack.json`, by walking every `managed` and `defaults` object):
-
-| Pack, surface, layer | Array | What it needs |
-| :--- | :--- | :--- |
-| `claude/settings`, autonomous posture, `managed` | `permissions.additionalDirectories: ["/"]`, `permissions.allow: []`, `permissions.deny: []` | a **replace**, which is the point: the autonomous posture applies in a jail, and AGENTS.md states that `allow: []` is not an allowlist mechanism |
-| `agy/settings`, autonomous posture, `managed` | `trustedWorkspaces: ["/workspace"]` | a replace, for the same reason |
-| `claude/settings`, guarded posture, `managed` | `permissions.additionalDirectories: []`, **removed 2026-10-01** | was the **opposite of an append**. The guarded posture is what the host notch renders, and RFC 7386 replaces the array, so every `yolo host apply` emptied the user's own `additionalDirectories` in the real `~/.claude/settings.json`, under `host_management` `assert` and `own` alike, and emptied a directory added back by hand at the next apply (MEASURED 2026-10-01 through `applyHost` in a temp home: `TestHostApplyKeepsTheUsersOwnAdditionalDirectories` and `TestHostApplyKeepsADirectoryAddedAfterAnApply` failed before the removal). Its commit, `9a7b4d88`, says the posture *"resets defaultMode/additionalDirectories/skipDangerous to prompts-on (leaving allow/deny alone — no clobber)"*: the intent was to take out the jail's `/` grant, a per-entry **removal** no declarative op makes ([OQ-LT2](../reference/pack-system.md#oq-lt2)). The removal needed no ruling. The environment-manager plan gives claude's guarded block `defaultMode` alone and asks of every guarded block *"prompts on, no allow/deny clobber"* ([§9.0 and step 9.4](environment-manager-plan.md#90-the-sketch-that-resolved-oq-11-two-encodings-vs-the-real-packs)), and no published version wrote `/` into a host file: `yolo host apply` first shipped in v0.8.0, whose guarded posture already held the empty list, so the list only ever removed the user's own entries |
-| `opencode/tui`, `defaults` | `plugin: ["./yolo/footer.js"]` | an append, and `config-list` is its shape rather than this one: a `defaults` value only fills an absent key, so a user who has a `plugin` list of their own gets no yolo footer (READ, not run) |
-
-So E5's `managed`/`defaults` subject is empty (re-checked 2026-12-02 against `packs/*/pack.toml`,
-including `packs/muse-code`: the table above is unchanged), and the survey left two facts for other homes. The
-guarded posture's empty array was a removal with no declarative form, [OQ-LT2](../reference/pack-system.md#oq-lt2)'s
-accepted gap, but no published state needed the removal, so the array was deleted rather than
-given a new op, and [OQ-LT2](../reference/pack-system.md#oq-lt2) is left with no shipped case. `TestNoShippedHostPostureReplacesAList`
-(`internal/entrypoint`) now fails on any array in a shipped pack's host posture. And opencode's
-footer entry is a `config-list` candidate on its owner's own surface.
-
-#### <a id="bg-oq-co"></a>Background: OQ-CO (two packs writing one `config-overlay` key)
-
-`config-overlay` overlays fold in after the workspace layer **in pack order, later wins**
-(`internal/agentcfg/compose.go`), and the kind's combine rule is `CombineOverlay`, which is
-**deliberately non-colliding** (`internal/packdecl/kinds.go`, and `internal/packload/footprint.go`
-renders it as *"a claim line only."* Verified 2026-08-23, re-checked 2026-09-24).
-
-Per-key provenance IS recorded: the winning layer is labelled `config-overlay:<pack>`
-(`OverlayLayer`, `internal/agentcfg/compose.go`) and `yolo config diff` prints it. At the HOST
-notch the annotation is *inferred rather than measured*
-([pack-config-collaboration.md §8](../reference/pack-system.md#config-surfaces-and-the-compose-engine)).
-As of 2026-12-10, one shipped pack in `packs/*/pack.toml` (`packs/herdr/pack.toml`, `[[overlay]]`
-on `codex/config`, `host_only = true`) declares a `config-overlay`, so no two shipped packs overlap
-on a key today, and `internal/packoverlay` still has no same-key collision logic. The `config-list` kind
-([`pack-system.md`](../reference/pack-system.md#config-list-equality)) handles list-shaped
-overlays intentionally without collision; this question covers scalar same-key overlaps.
-Provenance: born 2026-08-13 (`58ae8227`) as the generic residue of the retired auth-pack
-`provides` mechanism.
-
-#### <a id="bg-oq-s4"></a>Background: [OQ-S4](#OQ-S4) (skills fan-out)
-
-Measured by the S4 audit ([`pack-system.md`](../reference/pack-system.md#skills-fanout-s4), which
-notes **"the gate holds; do not re-audit it"** — this is a fan-out question, not a security one):
-
-- **Jail:** `PrepareSkills` copies every entry of `packSkillDirs` into every `packSkillTargets` entry
-  (`internal/jailcontent/skills.go`).
-- **Host:** `packload.ResolveDestinations` (called from `internal/cli/apply.go`) restricts a pack
-  that declares `into` to its declared destinations. `internal/cli/run` calls `ResolveDestinations`
-  for addressed `files` (`packfiles.go`) and audience checks (`unmatchedaudience.go`), still not
-  for skills. Pinned by `internal/cli/run/packskillsdelivery_test.go`.
-
-**Trade to weigh for (2):** a content pack declaring a unique path (say `into: ".acme/skills"`)
-would deliver there and nowhere an agent reads, whereas today it reaches every selected agent.
-
-#### <a id="bg-oq-e4"></a>Background: [OQ-E4](#OQ-E4) (`stateful` comment preservation)
-
-`internal/entrypoint/tomltrivia.go` preserves comments on `rmw` surfaces (shipped 2026-08-12).
-For `stateful` surfaces, comments could only come from the `host` layer and must be projected
-through the emitter that the A12-fatal boot path and render fingerprint gate depend on.
-
-- **Option 1:** adds an optional `TriviaCodec` keyed on `Result.Provenance` (`host` layer only; the
-  old Lua transform boundary went away with [`OQ-LT1`](../reference/pack-system.md#oq-lt1)).
-- **Option 2:** extends `render.GeneratedHeader` (`internal/render/surface.go`) with the
-  `/ctx/host-user/<slug>` path (TOML only; JSON has no comments).
-- **Option 3:** leaves `stateful` as-is; `raw` already round-trips byte-exact.
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-BK1"></a><a id="E5"></a>[OQ-BK1](#OQ-BK1) (`E5`) | *Designer decision (overturnable by owner).* Close `managed`/`defaults` array-append pinning without building it: `config-list` (owner-ruled 2026-09-23, shipped 2026-09-24) covers pack array additions, RFC-7386 array replace remains the `mergeValue` default, and the 2026-10-01 / 2026-12-02 / 2026-12-21 surveys across all 38 shipped packs confirm zero `managed`/`defaults` surfaces need an append | 2026-12-21 | [Stage E §2](#2-manageddefaults-array-append-pinning-e5--closed-no-build-owed) | ✅ nothing to build (`config-list` + `TestNoShippedHostPostureReplacesAList` shipped) |
+| <a id="OQ-BK2"></a><a id="E1"></a><a id="E2"></a>[OQ-BK2](#OQ-BK2) (`E1` + `E2`) | *Designer decision (overturnable by owner).* Keep all four `host_files` modes (`readonly`, `once`, `copy`, `capture` in `internal/config/hostfiles.go`) and keep `0o444`/`0o555` DAC mode bits for jail `host_files` `readonly` (`internal/entrypoint/hostfiles.go` `hostFileModes`) and host-notch `files` (`internal/entrypoint/hostfilestree.go` `hostFileTreeMode`, [`OQ-B`](pack-host-management-plan.md#open-questions)) rather than introducing `:ro` staging mounts (impossible to compose directly into `:ro`, absent on `macos-user`, version-gated on Apple Container, bypassed by UID-0 Claude, and `mounts` already provides kernel `:ro`). Tighten upfront advisory DAC wording in `internal/cli/config_ref.txt` and `docs/reference/composed-file-permissions.md` | 2026-12-21 | [Stage E §1](#1-host_files-modes-and-0o4440o555-advisory-dac-posture-e1-e2-and-oq-b) | ⬜ wording pass owed |
+| <a id="OQ-BK3"></a><a id="OQ-CO"></a>[OQ-BK3](#OQ-BK3) (`OQ-CO`) | *Designer decision (overturnable by owner), under standing no-silent-collision pack rulings.* Refuse cross-pack `config-overlay` collisions on overlapping leaf keypaths (exact leaf or ancestor/descendant prefix clash) naming both packs, target surface, and keypath in `yolo pack footprint`, `yolo check`, launch staging, and `yolo host apply` (respecting `host_only`, `when_pack`, `profile`, and `autonomy` gates); keep disjoint-key multi-pack overlays and `config-list` non-colliding | 2026-12-21 | [Stage E §3](#3-same-leaf-key-config-overlay-collision-refusal-oq-co--build-owed) | ⬜ build owed |
+| <a id="OQ-S4"></a>[OQ-S4](#OQ-S4) | *Designer decision (overturnable by owner), under owner parity rulings `NC-D1` and [`OQ-NC4`](notch-convergence.md#7-decision-ledger)–[`OQ-NC11`](notch-convergence.md#7-decision-ledger).* Run `packload.ResolveDestinations` on the jail skills path too (`internal/cli/run/prepare.go` + `internal/jailcontent/skills.go`), so declared `into` narrows delivery and omitted `into` borrows every audience-matching destination at both notches; label borrowed destinations honestly in `yolo pack footprint` and docs | 2026-12-21 | [Stage E §4](#4-jail-skills-fan-out-parity-via-packloadresolvedestinations--build-owed) | ⬜ build owed |
+| <a id="OQ-E4"></a>[OQ-E4](#OQ-E4) | *Designer decision (overturnable by owner).* Leave `stateful` surfaces without `TriviaCodec` comment preservation and keep the documented structured-codec trade (zero shipped commented-TOML `stateful` host sources; `rmw` already preserves `~/.codex/config.toml` comments at host). Optional non-blocking follow-up: include `/ctx/host-user/<slug>` when `(render.Target).GeneratedHeader` is next touched | 2026-12-21 | [Stage E §5](#5-comment-preservation-on-stateful-surfaces--closed-no-build-owed) | ✅ nothing to build |
+| E3 | Capture timing — unconditional capture on terminate (`internal/cli/configcapture.go`, wired via `run.Options.CaptureOnTerminate`) plus on-demand `yolo config capture` | 2026-08-15 | [Stage E index](#stage-e--settled-design-work-and-the-questions-with-no-other-home) | ✅ `29ccf212` |
+| E4 | Comment preservation — shipped for `rmw` TOML (`internal/entrypoint/tomltrivia.go`); `computed` sole-author; `json` vacuous; `stateful` residue closed under [OQ-E4](#OQ-E4) | 2026-08-12 | [Stage E §5](#5-comment-preservation-on-stateful-surfaces--closed-no-build-owed) | ✅ `rmw` shipped |
 
 ### <a id="OQ-MM3-upgrade"></a>🔧 **Claude's saved `model` survives the first launch after upgrading (gap in [OQ-MM3](../design/model-lists-and-pickers.md#OQ-MM3))**
 
