@@ -3,7 +3,7 @@ title: "Running yolo on OrbStack without a Docker backend: podman inside an OrbS
 date: 2026-10-06
 status: in-review
 stage: DESIGN
-next: "The maintainer pushes and dispatches .github/workflows/orbstack.yml on the self-hosted Mac, naming a hand-made OrbStack connection: the native proof of B0, C and D, all UNMEASURED. Rule [OQ-ORB1](#OQ-ORB1) for setup ownership"
+next: "Rule [OQ-ORB1](#OQ-ORB1) on setup ownership (gates component A), and dispatch .github/workflows/orbstack.yml on the self-hosted Mac for the native proof of B0, C and D (ORB-D8)"
 tags: [research, macos, orbstack, podman, backend]
 summary: "Checked post-release build handoff for yolo's environment on OrbStack: keep Podman, split setup, jail I/O, daemon reachability and native CI, and require an OrbStack-specific Mac proof."
 vantage:
@@ -12,17 +12,20 @@ vantage:
 
 # Running yolo on OrbStack without a Docker backend
 
-**Status:** 2026-10-06, support is queued after 0.12.0. The maintainer requires a working setup,
-with Podman preferred and Docker allowed if needed. Of the support implementation, only the
-jail-stdin slice is built (`d0feeb3b8`, 2026-10-08), and on 2026-11-12 so were host-service
-reachability (component C) and the dispatch-only native proof (component D,
-[`orbstack.yml`](../../.github/workflows/orbstack.yml)). **None of the three is measured on
-OrbStack yet:** the workflow has not been dispatched. The measurements below remain the
-original research, not verification of the changes.
+**Status:** 2026-12-16 (research 2026-10-06). Support is queued after 0.12.0 (`ORB-D1`–`ORB-D3`).
+Components B0 (`d0feeb3b8`, 2026-10-08), C ([ORB-D4](#ORB-D4)–[ORB-D7](#ORB-D7), 2026-11-12),
+and D ([ORB-D8](#ORB-D8), `a55dad89d`, 2026-11-12:
+[`orbstack.yml`](../../.github/workflows/orbstack.yml) and
+[`integration/orbstack_test.go`](../../integration/orbstack_test.go)) are built in the tree.
+**UNMEASURED on OrbStack:** the dispatch-only workflow has not been run on the self-hosted Mac yet,
+so the measurements below remain the original 2026-10-06 trial, not verification of the changes.
+Component A (first-party setup and `yolo check` endpoint diagnosis) stops on [OQ-ORB1](#OQ-ORB1).
 - **MEASURED** on one Mac (M4, macOS 26.5) with the OrbStack trial install from
   [the runtime comparison](macos-vm-runtime-comparison.md), one run each.
 - **SOURCED** from this repository's code, with the file named.
 - **INFERRED:** every recommendation, and every reading a measurement does not show directly.
+
+**Needs your ruling:** [OQ-ORB1](#OQ-ORB1).
 
 **The question,** in the maintainer's words (2026-10-06): *"what would it take to support orbstack
 in yolo officially?"*
@@ -131,7 +134,10 @@ Mac's. The launcher had set `YOLO_HOST_LOOPBACK=unknown` and added no network op
 in-jail check warned rather than refusing. With `YOLO_SVC_ADVERTISE_HOST=host.orb.internal` it
 reported `3/3 enabled service(s) reachable` (MEASURED).
 
-So the working launch, after the [machine setup](#1-the-setup) and [SSH workaround](#31-orbstacks-ssh-proxy-drops-output-after-stdin-closes), was:
+So the working trial launch on 0.11.1+15, after the [machine setup](#1-the-setup) and
+[SSH workaround](#31-orbstacks-ssh-proxy-drops-output-after-stdin-closes), was (on current `main`,
+`YOLO_RUNTIME` is removed in favor of `YOLO_SETUP=podman-self`, and component C supplies
+`host.orb.internal` automatically):
 
 ```console
 $ CONTAINER_CONNECTION=orb-sshd YOLO_RUNTIME=podman YOLO_SVC_ADVERTISE_HOST=host.orb.internal yolo
@@ -145,48 +151,62 @@ Follow the [happy-path principle](../reference/happy-path-principle.md). Prefer 
 at the expense of a reliable setup. Docker is allowed as a fallback if the Podman route cannot
 deliver that result; the ruling does not restore the removed runtime or change the default.
 
-The implementation is split into independently testable owners in the
-[checked build handoff](orbstack-as-a-podman-host-plan.md). Current-tree checks establish these
-boundaries, not that any proposed change already works:
+The implementation is split into four independently testable components in the
+[checked build handoff](orbstack-as-a-podman-host-plan.md). Current-tree state per component:
 
-1. **Setup, runtime selection and image delivery.** `YOLO_RUNTIME=podman` selects yolo's existing
-   Podman path, and `CONTAINER_CONNECTION` makes Podman target a named endpoint. On a Mac that
-   path already chooses `deliverViaArchive` and `podman load -i`, because `containers-storage:`
-   belongs inside the Podman VM; retain it unless a native OrbStack test fails. `ReadMachineShares`
-   declines to guess when a remote connection is selected, and macOS `yolo check` currently labels
-   `podman machine info` as Podman Machine readiness. The happy path still needs an owner ruling
-   about the first-party setup surface and who owns the machine/connection; see [OQ-ORB1](#OQ-ORB1).
-2. **Mounts and jail I/O.** [`startJailMain`](../../internal/cli/run/jailmain.go) passes nil stdin
-   (therefore `/dev/null`) to the Podman run client; a regression unit test can distinguish an open,
-   unwritten pipe from EOF, then the OrbStack runner must prove output survives the SSH half-close.
-   Audit the other bounded `-i` callers in [`assemble.go`](../../internal/cli/run/assemble.go),
-   [`jailmain.go`](../../internal/cli/run/jailmain.go) and [`run.go`](../../internal/cli/run/run.go),
-   plus stdin forwarding in [`proxy_other.go`](../../internal/cli/run/proxy_other.go): the first-session
-   and attach `exec -i` paths must retain their intentional EOF behavior. Native proof includes a fresh
-   launch and attach with closed invoking stdin. The connection-specific share probe returns unknown,
-   not pass, so native mount evidence must come from an actual jail bind and write.
-3. **Host daemon reachability.** [`hostloopback.go`](../../internal/cli/run/hostloopback.go) owns
-   the assembled in-jail loopback disposition, but currently returns empty host-loopback facts on
-   macOS. [`podmanready.go`](../../internal/cli/run/podmanready.go) stores Podman readiness facts only
-   for the non-machine case, so the selected remote endpoint's answer must be carried into this
-   path. The daemon's published hostname is selected separately by `advertiseHostFor` in
-   [`loopholesruntime.go`](../../internal/cli/run/loopholesruntime.go), called by
-   `startLoopholesMatching` and passed as `YOLO_SVC_ADVERTISE_HOST` to a loopback-TLS child;
-   [`svcendpoint/listen.go`](../../internal/svcendpoint/listen.go) consumes that explicit override
-   or uses its existing default. Those host services start in a separate keeper with fresh
-   `Options` ([`keeper.go`](../../internal/cli/run/keeper.go)), so any launch facts for advertisement
-   must cross [`keeperplan.go`](../../internal/cli/run/keeperplan.go) / [`keeperspawn.go`](../../internal/cli/run/keeperspawn.go).
-   **Built 2026-11-12** ([ORB-D4](#ORB-D4) to [ORB-D7](#ORB-D7)): a positively identified
-   OrbStack endpoint makes the launch advertise `host.orb.internal` and set the disposition to
-   `requested`, and caller-level regressions in
-   [`orbstackroute_test.go`](../../internal/cli/run/orbstackroute_test.go) prove the assembled
-   disposition and the spawned daemon's publication agree. Unit logic does not establish the
-   Mac-to-jail network hop; the native proof does, and has not run.
-4. **Native CI.** Use the existing self-hosted Mac already used by
-   [`apple-container.yml`](../../.github/workflows/apple-container.yml), with an OrbStack-specific
-   dispatch-only workflow and integration test. The job must prove it used the requested named
-   Podman connection, not a default Podman Machine. `workflow_dispatch`, read-only contents
-   permission and the repository guard are the established self-hosted safety pattern.
+1. **Setup, runtime selection and image delivery (component A — blocked on [OQ-ORB1](#OQ-ORB1)).**
+   `YOLO_SETUP=podman-self` selects yolo's existing Podman path, and `CONTAINER_CONNECTION`
+   targets a named remote endpoint. On macOS that path uses
+   [`deliverViaArchive`](../../internal/image/autoload.go) and `podman load -i`, because
+   `containers-storage:` belongs inside the Podman VM; retain it unless a native OrbStack test
+   fails. [`ReadMachineShares`](../../internal/runtime/machineshares.go) returns unknown without
+   probing when `CONTAINER_CONNECTION` or `CONTAINER_HOST` is set so it never issues a false
+   refusal. Today [`sectionMacOSPlatform`](../../internal/cli/check/sections_macos_platform.go)
+   probes only `podman machine info` and warns `Podman Machine: not configured` even when the user
+   selected an OrbStack connection.
+
+   **Component A boundary (pure vs. effectful, one writer):** Endpoint classification
+   (distinguishing an OrbStack remote endpoint from Podman Machine or unconfigured Podman) and
+   setup planning (computing missing subuid/subgid, `podman.socket`, or connection steps) are pure
+   decisions. `yolo check` stays strictly read-only and never mutates machines or connections. Only
+   the explicit first-party setup command writes OrbStack or Podman connection state, after
+   explicit user consent, and never silently claims or rewrites unrelated machines or connections.
+   Whether that command creates a yolo-owned machine or configures only a user-selected existing
+   machine awaits [OQ-ORB1](#OQ-ORB1).
+2. **Mounts and jail I/O (component B0 — built `d0feeb3b8`, UNMEASURED on OrbStack).**
+   [`startJailMain`](../../internal/cli/run/jailmain.go) holds an open, unwritten pipe on the
+   jail-main `run -i` client's stdin for the client's lifetime (closing the write end only after
+   the runtime client exits), so OrbStack's SSH proxy does not half-close the forwarded channel
+   while boot output is relayed. First-session (`firstSessionExecCmd`) and attach `exec -i` paths
+   in [`jailmain.go`](../../internal/cli/run/jailmain.go),
+   [`assemble.go`](../../internal/cli/run/assemble.go), [`run.go`](../../internal/cli/run/run.go)
+   and [`proxy_other.go`](../../internal/cli/run/proxy_other.go) retain invoking stdin/EOF
+   behavior. Native proof must still verify fresh-launch output over port 32222, closed-stdin EOF
+   on first-session and attach, and an actual workspace bind and write.
+3. **Host daemon reachability (component C — built 2026-11-12, [ORB-D4](#ORB-D4)–[ORB-D7](#ORB-D7),
+   UNMEASURED on OrbStack).** [`podmanready.go`](../../internal/cli/run/podmanready.go) passes the
+   macOS `podman info` one-shot answer to [`acceptMachineFacts`](../../internal/cli/run/orbstackroute.go),
+   which identifies OrbStack only when `isOrbStackPodman` sees both `rootless: true` and
+   `-orbstack` in the guest kernel release ([ORB-D4](#ORB-D4)). One predicate,
+   [`orbStackRoutes`](../../internal/cli/run/orbstackroute.go), drives both
+   [`hostloopback.go`](../../internal/cli/run/hostloopback.go) (setting
+   `YOLO_HOST_LOOPBACK=requested` on default `bridge` mode unless `YOLO_NO_HOST_LOOPBACK=1` is set)
+   and [`advertiseHostFor`](../../internal/cli/run/loopholesruntime.go) (passing
+   `YOLO_SVC_ADVERTISE_HOST=host.orb.internal` through `startLoopholesMatching` to
+   [`svcendpoint/listen.go`](../../internal/svcendpoint/listen.go)) ([ORB-D5](#ORB-D5),
+   [ORB-D6](#ORB-D6)). The fact crosses into the keeper's fresh `Options` via
+   [`keeperPlan.OrbStack`](../../internal/cli/run/keeperplan.go) ([ORB-D7](#ORB-D7)).
+   Caller-level regressions in [`orbstackroute_test.go`](../../internal/cli/run/orbstackroute_test.go)
+   prove the assembled disposition and daemon advertisement agree; the actual Mac-to-jail hop
+   remains unmeasured until component D is dispatched.
+4. **Native CI (component D — built `a55dad89d`, [ORB-D8](#ORB-D8), not yet dispatched).**
+   [`.github/workflows/orbstack.yml`](../../.github/workflows/orbstack.yml) (`workflow_dispatch`
+   only, `permissions: contents: read`, repository guard, `[self-hosted, apple-container]`) and
+   [`integration/orbstack_test.go`](../../integration/orbstack_test.go) (`TestOrbStack…`, gated by
+   `YOLO_TEST_ORBSTACK=1` and `requireOrbStack`) are in the tree. The workflow verifies the named
+   `CONTAINER_CONNECTION` targets a rootless `-orbstack` kernel over port 32222, realizes
+   `.#ociImage`, loads it via `just load` (`YOLO_LOAD_RUNTIME=podman`), and runs the suite under
+   `YOLO_SETUP=podman-self`.
 
 **Native verification is required, not claimed.** The existing self-hosted Mac already used by
 [`apple-container.yml`](../../.github/workflows/apple-container.yml) has OrbStack per the maintainer;
@@ -197,29 +217,39 @@ jail outcomes required. No Linux/nested Podman run stands in for native proof of
 shared-folder behavior or host loopback. Functional success does not establish commercial-license
 compliance; the maintainer remains responsible for that prerequisite.
 
-The [handoff](orbstack-as-a-podman-host-plan.md) gives the current-source map, exclusive owners,
-test cases and build order. The first buildable slice is the failing-before-fix stdin regression and
-lifetime fix; setup implementation stops on [OQ-ORB1](#OQ-ORB1). A Docker-API backend remains an alternative
-only if native Podman support cannot meet ORB-D1; it needs its own bounded design and complete
-coverage rather than an automatic reversion to the retired backend.
+**What stops here.** Components B0, C and D are already built in the tree, and the two remaining
+owner actions are independent: (1) component A's setup command and `yolo check` diagnosis stop on
+the maintainer's ruling on [OQ-ORB1](#OQ-ORB1) alone — ruling it unblocks component A without
+waiting for CI dispatch; and (2) native verification of B0, C and D ([ORB-D8](#ORB-D8)) waits on
+the maintainer dispatching [`.github/workflows/orbstack.yml`](../../.github/workflows/orbstack.yml)
+on the self-hosted Mac against a manually prepared OrbStack connection, without waiting on
+component A. A Docker-API backend remains an alternative only if native Podman support cannot meet
+ORB-D1; it needs its own bounded design and complete coverage rather than an automatic reversion to
+the retired backend.
 
 ## Open questions
 
-1. 💬 <a id="OQ-ORB1"></a>**OQ-ORB1: Should OrbStack setup create a yolo-owned machine or use a user-selected one?**
+1. 💬 <a id="OQ-ORB1"></a>**OQ-ORB1: Should OrbStack setup create a yolo-owned machine or configure a user-selected one?**
 
-   The happy path needs a first-party way to reach a working setup. A public setup/repair command
-   and its authority to create, claim or change a machine and Podman connection are not ruled.
-   A helper script may implement the command but is not itself a product decision.
+   Sam has OrbStack and Homebrew `podman` on a Mac and runs `yolo check` to launch a jail on
+   OrbStack. Today `yolo check` only probes `podman machine info` and advises `podman machine init`,
+   while a working OrbStack endpoint requires creating a Linux machine, editing `/etc/subuid` and
+   `/etc/subgid`, enabling `podman.socket`, and adding a Mac Podman connection by hand. The
+   2026-10-06 ruling requires a normal first-party setup without manual workarounds, which forces a
+   choice over machine and connection ownership.
 
-   - **A — Create a separate yolo-owned machine and connection.** A first-party command asks before
-     creation or configuration; `yolo check` stays read-only.
-   - **B — Use an explicitly selected existing machine and connection.** A first-party command
-     configures only what the user authorizes; it never claims or rewrites unrelated state.
+   - **A — Create a separate yolo-owned machine and connection.** A first-party setup command asks
+     consent, creates a dedicated OrbStack machine, configures rootless Podman inside it, and adds
+     a named connection; `yolo check` stays read-only and never touches other OrbStack machines.
+     Cost: yolo owns that guest machine's lifecycle, repair, and cleanup.
+   - **B — Configure an explicitly user-selected existing machine.** Sam creates or picks an
+     OrbStack machine first, then runs yolo's setup command naming it; yolo asks consent and
+     configures only subuid/subgid, `podman.socket`, and the Podman connection on that machine.
+     Cost: an extra manual creation step, and yolo shares a machine Sam may modify.
 
-   <!-- vantage: question id=OQ-ORB1 leaning="A — create a separate yolo-owned machine and connection only after explicit consent; keep yolo check non-mutating and never claim existing state." -->
+   <!-- vantage: question id=OQ-ORB1 leaning="A (Separate yolo-owned machine and connection) — delivers a one-command happy path with explicit consent and a read-only yolo check without touching existing OrbStack machines." -->
 
-   _Leaning:_ A — prefer a separate yolo-owned machine and connection, with explicit consent for
-   creation/configuration and a read-only `yolo check`; never claim existing state automatically.
+   _Leaning:_ A (Separate yolo-owned machine and connection) — delivers a one-command happy path with explicit consent and a read-only yolo check without touching existing OrbStack machines.
 
    **Answer:**
 
