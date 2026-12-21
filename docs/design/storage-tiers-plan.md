@@ -1,12 +1,10 @@
 ---
 status: draft
 stage: SKETCH
-next: "Re-read the tree and complete the implementation plan against BS-D1–BS-D18"
+planning-actions: none
+next: "Re-read the tree, keep planning-actions: none and depends-on: [storage-tiers.md], promote to status: accepted and stage: DECIDED, and author ## Tasks against BS-D1–BS-D18"
 depends-on:
-  - storage-tiers.md#OQ-BS2
-  - storage-tiers.md#OQ-BS3
-  - storage-tiers.md#OQ-BS4
-  - storage-tiers.md#OQ-BS5
+  - storage-tiers.md
 tags: [storage, tiers, implementation-sketch]
 ---
 
@@ -53,6 +51,11 @@ stale. Do not implement from it.
   is not needed.
 
 ## Complete before hand-off
+
+When promoting this sketch to `status: accepted` and `stage: DECIDED`, keep
+`planning-actions: none` and `depends-on: [storage-tiers.md]` in the frontmatter, and write
+`## Tasks` using `### Task <local_id>: <Title>` headings with `- **After:**`, `- **Seat:**`,
+`- **Waits on questions:**`, and `- **Criteria:**`.
 
 Re-read the mount assembly order, the attach path, `yolo stores`, the reapers and the briefing's
 storage section after the rulings. Supply a bounded file map, and tests that exercise the production

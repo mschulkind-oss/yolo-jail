@@ -1,7 +1,7 @@
 ---
 status: accepted
 stage: DECIDED
-next: "Complete the companion implementation plan (docs/design/storage-tiers-plan.md) against the current tree and implement BS-D1–BS-D18"
+next: "Promote docs/design/storage-tiers-plan.md to status: accepted, stage: DECIDED with planning-actions: none, depends-on: [storage-tiers.md], and ## Tasks re-mapped against the current tree for BS-D1–BS-D18"
 tags: [design, storage, tiers, placement, symlinks]
 summary: "Let an owner name several disks as storage tiers and place individual directories of one workspace on them. The host gets ordinary symbolic links, the jail mounts each tier's per-workspace directory at the same absolute path, and a jail-only copy is a bind of its own; the agent and the owner both see one normal tree. Designer decisions BS-D15–BS-D18 (2026-12-02) settle OQ-BS2–OQ-BS5 and are reversible by the owner."
 ---
@@ -460,7 +460,7 @@ size it is about to copy and asks before copying more than 1 GiB. `--yes` skips 
 | A launch now fails when a disk does | That is the purpose (P3), and `forget` handles a disk that is gone for good |
 | Files root owns on a rootful Podman tier | Same as every rootful bind ([context-mounts](../reference/context-mounts.md#ownership)); `move` reports what it could not delete |
 | A filesystem without links, permission bits or 4 GiB files (exFAT, NTFS, FAT32) | The `init` probe records it, jail-only parts are refused there, and the briefing names the limit |
-| A nested jail cannot verify rootless ownership | Real rootless-host verification before landing ([AGENTS.md carve-outs](../../AGENTS.md#testing)) |
+| A nested jail cannot verify rootless ownership | Real rootless-host verification before landing ([AGENTS.md carve-outs](../../AGENTS.md#testing--workflow)) |
 
 ## 8. Delivery, backends and success
 
@@ -504,6 +504,14 @@ that point (owner ruling 2026-10-09, [BS-D12](#decision-ledger)).
   [STR-D4](../reference/shared-tool-store-relocation.md#STR-D4) restricts the shared `mise_store` to rootless
   Linux `podman-self` until rootful ownership policy for a shared tool store is settled. Both are
   designer decisions that the owner may overturn.
+
+### 8.4 Companion-plan hand-off
+
+Promoting [the companion plan sketch](storage-tiers-plan.md) from `stage: SKETCH` to an
+executable build plan requires YAML frontmatter carrying `status: accepted`, `stage: DECIDED`,
+`planning-actions: none`, and `depends-on` listing `storage-tiers.md`, plus a `## Tasks` section
+whose headings use `### Task <local_id>: <Title>` with `- **After:**`, `- **Seat:**`,
+`- **Waits on questions:**`, and `- **Criteria:**`.
 
 ## 9. Open questions
 
