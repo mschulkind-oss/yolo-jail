@@ -776,6 +776,11 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// The readiness act's hatch and its off-switch, forwarded from the host for the same
 	// reason: the stage that reads them runs in the jail (programreadiness.go).
 	runCmd = append(runCmd, o.programReadinessArgs()...)
+	if invArgs, err := o.launchInvocationMountArgs(rt, in.wsState); err != nil {
+		in.assemblyErr = err
+	} else {
+		runCmd = append(runCmd, invArgs...)
+	}
 
 	// --- git identity + global gitignore (host-composed, :ro-mounted) ---
 	if gitArgs, err := o.gitIdentityMountArgs(rt, in.wsState, in.mountTargets); err != nil {

@@ -1702,3 +1702,9 @@ func WorkspaceAccessSnapshotPath(workspace, launchID string) string {
 
 // LaunchInvocationEnv carries a shell-quoted host invocation for display in refusal hints only.
 const LaunchInvocationEnv = "YOLO_LAUNCH_INVOCATION"
+
+// LaunchInvocationFileName is the container's form of LaunchInvocationEnv: the launcher stages the
+// same text in the workspace state and mounts it read-only at <jail home>/LaunchInvocationFileName.
+// A container's `podman run` argv is readable by `podman inspect`, and the invocation can name a
+// credential (`--with-credentials zai`, `${ZAI_API_KEY-}`), so it must not ride the environment.
+const LaunchInvocationFileName = ".yolo-launch-invocation"

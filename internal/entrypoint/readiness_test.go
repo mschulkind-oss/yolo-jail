@@ -860,3 +860,22 @@ func TestServiceRefusalsUseTheHostInvocation(t *testing.T) {
 		t.Fatalf("boot refusal lost invocation: %v", err)
 	}
 }
+
+// TestLaunchInvocationReadsTheMountedFileWhenTheEnvIsUnset: a container gets the launch invocation
+// as the read-only file the launcher mounts at the jail home, never as YOLO_LAUNCH_INVOCATION (which
+// `podman inspect` would show); the variable still wins where a host sets it (macOS, tests).
+func TestLaunchInvocationReadsTheMountedFileWhenTheEnvIsUnset(t *testing.T) {
+	invocation := shquote.Join([]string{"my-yolo", "--with-credentials", "zai"})
+	home := t.TempDir()
+	writeTestFile(t, filepath.Join(home, paths.LaunchInvocationFileName), invocation)
+
+	if got := launchInvocation(NewEnv(map[string]string{"JAIL_HOME": home})); got != invocation {
+		t.Errorf("launchInvocation from the mounted file = %q, want %q", got, invocation)
+	}
+	if got := launchInvocation(NewEnv(map[string]string{"JAIL_HOME": home, paths.LaunchInvocationEnv: "env-yolo"})); got != "env-yolo" {
+		t.Errorf("the variable must win over the file, got %q", got)
+	}
+	if got := launchInvocation(NewEnv(map[string]string{"JAIL_HOME": t.TempDir()})); got != "yolo" {
+		t.Errorf("no file and no variable must fall back to yolo, got %q", got)
+	}
+}

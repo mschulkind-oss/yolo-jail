@@ -1,6 +1,9 @@
 package run
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,6 +101,55 @@ func TestACaptureJailTurnsTheReadinessActOff(t *testing.T) {
 			}
 			if n != 1 {
 				t.Errorf("%s appears %d times in the argv, want once:\n%q", paths.NoProgramReadinessEnv, n, argv)
+			}
+		})
+	}
+}
+
+// TestAssembleRunCmdStagesTheLaunchInvocationAsAMountNotAnEnvVar: the retry invocation can name a
+// credential, and `podman inspect` shows a container's environment, so the container must not get
+// YOLO_LAUNCH_INVOCATION from `-e`; it gets the same text as a read-only file at the jail home.
+// Swept over both container runtimes: the file is the only carrier on podman, and Apple Container
+// binds wsState over the home, so it needs no mount of its own there.
+func TestAssembleRunCmdStagesTheLaunchInvocationAsAMountNotAnEnvVar(t *testing.T) {
+	for _, rt := range []string{"podman", "container"} {
+		t.Run(rt, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			emptyLoopholeDirs(t)
+			o, _ := pastaHostOptions(t, "/ws", home, false)
+			o.Getenv = func(string) string { return "" }
+			o.Invocation = []string{"--with-credentials", "zai", "--", "bash", "-lc", "echo ${ZAI_API_KEY-}"}
+			wsState := t.TempDir()
+			argv := o.assembleRunCmd(relocationInput(t, rt, wsState, nil))
+
+			if _, ok := envValue(argv, paths.LaunchInvocationEnv); ok {
+				t.Errorf("%s must not ride the container environment: %q", paths.LaunchInvocationEnv, argv)
+			}
+			staged := filepath.Join(wsState, paths.LaunchInvocationFileName)
+			data, err := os.ReadFile(staged)
+			if err != nil {
+				t.Fatalf("launch invocation not staged: %v", err)
+			}
+			if want := o.retryInvocation(); string(data) != want {
+				t.Errorf("staged invocation = %q, want %q", data, want)
+			}
+			mount := "/home/agent/" + paths.LaunchInvocationFileName
+			wantMount := ""
+			if rt != "container" {
+				wantMount = staged + ":" + mount + ":ro"
+			}
+			found := false
+			for i := 0; i+1 < len(argv); i++ {
+				if argv[i] == "-v" && argv[i+1] == wantMount && wantMount != "" {
+					found = true
+				}
+			}
+			if wantMount != "" && !found {
+				t.Errorf("invocation file not mounted read-only as %q:\n%q", wantMount, argv)
+			}
+			if wantMount == "" && slices.ContainsFunc(argv, func(a string) bool { return strings.Contains(a, paths.LaunchInvocationFileName) }) {
+				t.Errorf("Apple Container must not mount the invocation file itself:\n%q", argv)
 			}
 		})
 	}

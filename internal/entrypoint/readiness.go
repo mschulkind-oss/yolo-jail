@@ -565,10 +565,15 @@ func pathWithinRel(rel string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-// launchInvocation is a host-provided display hint, never shell source to execute.
+// launchInvocation is a host-provided display hint, never shell source to execute. A container
+// carries it as the read-only file the launcher mounts at the jail home (paths.LaunchInvocationFileName),
+// because the environment is visible to `podman inspect`; macOS and tests set the variable.
 func launchInvocation(e *Env) string {
 	if invocation := e.Getenv(paths.LaunchInvocationEnv); invocation != "" {
 		return invocation
+	}
+	if data, err := os.ReadFile(filepath.Join(e.Home, paths.LaunchInvocationFileName)); err == nil && len(data) > 0 {
+		return string(data)
 	}
 	return "yolo"
 }

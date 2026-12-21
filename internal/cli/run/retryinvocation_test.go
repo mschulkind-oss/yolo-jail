@@ -21,9 +21,13 @@ func TestLaunchRetryInvocationReachesTheJailAndImageRefusal(t *testing.T) {
 	o.Invocation = []string{"-p", "a profile", "--", "bash", "-lc", "printf '%s' \"$HOME\""}
 	o.Getenv = func(string) string { return "" }
 	want := shquote.Join(append([]string{filepath.Base(os.Args[0])}, o.Invocation...))
-	argv := o.assembleRunCmd(relocationInput(t, "podman", t.TempDir(), nil))
-	if got, ok := envValue(argv, paths.LaunchInvocationEnv); !ok || got != want {
-		t.Fatalf("jail retry hint = %q, present=%v; want %q", got, ok, want)
+	wsState := t.TempDir()
+	argv := o.assembleRunCmd(relocationInput(t, "podman", wsState, nil))
+	if got, ok := envValue(argv, paths.LaunchInvocationEnv); ok {
+		t.Fatalf("jail retry hint rides the environment as %q; it must be the mounted file", got)
+	}
+	if data, err := os.ReadFile(filepath.Join(wsState, paths.LaunchInvocationFileName)); err != nil || string(data) != want {
+		t.Fatalf("jail retry hint file = %q (err %v); want %q", data, err, want)
 	}
 	if got := o.imageLoadOptions(jsonx.NewOrderedMap(), "podman", "/repo", storePackagesPlan{}).Invocation; got != want {
 		t.Fatalf("image retry = %q, want %q", got, want)
