@@ -345,13 +345,6 @@ func refuseLaunchOverFailures(errw io.Writer, home, bin string, failures []hostF
 	fmt.Fprintf(errw, "  Fix it, then launch again.\n")
 }
 
-// surveyOnlyNeedsLossPrompt reports whether the one pending decision is the first-apply MCP
-// loss — the question this hook already surfaces itself (surveyNeedsPrompt), visibly on a TTY
-// and as a refusal off one.
-func surveyOnlyNeedsLossPrompt(survey *hostApplySurvey) bool {
-	return surveyNeedsPrompt(survey) && len(survey.PendingDecisions()) == 1
-}
-
 // reportHostApplyGateIncompleteSet is the hook's refusal to render an incomplete pack set: every
 // unresolvable pack with the resolver's reason, and the remedy.
 func reportHostApplyGateIncompleteSet(errw io.Writer, bin string, unresolved []unresolvedPack) {

@@ -9,10 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/mschulkind-oss/yolo-jail/internal/capture"
-	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -310,41 +307,4 @@ func TestAHostLaunchRefusesNoFloorEntryWithoutRedundantPrefixOrNetworkHint(t *te
 			t.Errorf("formatHostReadinessError(%v) = %q, want %q", tc.err, got, tc.want)
 		}
 	}
-}
-
-func admitTestCapture(bin, body string) error {
-	store := &capture.Store{Dir: paths.CapturesDir()}
-	staged, err := store.Stage(bin)
-	if err != nil {
-		return err
-	}
-	tree := capture.TreeDir(staged)
-	if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(tree, ".local", "bin", bin), []byte(body), 0o755); err != nil {
-		return err
-	}
-	if err := capture.WriteManifest(staged, &capture.Manifest{
-		Schema: capture.ManifestSchema, Home: "/home/agent", Platform: capture.Platform(),
-		Surfaces: []string{".local"}, Excluded: []string{},
-		Entries: []capture.ManifestEntry{
-			{Path: ".local", Kind: capture.KindDir, Mode: "0755"},
-			{Path: ".local/bin", Kind: capture.KindDir, Mode: "0755"},
-			{Path: ".local/bin/" + bin, Kind: capture.KindFile, Mode: "0755", Size: int64(len(body))},
-		},
-		AbsoluteRefs: []capture.AbsoluteRef{}, RefScan: capture.RefScanFull, Relocatable: true,
-	}); err != nil {
-		return err
-	}
-	entry, err := store.AdmitEntry(staged)
-	if err != nil {
-		return err
-	}
-	line := entrypoint.CaptureReceipt{
-		Bin: bin, Declared: "https://example.invalid/" + bin + "/install.sh", Key: entry.Key,
-		Digest: capture.DigestHash(entry.Digest), Bytes: int64(len(body)), Path: entry.Root,
-		Platform: capture.Platform(), Act: entrypoint.ReceiptActRecord, Time: time.Now(),
-	}.Line()
-	return entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), line)
 }
