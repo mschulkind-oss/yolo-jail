@@ -41,6 +41,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,7 @@ type buildPool struct {
 	act       *run.ActInterrupt
 	start     func(context.Context)
 	coalescer *packsrc.CheckCoalescer
+	pressure  hostPressure // the host CPU pressure behind the panel's contention hint
 
 	// refusing is closed once a key meets a patch series that does not apply and this launch would
 	// refuse for it (failFast): no build jail that has not started starts after it.
@@ -357,7 +359,9 @@ func (p *buildPool) runUnder(ctx context.Context) {
 	p.ctx = ctx
 	p.openSettledLocked() // a pool with no settler opens the barrier at once
 	p.coalescer = packsrc.NewCheckCoalescer(ctx)
-	panel := p.cfg.StartPanel(p.w)
+	panelCfg := p.cfg
+	panelCfg.Hint = p.pressure.hint
+	panel := panelCfg.StartPanel(p.w)
 	p.panel = panel
 	for _, it := range p.items {
 		it.panelItem = panel.AddItem(it.shortName, "")
@@ -741,7 +745,11 @@ func (it *poolItem) build() (release func(), ok bool) {
 	it.setBuildSpan(sp)
 	return func() {
 		it.setBuildSpan(nil)
-		sp.End()
+		if psi, ok := it.pool.pressure.avg10(); ok {
+			sp.EndWith(perf.Attr{Key: "host_cpu_psi_avg10", Value: strconv.FormatFloat(psi, 'f', 2, 64)})
+		} else {
+			sp.End()
+		}
 		it.setPhase("")
 		it.pool.builds.release()
 	}, true

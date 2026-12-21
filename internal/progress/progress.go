@@ -104,6 +104,9 @@ type Config struct {
 	// Now and Tick are test seams. nil => time.Now and a real one-second ticker.
 	Now  func() time.Time
 	Tick <-chan time.Time
+	// Hint, when set, is asked on every panel tick for the panel-level hint given the time the
+	// panel has run (Panel.SetHint). It must be quick and must not call back into the panel.
+	Hint func(elapsed time.Duration) string
 }
 
 // Line is one step's progress. A nil *Line is valid and every method on it is a

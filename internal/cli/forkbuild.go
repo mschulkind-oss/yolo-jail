@@ -1218,7 +1218,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			pr.Printf("[dim]  its build jail's output is in %s as it runs[/dim]", richtext.Escape(kept.path))
 		}
 	}
-	mode.run.phase("in its build jail")
+	mode.run.phase(buildJailPhase)
 	// THE JAIL'S LAST LINES, kept as they stream past, the launch's and the jail's own apart: a jail
 	// that stops before its build line ran is relayed with them (forkBuildNotStarted). Without a
 	// report the jail's own go where the mode names (jailStdout), else where any launch relays them,
@@ -1254,6 +1254,12 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 				releaseWorkspaceLaunch()
 				releaseWorkspaceLaunch = nil
 				workspaceLaunchHeld = false
+			}
+			// THE HOST SLOT, held from just before the jail until reclaim has answered (FBD-D2).
+			releaseHostSlot, slotOK := holdHostBuildSlot(f, mode, pr)
+			defer releaseHostSlot()
+			if !slotOK {
+				return 130
 			}
 			jailSp := advanceSpan(f, "build_jail")
 			rc := runJail(staging, b, streams)

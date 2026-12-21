@@ -74,6 +74,7 @@ type Panel struct {
 	drawn        bool
 	finished     bool
 	cancelling   bool
+	hint         string
 	midline      bool
 	echoFD       int
 	hasEchoFD    bool
@@ -244,6 +245,9 @@ func (p *Panel) Tick() {
 	if p == nil {
 		return
 	}
+	if p.cfg.Hint != nil {
+		p.SetHint(p.cfg.Hint(p.cfg.Now().Sub(p.start)))
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.finished {
@@ -265,6 +269,17 @@ func (p *Panel) Tick() {
 		p.lastBeat = now
 		fmt.Fprintln(p.w, p.heartbeatLineLocked(now))
 	}
+}
+
+// SetHint sets the panel-level hint, a short note on why the builds are slow that the live panel
+// shows on its header and the non-TTY heartbeat appends. An empty hint shows nothing.
+func (p *Panel) SetHint(hint string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	p.hint = hint
+	p.mu.Unlock()
 }
 
 // Done stops the panel ticker, flushes any pending partial line, and erases
@@ -366,10 +381,14 @@ func (p *Panel) heartbeatLineLocked(now time.Time) string {
 		}
 	}
 	elapsed := formatElapsed(now.Sub(p.start), false)
-	if len(active) == 0 {
-		return fmt.Sprintf("  Builds: %d/%d done (%s)", doneCount, len(p.items), elapsed)
+	hint := ""
+	if p.hint != "" {
+		hint = " — " + p.hint
 	}
-	return fmt.Sprintf("  Builds: %d/%d done — %s (%s)", doneCount, len(p.items), strings.Join(active, ", "), elapsed)
+	if len(active) == 0 {
+		return fmt.Sprintf("  Builds: %d/%d done (%s)%s", doneCount, len(p.items), elapsed, hint)
+	}
+	return fmt.Sprintf("  Builds: %d/%d done — %s (%s)%s", doneCount, len(p.items), strings.Join(active, ", "), elapsed, hint)
 }
 
 func (p *Panel) showLocked() {
@@ -493,6 +512,9 @@ func (p *Panel) renderRows(now time.Time) []string {
 	} else {
 		headerMarkup = fmt.Sprintf("[bold]Builds[/bold]  %d/%d done  [dim](%s)[/dim]",
 			doneCount, len(p.items), elapsed)
+	}
+	if p.hint != "" {
+		headerMarkup += "  [yellow]" + richtext.Escape(p.hint) + "[/yellow]"
 	}
 	header := truncateANSI(richtext.Render(headerMarkup, !p.cfg.Plain), w)
 
