@@ -545,8 +545,8 @@ func warnSkillRenames(pr richtext.Printer, results []hostskills.Result, localPac
 	if len(renamed) == 0 {
 		return
 	}
-	pr.Printf("[bold yellow]⚠ %d name conflict(s): two of your agents had DIFFERENT skills "+
-		"under one name, so BOTH were kept.[/bold yellow]", len(renamed))
+	pr.Printf("[bold yellow]⚠ %d name conflict(s): a DIFFERENT skill already held a "+
+		"name you brought, so BOTH were kept.[/bold yellow]", len(renamed))
 	for _, r := range renamed {
 		pr.Printf("  [yellow]%s[/yellow] [dim]— %s[/dim]", r.Name, r.Detail)
 	}

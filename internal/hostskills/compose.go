@@ -44,6 +44,7 @@ package hostskills
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1061,6 +1062,18 @@ type Adoption struct {
 	Name string
 	// Path is the absolute path of the entry.
 	Path string
+	// Delivered is every configured layer that already delivers Name bare, at any destination. It
+	// is set by Adoptions because only it sees the layers; MigrateHostSkills must not move the entry
+	// into the local pack while one of these is present, since the local copy would then collide
+	// with it on the very next render (a refusal that breaks host apply and every jail launch).
+	Delivered []PackCopy
+}
+
+// PackCopy is one configured layer's bare delivery of a name: the pack, the destination it
+// composes into, the source it composes from, and that source's content digest. Digest is "" when
+// the source cannot be read, which compares unequal to everything.
+type PackCopy struct {
+	Pack, Dir, Source, Digest string
 }
 
 // Adoptions returns every entry at these destinations that yolo did not write, sorted by path.
@@ -1165,12 +1178,43 @@ func Adoptions(dests []Destination, req ComposeRequest) (adoptions []Adoption, p
 				})
 				continue
 			}
-			adoptions = append(adoptions, Adoption{Dir: d.Dir, Name: name, Path: path})
+			adoptions = append(adoptions, Adoption{Dir: d.Dir, Name: name, Path: path,
+				Delivered: deliveredBare(dests, name)})
 		}
 	}
 	sort.Slice(adoptions, func(i, j int) bool { return adoptions[i].Path < adoptions[j].Path })
 	sort.Slice(plugins, func(i, j int) bool { return plugins[i].Path < plugins[j].Path })
 	return adoptions, plugins
+}
+
+// deliveredBare is every configured layer that already delivers name bare (undotted, unnamespaced)
+// at any destination, with the digest of the content it would compose. Local-pack layers are not
+// configured packs and are excluded: their skills are what adoption is moving INTO.
+//
+// A namespaced layer delivers `<namespace>-<name>`, which cannot collide with a bare name, so
+// layerClaims' keys keep it out without a special case. Registration rows have no source directory
+// to digest, so they are not claims here; a plugin tree claiming the name compares unequal to a
+// skill and so takes the suffix path, the direction that keeps both.
+func deliveredBare(dests []Destination, name string) []PackCopy {
+	var out []PackCopy
+	for _, d := range dests {
+		for _, l := range d.Layers {
+			if l.Local {
+				continue
+			}
+			for _, c := range layerClaims(l, d.Agent)[name] {
+				if c.sourced || c.source == "" {
+					continue
+				}
+				digest, err := treeDigest(c.source)
+				if err != nil {
+					digest = ""
+				}
+				out = append(out, PackCopy{Pack: l.Pack, Dir: d.Dir, Source: c.source, Digest: digest})
+			}
+		}
+	}
+	return out
 }
 
 // MigrateHostSkills moves each adopted entry into the local pack's skills/, so the user's skills
@@ -1216,7 +1260,37 @@ func MigrateHostSkills(adoptions []Adoption, req ComposeRequest, observe bool) (
 			out = append(out, res)
 			continue
 		}
-		target, existing, renamed := planLocalPackTarget(planned, a.Name, digest, a.Dir)
+		if pc, ok := identicalPackCopy(a.Delivered, digest); ok {
+			// A configured pack already composes these exact bytes, so the local pack must not take a
+			// second copy. Where that pack delivers into THIS destination the entry is a redundant
+			// duplicate and is removed, as the union is. Where it delivers somewhere else, removing the
+			// entry would drop the skill from this agent, so it is archived instead: recoverable, and it
+			// is not composed back anywhere.
+			if pc.Dir == a.Dir {
+				res.Action, res.WouldChange = unionedAction(observe), true
+				res.Detail = "an identical copy is already delivered here by pack " + pc.Pack +
+					" (" + pc.Source + ")"
+				if !observe {
+					if err := os.RemoveAll(a.Path); err != nil {
+						res.Action, res.Detail, res.WouldChange = ActionRefused, err.Error(), false
+					}
+				}
+			} else {
+				res.Action, res.WouldChange = archivedAction(observe), true
+				res.Detail = skillsArchiveDetail(a.Path, req, observe, "pack "+pc.Pack+
+					" already delivers an identical skill, but to "+pc.Dir+", not here")
+			}
+			out = append(out, res)
+			continue
+		}
+		// A configured pack delivering DIFFERENT content under this name occupies it for the local
+		// pack too, so the copy takes a suffix exactly as it would against a local skill.
+		view := planned
+		if _, occupied := planned[a.Name]; !occupied && len(a.Delivered) > 0 {
+			view = maps.Clone(planned)
+			view[a.Name] = a.Delivered[0].Digest
+		}
+		target, existing, renamed := planLocalPackTarget(view, a.Name, digest, a.Dir)
 		dest := filepath.Join(req.LocalPackSkills, target)
 		switch {
 		case existing:
@@ -1230,6 +1304,17 @@ func MigrateHostSkills(adoptions []Adoption, req ComposeRequest, observe bool) (
 			if !observe {
 				if err := os.RemoveAll(a.Path); err != nil {
 					res.Action, res.Detail, res.WouldChange = ActionRefused, err.Error(), false
+				}
+			}
+		case renamed != "" && len(a.Delivered) > 0:
+			res.Action, res.WouldChange = renamedAction(observe), true
+			res.Detail = "kept BOTH: pack " + a.Delivered[0].Pack + " delivers a DIFFERENT skill named " +
+				a.Name + " (" + a.Delivered[0].Source + "), so this one moves to " + dest
+			if !observe {
+				if err := moveTree(a.Path, dest); err != nil {
+					res.Action, res.Detail = archivedAction(observe),
+						skillsArchiveDetail(a.Path, req, observe,
+							"could not move it into the local pack: "+err.Error())
 				}
 			}
 		case renamed != "":
@@ -1261,6 +1346,20 @@ func MigrateHostSkills(adoptions []Adoption, req ComposeRequest, observe bool) (
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// identicalPackCopy is the first configured delivery whose content equals digest. An empty digest on
+// either side is never identical: an unreadable source proves nothing, and the suffix path keeps both.
+func identicalPackCopy(delivered []PackCopy, digest string) (PackCopy, bool) {
+	if digest == "" {
+		return PackCopy{}, false
+	}
+	for _, pc := range delivered {
+		if pc.Digest == digest {
+			return pc, true
+		}
+	}
+	return PackCopy{}, false
 }
 
 // plannedLocalPack is {skill name → content digest} for the local pack's skills dir, the view
