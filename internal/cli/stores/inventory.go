@@ -477,7 +477,7 @@ var stateReclaimers = map[string]Reclaimer{
 		Func: "PrunePackTrees",
 		Detail: fmt.Sprintf("trees/: keep newest %d per (repo, subdir) + pinned + 1h grace; evict unused > %dd or > %d per group (mirrors/ retained)",
 			prune.PackTreeKeep, int(prune.PackTreeMaxAge.Hours()/24), prune.PackTreeGroupCeiling),
-		Trigger: "yolo prune --apply",
+		Trigger: "yolo prune --apply; post-launch slot; hourly store-gc",
 	},
 	"skill-imports": {
 		Func: "PruneSkillImports",

@@ -501,6 +501,18 @@ func TestHostSessionHomesHaveAReclaimer(t *testing.T) {
 	}
 }
 
+// The packs/trees reclaimer is wired into every path that reclaims it (BGC-D1), so `yolo stores`
+// names the same triggers the code runs from.
+func TestPackTreesReclaimerTriggerNamesEveryWiredPath(t *testing.T) {
+	r, ok := stateReclaimers["packs"]
+	if !ok || r.Func != "PrunePackTrees" {
+		t.Fatalf("stateReclaimers[packs] = %+v, %v; want the PrunePackTrees row", r, ok)
+	}
+	if want := "yolo prune --apply; post-launch slot; hourly store-gc"; r.Trigger != want {
+		t.Errorf("packs Trigger = %q, want %q", r.Trigger, want)
+	}
+}
+
 // The sealed build cache (paths.SealedBuildCacheLeaf) is YOLO'S OWN store: inventoried as
 // state.build-cache with VerdictYolo and reclaimer PurgeSealedBuildCache (SBC-D5).
 func TestSealedBuildCacheRowIsYolosOwn(t *testing.T) {

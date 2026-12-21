@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
@@ -69,6 +70,73 @@ func TestRunStoreGCPassArchivesPreserveConfigAndIsolateFamilies(t *testing.T) {
 	for _, keep := range stamps[2:] {
 		if _, err := os.Stat(filepath.Join(gs, "archive", "files", keep)); err != nil {
 			t.Errorf("kept archive bucket %s missing: %v", keep, err)
+		}
+	}
+}
+
+// The pack-trees family reclaims an unused checkout beyond the keep-3 window (BGC-D1) through the
+// real store-gc pass, and reapPackTrees reports VerdictUnknown with nothing removed when the
+// user's packs.lock.json cannot be read (fail-closed, automatic-store-gc.md P1).
+func TestRunStoreGCPassPackTreesReclaimsUnusedAndDeclinesOnBadLock(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+
+	trees := filepath.Join(paths.PacksDir(), "trees")
+	old := time.Now().Add(-30 * 24 * time.Hour).UTC()
+	names := []string{"aaa0-sub", "aaa1-sub", "aaa2-sub", "aaa3-sub"}
+	for i, name := range names {
+		dir := filepath.Join(trees, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		meta := []byte(`{"repo_slug":"org-repo","subdir_key":"sub","last_used":"` + old.Add(time.Duration(i)*time.Minute).Format(time.RFC3339) + `"}`)
+		for file, data := range map[string][]byte{packsrc.TreeCompleteMarker: []byte(name + "\n"), packsrc.TreeMetaFile: meta} {
+			if err := os.WriteFile(filepath.Join(dir, file), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The sweep re-checks the tree under the deletion guard: its mtime must be past the 1h grace.
+		if err := os.Chtimes(dir, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Corrupt user lock: the reaper declines, so every tree must survive the pass.
+	lockPath := packsrc.LockPath(paths.UserConfigPath())
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lockPath, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := &Options{Now: time.Now, Getenv: os.Getenv}
+	if r := o.reapPackTrees(nil); r.Verdict != storegc.VerdictUnknown {
+		t.Fatalf("reapPackTrees with corrupt lock: verdict %v, want VerdictUnknown", r.Verdict)
+	}
+	if _, err := os.Stat(filepath.Join(trees, "aaa3-sub")); err != nil {
+		t.Fatalf("tree removed while lock unreadable: %v", err)
+	}
+
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(HousekeepingStampPath("pack-trees")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	// The pass reclaims the oldest tree beyond the keep-3 window and keeps the rest.
+	pass := storegc.New(time.Now).NewPass()
+	if _, err := o.runStoreGCPassWithRuntime("", pass, func() bool { return false }); err != nil {
+		t.Fatalf("runStoreGCPassWithRuntime: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(trees, "aaa0-sub")); !os.IsNotExist(err) {
+		t.Errorf("oldest unused tree should be reclaimed, stat err=%v", err)
+	}
+	for _, keep := range names[1:] {
+		if _, err := os.Stat(filepath.Join(trees, keep)); err != nil {
+			t.Errorf("kept tree %s missing: %v", keep, err)
 		}
 	}
 }

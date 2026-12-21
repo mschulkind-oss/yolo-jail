@@ -218,3 +218,44 @@ func TestPrunePackTreesUnreadableDirDeclinesFailClosed(t *testing.T) {
 		}
 	}
 }
+
+// A corrupt packs.lock.json names nothing as pinned, so the planner declines before it removes
+// anything: an eligible old tree survives (fail-closed, automatic-store-gc.md P1).
+func TestPrunePackTreesCorruptLockDeclinesFailClosed(t *testing.T) {
+	packsDir := t.TempDir()
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-30 * 24 * time.Hour)
+	for i := range 4 {
+		makePackTreeFixture(t, packsDir, fmt.Sprintf("aaa%d-sub", i), "org-repo", "sub", old.Add(time.Duration(i)*time.Minute), old, true, true)
+	}
+	lockPath := filepath.Join(t.TempDir(), "packs.lock.json")
+	if err := os.WriteFile(lockPath, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := PrunePackTrees(packsDir, lockPath, now, true, nil)
+	if res.Declined == "" || len(res.Removed) != 0 {
+		t.Fatalf("corrupt lock: Declined=%q Removed=%v, want declined and 0 removed", res.Declined, removedPackTreeNames(res))
+	}
+	if _, err := os.Stat(filepath.Join(packsDir, "trees", "aaa0-sub")); err != nil {
+		t.Fatalf("eligible tree was removed despite declined sweep: %v", err)
+	}
+}
+
+// An unreadable packs/locks (a file where the directory belongs) makes the mirror-lock probe fail,
+// so a stale incomplete tree is kept and the whole sweep declines (fail-closed).
+func TestPrunePackTreesUnreadableLocksDeclinesFailClosed(t *testing.T) {
+	packsDir := t.TempDir()
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	stale := now.Add(-3 * time.Hour)
+	makePackTreeFixture(t, packsDir, "stale-incomplete", "org-repo", "", stale, stale, false, false)
+	if err := os.WriteFile(filepath.Join(packsDir, "locks"), []byte("not-a-dir"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := PrunePackTrees(packsDir, "", now, true, nil)
+	if res.Declined == "" || len(res.Removed) != 0 {
+		t.Fatalf("unreadable locks: Declined=%q Removed=%v, want declined and 0 removed", res.Declined, removedPackTreeNames(res))
+	}
+	if _, err := os.Stat(filepath.Join(packsDir, "trees", "stale-incomplete")); err != nil {
+		t.Fatalf("stale incomplete tree removed despite unreadable locks: %v", err)
+	}
+}
