@@ -84,6 +84,16 @@ report, memory attribution, and disk rows all encode that three-backend model.
 - **Podman setup is `podman-self`:** select the existing default `podman-machine-default` connection
   explicitly. Record `podman info` facts (including `VMType=applehv`, rootless state, machine name and
   CPUs/memory), but never print connection identity material.
+- **Podman and macos-user own different machine lifecycles.** The benchmark harness may stop
+  `podman-machine-default` only when that run recorded that the harness started it; a pre-existing
+  machine is refused (or explicitly admitted by an ownership override) and is never auto-stopped.
+  Before a macos-user phase, the transition guard must prove the default machine is stopped, so a
+  later `podman-workloads` launch cannot collide with it. The harness never starts or stops
+  `yolo-workloads`: before returning to Podman, it must prove both that the workload machine is
+  stopped and that no live `yolo-workloads` lease remains. A lease alone blocks the transition even
+  when the machine is already stopped; the refusal preserves the existing typed recovery command
+  and leaves the operator to end the remaining jail/lease, stop `yolo-workloads`, and rerun the
+  checkpoint. Keep the two machines distinct rather than treating Podman configuration as one VM.
 - **Warm launch includes stock-image behavior.** The run must preserve
   `YOLO_TIMING=1` / `--timing` spans, identify whether the stock tag skipped `image.nix_build`, and
   compare warm-up plus timed fresh launches. Do not replace that distinction with `YOLO_NO_AUTO_CAPTURE=1`.
@@ -107,8 +117,12 @@ report, memory attribution, and disk rows all encode that three-backend model.
 - **Scope:** `docs/research/macos-backend-performance.md` Appendix A only
 - **Verify:** Extract the script with the documented `awk` command and pass `sh -n`, `dash -n`, and
   ShellCheck 0.11.0 (including ShellCheck's bash mode for the emitted payload). Run the existing
-  stubbed whole-flow selection with `BENCH_BACKENDS="podman"` and reduced fake counts, including the
-  machine-already-running refusal and controlled-start teardown paths. Run
+  stubbed whole-flow selection with `BENCH_BACKENDS="podman"` and reduced fake counts, including
+  the pre-existing-machine refusal and controlled-start teardown paths. Also stub both transition
+  directions: a harness-owned default machine must stop before macos-user is admitted, while a
+  running `yolo-workloads` machine blocks the return to Podman and a live `yolo-workloads` lease
+  also blocks it when that machine is stopped. Assert that blocked transitions print the one
+  typed recovery command and do not invoke a stop for an unowned machine. Run
   `scripts/vantage-check.sh check --strict docs/research/macos-backend-performance.md`.
 - **Criteria:**
   - **c1:** `BENCH_BACKENDS` accepts `podman` beside `container`, `macos-user`, and `native`; all
@@ -120,9 +134,15 @@ report, memory attribution, and disk rows all encode that three-backend model.
     in a read/write machine share, and `yolo check --no-build` succeeds; failures name the next
     command rather than silently dropping the backend.
   - **c3:** Warm-up, fresh launch, attach, payload phases, and quiet-wait logic run for Podman. The
-    harness starts the machine only when it was stopped, records who started it, and stops only a
-    machine it started. An already-running machine is either explicitly allowed by an override with
-    ownership recorded, or refused before measurements because other containers can confound them.
+    harness starts the default machine only when it was stopped, records who started it, and stops
+    only that harness-owned machine. An already-running machine is either explicitly admitted by an
+    ownership override or refused before measurements because other containers can confound them;
+    the harness never stops an unowned default machine. On the transition to macos-user, a harness-
+    started `podman-machine-default` is stopped and the guard proves it is stopped before a launch
+    can request `yolo-workloads`. On the return to Podman, the guard separately proves that
+    `yolo-workloads` is stopped **and** that no live workload lease remains; a live lease blocks the
+    transition even with a stopped machine. Any blocked transition preserves the current typed
+    refusal and its one recovery command instead of inventing a force-stop or cleanup action.
   - **c4:** Podman M4 records the shared machine VM's host RSS/footprint, helper RSS, machine memory
     ceiling, and container-vs-machine lifecycle. The report says whether the jail removal left the
     VM present, and never attributes a shared VM's whole footprint to one yolo jail. M13 records the
@@ -135,7 +155,11 @@ report, memory attribution, and disk rows all encode that three-backend model.
   package-count exception, and the original backend definitions. Do not add a new aggregate score.
 - **Tests first:** Add/adjust the stubbed Podman command selection before changing the Podman launch
   branch; prove the selected-connection and start/stop ownership assertions fail until the branch is
-  complete.
+  complete. Add transition fixtures before the guards: default-running blocks entry to macos-user;
+  a harness-started default is stopped and admitted into macos-user; workload-machine-running blocks
+  return to Podman; and workload-machine-stopped with a live lease still blocks return to Podman.
+  Pin that every refusal names the existing recovery command and that no stop is sent for an
+  unowned machine.
 - **Fence:** Edit only Appendix A in `docs/research/macos-backend-performance.md`. Do not alter the
   measured [§8 tables](macos-backend-performance.md#8-results), production Go/Nix code, CI workflows, or [`macos-vm-runtime-comparison.md`](macos-vm-runtime-comparison.md).
 - **Commit:** `test(bench): add Podman applehv arm to macOS backend harness`
@@ -182,10 +206,12 @@ report, memory attribution, and disk rows all encode that three-backend model.
   and the result's macOS/VZ provider evidence with the bundle.
 - **Criteria:**
   - **c1:** Run Appendix A's full protocol on the same Apple Silicon Mac and released current-tree
-    commit for `container macos-user podman native`, from a real terminal, with the runner stopped and
-    the preflight's no-other-jail/process conditions satisfied. Use container 1.5.0 or later and the
-    machine's `applehv` Podman `podman-machine-default`; capture model, macOS, CPU, memory, yolo,
-    container, Podman, power, runner, endpoint-security, and developer-tool state.
+    commit from a real terminal, with the runner stopped and the preflight's no-other-jail/process
+    conditions satisfied. Use the Podman and macos-user phases serially (never with both Podman VMs
+    active), with a recorded `podman machine list --format json` checkpoint between them; the
+    complete backend set remains `container macos-user podman native`. Use container 1.5.0 or later
+    and the machine's `applehv` Podman `podman-machine-default`; capture model, macOS, CPU, memory,
+    yolo, container, Podman, power, runner, endpoint-security, and developer-tool state.
   - **c2:** In the Apple Container run, verify the [auto-capture implementation decisions](../reference/program-delivery/rulings.md#decision-ledger) end to end: the first fresh launch
     stores claude, codex, and agy (or records the documented first-failure backoff), later fresh
     launches do no repeat installer capture, and attach performs none. Keep the stock tag intact;
