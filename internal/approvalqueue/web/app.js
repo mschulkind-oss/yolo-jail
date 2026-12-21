@@ -103,12 +103,178 @@
     return m > 0 ? m + ' min ' + (s % 60) + ' s left' : s + ' s left';
   }
 
+  // The three trust classes of a card (docs/design/generic-mcp-elicitation.md §3.4). The badge
+  // text is picked from this fixed table; an unknown kind or provenance never borrows the host
+  // grant's badge.
+  var KIND_BADGE = {
+    'mcp_proxy': 'External MCP Prompt',
+    'jail_client': 'In-Jail Client Prompt'
+  };
+  var UNRECOGNIZED_BADGE = 'Unrecognized Prompt';
+  var SECRET_WARNING = 'Do not enter passwords, tokens, or secrets: whatever is entered here goes back to whoever asked, not to yolo.';
+
+  function badgeFor(e) {
+    return Object.prototype.hasOwnProperty.call(KIND_BADGE, e.provenance) ? KIND_BADGE[e.provenance] : UNRECOGNIZED_BADGE;
+  }
+
+  function fieldLabel(f) {
+    return (f.title ? f.title + ' ' : '') + '(' + f.key + ')' + (f.required ? ' *' : '');
+  }
+
+  // fieldControl draws one disabled preview control. This page is read-only: nothing here
+  // can be typed into or submitted.
+  function fieldControl(f) {
+    var wrap = el('label', 'form-field');
+    wrap.appendChild(el('span', 'field-label', fieldLabel(f)));
+    var ctl;
+    if (f.type === 'boolean') {
+      ctl = el('input');
+      ctl.type = 'checkbox';
+      ctl.checked = f.default_bool === true;
+      ctl.disabled = true;
+      wrap.appendChild(ctl);
+    } else if (f.type === 'multiselect') {
+      var set = el('fieldset', 'form-options');
+      (f.options || []).forEach(function (o) {
+        var lab = el('label', 'form-option');
+        var cb = el('input');
+        cb.type = 'checkbox';
+        cb.disabled = true;
+        cb.checked = (f.selected || []).indexOf(o.value) >= 0;
+        lab.appendChild(cb);
+        lab.appendChild(el('span', '', o.label || o.value));
+        set.appendChild(lab);
+      });
+      wrap.appendChild(set);
+    } else if (f.type === 'string' && f.options && f.options.length > 0) {
+      ctl = el('select');
+      f.options.forEach(function (o) {
+        var opt = el('option', '', o.label || o.value);
+        opt.value = o.value;
+        ctl.appendChild(opt);
+      });
+      ctl.value = f.default || '';
+      ctl.disabled = true;
+      wrap.appendChild(ctl);
+    } else if (f.type === 'number' || f.type === 'integer') {
+      ctl = el('input');
+      ctl.type = 'number';
+      ctl.step = f.type === 'integer' ? '1' : 'any';
+      if (f.min) { ctl.min = f.min; }
+      if (f.max) { ctl.max = f.max; }
+      ctl.value = f.default || '';
+      ctl.disabled = true;
+      wrap.appendChild(ctl);
+    } else if (f.type === 'string') {
+      ctl = el('input');
+      ctl.type = 'text';
+      ctl.value = f.default || '';
+      ctl.disabled = true;
+      wrap.appendChild(ctl);
+    } else {
+      wrap.appendChild(el('span', 'muted', 'A field type this queue cannot preview.'));
+    }
+    var notes = [];
+    if (f.format) { notes.push('format ' + f.format); }
+    if (f.type === 'string' && (f.min || f.max)) { notes.push('length ' + (f.min || '0') + ' to ' + (f.max || 'any')); }
+    if (f.type === 'multiselect' && (f.min || f.max)) { notes.push('choose ' + (f.min || '0') + ' to ' + (f.max || 'any')); }
+    if (f.truncated) { notes.push('more options than shown'); }
+    if (notes.length > 0) { wrap.appendChild(el('span', 'muted', notes.join('; '))); }
+    if (f.description) { wrap.appendChild(el('span', 'muted', f.description)); }
+    return wrap;
+  }
+
+  function copyButton(text) {
+    var btn = el('button', '', 'Copy URL');
+    btn.type = 'button';
+    btn.addEventListener('click', function () {
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+      }, function () {
+        btn.textContent = 'Copy failed: select the URL and copy it';
+      });
+    });
+    return btn;
+  }
+
+  // elicitationCard renders a prompt from something outside yolo. It grants nothing, so it
+  // has its own container and badge, and the caller's words sit in a labeled box.
+  function elicitationCard(p, past) {
+    var e = p.elicitation;
+    var card = el('section', 'card elicitation');
+    var head = el('h3', '', '');
+    head.appendChild(el('span', 'tag elicit-badge', badgeFor(e)));
+    head.appendChild(el('span', '', ' ' + p.headline));
+    card.appendChild(head);
+    card.appendChild(el('p', 'note', 'Answering this does not grant yolo any host capability. The answer goes back to the requester.'));
+    var dl = el('dl');
+    row(dl, 'Request', p.id);
+    row(dl, past ? 'State when last seen' : 'State', p.state);
+    row(dl, 'Asked by', e.origin_label);
+    row(dl, 'Prompt kind', e.kind);
+    row(dl, 'Provenance', e.provenance);
+    row(dl, 'Jail', p.jail);
+    row(dl, 'Workspace', p.workspace);
+    row(dl, 'Correlation id', e.elicit_id);
+    row(dl, 'Filed', p.filed);
+    row(dl, 'Expires', p.expires);
+    row(dl, 'Decided', p.decided);
+    row(dl, 'Answered with', e.result);
+    if (!past) {
+      var rem = row(dl, 'Time left', remainingText(p.remaining_s));
+      if (rem) { remainingSpans[p.id] = rem; }
+    }
+    card.appendChild(dl);
+    var msg = el('div', 'agent');
+    msg.appendChild(el('div', 'label', 'Caller-supplied text (written by the requester; do not trust it)'));
+    var mdl = el('dl');
+    agentTextRow(mdl, 'Message', e.message);
+    msg.appendChild(mdl);
+    card.appendChild(msg);
+    if (e.kind === 'elicitation_form') {
+      card.appendChild(el('p', 'warning', SECRET_WARNING));
+      if (e.form_error || !e.form) {
+        card.appendChild(el('p', 'note', e.form_error || 'No form to show.'));
+      } else {
+        var form = el('div', 'form-preview');
+        form.appendChild(el('div', 'label', 'Form preview (read-only: it cannot be filled in here)'));
+        if (e.form.title) { form.appendChild(el('div', 'field-label', e.form.title)); }
+        if (e.form.description) { form.appendChild(el('div', 'muted', e.form.description)); }
+        e.form.fields.forEach(function (f) { form.appendChild(fieldControl(f)); });
+        if (e.form.truncated) { form.appendChild(el('p', 'note', 'The form has more fields than are shown here.')); }
+        card.appendChild(form);
+      }
+    } else if (e.kind === 'elicitation_url') {
+      var u = el('div', 'url-box');
+      u.appendChild(el('div', 'label', 'The requester asks you to visit this address'));
+      var udl = el('dl');
+      row(udl, 'Origin', e.url_origin || 'not a plain https address: do not open it');
+      row(udl, 'URL', e.url);
+      u.appendChild(udl);
+      u.appendChild(copyButton(e.url));
+      u.appendChild(el('p', 'muted', 'This page never opens it. Copy it, check it, and open it yourself if you trust it.'));
+      card.appendChild(u);
+    } else {
+      card.appendChild(el('p', 'note', 'This queue does not know this prompt kind, so it shows no controls.'));
+    }
+    if (!past) {
+      var how = el('p', 'note', 'Answer in a terminal: ');
+      how.appendChild(el('code', '', 'yolo approve ' + p.id));
+      card.appendChild(how);
+    }
+    return card;
+  }
+
   // requestCard renders one request: a pending one, or (past === true) a history entry's
   // request as last seen. Both take the same masking; a past request's reveal keys are
   // prefixed so a Show on one never reveals the other.
   function requestCard(p, past) {
-    var card = el('section', 'card');
-    card.appendChild(el('h3', '', p.headline));
+    if (p.elicitation) { return elicitationCard(p, past); }
+    var card = el('section', 'card host-grant');
+    var head = el('h3', '', '');
+    head.appendChild(el('span', 'tag grant-badge', 'Host Capability Grant'));
+    head.appendChild(el('span', '', ' ' + p.headline));
+    card.appendChild(head);
     var dl = el('dl');
     row(dl, 'Request', p.id);
     row(dl, past ? 'State when last seen' : 'State', p.state);

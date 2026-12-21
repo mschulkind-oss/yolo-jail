@@ -43,6 +43,23 @@ type RequestView struct {
 	Title         string     `json:"title,omitempty"`
 	Refs          []string   `json:"refs,omitempty"`
 	Description   string     `json:"description"`
+	// The elicitation fields of yolo's schema 1 request (brokerstore.RequestView). Kind is
+	// "host_grant" or absent for a host capability grant; the rest are the caller's words, and
+	// Publish makes every one of them safe to render.
+	Kind          string          `json:"kind,omitempty"`
+	Provenance    string          `json:"provenance,omitempty"`
+	OriginLabel   string          `json:"origin_label,omitempty"`
+	ElicitMessage string          `json:"elicit_message,omitempty"`
+	FormSchema    json.RawMessage `json:"form_schema,omitempty"`
+	ElicitURL     string          `json:"elicit_url,omitempty"`
+	ElicitID      string          `json:"elicit_id,omitempty"`
+	ElicitResult  *ElicitResult   `json:"elicit_result,omitempty"`
+}
+
+// ElicitResult is the answer an elicitation ended with. The queue shows the action only: the
+// content went back to the requester and is not repeated on a page.
+type ElicitResult struct {
+	Action string `json:"action"`
 }
 
 // GrantView is a grant as the surface shows it.

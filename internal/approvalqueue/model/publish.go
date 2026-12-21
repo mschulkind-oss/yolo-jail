@@ -93,6 +93,8 @@ type PendingOut struct {
 	Title            string     `json:"title"`
 	Refs             []string   `json:"refs"`
 	Description      string     `json:"description"`
+	// Elicitation is set only for a typed-form or URL prompt (elicit.go); a host grant has none.
+	Elicitation *ElicitationOut `json:"elicitation,omitempty"`
 }
 
 // GrantOut is a live grant.
@@ -355,7 +357,8 @@ func requestOut(r RequestView, authority map[string]string, now time.Time, loc *
 		decided = stamp(*r.Decided, loc)
 	}
 	return PendingOut{
-		ID: Visible(r.ID), Source: Visible(r.Source), SourceStatus: Visible(r.SourceStatus), Authority: Visible(auth),
+		Elicitation: elicitationOut(r),
+		ID:          Visible(r.ID), Source: Visible(r.Source), SourceStatus: Visible(r.SourceStatus), Authority: Visible(auth),
 		Jail: Visible(r.Jail), Workspace: Visible(r.Workspace), Set: Visible(r.Set),
 		Argv: MaskArgv(r.Argv), Command: MaskedCommand(r.Argv), Repo: Visible(r.Repo),
 		CommandDigest: Visible(r.CommandDigest), StdinDigest: Visible(r.StdinDigest),

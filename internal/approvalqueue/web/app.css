@@ -25,3 +25,15 @@ button { font-size: 0.75rem; margin-left: 0.5rem; }
 table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
 th, td { text-align: left; border-bottom: 1px solid #8884; padding: 0.2rem 0.5rem; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 code { font-family: ui-monospace, monospace; }
+.card.host-grant { border-left: 6px solid #1b7f3b; }
+.card.elicitation { border: 2px dashed #6a3fb0; }
+.elicit-badge { background: #6a3fb0; color: #fff; border-color: #6a3fb0; }
+.grant-badge { background: #1b7f3b; color: #fff; border-color: #1b7f3b; }
+.warning { background: #a61c1c; color: #fff; padding: 0.4rem 0.7rem; border-radius: 4px; font-weight: 600; }
+.form-preview, .url-box { border: 1px solid #8886; border-radius: 4px; padding: 0.4rem 0.7rem; margin-top: 0.6rem; }
+.form-preview > .label, .url-box > .label { font-weight: 600; }
+.form-field { display: block; margin: 0.5rem 0; }
+.field-label { font-weight: 600; margin-right: 0.6rem; }
+.form-options { border: 0; padding: 0; margin: 0.2rem 0; }
+.form-option { display: block; }
+.form-field .muted { display: block; }

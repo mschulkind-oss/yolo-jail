@@ -124,3 +124,30 @@ func TestHistoryRequestsUseThePendingCardAndTheirOwnRevealKeys(t *testing.T) {
 		t.Error("a second card function would let pending and history masking drift apart")
 	}
 }
+
+// An elicitation card previews the form with disabled real controls and never builds a control
+// or a link out of the caller's words (docs/design/generic-mcp-elicitation.md §3.4).
+func TestElicitationCardIsReadOnlyAndMakesNoLinkOrPasswordField(t *testing.T) {
+	js := read(t, "app.js")
+	for _, bad := range []string{"password", "'a'", "\"a\"", "<a", "type = 'submit'", "'form'", "'textarea'", "api/elicit"} {
+		if strings.Contains(js, bad) && !(bad == "password" && strings.Contains(js, "passwords, tokens, or secrets")) {
+			t.Errorf("app.js contains %q", bad)
+		}
+	}
+	if strings.Count(js, "fetch(") != 2 { // the session exchange and the stream
+		t.Errorf("app.js fetches %d times; a card must add no request", strings.Count(js, "fetch("))
+	}
+	// Every typed control is created disabled.
+	if n, d := strings.Count(js, "ctl.disabled = true"), strings.Count(js, "cb.disabled = true"); n < 4 || d < 1 {
+		t.Errorf("controls not all disabled: ctl %d, cb %d", n, d)
+	}
+	for _, want := range []string{"ctl.type = 'text'", "ctl.type = 'number'", "ctl.type = 'checkbox'", "el('select')", "el('fieldset'", "navigator.clipboard.writeText",
+		"Host Capability Grant", "External MCP Prompt", "In-Jail Client Prompt", "'yolo approve ' + p.id", "Do not enter passwords, tokens, or secrets"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if !strings.Contains(js, "if (p.elicitation) { return elicitationCard(p, past); }") {
+		t.Error("pending and history cards must both route an elicitation to its own card")
+	}
+}
