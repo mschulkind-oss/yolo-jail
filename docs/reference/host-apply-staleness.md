@@ -1,7 +1,7 @@
 ---
 status: current
-verified: 2026-09-24
-verified_commit: f491d192
+verified: 2026-12-20
+verified_commit: 58f04986b
 covers:
   - internal/cli/hostapplygate.go
   - internal/cli/hostapplysurvey.go
@@ -21,7 +21,10 @@ tags: [host, apply, render, staleness, approvals, wrappers]
 
 # The host launch gate — how a real `$HOME` render is kept from going stale
 
-**Status:** CURRENT as of 2026-09-24, verified against `f491d192`.
+**Status:** CURRENT as of 2026-12-20, verified against `58f04986b`. The launch gate converges per kind
+([JHL-D1](../design/jit-host-launches.md#JHL-D1), built by `6338e166e`, `32d9ce4d2`, `aa1cab1f8`); the
+dropped-pack retire is direct ([JHL-D2](../design/jit-host-launches.md#JHL-D2), built by `6338e166e`).
+Where this page and that design differ, the design's Decision Ledger is the record of the ruling.
 
 > [!IMPORTANT]
 > **"Active host management" means `own`.** `host_management` has two values since the `assert`
@@ -258,8 +261,9 @@ flowchart TD
     L -->|yes| C{would a re-apply<br/>change anything?}
     C -->|no, or cannot tell| X
     C -->|"a configured pack<br/>cannot be resolved"| U["render nothing, name each pack<br/>and the remedy, refuse the launch"]
-    C -->|yes| Q{"would an --assert ask<br/>anything besides the<br/>entry-loss question?"}
-    Q -->|yes| V["render nothing, print the questions<br/>and yolo host apply --assert, then exec"]
+    C -->|yes| Q{"a pending decision<br/>in some kind?"}
+    Q -->|"yes, on a terminal"| T["render every kind, answer each<br/>adoption inline, then exec"]
+    Q -->|"yes, off a terminal"| K["render every other kind, decline the<br/>blocked adoption and name it, then exec"]
     Q -->|no| M{"first apply with<br/>entry losses?"}
     M -->|no| S["auto-apply silently, notice to stderr, then exec"]
     M -->|yes| D{TTY on stdin?}
@@ -302,13 +306,37 @@ declared nothing.
 | :--- | :--- |
 | Nothing would change | Silent exec. A freshly-applied home must prompt **not at all, ever**, until something actually changes — that is [R3](#r3--the-predicate-models-what-the-writer-produces)'s bar, and the first thing to check when touching the predicate. |
 | A configured pack cannot be resolved (a git pack that is not in the pack store and could not be fetched, a local pack whose directory is gone, or a pack whose manifest has problems, the ones every launch refuses, read from the tree its entry's `only`/`exclude` leave) | **Render nothing**, name each pack with the resolver's reason, and **refuse the launch**: a launch-shaped verb never runs on part of the pack set the config asks for, at any notch, and the composition behind the gate refuses the same set whether or not host management is on ([NC-D5](../plans/notch-convergence.md#7-decision-ledger); it used to exec). A manifest's problems are named one by one, with `yolo pack lint` as the remedy ([NS-D14](pack-system.md#ns-d14), [NS-D15](pack-system.md#ns-d15)). `yolo host -- <bin>` fetches first, before the gate and whether or not host management is on: it runs the same pack fetch a launch runs before it resolves anything ([`OQ-PF1`](pack-system.md#oq-pf1)). So a git pack that reaches this row is one that fetch could not make usable: the fetch failed (its reason carries the fetch error, and the remedy is `yolo pack install` to retry), or the address names something the fetched commit lacks (a ref a fetch did not find, a subdirectory the commit does not have), which is fixed in the config. An incomplete pack set is never applied — the same rule `yolo host apply --assert` refuses by. Nothing was written, so the home still holds what the last apply left. |
-| An `--assert` would ask something: a skills or briefing adoption, a missing declared dependency (its install offer or refusal), or a briefing composition the dry run cannot preview | **Render nothing**, print each question and `yolo host apply --assert` (which asks them where they can be answered), and exec. The auto-apply's report is buffered, so a question asked there is one the user cannot see: measured, that was a launch hanging after the banner on a TTY, a silent "no" off one followed by a `synchronized` notice for work that did not happen, and a declined install of *another* pack's missing binary refusing this program's launch. |
+| A skills or briefing adoption is pending, or a missing declared dependency (its install offer or refusal) | **Per kind** ([JHL-D1](../design/jit-host-launches.md#JHL-D1); built by `6338e166e`, `aa1cab1f8`). A pending decision in one kind no longer stops the render of the others. On a terminal, a skills or briefing adoption is answered **inline**, where the user can see it, and the launch proceeds on the answer. Off a terminal, the buffered write **declines** that adoption, leaves its path alone, and names it; it is never reported as synchronized. A missing declared dependency is disclosed (`reportGateMisses`) and its install is skipped, so the gate installs nothing for another pack's program. Every other kind renders. The one question still refused off a terminal is a first apply that would lose undeclared MCP servers: that refusal comes before any link or write, and names `yolo host apply --assert`. |
 | Safe managed changes | **Auto-apply silently**, emit a single stderr notice (`yolo host: synchronized host configuration (<targets>)`), and exec immediately. Under `own`, updating managed keys is idempotent policy synchronization, not data loss. The apply never reads stdin, and the notice names what the apply itself changed, never what the observe pass predicted. |
 | First apply overwriting unmanaged keys (`FirstApply && EntryLosses`), TTY | Show the change list, prompt, apply on accept. A **decline aborts the launch**, as it does in the jail: launching anyway would make the question a formality, and applying anyway would make "no" mean nothing. |
-| Only a dropped pack's retire is waiting (its leftovers in the home, an `--assert` would ask before archiving them) | **Render everything else**, leave the retire unasked (declining it keeps every path and key where it is), say how many paths and keys are still in the home and name `yolo host apply --assert`, and exec. Rendering nothing here (the earlier rule) left a launch's briefing stale for as long as any dropped pack's leftovers waited: measured 2026-11-24, a `repo_instructions` replacement never reached `yolo host -- claude` (`BlockingDecisions`, `TestHostLaunchGateRendersTheReplacementPastAWaitingRetire`). |
+| A dropped pack's skills, files and config keys are still in the home | **Retired directly by the launch** ([JHL-D2](../design/jit-host-launches.md#JHL-D2); built by `6338e166e`, with the ordering in `32d9ce4d2`). The launch archives the dropped pack's skills and files under `<state>/archive/retired/<stamp>/<pack>/`, removes its config keys, and discloses each path it moved and where it went before the launch's result is read. The retire is not a question and waits on no `yolo host apply --assert`. Declining it is not offered, since the archive is reversible. The render of every other kind proceeds in the same launch. Before `6338e166e` this case rendered nothing, which left a launch's briefing stale for as long as a dropped pack's leftovers waited (measured 2026-11-24, `TestHostLaunchGateRendersTheReplacementPastAWaitingRetire`). |
 | First apply overwriting unmanaged keys, no TTY | **Refuse**, and apply nothing, naming `yolo host apply --assert`. The prompt is the guard that makes an irreversible config-surface loss safe, and no flag or variable stands in for it ([OQ-NC10](../plans/notch-convergence.md#7-decision-ledger)). |
 | Something cannot be written: a pack's render errored, or a destination is a [broken link](report-tiers.md#broken-links) | **Judged by whose it is** ([OQ-HS17](#oq-hs17)). In the launched program's own configuration: **refuse**, naming each failure and its fix. Anywhere else: the rest of the home is synchronized, each failure is named with its fix, and the program **launches**. A standing one is named on every launch until it is fixed, since nothing else says it between explicit applies. |
 | Cannot determine | **Exec**, with at most one line to stderr. See [below](#cannot-determine-versus-determined). |
+
+### Per-kind convergence and direct retirement at the launch
+
+The launch gate's write is one pass over the home, not one all-or-nothing skip
+([JHL-D1](../design/jit-host-launches.md#JHL-D1), [JHL-D2](../design/jit-host-launches.md#JHL-D2)):
+
+- **A pending decision blocks only its own kind.** `hostApplyGate` no longer returns early on
+  `survey.BlockingDecisions()`. The launch still renders the config surfaces, the briefings, the
+  skills and the patched extensions the other kinds hold, so a blocked skills adoption cannot keep a
+  `repo_instructions` replacement from reaching `yolo host -- claude` (built by `6338e166e`).
+- **Inline on a terminal.** A briefing or skills adoption is prompted on the terminal the launch is
+  on, and the answer applies to that adoption alone. A decline keeps that path where it is.
+- **Off a terminal, the blocked kind is isolated.** The buffered write declines the adoption,
+  names the path it left alone, and renders the rest. A declined adoption is never printed as
+  synchronized (`aa1cab1f8`, `6338e166e`). The first-apply MCP-loss refusal is the one case that
+  still refuses the whole launch off a terminal, and it refuses before any link or write
+  (`32d9ce4d2`).
+- **Dropped-pack retire is direct.** A pack no selection keeps has its skills and files archived to
+  `<state>/archive/retired/<stamp>/<pack>/` and its config keys removed by the launch itself. Each
+  moved path is disclosed with its restore location, and the disclosure is printed before the
+  launch's result (`6338e166e`, `32d9ce4d2`). Explicit `yolo host apply --assert` keeps its own
+  retire prompts unchanged ([JHL-D5](../design/jit-host-launches.md#JHL-D5)).
+- **The explicit verb is unchanged.** `yolo host apply --assert` keeps `gateHostDeps`, its
+  confirmations, and its retire prompts; no prompt runs against a buffered writer (`6338e166e`).
 
 "TTY" means **stdin**, matching the jail's own probe: `claude --print foo > out.txt` has a
 redirected stdout and a perfectly good terminal, and refusing that launch as "nobody to ask"

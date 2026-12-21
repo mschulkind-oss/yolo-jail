@@ -1,7 +1,7 @@
 ---
 status: current
-verified: 2026-09-09
-verified_commit: 40915b60
+verified: 2026-12-20
+verified_commit: 58f04986b
 covers:
   - internal/cli/host.go
   - internal/cli/hostapply.go
@@ -385,10 +385,12 @@ refused for naming no command, the host verb having no default one.
    program that is not the floor's to hold (`host_floor` leaves its pack out, the `provisioners`
    order gives it to a manager, or its vendor publishes no build here; said on one line), is looked up on the child's PATH
    (step 3), **skipping yolo-managed directories** and the floor's own `bin/`: a name there that no
-   selected pack delivers is an entry the floor no longer keeps, which is never run, and `yolo host
-   apply --assert` removes it. Before any of this, the launch installs every other program a
-   selected pack declares and stops when one cannot install
-   ([HNR-D1](#HNR-D1)). A program whose pack declares a pre-launch `refresh` (pi's extension
+   selected pack delivers is an entry the floor no longer keeps, which is never run, and the floor's
+   reconciliation removes it ([JHL-D3](../design/jit-host-launches.md#JHL-D3), built by `885913a65`),
+   as `yolo host apply --assert` also does. Before any of this, the launch ensures the program it
+   runs and no other: every other selected program installs on its first use through a launcher
+   in `<state>/bin/lazy/` ([OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1), superseding the
+   eager pre-install of [HNR-D1](#HNR-D1); [the host readiness act](#the-host-readiness-act)). A program whose pack declares a pre-launch `refresh` (pi's extension
    update) then runs it against the copy that resolved, under the floor's own hourly rule (a jail's
    launcher runs its refresh once per jail start instead, [LU-D1](launcher-update-per-jail-start.md#LU-D1)); a failure whose npm registry answers stops the launch, and one whose registry cannot be
    reached runs what is installed with a could-not-check line
@@ -922,8 +924,8 @@ macos-user guest account, another uid, can neither read nor replace anything in 
   exec ([HP-D4](#HP-D4)).
 
 Beside `bin/` the prefix holds the floor's Node releases, each program's install directories (every
-complete version, retained until `yolo host apply --revert --assert` deletes it; a completion
-marker written last), one record per program, a
+complete version, reclaimed as [described here](#deselection-and-old-build-reclaim) (amended by
+[HP-D8](#HP-D8)); a completion marker written last), one record per program, a
 receipts log, the install locks and the pre-launch refresh's own stamps and locks
 ([HP-D8](#HP-D8)). A record whose schema is newer than this yolo's is refused and never installed
 over, and the refusal names `yolo update` and, failing that, removing the record.
@@ -1037,45 +1039,80 @@ since a held pack is not polled. A refused update is not stamped, so the next la
 
 <a id="the-host-readiness-act"></a>
 
+### Deselection and old-build reclaim
+
+A deselected floor entry and an older program or patched-extension build are reclaimed by the
+store's passes, not by an apply ([JHL-D3](../design/jit-host-launches.md#JHL-D3),
+[JHL-D4](../design/jit-host-launches.md#JHL-D4)).
+
+- **Deselection reconciliation** (`JHL-D3`, built by `885913a65`). `Floor.Reconcile` runs from
+  `yolo prune` (a dry run lists the deselected launchers and records; `--apply` removes them),
+  from automatic store GC, and from the quiet housekeeping a host launch starts after it resolves
+  the user-scope packs. It runs only when that selection resolves completely with no problems, and
+  declines otherwise. It removes launchers and records, never a complete install directory. It runs
+  under both `host_management` modes.
+- **Lease-gated old-build reclaim** (`JHL-D4`, built by `9103fa1fd`, `8e495fb55`, `859ca43a9`).
+  Each host-floor program version and host-trees build has a `.lease`. `yolo host --` takes a
+  shared `flock` on the version it execs, inherited across `exec`, so the kernel drops it when the
+  process exits. The automatic passes, `PruneHostFloorLeased` and `PruneHostTreesLeased`, run from
+  automatic GC and housekeeping. They keep the served version; the `HostSnapshotKeep-1` (two)
+  newest superseded or unlinked versions; any version a live lease holds; and any pre-lease
+  directory, which has no lease file, since nothing proves no session reads it. Everything else is
+  reclaimed.
+- **Explicit cleanup.** `yolo prune --apply` (`PruneHostFloorRetained`, `PruneHostTrees`) removes the
+  unleased pre-lease and retained host-floor versions, and the unlinked host-tree builds. A leased version is
+  never listed. Where a reclaimer cannot query the runtime or read a record, it declines rather than
+  treating the state as unreferenced.
+
 ### The host readiness act
 
-**Every `yolo host -- <cmd>` launch installs every program a user-scope selected pack declares,
-before it resolves and execs the target, whatever the command** ([HNR-D1](#HNR-D1); the maintainer,
-2026-10-07: *"host should act just like a jail and not sniff the path"*). It is the host's copy of
-the jail's readiness act ([`jail-notch-readiness.md`](program-readiness.md), whose
-[`OQ-JR1`](program-readiness.md#why-its-this-way) contract it mirrors), so the jail and
-the host answer *"is this environment ready?"* the same way.
+**Every `yolo host -- <cmd>` launch ensures the program it runs before it resolves and execs the
+target, and no other program** ([OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1), built by
+`97b93e570`; it supersedes the eager pre-install of [HNR-D1](#HNR-D1), ruled by the owner
+2026-12-18). The act is the host's copy of the jail's readiness act
+([`jail-notch-readiness.md`](program-readiness.md), whose [`OQ-JR1`](program-readiness.md#why-its-this-way)
+contract it mirrors), narrowed to what this launch needs.
 
-- **The set** is `floorPrograms` — the one `yolo host apply` reports — less what is not the floor's
-  to hold: a pack `host_floor` leaves out, a program the `provisioners` order gives to a manager,
-  a program with no build for this platform, and a kind the jail's act does not install
-  ([HNR-D4](#HNR-D4)). It also leaves out the program the launch itself runs, which target
-  resolution installs with its own refusal, and the floor's copy of a path target's base name
-  ([HNR-D5](#HNR-D5)).
-- **One installer.** The act calls `Floor.Ensure` per program, as `yolo host apply` and the
-  target's own install do, one at a time in pack order ([HNR-D7](#HNR-D7)). On a provisioned entry
-  that is the throttled refresh, so a warm floor is a probe, not a download: readiness is not
-  currency.
-- **A failure refuses the launch**, exit 1, before the target runs, naming the program, its pack,
-  the floor's reason or the installer's error, and the way back. An MCP server's program counts
-  like any other ([HNR-D6](#HNR-D6)).
-- **The bypass is `YOLO_ALLOW_MISSING_PROGRAMS`**, the jail's one spelling, any non-empty value:
-  the launch proceeds and lists each program it could not install, in the jail's wording
-  ([HNR-D3](#HNR-D3)). **It never reaches the launch's own program**: with nothing to run, the
-  target's refusal stands, exit 127. A typed patch-application failure follows the patched-fork
-  rule instead ([PF-D83](patched-forks.md#PF-D83)).
-- **Zero declared programs** means no act and an unchanged launch. No act runs in a jail, whose
+- **The set** is the launched command's own: `cmd0`'s program (a brew tap program is installed by
+  this act; a bare name's floor entry is target resolution's, with its own refusal), `cmd0`'s fork's
+  patched resources, and the projected MCP server programs of `cmd0`'s agent
+  ([HC-D28](#HC-D28), [HNR-D6](#HNR-D6)). A program the user leaves out of the floor, one the
+  `provisioners` order gives to a manager, and one with no build for this platform are left out
+  without a line ([HNR-D4](#HNR-D4)). The floor's copy of a path target's base name is not installed
+  for it ([HNR-D5](#HNR-D5)).
+- **Unrelated programs install on first use.** Every other selected program gets a thin launcher in
+  `<state>/bin/lazy/`, which is `paths.HostLazyBinDir()`. `syncHostLazyLaunchers` writes it before
+  the child is handed its PATH (`hostlazy.go`, built by `97b93e570`, its first-use path pinned by
+  the hermetic child-process tests of `7adee7460`). Running the launcher runs `yolo host -- <bin>`,
+  which installs or updates that command on its first use. So an agent that starts another agent by
+  name installs that agent when it first calls it, not when the launch starts.
+- **Where the launchers sit on the child's PATH.** The child's PATH is the caller's PATH, then
+  `host_path`'s folders, then `<state>/bin/lazy/`, then the floor's `bin/` (`hostChildPath`, built by
+  `97b93e570`). A user-owned command on the caller's PATH or in `host_path` therefore still wins, and
+  a launcher answers only for a name nothing earlier finds. The lazy directory sits under the yolo
+  managed directories, so a PATH lookup of the target skips it ([the launch PATH](#the-launch-path)).
+- **One installer.** The act calls `Floor.Ensure` for each program in the set, one at a time in pack
+  order ([HNR-D7](#HNR-D7)). On a provisioned entry that is the throttled refresh, so a warm floor is
+  a probe, not a download: readiness is not currency.
+- **A failure of a program in the set refuses the launch**, exit 1, before the target runs, naming
+  the program, its pack, the floor's reason or the installer's error, and the way back. A failure in
+  a program an unrelated launcher would install is reported by that launcher at its first use, and
+  does not refuse this launch.
+- **The bypass is `YOLO_ALLOW_MISSING_PROGRAMS`**, the jail's one spelling, any non-empty value
+  ([HNR-D3](#HNR-D3)). It never reaches the launch's own program: with nothing to run, the target's
+  refusal stands, exit 127. A typed patch-application failure follows the patched-fork rule instead
+  ([PF-D83](patched-forks.md#PF-D83)).
+- **Zero programs in the set** means no act and an unchanged launch. No act runs in a jail, whose
   boot already ran its own.
 - **Interactions.** A second launch while the first installs waits on the per-program lock and
   proceeds; an interrupted install's leftover is cleared by the next attempt under the lock; a
   deselected entry is never resurrected; a record from a newer yolo refuses as the floor always
   does; and the target is resolved after the act, so it sees what the act installed.
 
-**The cost, accepted:** every host launch touches the whole floor, so a first launch on a machine
-installs every declared program even for `yolo host -- bash`, and a machine that cannot hold a
-declared agent refuses `yolo host -- <that agent>` where it once ran a PATH copy
-([which copy runs](#which-copy-runs)). `yolo host apply --assert` pre-stages the floor without
-running anything.
+**The cost, accepted:** a first use of an unrelated program pays its install at that moment, inside
+the running agent, rather than at launch. A program that cannot be installed on this machine is
+reported by its launcher when it is first used. `yolo host apply --assert` still pre-stages the whole
+floor without running anything, for a user who wants every install done up front.
 
 > [!WARNING]
 > **`host_apply_on_launch` is not this act, and must not be wired as it.** That key is the wrapper
@@ -1506,7 +1543,7 @@ mattered.
 | <a id="HP-D5"></a>HP-D5 | *Implementation decision under [OQ-HP1](#OQ-HP1):* the configuration is a user-scope `host_floor` key taking `agent_updates`' two shapes, read by the same reader: `false` is a floor of nothing, and `{"*": true, "<pack>": false}` leaves a pack out. A workspace value is a `yolo check` error | 2026-09-29 | **Built.** `internal/config/hostfloor.go`, `entrypoint.PackPolicyAllows` |
 | <a id="HP-D6"></a>HP-D6 | *Implementation decision under [OQ-HP4](#OQ-HP4):* the shipped release is Node v24.21.0, the LTS line the jail image runs, as `.tar.gz`, with its four platforms' published sha256 compiled in, so the check does not trust a value fetched beside the bytes. A higher `node_floor` raises the floor to that floor padded to three parts (`22.19` is v22.19.0, the lowest release meeting it), checked against that release's `SHASUMS256.txt`. An install runs npm with the floor's Node first on a fixed system PATH, and drops the ambient variables that would redirect an npm install or change what Node loads (`NPM_CONFIG_*`, `npm_config_*`, `NODE_OPTIONS`, `NODE_PATH`). A Node script is started by the floor's Node; a native build shipped through npm (opencode-ai's) is started as itself. An entry keeps the Node it was installed on until a refresh or a moved declaration reinstalls it | 2026-09-29 | **Built.** `internal/hostfloor/node.go`, `run.go`. The real tarball and its npm are exercised by `TestHostFloorInstallsAPinnedNpmProgramOnTheRealNode` (every push: Linux x64 and arm64, and darwin-x64 on the macOS nightly), by `TestMacosUserHostFloorIsTheHostUsersAlone` (darwin-arm64, `macos-user.yml`), and by `TestHostFloorInstallsTheVendorsRelease`'s npm subtests (Pack Installs). **MEASURED 2026-10-05:** all four compiled-in digests match nodejs.org's `SHASUMS256.txt` for v24.21.0, and in this development jail the linux-x64 tarball verified and `cowsay@1.6.0` installed with its npm ran with an empty environment |
 | <a id="HP-D7"></a>HP-D7 | *Implementation decision under [OQ-HP3](#OQ-HP3):* container captures now record the full reference scan (`--scan-content-refs`), without which `capture.Materialize` refuses to move an entry out of `/home/agent`; the floor materializes the store's selected entry into its own install directory and relocates it. An entry recorded before the scan is recaptured once. With no capture in the store, the floor runs `yolo capture <bin>` when a container runtime is on PATH; with none, the program has no floor entry here, and neither has one whose only capture was recorded for a jail's home (**revised 2026-10-05 by [HP-D18](#HP-D18)**: with none, a Linux host whose kernel offers Landlock captures it on the host). A capture whose `~/.local/bin/<bin>` is not in the capture has no floor entry either: codex's installer links it into `~/.codex`, which no capture records (measured 2026-09-29 against this machine's store; its claude 2.1.267 and agy entries hold their program, and no file in either names `/home/agent`, so a full scan finds them relocatable). An installer program is refreshed when the store's selected entry changes; the vendor's own update verb is never run against the real home. **Revised 2026-10-05 by [HP-D17](#HP-D17):** codex is in the floor; its exclusion rested on a capture recorded before its payload was a capture surface, and the recapture now comes before the program check. **Revised 2026-10-05 by [HP-D16](#HP-D16):** the refresh installs a newer release only, and captures again once the newest capture is a day old | 2026-09-29 | **Built** (`internal/hostfloor/ensure.go`, `captured.go`; `captureJailArgv`). A capture jail's entry run from the floor on a real host is pinned by `TestHostFloorRunsARealCaptureOfAnInstallerFixture` (every push, Linux: a real capture jail, the confined materialize, the relocated link) for a hermetic fixture, and by `TestHostFloorInstallsTheVendorsRelease` (Pack Installs, Ubuntu) for claude, agy and codex. **Where the capture jail writes** (2026-10-05; implementation decision, taken under the maintainer's 2026-10-04 delegation ("make them and build it … adjust later"); reversible): its own stdout, like its stderr, goes to this process's stderr, the raw stream rather than the launch's teed one, so the host launch log keeps only yolo's own lines; the floor's fork build and every advance at the host do the same (`hostJailStdout`). Until then it reached the launch's stdout, ahead of the agent's output. Pinned by `TestTheFloorsCaptureJailWritesItsOutputToTheLaunchsStderr` and its siblings in `hostfloorjailstdout_test.go`, and on a real host by the capture cell's stdout assertion |
-| <a id="HP-D8"></a>HP-D8 | *Implementation decision:* the prefix is `host-floor/` under the state dir, `0700`: `bin/`, `node/v<version>/`, `programs/<bin>/<id>/` (a completion marker written last), `records/<bin>.json`, `receipts.jsonl`, `locks/`. Neither an install nor a deselection deletes a complete install directory: a running host session may still read its bytes, and host sessions have no liveness record, so older versions are retained until `yolo host apply --revert --assert` deletes them after warning about running host sessions, and while one is in the prefix an `--assert` drops no Node release (amended 2026-11-12 by [launch-update-preparation.md](../design/launch-update-preparation.md#explicit-update-and-launch-materialization); each install used to keep only the current and previous version). The per-program lock is a `flock` the kernel drops with its holder, so no lock can be held by a dead pid; `yolo check` reports an install running now and an interrupted one's leftover, which `yolo prune --apply` alone reclaims. `yolo host apply --assert` installs every missing entry and removes one no selected pack delivers, but only when the whole selection resolved; the launch gate's apply takes neither step. A `records/<bin>.json` whose schema is newer than this yolo's is refused and never installed over, as a pack lockfile of a newer schema is: `yolo host -- <bin>` and `yolo host apply --assert` refuse it and name two steps: `yolo update`, and, for a machine where the update finds nothing newer (the prefix is every yolo's on the machine, so the record can be another install's), removing the record, after which this yolo installs its own copy. While such a record is in the prefix, an `--assert` drops no Node release, since this yolo cannot read which one that record runs on (decided 2026-10-01) | 2026-09-29 | **Built.** `internal/hostfloor`, `internal/prune/hostfloor.go`, `yolo stores` |
+| <a id="HP-D8"></a>HP-D8 | *Implementation decision:* the prefix is `host-floor/` under the state dir, `0700`: `bin/`, `node/v<version>/`, `programs/<bin>/<id>/` (a completion marker written last), `records/<bin>.json`, `receipts.jsonl`, `locks/`. Neither an install nor a deselection deletes a complete install directory: a running host session may still read its bytes, and host sessions have no liveness record, so older versions are retained until `yolo host apply --revert --assert` deletes them after warning about running host sessions, and while one is in the prefix an `--assert` drops no Node release (amended 2026-11-12 by [launch-update-preparation.md](../design/launch-update-preparation.md#explicit-update-and-launch-materialization); each install used to keep only the current and previous version). The per-program lock is a `flock` the kernel drops with its holder, so no lock can be held by a dead pid; `yolo check` reports an install running now and an interrupted one's leftover, which `yolo prune --apply` alone reclaims. `yolo host apply --assert` installs every missing entry and removes one no selected pack delivers, but only when the whole selection resolved; the launch gate's apply takes neither step. A `records/<bin>.json` whose schema is newer than this yolo's is refused and never installed over, as a pack lockfile of a newer schema is: `yolo host -- <bin>` and `yolo host apply --assert` refuse it and name two steps: `yolo update`, and, for a machine where the update finds nothing newer (the prefix is every yolo's on the machine, so the record can be another install's), removing the record, after which this yolo installs its own copy. While such a record is in the prefix, an `--assert` drops no Node release, since this yolo cannot read which one that record runs on (decided 2026-10-01). **Amended 2026-12-19 by [`JHL-D4`](../design/jit-host-launches.md#JHL-D4)** (built by `9103fa1fd`, `8e495fb55`, `859ca43a9`): the "retained until `yolo host apply --revert --assert`" rule above no longer governs the automatic passes. Each version carries a `.lease` that a running `yolo host --` holds, and the lease-gated automatic reclaim removes superseded and unlinked versions, keeping the served version, the two newest superseded ones (`HostSnapshotKeep-1`), every leased version, and every pre-lease directory; `yolo prune --apply` removes the unleased pre-lease and retained versions. [The reclaim section](#deselection-and-old-build-reclaim) names each pass. | 2026-09-29 | **Built.** `internal/hostfloor`, `internal/prune/hostfloor.go`, `yolo stores` |
 | <a id="HP-D9"></a>HP-D9 | *Implementation decision under [the one resolver](#one-resolver):* the dependency probe of `yolo host apply` (and so the launch gate's survey) and `yolo check-deps` answers a program the floor delivers by its floor entry, as satisfied (provisioned, or the floor's to install), never by a PATH lookup, so a not-yet-installed agent is not a missing-dependency blocker | 2026-09-29 | **Built.** `resolveHostDeps`, `configuredDepRequirements` |
 | <a id="HP-D10"></a>HP-D10 | *Implementation decision under [OQ-HP3](#OQ-HP3), from the build's review:* the floor's materialize runs on the HOST, following a manifest the capture driver wrote inside the capture jail, so the manifest is treated as that jail's claim. Every materialize, in a jail too, refuses before its first write a manifest whose entries are not a tree under the home (an empty, absolute, unclean or climbing path, one listed twice, an unknown kind, one beneath a non-directory entry) and a file entry whose store source is not a regular file; none of these can come from a capture's own walk. The floor's is a **confined** materialize, which also requires an empty home, keeps every entry inside the capture surfaces, and checks each directory on the way to an entry with `Lstat`, so it writes through no link (the one case the entry checks cannot see is two names one directory on a case-insensitive filesystem). A jail's home is never confined: macos-user's reaches `.local` through a link it must follow | 2026-09-29 | **Built.** `internal/capture/confine.go` (`MaterializeOptions.Confined`); the floor sets it in `installFromCapture` |
 | <a id="HP-D11"></a>HP-D11 | *Implementation decision under [HP-DIR4](#HP-DIR4), from the build's review:* a [deselected entry](#host-floor-terms) is never run. The launch's PATH lookup skips the floor's `bin/` for every name, one lookup for a program with no floor entry and for any other name: every name in `bin/` is a floor entry, and one a selected pack delivers runs by path before the lookup, so a hit there could only be a deselected entry. A launch that finds no other copy says the floor still holds one it does not run and that `yolo host apply --assert` removes it; `yolo check` says the same beside the no-floor-entry row. The child's PATH still ends with the floor's `bin/` ([HE-D16](#he-d16)), deselected entry included, until the apply removes it | 2026-09-29 | **Built.** `resolveHostLaunchTarget`; `hostfloordeselected_test.go` |
@@ -1528,7 +1565,7 @@ The build record of [the host readiness act](#the-host-readiness-act) and of
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="HNR-D1"></a>HNR-D1 | **Every host launch is a readiness act: install every program a user-scope selected pack declares, before resolving the target. A failure refuses the launch unless `YOLO_ALLOW_MISSING_PROGRAMS=1`; `cmd0` is exempt from the bypass.** Reverses [`HP-D3`](#HP-D3). The maintainer's direction, 2026-10-07: *"host should act just like a jail."* | 2026-10-07 | [§3](#the-host-readiness-act) | ✅ 2026-10-08, `hostReadinessAct`; `TestEveryHostLaunchInstallsEveryDeclaredProgramBeforeTheCommand`, `TestAHostLaunchRefusesWhenADeclaredProgramCannotBeInstalled`, `TestAHostLaunchWithNoDeclaredProgramsHasNoAct` |
+| <a id="HNR-D1"></a>HNR-D1 | **⚠ Superseded in part 2026-12-18 by [`OQ-JHL1`](../design/jit-host-launches.md#OQ-JHL1), built by `97b93e570`: the act ensures only the launched command's own programs, and every other selected program installs on its first use through a launcher in `<state>/bin/lazy/`.** Originally: every host launch is a readiness act: install every program a user-scope selected pack declares, before resolving the target. A failure refuses the launch unless `YOLO_ALLOW_MISSING_PROGRAMS=1`; `cmd0` is exempt from the bypass.** Reverses [`HP-D3`](#HP-D3). The maintainer's direction, 2026-10-07: *"host should act just like a jail."* | 2026-10-07 | [§3](#the-host-readiness-act) | ✅ 2026-10-08, `hostReadinessAct`; `TestEveryHostLaunchInstallsEveryDeclaredProgramBeforeTheCommand`, `TestAHostLaunchRefusesWhenADeclaredProgramCannotBeInstalled`, `TestAHostLaunchWithNoDeclaredProgramsHasNoAct` |
 | <a id="HNR-D2"></a>HNR-D2 | **A bare name a selected pack declares runs only from the floor. A declared program with no floor entry refuses, naming the floor's reason and its fix; a PATH copy is never a substitute.** The user's `provisioners` order is excepted, being explicit. Reverses [`OQ-HE11`](#oq-he11) (a). Maintainer: *"not sniff the path."* | 2026-10-07 | [§4](#which-copy-runs) | ✅ 2026-10-08, `resolveHostLaunchTarget`; `TestHostLaunchOnAMachineWithoutTheFloorsLoaderRefusesAndNamesTheStep`, `TestTheNoCopyLineNamesTheFloorsPlatform` and the fork and patched-fork cases |
 | <a id="HNR-D3"></a>HNR-D3 | **The bypass is `paths.AllowMissingProgramsEnv` (`YOLO_ALLOW_MISSING_PROGRAMS`), the jail's one spelling and any-non-empty semantics ([`JR-D3`](program-readiness.md#JR-D3)); it never applies to `cmd0`.** | 2026-10-07 | [§3](#the-host-readiness-act), [§5](#the-host-readiness-act) | ✅ 2026-10-08; `TestTheBypassStartsTheLaunchAndListsWhatIsMissing`, `TestTheBypassNeverRunsTheLaunchsOwnMissingProgram` |
 | <a id="HNR-D4"></a>HNR-D4 | *Implementation decision, from the build:* **a program that is not the floor's to hold is not a readiness failure and keeps the PATH lookup: a pack the user-scope `host_floor` leaves out, a program the `provisioners` order gives to a manager (already excepted by [HNR-D2](#HNR-D2)), and a program whose vendor publishes no build for this platform.** The act skips them without a line, and a launch of one still runs the PATH copy with the no-copy line. Refusing on `host_floor` would make `host_floor: false`, documented as "a floor of nothing" ([HP-D5](#HP-D5)), a way to make every declared agent unlaunchable at the host; the unpublished case is the jail's own rule, which writes no launcher for such a program and so finds it on the PATH. The act also skips a kind the jail's act does not install (only npm, installer and source programs count). `yolo check`'s host-floor and model-list rows now say a launch refuses for every other no-entry program | 2026-10-08 | [§4](#which-copy-runs) | ✅ `hostfloor.Floor.OutsideTheFloor`; `TestTheActSkipsWhatTheUserLeavesOutOfTheFloor`, `TestHostLaunchOfAProgramTheUserLeavesOutOfTheFloorRunsThePATHCopyAndSaysSo`, `TestAnUnpublishedProgramRunsThePATHCopyAndIsNotAReadinessFailure`, `TestCheckNamesTheLoaderAProgramLacksAndTheNixLDStep` |
