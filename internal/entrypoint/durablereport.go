@@ -54,6 +54,12 @@ func reportDurableDir(e *Env, now func() time.Time) {
 	// invisible from a container jail, and calling it gone at every launch was a false alarm.
 	sc := durable.ScanDir(durable.ScanOptions{Workspace: ws, Aliases: aliases,
 		GoneRoots: append([]string{ws}, paths.ScratchDests()...)})
+	if sc.HoldsNothing() {
+		// Nothing to report, so the size figure would never print: neither the walk nor the
+		// background count runs for it.
+		e.note("durable dir: " + dir + " holds nothing to report")
+		return
+	}
 	var sz durable.Size
 	var err error
 	if rec, ok := warmDurableSize(ws, now()); ok {

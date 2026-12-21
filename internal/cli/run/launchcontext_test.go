@@ -125,7 +125,7 @@ func TestCapturedEditRecordsNameKeysNotValues(t *testing.T) {
 	defer root.Close()
 	surfaces := []manifest.Surface{{Agent: "claude", Name: "settings", Path: "~/.claude/settings.json"},
 		{Agent: "pi", Name: "settings", Path: "~/.pi/agent/settings.json"}}
-	got := capturedEditRecords(root, surfaces, "re-applied on every boot",
+	got := capturedEditRecords(root, func() []manifest.Surface { return surfaces }, "re-applied on every boot",
 		func(slug string) string { return "yolo surface reset " + slug })
 	if len(got) != 1 {
 		t.Fatalf("records = %q, want one (pi's overlay is empty)", got)
@@ -139,7 +139,7 @@ func TestCapturedEditRecordsNameKeysNotValues(t *testing.T) {
 	if strings.Contains(got[0], "sk-secret") {
 		t.Errorf("a captured string value reached the record: %s", got[0])
 	}
-	if got := capturedEditRecords(nil, surfaces, "x", nil); len(got) != 1 || !strings.Contains(got[0], "none") {
+	if got := capturedEditRecords(nil, func() []manifest.Surface { return surfaces }, "x", nil); len(got) != 1 || !strings.Contains(got[0], "none") {
 		t.Errorf("no capture store: %q", got)
 	}
 }

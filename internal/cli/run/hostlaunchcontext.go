@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -94,7 +95,7 @@ func (l *HostLaunchLog) RecordContext(c HostLaunchContext) {
 			defer r.Close()
 		}
 	}
-	for _, line := range capturedEditRecords(root, launchSurfaces(c.Packs), "re-applied by every host apply",
+	for _, line := range capturedEditRecords(root, func() []manifest.Surface { return launchSurfaces(c.Packs) }, "re-applied by every host apply",
 		func(slug string) string { return "yolo surface reset " + slug + " --setup host-self" }) {
 		l.record(line)
 	}

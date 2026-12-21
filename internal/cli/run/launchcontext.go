@@ -340,6 +340,7 @@ func configChangeRecords(store launchStateStore, snapshot string, packs []*packl
 		}
 	}
 	prevSnapshot, snapErr := store.read(LastLaunchConfigName)
+	storedSnapshot := prevSnapshot
 	prevSnapshot = []byte(config.RedactPrivateEnvSnapshot(string(prevSnapshot)))
 
 	var out []string
@@ -347,6 +348,9 @@ func configChangeRecords(store launchStateStore, snapshot string, packs []*packl
 	switch {
 	case prev == nil || snapErr != nil:
 		out = append(out, "config: no previous launch recorded")
+	case string(prevSnapshot) == snapshot+"\n":
+		// The redacted snapshot is the one stored, so the diff would be empty: none is run.
+		out = append(out, "config: effective config unchanged since the previous launch ("+prev.Launched+")")
 	default:
 		diff := config.TextDiff(string(prevSnapshot), snapshot,
 			"previous launch ("+prev.Launched+")", "this launch")
@@ -362,7 +366,11 @@ func configChangeRecords(store launchStateStore, snapshot string, packs []*packl
 	out = append(out, "packs: "+packRecord(cur.Packs, prev))
 
 	if data, err := json.MarshalIndent(cur, "", "  "); err == nil {
-		_ = store.write(LastLaunchConfigName, []byte(snapshot+"\n"))
+		// The snapshot is rewritten only when it changed (or was stored unredacted, which the
+		// comparison above sees as a change).
+		if string(storedSnapshot) != snapshot+"\n" {
+			_ = store.write(LastLaunchConfigName, []byte(snapshot+"\n"))
+		}
 		_ = store.write(LastLaunchFactsName, append(data, '\n'))
 	}
 	return out
@@ -457,16 +465,21 @@ func fileIdentity(path string) string {
 
 // contentIdentity is a file's modification time and digest, or "absent".
 func contentIdentity(path string) string {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "absent"
 		}
 		return "unreadable"
 	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return "unreadable"
+	}
 	sum := sha256.Sum256(data)
 	mod := ""
-	if st, err := os.Stat(path); err == nil {
+	if st, err := f.Stat(); err == nil {
 		mod = "modified " + st.ModTime().Format("2006-01-02T15:04:05-0700") + ", "
 	}
 	return mod + "sha256 " + shortHex(hex.EncodeToString(sum[:]))
@@ -566,15 +579,35 @@ func launchSurfaces(packs []*packload.Pack) []manifest.Surface {
 // sidecar directory, nil for none) holds a non-empty overlay or list capture: the surface, its
 // captured key paths, and how to discard them. reapplied says when the render re-applies them;
 // reset spells the discard for an agent/surface. One "none" record when there are none.
-func capturedEditRecords(store *os.Root, surfaces []manifest.Surface, reapplied string,
+// surfaces is called only when the store holds a capture file to name: a store with none has
+// no captured edit, so the launch's surface set is not composed for it.
+func capturedEditRecords(store *os.Root, surfaces func() []manifest.Surface, reapplied string,
 	reset func(slug string) string) []string {
 	if store == nil {
 		return []string{"captured edits: none (no capture store)"}
 	}
+	none := []string{"captured edits: none (nothing in this launch holds a captured edit)"}
+	// The store's names decide which captures to read: a capture file that is not listed is
+	// not probed. An unreadable listing probes every name, as before.
+	des, listErr := fs.ReadDir(store.FS(), ".")
+	names := map[string]bool{}
+	if listErr == nil {
+		hasCapture := false
+		for _, de := range des {
+			names[de.Name()] = true
+			if strings.HasSuffix(de.Name(), ".overlay.json") || strings.HasSuffix(de.Name(), render.ListCaptureSuffix) {
+				hasCapture = true
+			}
+		}
+		if !hasCapture {
+			return none
+		}
+	}
+	listed := func(name string) bool { return listErr != nil || names[name] }
 	seen := map[string]bool{}
 	type entry struct{ agent, name, path string }
 	var entries []entry
-	for _, s := range surfaces {
+	for _, s := range surfaces() {
 		k := s.Agent + "-" + s.Name
 		if !seen[k] {
 			seen[k] = true
@@ -583,7 +616,7 @@ func capturedEditRecords(store *os.Root, surfaces []manifest.Surface, reapplied 
 	}
 	// The `user` host_files surfaces, whose names live in config rather than the manifest: found
 	// from their sidecars, as `yolo config ls` finds them.
-	if des, err := fs.ReadDir(store.FS(), "."); err == nil {
+	if listErr == nil {
 		for _, de := range des {
 			n := de.Name()
 			if !strings.HasPrefix(n, "user-") || !strings.HasSuffix(n, ".overlay.json") {
@@ -606,21 +639,25 @@ func capturedEditRecords(store *os.Root, surfaces []manifest.Surface, reapplied 
 	for _, e := range entries {
 		base := e.agent + "-" + e.name
 		var keys []string
-		if data, err := paths.ReadRegularFileBeneath(store, base+".overlay.json"); err == nil {
-			if v, err := jsonx.Decode(data); err == nil {
-				if m, ok := v.(*jsonx.OrderedMap); ok {
-					keys = overlayKeyRecords("", m)
+		if listed(base + ".overlay.json") {
+			if data, err := paths.ReadRegularFileBeneath(store, base+".overlay.json"); err == nil {
+				if v, err := jsonx.Decode(data); err == nil {
+					if m, ok := v.(*jsonx.OrderedMap); ok {
+						keys = overlayKeyRecords("", m)
+					}
 				}
 			}
 		}
-		if data, err := paths.ReadRegularFileBeneath(store, base+render.ListCaptureSuffix); err == nil {
-			lpaths, recs := agentcfg.ListCaptureRecords(data)
-			for _, p := range lpaths {
-				r := recs[p]
-				if len(r.Add)+len(r.Remove) == 0 {
-					continue
+		if listed(base + render.ListCaptureSuffix) {
+			if data, err := paths.ReadRegularFileBeneath(store, base+render.ListCaptureSuffix); err == nil {
+				lpaths, recs := agentcfg.ListCaptureRecords(data)
+				for _, p := range lpaths {
+					r := recs[p]
+					if len(r.Add)+len(r.Remove) == 0 {
+						continue
+					}
+					keys = append(keys, fmt.Sprintf("%s (list: +%d -%d entries)", p, len(r.Add), len(r.Remove)))
 				}
-				keys = append(keys, fmt.Sprintf("%s (list: +%d -%d entries)", p, len(r.Add), len(r.Remove)))
 			}
 		}
 		if len(keys) == 0 {
@@ -634,7 +671,7 @@ func capturedEditRecords(store *os.Root, surfaces []manifest.Surface, reapplied 
 			where, reapplied, strings.Join(keys, ", "), reset(e.agent+"/"+e.name)))
 	}
 	if len(out) == 0 {
-		return []string{"captured edits: none (nothing in this launch holds a captured edit)"}
+		return none
 	}
 	return out
 }
@@ -714,7 +751,7 @@ func (o *Options) recordLaunchContext(cfg *jsonx.OrderedMap, packs []*packload.P
 	} else {
 		defer prism.Close()
 	}
-	for _, line := range capturedEditRecords(prism, launchSurfaces(packs), "re-applied on every boot",
+	for _, line := range capturedEditRecords(prism, func() []manifest.Surface { return launchSurfaces(packs) }, "re-applied on every boot",
 		func(slug string) string { return "yolo surface reset " + slug }) {
 		o.logRecord("%s", line)
 	}

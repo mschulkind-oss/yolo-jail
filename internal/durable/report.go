@@ -511,6 +511,15 @@ func plural(n int, unit string) string {
 	return fmt.Sprintf("%d %ss", n, unit)
 }
 
+// HoldsNothing says the durable dir has nothing LaunchLines would report about its contents or
+// size: no top-level entry, no worktree or worktree directory, no registration to prune, and
+// neither an unreadable listing nor a capped scan. Only then may the caller skip the size walk
+// and the background count, whose figures would never print.
+func (sc Scan) HoldsNothing() bool {
+	return sc.Err == nil && !sc.Capped && len(sc.Others) == 0 && len(sc.Worktrees) == 0 &&
+		sc.WorktreeDirs == 0 && len(sc.Prunable) == 0
+}
+
 // LaunchLines are the launch's report on the durable dir (§5.4): nothing when it is empty
 // and no registration is prunable; otherwise one line of what it holds, and a second when
 // registrations point at directories that are gone.
