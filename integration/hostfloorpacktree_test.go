@@ -125,23 +125,22 @@ func TestHostFloorBuildsAPackTreeProgramFromItsTree(t *testing.T) {
 		t.Errorf("the override did not build the checkout's edit at the next launch")
 	}
 
-	// 5. A BROKEN BUILD refuses a launch of another command through the readiness act, naming the
-	// program, the build's log and the retry; the bypass starts it.
+	// 5. A BROKEN BUILD refuses a launch of the program itself, naming its log and the retry. An unrelated
+	// launch does not install it (lazy first use, OQ-JHL1), so it starts and the broken build is not built.
 	if err := os.WriteFile(cfg, []byte(`{`+packEntry+`}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	writeManifest("exit 3")
-	if r = runCommand(t, dir, []string{"host", "--", "true"}, hostLaunchEnv(paths.AllowMissingProgramsEnv+"=")); r.rc == 0 {
-		t.Fatalf("a launch with a broken pack-tree build started:\n%s", r.stderr)
+	if r = launch("the launch of the program with a broken build", hostPackTreeBin); r.rc == 0 {
+		t.Fatalf("a launch of the program with a broken pack-tree build started:\n%s", r.stderr)
 	}
-	for _, want := range []string{"program " + hostPackTreeBin + " (pack hostpacktreefx)", "its log: ",
-		"yolo pack build hostpacktreefx --setup host-self", paths.AllowMissingProgramsEnv + "=1"} {
+	for _, want := range []string{"building " + hostPackTreeBin + " from pack hostpacktreefx's tools/x", "its log: ",
+		"yolo pack build hostpacktreefx --setup host-self"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("the refusal does not say %q:\n%s", want, r.stderr)
 		}
 	}
-	r = runCommand(t, dir, []string{"host", "--", "true"}, hostLaunchEnv(paths.AllowMissingProgramsEnv+"=1"))
-	if r.rc != 0 {
-		t.Errorf("with the bypass the launch did not start: rc %d\n%s", r.rc, r.stderr)
+	if r = launch("an unrelated launch with the broken build", "true"); r.rc != 0 {
+		t.Errorf("an unrelated launch did not start: rc %d\n%s", r.rc, r.stderr)
 	}
 }
