@@ -424,13 +424,16 @@ func (r *sharedDemandRequest) release(automatic bool) {
 	}
 }
 func waitSharedDemandResult(ctx context.Context, d preparationDemand, automatic bool, say func(int)) (preparationDemandResult, error) {
+	// Observe an EXTERNAL worker before registration can spawn this process's own (LUP-D4): only
+	// joining a worker another yolo already started is worth saying.
+	external := sharedDemandHolder(sharedDemandDir(d.Key, d.Runtime, d.Platform))
 	r, err := registerSharedDemand(ctx, d)
 	if err != nil {
 		return preparationDemandResult{}, err
 	}
 	defer r.release(automatic)
-	if say != nil {
-		say(sharedDemandHolder(r.dir))
+	if say != nil && external > 0 {
+		say(external)
 	}
 	return r.wait(ctx)
 }

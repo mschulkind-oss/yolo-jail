@@ -1784,8 +1784,7 @@
     [bold yellow]Scope: user config only[/bold yellow].  A workspace value is a `yolo check` error
     and is never read.  Takes effect at the next launch or `yolo host apply`.
 
-  [bold]agent_updates[/bold] (boolean, "launch", "next-launch", or object of pack name -> one
-    of those): Keep agent CLIs current.  Default TRUE -- absent means on.
+  [bold]agent_updates[/bold] (boolean, or object of pack name -> boolean): Keep agent CLIs current.  Default TRUE -- absent means on.
     An AGENT dependency is a program yolo installs so a coding agent can run: the
     agent CLIs themselves, and the MCP servers they drive.  Nobody's build
     reproduces against one, so a six-week-old copy is a defect rather than a
@@ -1805,36 +1804,18 @@
     update` still refreshes them on demand -- it is the only thing that ignores
     this key, because it is an act you performed.
 
-    WHEN AN ADD-ON REFRESH RUNS: "launch" or "next-launch".  Some agents keep
+    WHEN AN ADD-ON REFRESH RUNS: when you type the agent's name, before the agent
+    starts, at most once an hour and for at most a minute.  Some agents keep
     add-ons beside the program, and their pack declares a refresh for them:
-    pi's runs `pi update --extensions`.  By default ("launch", the same as true)
-    the refresh runs when you type the agent's name, before the agent starts,
-    at most once an hour and for at most a minute.  "next-launch" runs it in the
-    background instead: the agent starts at once, the refresh runs while you
-    work, and the next launch runs what it installed.  The launch says so in one
-    line naming the refresh's log, ~/.local/state/yolo/refresh/<agent>.log, and
-    a background refresh that fails, or does not finish, is reported once, at
-    a later launch.  Only that refresh moves.  The agent's own update, its MCP
-    servers, and add-ons your settings name for the first time still finish
-    before the agent starts.  While a background refresh runs, pi may show its
-    own "updates available" notice; the next launch has them.  A jail that
-    exits while the refresh runs stops it and leaves its lock behind: for ten
-    minutes every jail sharing those add-ons skips its refresh, and a launch
-    whose settings name a new add-on first waits up to a minute for that lock.
-    A launch after that runs the refresh again.  `yolo host` runs no add-on
-    refresh, so there "next-launch" means the same as true.
+    pi's runs `pi update --extensions`.  Every fresh launch builds what it needs
+    synchronously, so the launch that follows an update already runs it.  A
+    background refresh is not offered.  `yolo host` runs no add-on refresh.
 
     EXTENSIONS YOLO BUILDS FOLLOW THE SAME VALUE.  An extension a pack declares
-    with a `source` is built on the host and copied into each fresh jail.  Under
-    "next-launch" a fresh launch hands it the build this machine already has and
-    starts one background advance, which checks and builds it while you work; the
-    launch names its log, ~/.local/share/yolo-jail/logs/background-advance.log,
-    and the next launch says what it built, or that it failed and when it is
-    tried again.  An extension with no build yet uses its fallback, or is built
-    before the jail starts.  The owning agent's entry decides first, then the
-    entry of the pack that declares the extension, then "*".  On Apple Container
-    and at `yolo host`, it still updates at the launch, and the launch says so.
-    macos-user builds no tree and uses the extension's fallback.
+    with a `source` is built on the host and copied into each fresh jail, and
+    each fresh launch builds it before the jail starts.  The owning agent's entry
+    decides first, then the entry of the pack that declares the extension, then
+    "*".  macos-user builds no tree and uses the extension's fallback.
 
     IT GOVERNS YOLO'S UPDATER, NOT THE AGENT'S OWN.  An agent that ships a
     self-updater runs it on its own terms, and yolo does not suppress one.  Claude
@@ -1861,7 +1842,7 @@
     Example (~/.config/yolo-jail/config.toml):
       agent_updates = { "*" = true, claude = false }
     Example (~/.config/yolo-jail/config.toml):
-      agent_updates = { pi = "next-launch" }
+      agent_updates = { pi = false }
 
   [bold]host_floor[/bold] (boolean, or object of pack name -> boolean): Keep your agents
     installed for `yolo host`.  Default TRUE -- absent means on.

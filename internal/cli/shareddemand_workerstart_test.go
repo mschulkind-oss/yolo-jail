@@ -124,8 +124,38 @@ func TestSharedDemandRequesterNamesNoExitedWorker(t *testing.T) {
 	defer cancel()
 	named := -1
 	_, _ = waitSharedDemandResult(ctx, d, false, func(pid int) { named = pid })
-	if named != 0 {
-		t.Fatalf("requester named pid %d for a worker.lock nobody holds, want 0 (no live worker yet)", named)
+	if named != -1 {
+		t.Fatalf("requester named pid %d for a worker.lock nobody holds, want no naming (no live worker yet)", named)
+	}
+}
+
+// A requester names a worker only when another yolo already held worker.lock before this
+// requester registered; a worker this process spawns itself is never described as external.
+func TestSharedDemandRequesterNamesOnlyAPreexistingWorker(t *testing.T) {
+	withHomeAndCwd(t)
+	previousHook, previousSpawn := sharedDemandWorkerHooks()
+	t.Cleanup(func() { sharedWorkerLockContendedHook, sharedPreparationSpawn = previousHook, previousSpawn })
+	spawned := false
+	sharedPreparationSpawn = func(context.Context, preparationDemand) error { spawned = true; return nil }
+	d := preparationDemand{Key: "nopack/external", Runtime: "podman", Platform: "linux/amd64", Identity: "identity"}
+	dir := sharedDemandDir(d.Key, d.Runtime, d.Platform)
+	if err := ensurePreparationRoot(dir); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pidlock.Acquire(filepath.Join(dir, "worker.lock"), pidlock.NoWait, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Release()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	named := -1
+	_, _ = waitSharedDemandResult(ctx, d, false, func(pid int) { named = pid; cancel() })
+	if named != os.Getpid() {
+		t.Fatalf("requester named pid %d for an external worker, want %d", named, os.Getpid())
+	}
+	if !spawned {
+		t.Fatal("requester did not register its own worker spawn")
 	}
 }
 

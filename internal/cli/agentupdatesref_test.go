@@ -4,16 +4,12 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-
-	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
-// TestConfigRefDocumentsAgentUpdatesTiming: `agent_updates` takes two TIMING values beside a
-// boolean (docs/reference/program-delivery/rulings.md OQ-PD30), and `yolo config-ref` is the authority for
-// every config key, so its entry must name both, in the spellings the validator accepts, and say
-// what the background one does and does not move, where it writes, and what a jail that exits
-// under it leaves behind.
-func TestConfigRefDocumentsAgentUpdatesTiming(t *testing.T) {
+// TestConfigRefDocumentsAgentUpdatesBooleanOnly: `agent_updates` is a boolean or a per-pack
+// boolean map (LUP-D1), and `yolo config-ref` is the authority for every config key, so its
+// entry must say so, and must not offer a string mode or a background refresh.
+func TestConfigRefDocumentsAgentUpdatesBooleanOnly(t *testing.T) {
 	var buf bytes.Buffer
 	configRefRun(&buf, false)
 	text := buf.String()
@@ -26,17 +22,14 @@ func TestConfigRefDocumentsAgentUpdatesTiming(t *testing.T) {
 		block = block[:end]
 	}
 	for _, want := range []string{
-		`"` + config.AgentUpdatesAtLaunch + `"`,
-		`"` + config.AgentUpdatesNextLaunch + `"`,
-		"in the\n    background",
-		"~/.local/state/yolo/refresh/<agent>.log",
-		"fails, or does not finish, is reported once",
-		"still finish\n    before the agent starts",
-		"leaves its lock behind: for ten\n    minutes",
-		`agent_updates = { pi = "next-launch" }`,
+		"agent_updates (boolean, or object of pack name -> boolean)",
+		`agent_updates = { pi = false }`,
 	} {
 		if !strings.Contains(block, want) {
 			t.Errorf("config-ref's agent_updates entry does not say %q:\n%s", want, block)
 		}
+	}
+	if strings.Contains(block, "next-launch") {
+		t.Errorf("config-ref's agent_updates entry still offers a retired string mode:\n%s", block)
 	}
 }

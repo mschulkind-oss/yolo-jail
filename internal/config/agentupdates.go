@@ -85,45 +85,12 @@ func agentUpdatesWire(cfg *jsonx.OrderedMap) string {
 	return wire
 }
 
-// agentUpdatesAccepted is what agentUpdatesProblem names when it refuses a value, so the user
-// can fix it from the message alone.
-const agentUpdatesAccepted = `true, false, "` + AgentUpdatesAtLaunch + `" or "` + AgentUpdatesNextLaunch + `"`
-
 // agentUpdatesProblem reports why a value is not a usable `agent_updates`, or "" when its
-// SHAPE is fine: a boolean, a timing, or an object whose every entry is one of those. It is
-// the validator's alone; `host_floor` takes the boolean shapes only (packBoolPolicyProblem),
-// because a floor is a set of programs and has no timing.
+// SHAPE is fine: a boolean, or an object whose every entry is a boolean (LUP-D1). Any other
+// value, including a string, is refused with the accepted options named. It is the
+// validator's alone; `host_floor` takes the same shapes (packBoolPolicyProblem).
 func agentUpdatesProblem(v any) string {
-	switch t := v.(type) {
-	case bool:
-		return ""
-	case string:
-		if agentUpdatesTimingKnown(t) {
-			return ""
-		}
-		return "unknown value " + pyReprValue(t) + ". Expected " + agentUpdatesAccepted +
-			", or a table that maps pack names to one of those"
-	case *jsonx.OrderedMap:
-		for _, k := range t.Keys() {
-			val, _ := t.Get(k)
-			if s, ok := val.(string); ok && agentUpdatesTimingKnown(s) {
-				continue
-			}
-			if _, ok := val.(bool); !ok {
-				return "every entry must be " + agentUpdatesAccepted + ", but " + pyReprValue(k) +
-					" is " + pyReprValue(val)
-			}
-		}
-		return ""
-	default:
-		return "expected " + agentUpdatesAccepted + ", or a table that maps pack names to one of those (got " +
-			pyReprValue(v) + ")"
-	}
-}
-
-// agentUpdatesTimingKnown reports whether s is one of the two timing values.
-func agentUpdatesTimingKnown(s string) bool {
-	return s == AgentUpdatesAtLaunch || s == AgentUpdatesNextLaunch
+	return packBoolPolicyProblem(v)
 }
 
 // packBoolPolicyProblem is agentUpdatesProblem's shape rule before the timing values: a boolean,

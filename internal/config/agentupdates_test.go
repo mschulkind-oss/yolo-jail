@@ -135,10 +135,7 @@ func TestValidateAgentUpdatesShape(t *testing.T) {
 		`{"agent_updates": false}`,
 		`{"agent_updates": {}}`,
 		`{"agent_updates": {"*": false, "claude": true}}`,
-		`{"agent_updates": "launch"}`,
-		`{"agent_updates": "next-launch"}`,
-		`{"agent_updates": {"*": true, "pi": "next-launch"}}`,
-		`{"agent_updates": {"*": "next-launch", "claude": "launch", "codex": false}}`,
+		`{"agent_updates": {"*": true, "claude": false, "codex": true}}`,
 	} {
 		var errs []string
 		validateAgentUpdates(decode(t, ok), ws, &errs)
@@ -151,6 +148,9 @@ func TestValidateAgentUpdatesShape(t *testing.T) {
 		`{"agent_updates": ["claude"]}`,
 		`{"agent_updates": {"claude": "no"}}`,
 		`{"agent_updates": "background"}`,
+		`{"agent_updates": "launch"}`,
+		`{"agent_updates": "next-launch"}`,
+		`{"agent_updates": {"*": true, "pi": "next-launch"}}`,
 		`{"agent_updates": {"pi": "next_launch"}}`,
 		`{"agent_updates": 1}`,
 	} {
@@ -161,7 +161,7 @@ func TestValidateAgentUpdatesShape(t *testing.T) {
 				"setting that reads as \"on\" and means nothing", bad)
 			continue
 		}
-		if joined := strings.Join(errs, "\n"); !strings.Contains(joined, `"next-launch"`) {
+		if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "true or false") {
 			t.Errorf("%s: the refusal must name the accepted values:\n%s", bad, joined)
 		}
 	}
