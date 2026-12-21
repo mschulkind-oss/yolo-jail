@@ -2,6 +2,7 @@ package httpauthproxy
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,8 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 )
 
 func TestAuthServiceProxyDefaultOffRefusalAndApprovedDelivery(t *testing.T) {
@@ -38,17 +37,24 @@ func TestAuthServiceProxyDefaultOffRefusalAndApprovedDelivery(t *testing.T) {
 		return "short-lived-access-token", nil
 	}
 
-	// 1. Default-off: workspace grant block has no auth_services grant for example-api.
+	granted := false
+	live := func(workspace, service string) error {
+		if workspace != "/w" || service != "example-api" {
+			t.Fatalf("live grant asked for workspace %q service %q", workspace, service)
+		}
+		if !granted {
+			return errors.New("auth_service \"example-api\" is not granted to this workspace (default-off)")
+		}
+		return nil
+	}
+
+	// 1. Default-off: the live re-resolution denies example-api.
 	deniedProxy := NewProxy(Policy{
 		UpstreamURL:          u,
 		AuthService:          "example-api",
 		ServiceTokenProvider: provider,
-		Grants: &loopholegrant.Block{
-			Pack:         "example-pack",
-			Workspace:    "/w",
-			Kinds:        map[string]loopholegrant.Kind{"use": {Standing: loopholegrant.Granted}},
-			AuthServices: nil,
-		},
+		Workspace:            "/w",
+		LiveAuthServiceGrant: live,
 	})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "http://http-auth-proxy.local/v1/items", nil)
@@ -64,17 +70,14 @@ func TestAuthServiceProxyDefaultOffRefusalAndApprovedDelivery(t *testing.T) {
 		t.Fatalf("default-off must never fetch token or hit upstream (providerCalls=%d upstreamHits=%d)", providerCalls, upstreamHits)
 	}
 
-	// 2. Approved workspace: grants.AuthServices includes example-api.
+	// 2. Approved: the live re-resolution now grants example-api.
+	granted = true
 	allowedProxy := NewProxy(Policy{
 		UpstreamURL:          u,
 		AuthService:          "example-api",
 		ServiceTokenProvider: provider,
-		Grants: &loopholegrant.Block{
-			Pack:         "example-pack",
-			Workspace:    "/w",
-			Kinds:        map[string]loopholegrant.Kind{"use": {Standing: loopholegrant.Granted}},
-			AuthServices: []string{"example-api"},
-		},
+		Workspace:            "/w",
+		LiveAuthServiceGrant: live,
 	})
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "http://http-auth-proxy.local/v1/items", nil)

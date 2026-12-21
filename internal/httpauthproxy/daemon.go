@@ -50,11 +50,11 @@ func (f *injectHeaderFlag) Set(v string) error {
 
 // Main is the host-side `yolo internal daemon http-auth-proxy` entry point.
 func Main(argv []string) int {
-	return MainWithServiceTokenProvider(argv, nil)
+	return MainWithServiceTokenProvider(argv, nil, nil)
 }
 
 // MainWithServiceTokenProvider is Main with a host-only [auth_services.<name>] token provider.
-func MainWithServiceTokenProvider(argv []string, provider func(ctx context.Context, service string) (string, error)) int {
+func MainWithServiceTokenProvider(argv []string, provider func(ctx context.Context, service string) (string, error), live func(workspace, service string) error) int {
 	fs := flag.NewFlagSet("yolo-http-auth-proxy", flag.ContinueOnError)
 	socket := fs.String("socket", "", "Unix socket to bind (behind yolo's svcendpoint front)")
 	settingsPath := fs.String("settings", "", "Resolved settings JSON file written by yolo ({settings})")
@@ -78,6 +78,7 @@ func MainWithServiceTokenProvider(argv []string, provider func(ctx context.Conte
 		Actor:                *actorFlag,
 		Workspace:            *workspaceFlag,
 		ServiceTokenProvider: provider,
+		LiveAuthServiceGrant: live,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "yolo-http-auth-proxy:", err)
@@ -110,6 +111,7 @@ type PolicyOverrides struct {
 	Transport            http.RoundTripper
 	ServiceTokenProvider func(ctx context.Context, service string) (string, error)
 	GrantedAuthServices  []string
+	LiveAuthServiceGrant func(workspace, service string) error
 }
 
 // LoadPolicyFromSettings reads the resolved `{settings}` file (with optional `grants`
@@ -192,6 +194,7 @@ func LoadPolicyFromSettings(settingsPath string, overrides PolicyOverrides) (Pol
 		AuthService:          authService,
 		ServiceTokenProvider: overrides.ServiceTokenProvider,
 		GrantedAuthServices:  overrides.GrantedAuthServices,
+		LiveAuthServiceGrant: overrides.LiveAuthServiceGrant,
 		AllowedRoutes:        allowedRoutes,
 		AllowedRoutesSet:     allowedRoutesSet,
 		AllowedMethods:       allowedMethods,

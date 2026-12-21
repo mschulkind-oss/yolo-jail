@@ -266,7 +266,40 @@ func WriteApprovedAuthServices(workspace string, approved []string) error {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0o600)
+	// Atomic replace: a live daemon re-reading the record sees the old or the new set, never a torn one.
+	return writeFileAtomic(path, data)
+}
+
+// LiveAuthServiceGrant re-resolves, now, whether workspace still grants service (GS-D5,
+// generalized-service-sign-in.md §6). It reads the user's current [allow.auth_services] ceiling,
+// the workspace's current [requests].auth_services, and the host-only approval record. It never
+// reads loopholegrant's operational grant file, and it fails closed: any unreadable input is an
+// error, and an error means the grant is not held.
+func LiveAuthServiceGrant(workspace, service string) error {
+	if workspace == "" {
+		return fmt.Errorf("auth_service %q: no workspace is bound to this request, so nothing was sent", service)
+	}
+	userCfg, err := UserScopeConfig(true, func(string) {})
+	if err != nil {
+		return fmt.Errorf("auth_service %q: cannot read user config, so nothing was sent: %w", service, err)
+	}
+	wsCfg, err := LoadWorkspaceConfig(workspace, true, func(string) {})
+	if err != nil {
+		return fmt.Errorf("auth_service %q: cannot read the workspace config, so nothing was sent: %w", service, err)
+	}
+	approved, err := ReadApprovedAuthServices(workspace)
+	if err != nil {
+		return fmt.Errorf("auth_service %q: %w, so nothing was sent", service, err)
+	}
+	res, err := ResolveAuthServiceGrants(userCfg, wsCfg, approved)
+	if err != nil {
+		return fmt.Errorf("auth_service %q: cannot resolve grants, so nothing was sent: %w", service, err)
+	}
+	if !res.IsGranted(service) {
+		return fmt.Errorf("auth_service %q is not granted to this workspace now (revoked or not approved), so nothing was sent; "+
+			"re-approve it with `yolo request auth_services %s` and `yolo allow auth_services on_request %s`, then run `yolo config apply`", service, service, service)
+	}
+	return nil
 }
 
 // CheckAuthServiceGrant verifies that service is granted to workspace under the default-off

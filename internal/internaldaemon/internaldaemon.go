@@ -140,7 +140,7 @@ func Run(args []string) int {
 		serve = hostprocesses.Main
 	case "http-auth-proxy":
 		serve = func(argv []string) int {
-			return httpauthproxy.MainWithServiceTokenProvider(argv, resolveHostAuthServiceToken)
+			return httpauthproxy.MainWithServiceTokenProvider(argv, resolveHostAuthServiceToken, config.LiveAuthServiceGrant)
 		}
 	case "http-auth-proxy-adapter":
 		serve = httpAuthProxyDoorwayMain

@@ -2,6 +2,7 @@ package mcpauthdaemon
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,9 +11,27 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 )
 
+// TestHeaderAuthServiceRevokedLiveRefusesBeforeCustody pins c1 for the MCP header route: a
+// revoked grant refuses the header before the host custody store is read.
+func TestHeaderAuthServiceRevokedLiveRefusesBeforeCustody(t *testing.T) {
+	origTok, origLive := serviceHeaderToken, liveAuthServiceGrant
+	defer func() { serviceHeaderToken, liveAuthServiceGrant = origTok, origLive }()
+	liveAuthServiceGrant = func(string, string) error { return errors.New("not granted") }
+	called := false
+	serviceHeaderToken = func(context.Context, string) (string, error) { called = true; return "should-not-leave", nil }
+	b := &broker{share: mcpauth.Share{Version: 1, Jail: "jail-test", Workspace: t.TempDir(), WrittenAt: time.Now().UTC(),
+		Once: []mcpauth.OnceServer{{Name: "example-mcp", Identity: strings.Repeat("a", 64), URL: "https://mcp.example.test/mcp", AuthService: "example-svc"}}}}
+	if _, err := b.header(context.Background(), "example-mcp"); err == nil || called {
+		t.Fatalf("revoked header issued: err=%v custodyRead=%v", err, called)
+	}
+}
+
 func TestHeaderAuthServiceUsesHostCustody(t *testing.T) {
 	orig := serviceHeaderToken
 	defer func() { serviceHeaderToken = orig }()
+	origLive := liveAuthServiceGrant
+	defer func() { liveAuthServiceGrant = origLive }()
+	liveAuthServiceGrant = func(string, string) error { return nil }
 
 	custodyDir := filepath.Join(t.TempDir(), "service-auth")
 	custody, err := mcpauth.NewServiceCustodyStore(custodyDir)

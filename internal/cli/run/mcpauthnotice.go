@@ -2,6 +2,7 @@ package run
 
 import (
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -68,6 +69,11 @@ func (o *Options) noteMCPAuthShare(in LaunchInputContext, data []byte) {
 	}
 	if in.Runtime != "podman" || runtime.GOOS != "linux" || !in.MCPProven {
 		if in.Runtime != "podman" || runtime.GOOS != "linux" {
+			// GS-D2: a granted auth_service server has no header route on this backend, so yolo
+			// names the limitation at every launch; it is never suppressed.
+			for _, line := range authServiceBackendLines(in) {
+				o.pr(o.Stderr).print(line)
+			}
 			packs, err := loadPackTree(in.PackTree)
 			if err != nil {
 				o.pr(o.Stderr).print("MCP sign-in status is unavailable because the selected pack tree cannot be read; retry the launch with a readable pack tree.")
@@ -111,6 +117,29 @@ func (o *Options) noteMCPAuthShare(in LaunchInputContext, data []byte) {
 // user's own: no sign-in is shared, WHY (the reason frozenMCPForLaunch or the selection snapshot
 // recorded, which names the pack and the check and ends in the next step), and a fallback next
 // step only when no reason was recorded.
+// authServiceBackendLines names each granted auth_service MCP server this backend cannot wire:
+// without a header route (MCPHeaderRoute) the derive skips the server, and no access-token-only
+// store entry is written, so the server is not reachable from this launch.
+func authServiceBackendLines(in LaunchInputContext) []string {
+	if in.UserOnlyMCPServers == nil {
+		return nil
+	}
+	var lines []string
+	for _, name := range in.UserOnlyMCPServers.Keys() {
+		raw, _ := in.UserOnlyMCPServers.Get(name)
+		server, ok := jsonx.Plain(raw).(map[string]any)
+		if !ok {
+			continue
+		}
+		service, _ := server["auth_service"].(string)
+		if service == "" || !slices.Contains(in.GrantedAuthServices, service) {
+			continue
+		}
+		lines = append(lines, "MCP server '"+name+"' (bound to auth_service '"+service+"') is not wired on "+in.Runtime+": this backend has no MCP header route, so yolo cannot deliver its token here. Use a Linux podman jail to reach it.")
+	}
+	return lines
+}
+
 func mcpUnprovenLine(why string) string {
 	if why == "" {
 		return "MCP sign-ins: no sign-in was shared, because which of your packs and servers are yours could not be proved. Retry the launch; if it recurs, check your packs with yolo pack ls."

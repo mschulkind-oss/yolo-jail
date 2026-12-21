@@ -6,8 +6,13 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
+
+// liveAuthServiceGrant re-resolves a workspace's auth_service grant on each live request; a
+// variable so a test can stand in for the host config and approval record.
+var liveAuthServiceGrant = config.LiveAuthServiceGrant
 
 // loadCredential is the one credential read for an HTTP binding. An auth_service source is
 // fetched only after the live allow decision, and only when the launch froze a grant for it
@@ -19,6 +24,10 @@ func (h *CLIHandler) loadCredential(ctx context.Context, spec loopholedecl.CallB
 	}
 	if !slices.Contains(h.input.GrantedAuthServices, spec.Key) {
 		return "", ungrantedAuthServiceError(spec.Key, h.input.AuthServiceApprovalPath)
+	}
+	// Live re-resolution (GS-D5): an `yolo config apply` revocation refuses the next request.
+	if err := liveAuthServiceGrant(h.workspace, spec.Key); err != nil {
+		return "", err
 	}
 	if h.serviceToken == nil {
 		return "", errors.New("yolo has no host token source for this pack's auth service, so nothing was sent. This is a yolo bug. Start the jail again and report it at the issues page with yolo --version")

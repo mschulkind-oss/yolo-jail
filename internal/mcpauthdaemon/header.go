@@ -42,6 +42,9 @@ func (r *HeaderRefusal) Error() string { return r.Message }
 
 var serviceHeaderToken = defaultServiceHeaderToken
 
+// liveAuthServiceGrant re-resolves the workspace's auth_service grant before every header issue.
+var liveAuthServiceGrant = config.LiveAuthServiceGrant
+
 func defaultServiceHeaderToken(ctx context.Context, service string) (string, error) {
 	userCfg, err := config.UserScopeConfig(true, func(string) {})
 	if err != nil {
@@ -78,6 +81,9 @@ func (b *broker) header(ctx context.Context, name string) (string, error) {
 		return "", &HeaderRefusal{Code: 2, Message: fmt.Sprintf("mcp-auth: %q is not a one-sign-in server of this launch, so no token is served for it; %s", name, mcpsignin.NotOnceAdvice(name))}
 	}
 	if server.AuthService != "" {
+		if err := liveAuthServiceGrant(b.share.Workspace, server.AuthService); err != nil {
+			return "", &HeaderRefusal{Code: 2, Message: err.Error()}
+		}
 		token, err := serviceHeaderToken(ctx, server.AuthService)
 		if err != nil {
 			return "", &HeaderRefusal{Code: 1, Message: err.Error()}

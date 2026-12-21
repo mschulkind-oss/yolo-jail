@@ -53,6 +53,9 @@ type Policy struct {
 	AuthService          string
 	ServiceTokenProvider func(ctx context.Context, service string) (string, error)
 	GrantedAuthServices  []string
+	// LiveAuthServiceGrant re-resolves the workspace's grant per request (host config plus the
+	// approval record). Nil denies every auth_service request: the grant fails closed.
+	LiveAuthServiceGrant func(workspace, service string) error
 	AllowedRoutes        []string
 	AllowedRoutesSet     bool
 	AllowedMethods       []string
@@ -189,14 +192,17 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, resp.Body)
 }
 
+// authServiceGranted re-resolves the grant on every live request (GS-D5): a revoked
+// approval or a withdrawn ceiling refuses the next request, with no reuse of loopholegrant.
+// The launch-frozen set must also hold; it can only narrow, never widen, the live answer.
 func (p *Proxy) authServiceGranted() bool {
-	if p.policy.Grants != nil {
-		return slices.Contains(p.policy.Grants.AuthServices, p.policy.AuthService)
+	if p.policy.GrantedAuthServices != nil && !slices.Contains(p.policy.GrantedAuthServices, p.policy.AuthService) {
+		return false
 	}
-	if p.policy.GrantedAuthServices != nil {
-		return slices.Contains(p.policy.GrantedAuthServices, p.policy.AuthService)
+	if p.policy.LiveAuthServiceGrant == nil {
+		return false
 	}
-	return false
+	return p.policy.LiveAuthServiceGrant(p.policy.Workspace, p.policy.AuthService) == nil
 }
 
 func hasAnyGrant(b *loopholegrant.Block) bool {
