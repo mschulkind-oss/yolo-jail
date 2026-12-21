@@ -1,0 +1,9 @@
+yolo host-run: run 20261221T224510Z-sw3od3 (label bt3-t12)
+  runs:     yolo approve --web --no-open
+  program:  ~/.local/bin/yolo
+  in:       /Users/Shared/yolo/throwaway-npm-2026-12-19  (agent-writable: .git/config, .envrc, mise.toml here take effect on your host)
+  as:       you, with this terminal's environment and logins
+  result:   stdout, stderr and exit status go to /Users/Shared/yolo/throwaway-npm-2026-12-19/.yolo/host-run/ when it exits, for the agent; the output also shows here
+yolo-jail 0.22.0+311.gad8bd023475d | darwin/arm64 | host
+yolo approve --web: refusing to start: standard output is not a terminal. The one-time link must reach only the person at this terminal, never a pipe, a file or yolo host-run; run `yolo approve --web` directly in a terminal
+yolo host-run: exit 2 after 0.0 s. Delivered 0 B stdout, 281 B stderr to run 20261221T224510Z-sw3od3. Nothing to paste back.

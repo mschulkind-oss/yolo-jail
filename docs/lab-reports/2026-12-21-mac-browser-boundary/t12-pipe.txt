@@ -1,0 +1,2 @@
+yolo-jail 0.22.0+311.gad8bd023475d | darwin/arm64 | host
+yolo approve --web: refusing to start: standard output is not a terminal. The one-time link must reach only the person at this terminal, never a pipe, a file or yolo host-run; run `yolo approve --web` directly in a terminal
