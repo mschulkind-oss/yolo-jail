@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -284,7 +285,12 @@ func TestAHostLaunchRefusesNoFloorEntryWithoutRedundantPrefixOrNetworkHint(t *te
 	}
 	out := errw.String()
 	// A launch of othercli itself names its no-copy reason without the redundant "no floor entry" prefix.
-	if !strings.Contains(out, "yolo has no copy of othercli on this machine (pack floorpack ships no tools/other") {
+	// The no-copy line names the floor's machine as its platform does (noCopyWhere): this Mac on darwin.
+	where := "on this machine"
+	if runtime.GOOS == "darwin" {
+		where = "on this Mac"
+	}
+	if !strings.Contains(out, "yolo has no copy of othercli "+where+" (pack floorpack ships no tools/other") {
 		t.Errorf("expected the no-copy line for the launched program, got:\n%s", out)
 	}
 	if strings.Contains(out, "no floor entry") {

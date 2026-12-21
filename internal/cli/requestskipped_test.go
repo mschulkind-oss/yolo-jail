@@ -56,6 +56,11 @@ func newBrokerAdviceFixture(t *testing.T, forceMacOS bool) namedVerbFixture {
 		if runtime.GOOS == "darwin" || forceMacOS {
 			want += "machine-info\n"
 		}
+		// On a Mac the yolo-workloads probe runs unless a test stubs it: its absence proof is one
+		// inspect and two list queries (the list again for the conflict check).
+		if runtime.GOOS == "darwin" && !forceMacOS {
+			want += "machine-inspect\nmachine-list\nmachine-list\n"
+		}
 		if string(b) != want {
 			t.Errorf("owned broker advice queries = %q, want %q", b, want)
 		}
@@ -83,6 +88,16 @@ if [ "$#" = 2 ] && [ "$1" = machine ] && [ "$2" = info ]; then
   printf 'machine-info\n' >> "$log"
   printf 'machine info fixture: no configured machine\n' >&2
   exit 125
+fi
+if [ "$#" = 3 ] && [ "$1" = machine ] && [ "$2" = inspect ] && [ "$3" = yolo-workloads ]; then
+  printf 'machine-inspect\n' >> "$log"
+  printf 'no such machine fixture\n' >&2
+  exit 125
+fi
+if [ "$#" = 4 ] && [ "$1" = machine ] && [ "$2" = list ] && [ "$3" = --format ] && [ "$4" = json ]; then
+  printf 'machine-list\n' >> "$log"
+  printf '[]\n'
+  exit 0
 fi
 printf 'unexpected\n' >> "$log"
 printf 'permission denied: broker advice fixture refuses unsupported runtime query\n' >&2
