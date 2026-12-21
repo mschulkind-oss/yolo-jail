@@ -33,7 +33,7 @@ Evidence is in [`2026-12-21-mac-vm-memory/`](2026-12-21-mac-vm-memory/).
 
 ### m1 c1: virtio devices on this Mac's VZ guests
 
-In an Apple Container guest (`container run --rm yolo-jail:latest`), the virtio devices are ids 1 (net), 3 (console), 2 and 2 (block), 26 (virtiofs), 19 (vsock) and 4 (rng). There's no device 5, the balloon. The guest kernel does load the `virtio_balloon` driver. This matches §4.1's "Apple Container attaches no balloon". See [`apple-container-virtio-features.txt`](2026-12-21-mac-vm-memory/apple-container-virtio-features.txt).
+In an Apple Container guest (`container run --rm yolo-jail:latest`), the virtio devices are ids 1 (net), 3 (console), 2 and 2 (block), 26 (virtiofs), 19 (vsock) and 4 (rng). There's no device 5, the balloon. The guest kernel does load the `virtio_balloon` driver. This matches [§4.1](../research/macos-vm-runtime-comparison.md#41-why-virtualizationframework-keeps-the-pages)'s "Apple Container attaches no balloon". See [`apple-container-virtio-features.txt`](2026-12-21-mac-vm-memory/apple-container-virtio-features.txt).
 
 The running `yolo-workloads` Podman machine is the other VZ VM on this Mac (applehv; I read it with `podman machine ssh`, read-only). It shows devices 1, 3, 2, 26, 19 and 4 and also has no balloon. `page_reporting_order` there is `-1`. See [`applehv-virtio-features.txt`](2026-12-21-mac-vm-memory/applehv-virtio-features.txt).
 
@@ -42,10 +42,10 @@ So on this Mac, only a VZ VM that attaches `VZVirtioTraditionalMemoryBalloonDevi
 
 ### m1 c2: lima #4220's traditional-balloon finding
 
-The §4.3 draft quotes the 26.5.2 report: lowering the target from 8 to 1 GiB didn't reduce the host footprint. The same issue's newest comment (2026-12-02) reports the opposite on macOS 27.2.1, using a patched `limactl` 2.0.3 that calls `SetTargetVirtualMachineMemorySize`:
+The [§4.3](../research/macos-vm-runtime-comparison.md#43-draft-feedback-assistant-request) draft quotes the 26.5.2 report: lowering the target from 8 to 1 GiB didn't reduce the host footprint. The same issue's newest comment (2026-12-02) reports the opposite on macOS 27.2.1, using a patched `limactl` 2.0.3 that calls `SetTargetVirtualMachineMemorySize`:
 - With a 16 GiB VM inflated to a 2048 MiB target, Mac free memory went from 41% to 57% and the compressor from 23.6 to 15.2 GiB.
 - With incompressible data, free went from 38% to 58% and the compressor from 22.7 to 13.6 GiB.
-- `footprint` stayed at 16 GB throughout. The commenter's reading: the returned pages become zero pages that cost the host nothing, so footprint is the wrong metric. That's the same trap §4 already names for krunkit.
+- `footprint` stayed at 16 GB throughout. The commenter's reading: the returned pages become zero pages that cost the host nothing, so footprint is the wrong metric. That's the same trap [§4](../research/macos-vm-runtime-comparison.md#4-memory-does-a-vm-give-a-freed-2-gib-back) already names for krunkit.
 
 The commenter repeated the effect in three runs on one machine. It's SOURCED, and I didn't measure it here: this Mac is on 26.5 and has no Lima. Lima's balloon controller, [#4828](https://github.com/lima-vm/lima/pull/4828), is still open and unmerged (checked 2026-12-21).
 
