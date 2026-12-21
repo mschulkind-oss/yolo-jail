@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
 
@@ -87,7 +88,7 @@ text = "read tasks"
 	if lp.CallBroker.ProgramIdentityError == "" || !lp.CallBroker.ProgramIdentityPending || len(lp.CallBroker.ProgramIdentities) != 0 {
 		t.Fatalf("pre-stage discovery must retain a pending identity failure without inventing identities: %+v", lp.CallBroker)
 	}
-	if _, err := selectedCallBrokerLaunchInput(lp, nil, nil, nil); err == nil {
+	if _, err := selectedCallBrokerLaunchInput(lp, nil, nil, nil, config.AuthServiceGrantResult{}, ""); err == nil {
 		t.Fatal("unresolved pre-stage metadata must not publish a launch input")
 	}
 

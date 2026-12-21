@@ -207,12 +207,12 @@ func TestDaemonSignalWithdrawsBeforeCancel(t *testing.T) {
 	}
 	var main *ast.FuncDecl
 	for _, decl := range file.Decls {
-		if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "Main" {
+		if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "MainWithServiceTokenProvider" {
 			main = fd
 		}
 	}
 	if main == nil {
-		t.Fatal("daemon.go has no Main")
+		t.Fatal("daemon.go has no MainWithServiceTokenProvider")
 	}
 	found := false
 	ast.Inspect(main.Body, func(n ast.Node) bool {
@@ -258,6 +258,6 @@ func TestDaemonSignalWithdrawsBeforeCancel(t *testing.T) {
 		return false
 	})
 	if !found {
-		t.Fatal("Main has no case receiving from signals")
+		t.Fatal("MainWithServiceTokenProvider has no case receiving from signals")
 	}
 }

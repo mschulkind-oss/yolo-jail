@@ -22,7 +22,8 @@ func mainCalls(t *testing.T) map[string]bool {
 	calls := map[string]bool{}
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "Main" || fn.Recv != nil {
+		// The daemon body lives in MainWithServiceTokenProvider; Main only delegates to it.
+		if !ok || (fn.Name.Name != "Main" && fn.Name.Name != "MainWithServiceTokenProvider") || fn.Recv != nil {
 			continue
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -35,7 +36,7 @@ func mainCalls(t *testing.T) map[string]bool {
 		})
 	}
 	if len(calls) == 0 {
-		t.Fatal("Main not found in daemon.go")
+		t.Fatal("daemon entry not found in daemon.go")
 	}
 	return calls
 }

@@ -125,7 +125,9 @@ func Run(args []string) int {
 	case "copilot-auth-broker":
 		serve = copilotauth.Main
 	case "call-broker":
-		serve = callbroker.Main
+		serve = func(argv []string) int {
+			return callbroker.MainWithServiceTokenProvider(argv, resolveHostAuthServiceToken)
+		}
 	case "github-broker":
 		// packs/github's per-jail broker: runs the host's gh for one jail, fenced to the
 		// workspace's own repositories (docs/design/boundary-broker.md).

@@ -346,6 +346,7 @@ func validateCallBrokerConfig(workspace string, ws *jsonx.OrderedMap, resolver L
 	}
 	for source, info := range bySource {
 		validateCallBrokerCells(source, info.CallBroker, user, ws, errs, warns)
+		validateCallBrokerAuthServiceCredential(source, info.CallBroker, user, errs)
 	}
 	_ = workspace
 }
@@ -495,4 +496,17 @@ func callBrokerScopedReadAsks(ws *jsonx.OrderedMap, source string) []string {
 		}
 	}
 	return out
+}
+
+// validateCallBrokerAuthServiceCredential refuses a selected HTTP binding whose credential is
+// an [auth_services.<key>] name that the user scope does not register (GS-D4). The token is never
+// read here; the registration is only checked, so a launch fails before any broker starts.
+func validateCallBrokerAuthServiceCredential(source string, b *loopholedecl.CallBroker, user *jsonx.OrderedMap, errs *[]string) {
+	if b == nil || b.HTTP == nil || b.HTTP.Credential.Source != loopholedecl.CallBrokerHTTPCredentialAuthService {
+		return
+	}
+	key := b.HTTP.Credential.Key
+	if _, ok, err := ReadAuthService(user, key); err != nil || !ok {
+		add(errs, "config.auth_services."+key+": the call broker "+source+" reads its credential from this registration, but no [auth_services."+key+"] is registered in your user config. Register it with `yolo config set auth_services."+key+".type oauth2 --user`, or pick a pack whose credential is registered.")
+	}
 }

@@ -48,6 +48,9 @@ type CLIHandler struct {
 	httpClient    httpExecutor
 	store         *brokerstore.Store
 	audit         *brokeraudit.Log
+	// serviceToken fetches a host-only [auth_services.<key>] token after a live allow
+	// decision (GS-D4). Nil refuses auth_service bindings; set only by MainWithServiceTokenProvider.
+	serviceToken func(ctx context.Context, service string) (string, error)
 	// livePolicy substitutes the decision leaf. Nothing in a launch publishes
 	// scoped asks to a daemon yet, so only a test sets it; the frozen launch
 	// authority is otherwise expressed as the same leaf (operationPolicy).

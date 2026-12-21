@@ -256,8 +256,13 @@ func loadHTTPCredential(spec loopholedecl.CallBrokerHTTPCredential, approvedPath
 	default:
 		return "", errors.New("yolo does not know where this pack's credential comes from, so nothing was sent. Restart the jail")
 	}
-	if value == "" || strings.IndexFunc(value, unicode.IsControl) >= 0 || strings.IndexFunc(spec.Prefix, unicode.IsControl) >= 0 {
-		return "", errors.New("this pack's credential is empty or contains control characters, so nothing was sent. Ask the human to fix the credential on the host")
+	return value, checkHTTPCredentialValue(value, spec.Prefix)
+}
+
+// checkHTTPCredentialValue refuses an empty or control-character credential for every source.
+func checkHTTPCredentialValue(value, prefix string) error {
+	if value == "" || strings.IndexFunc(value, unicode.IsControl) >= 0 || strings.IndexFunc(prefix, unicode.IsControl) >= 0 {
+		return errors.New("this pack's credential is empty or contains control characters, so nothing was sent. Ask the human to fix the credential on the host")
 	}
-	return value, nil
+	return nil
 }

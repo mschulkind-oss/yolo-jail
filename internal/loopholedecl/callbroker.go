@@ -49,6 +49,17 @@ type CallBrokerHTTP struct {
 	RequestHeaders []string
 }
 
+// CallBrokerHTTPCredentialAuthService is the http.credential source that names a host-only
+// [auth_services.<key>] registration (GS-D4). Its key is a service name, never a credential.
+const CallBrokerHTTPCredentialAuthService = "auth_service"
+
+// authServiceNameRE mirrors mcpauth.ServiceNamePattern. loopholedecl cannot import mcpauth
+// (mcpauth depends on loopholedecl); TestAuthServiceNameMirrorsMcpauth pins the two together.
+var authServiceNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// ValidAuthServiceName reports whether s is a syntactically valid [auth_services.<name>] key.
+func ValidAuthServiceName(s string) bool { return authServiceNameRE.MatchString(s) }
+
 type CallBrokerHTTPCredential struct {
 	Source, Key, Header, Prefix string
 }
@@ -335,14 +346,17 @@ func parseCallBrokerHTTP(path string, raw any) (*CallBrokerHTTP, error) {
 		return nil, err
 	}
 	credential := CallBrokerHTTPCredential{}
-	if credential.Source, ok = str(cm, "source"); !ok || (credential.Source != "host_env" && credential.Source != "fenced_file") {
-		return nil, Errorf("%s: call_broker.http.credential.source must be host_env or fenced_file", path)
+	if credential.Source, ok = str(cm, "source"); !ok || (credential.Source != "host_env" && credential.Source != "fenced_file" && credential.Source != CallBrokerHTTPCredentialAuthService) {
+		return nil, Errorf("%s: call_broker.http.credential.source must be host_env, fenced_file or auth_service", path)
 	}
 	if credential.Key, ok = str(cm, "key"); !ok {
 		return nil, Errorf("%s: call_broker.http.credential.key must be a non-empty string", path)
 	}
 	if credential.Source == "host_env" && !envNameRE.MatchString(credential.Key) || credential.Source == "fenced_file" && (!filepath.IsAbs(credential.Key) || filepath.Clean(credential.Key) != credential.Key || hasHTTPControls(credential.Key)) {
 		return nil, Errorf("%s: call_broker.http.credential.key must name an exact host variable or absolute credential path", path)
+	}
+	if credential.Source == CallBrokerHTTPCredentialAuthService && !ValidAuthServiceName(credential.Key) {
+		return nil, Errorf("%s: call_broker.http.credential.key must name a registered service: lowercase letters, digits, '_' or '-', at most 64 characters, starting with a letter or digit (GS-D4)", path)
 	}
 	if credential.Header, ok = str(cm, "header"); !ok || !validCallHTTPHeader(credential.Header) {
 		return nil, Errorf("%s: call_broker.http.credential.header is invalid", path)

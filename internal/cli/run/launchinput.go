@@ -68,7 +68,7 @@ type CallBrokerLaunchInput = callbrokerinput.Launch
 
 // selectedCallBrokerLaunchInput refuses missing gate evidence and unresolved staged
 // programs. Never carry the raw declaration: it also contains credential locations.
-func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
+func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, authGrants config.AuthServiceGrantResult, authApprovalPath string, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
 	if lp == nil || lp.Source != loopholes.SourcePack || !lp.Enabled || lp.CallBroker == nil || lp.CallBroker.ProgramIdentityError != "" {
 		return nil, errors.New("selected staged call broker is unavailable")
 	}
@@ -156,7 +156,8 @@ func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][
 		Cells:     declaredCells, EffectiveCells: cloneCellPolicy(policy),
 		ReadStanding:      readDeclared && readGrant.Standing == config.LoopholeGrantGranted,
 		ReadGrantStanding: readGrant.Standing, ReadWithheld: readGrant.Withheld,
-		Lookups: lookups, Joins: append([]loopholedecl.CallBrokerJoin(nil), b.Joins...), NeverAware: true}
+		Lookups: lookups, Joins: append([]loopholedecl.CallBrokerJoin(nil), b.Joins...), NeverAware: true,
+		GrantedAuthServices: slices.Clone(authGrants.Granted), AuthServiceApprovalPath: authApprovalPath}
 	for _, root := range roots {
 		input.Roots = append(input.Roots, root.Repo)
 	}
@@ -291,7 +292,7 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		GrantedAuthServices: o.resolvedAuthServiceGrants().Granted,
 	}
 	if launchInput == "call-broker-scope" {
-		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.approvedHTTPBindings)
+		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.resolvedAuthServiceGrants(), config.ApprovalAuthServicesPath(o.Workspace), o.approvedHTTPBindings)
 		if err != nil {
 			o.pr(o.Stderr).print("[red]Call broker '" + lp.Name + "' has no selected gate-approved scope or program identity; it was not started. Retry with its pack selected and approve its scope at the gate.[/red]")
 			return false

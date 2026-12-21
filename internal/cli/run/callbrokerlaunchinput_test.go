@@ -216,7 +216,7 @@ func TestSelectedCallBrokerScopeUsesPrivateLaunchInputCarrier(t *testing.T) {
 	}
 	declaredGrants := lp.Grants
 	lp.Grants = nil
-	withoutGrant, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants)
+	withoutGrant, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, config.AuthServiceGrantResult{}, "")
 	if err != nil || withoutGrant.ReadStanding || withoutGrant.ReadGrantStanding != "" {
 		t.Fatalf("undeclared read standing became authority: %+v, %v", withoutGrant, err)
 	}
@@ -224,7 +224,7 @@ func TestSelectedCallBrokerScopeUsesPrivateLaunchInputCarrier(t *testing.T) {
 	// The gate's withheld read request must stay distinguishable from an
 	// absent grant or a requestable one in the private input.
 	withheld, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells,
-		map[string]map[string]config.LoopholeGrantStanding{lp.Name: {"read": {Standing: config.LoopholeGrantNotAllowed, Withheld: true}}})
+		map[string]map[string]config.LoopholeGrantStanding{lp.Name: {"read": {Standing: config.LoopholeGrantNotAllowed, Withheld: true}}}, config.AuthServiceGrantResult{}, "")
 	if err != nil || withheld.ReadStanding || withheld.ReadGrantStanding != config.LoopholeGrantNotAllowed || !withheld.ReadWithheld {
 		t.Fatalf("withheld read grant was collapsed: %+v, %v", withheld, err)
 	}
@@ -256,7 +256,7 @@ func TestSelectedCallBrokerLaunchInputCarriesJoins(t *testing.T) {
 	lp := &loopholes.Loophole{Name: "tasks", Pack: "fixture", Source: loopholes.SourcePack, Enabled: true,
 		CallBroker: &loopholedecl.CallBroker{Source: "tasks", Front: "cli", Program: "tasks", Classifier: []string{"classify"},
 			Resources: []loopholedecl.CallBrokerResource{{Type: "pipeline"}}, Joins: joins}}
-	input, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"tasks": nil}, map[string]map[string]config.CallBrokerCellPolicy{"tasks": {}}, nil)
+	input, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"tasks": nil}, map[string]map[string]config.CallBrokerCellPolicy{"tasks": {}}, nil, config.AuthServiceGrantResult{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,5 +266,29 @@ func TestSelectedCallBrokerLaunchInputCarriesJoins(t *testing.T) {
 	input.Joins[0].Cell = "mutated"
 	if joins[0].Cell != "trigger" {
 		t.Fatal("launch input aliases the declaration's joins")
+	}
+}
+
+// The auth-service grant set and its host-only approval-record path are frozen by the selected
+// builder itself (GS-D4), not patched onto the launch file afterwards: a caller that gets the
+// selected input must already hold both fields.
+func TestSelectedCallBrokerLaunchInputFreezesAuthServiceGrant(t *testing.T) {
+	lp := &loopholes.Loophole{Name: "tasks", Pack: "fixture", Source: loopholes.SourcePack, Enabled: true,
+		CallBroker: &loopholedecl.CallBroker{Source: "tasks", Front: "cli", Program: "tasks", Classifier: []string{"classify"}}}
+	granted := config.AuthServiceGrantResult{Granted: []string{"github"}}
+	input, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"tasks": nil}, map[string]map[string]config.CallBrokerCellPolicy{"tasks": {}}, nil, granted, "/host/approvals/x.auth-services.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(input.GrantedAuthServices, []string{"github"}) || input.AuthServiceApprovalPath != "/host/approvals/x.auth-services.json" {
+		t.Fatalf("selected input did not freeze the auth-service grant: %+v", input)
+	}
+	granted.Granted[0] = "mutated"
+	if input.GrantedAuthServices[0] != "github" {
+		t.Fatal("selected input aliases the grant result")
+	}
+	none, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"tasks": nil}, map[string]map[string]config.CallBrokerCellPolicy{"tasks": {}}, nil, config.AuthServiceGrantResult{}, "")
+	if err != nil || len(none.GrantedAuthServices) != 0 {
+		t.Fatalf("default-off workspace received grants: %+v, %v", none, err)
 	}
 }

@@ -181,7 +181,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 		Set: "read", Outcome: "authorized-before-dispatch", CommandDigest: digest}); err != nil {
 		return Verdict{Verdict: "refused", Next: "yolo could not write its audit log, so nothing was sent. Ask the human to check the host's disk space and permissions, then send the request again.", Digest: digest}, response, err
 	}
-	credential, err := loadHTTPCredential(h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
+	credential, err := h.loadCredential(ctx, h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
 	if err != nil {
 		return Verdict{Verdict: "refused", Next: err.Error(), Digest: digest}, response, err
 	}

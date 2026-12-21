@@ -117,7 +117,7 @@ func (h *HTTPHandler) readHTTPNativeParentWithFact(ctx context.Context, jail str
 	if err := h.audit.RequiredContext(ctx, brokeraudit.Event{Event: "call-authorization", Service: h.input.Source, Jail: jail, Set: "read", Outcome: "authorized-before-lookup", CommandDigest: classified.CanonicalSHA256}); err != nil {
 		return "", errors.New("yolo could not write its audit log, so nothing was sent. Ask the human to check the host's disk space and permissions, then send the request again")
 	}
-	credential, err := loadHTTPCredential(h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
+	credential, err := h.loadCredential(ctx, h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
 	if err != nil {
 		return "", err
 	}

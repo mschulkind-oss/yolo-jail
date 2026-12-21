@@ -232,7 +232,7 @@ prefix = "Bearer "
 	}
 	assertBound := func(o *Options) {
 		t.Helper()
-		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.approvedHTTPBindings)
+		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, config.AuthServiceGrantResult{}, "", o.approvedHTTPBindings)
 		if err != nil || input.HTTPBinding == nil || input.HTTPBinding.HTTP.Credential.Key != "TASKS_TOKEN" {
 			t.Fatalf("selected private producer lost approved HTTP binding: %+v %v", input, err)
 		}
@@ -240,7 +240,7 @@ prefix = "Bearer "
 	assertBound(o)
 	// Current selected declaration must still match the gate's frozen copy.
 	lp.CallBroker.HTTP.Credential.Prefix = "changed "
-	if _, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.approvedHTTPBindings); err == nil {
+	if _, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, config.AuthServiceGrantResult{}, "", o.approvedHTTPBindings); err == nil {
 		t.Fatal("modified current declaration acquired the earlier binding")
 	}
 	lp.CallBroker.HTTP.Credential.Prefix = "Bearer "
@@ -261,12 +261,12 @@ prefix = "Bearer "
 			b := frozen[lp.Name]
 			tc.change(&b)
 			frozen[lp.Name] = b
-			if _, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, frozen); err == nil {
+			if _, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, config.AuthServiceGrantResult{}, "", frozen); err == nil {
 				t.Fatal("changed binding published")
 			}
 		})
 	}
-	if _, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants); err == nil {
+	if _, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, config.AuthServiceGrantResult{}, ""); err == nil {
 		t.Fatal("EnvFromHost alone approved HTTP")
 	}
 	o.Setup = setup.MustBuiltIn("podman-self")
@@ -393,7 +393,7 @@ prefix = "Bearer "
 	if emptyBinding.HTTP.RequestHeaders == nil || emptyBinding.ReadOverPost == nil {
 		t.Fatalf("explicit empty arrays lost at gate: %+v", emptyBinding)
 	}
-	if _, err := selectedCallBrokerLaunchInput(emptySelected, empty.approvedScopes, empty.callBrokerCells, empty.approvedLoopholeGrants, empty.approvedHTTPBindings); err != nil {
+	if _, err := selectedCallBrokerLaunchInput(emptySelected, empty.approvedScopes, empty.callBrokerCells, empty.approvedLoopholeGrants, config.AuthServiceGrantResult{}, "", empty.approvedHTTPBindings); err != nil {
 		t.Fatalf("approved empty allowlists refused by private producer: %v", err)
 	}
 	empty.Setup = setup.MustBuiltIn("podman-self")

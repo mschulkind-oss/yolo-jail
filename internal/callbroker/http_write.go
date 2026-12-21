@@ -242,7 +242,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		if _, err := h.revalidateHTTP(q); err != nil {
 			return err
 		}
-		credential, err = loadHTTPCredential(h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
+		credential, err = h.loadCredential(ctx, h.input.HTTPBinding.HTTP.Credential, []string{h.input.HTTPBinding.HTTP.Credential.Key})
 		if err != nil {
 			return err
 		}

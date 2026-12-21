@@ -43,6 +43,12 @@ type Launch struct {
 	// NeverAware marks a launch made by a yolo whose broker honors a source `never`. A running
 	// broker whose input lacks it predates that and cannot be told about one (BrokersIgnoringNever).
 	NeverAware bool `json:"never_aware,omitempty"`
+	// GrantedAuthServices is the launch-time default-off grant set (GS-D5), frozen from the
+	// same read that gates the launch. An auth_service credential the set lacks is refused.
+	GrantedAuthServices []string `json:"granted_auth_services,omitempty"`
+	// AuthServiceApprovalPath names the host-only per-workspace approval record the grant set
+	// was read from, so the daemon's refusal can point the human at the record it lacks.
+	AuthServiceApprovalPath string `json:"auth_service_approval_path,omitempty"`
 }
 
 const SnapshotLaunchVersion = "yolo.call-broker-launch/3"

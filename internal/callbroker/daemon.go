@@ -31,6 +31,13 @@ func sameRoots(a, b []string) bool { return slices.Equal(a, b) }
 // launch orders it with a private input and a live host scope. A pack write
 // takes Allow once or a timed answer (BX-D17); there is no permanent answer.
 func Main(args []string) int {
+	return MainWithServiceTokenProvider(args, nil)
+}
+
+// MainWithServiceTokenProvider is Main with the host-only [auth_services.<name>] token source
+// that an auth_service HTTP binding reads after its live allow decision (GS-D4). The provider
+// lives in the host daemon wiring so this package never imports the auth-service owner.
+func MainWithServiceTokenProvider(args []string, provider func(ctx context.Context, service string) (string, error)) int {
 	defer packload.ReleaseEmbedded()
 	fs := flag.NewFlagSet("call-broker", flag.ContinueOnError)
 	socket := fs.String("socket", "", "host socket behind the authenticated service front")
@@ -117,6 +124,7 @@ func Main(args []string) int {
 		bound.CallCLIPath = h.program.path
 	}
 	h.scopePath, h.bound, h.start = h.input.ScopeFile, bound, start
+	h.serviceToken = provider
 	if h.input.Version == callbrokerinput.SnapshotLaunchVersion {
 		if _, err := h.currentSnapshot(bound); err != nil {
 			fmt.Fprintln(os.Stderr, "The pack's broker did not start because this jail's saved access policy is not valid ("+err.Error()+"). Start the jail again.")

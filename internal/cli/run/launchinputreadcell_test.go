@@ -24,7 +24,7 @@ func TestLaunchInputKeepsAReadCellEqualToItsDeclarationAfterJSON(t *testing.T) {
 		"put":  {Tables: map[string]config.CallBrokerTablePolicy{"all": {Decision: "ask", Request: "absent", Ceiling: "on_request"}}},
 		"list": {},
 	}}
-	in, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"aws": nil}, policy, nil)
+	in, err := selectedCallBrokerLaunchInput(lp, map[string][]config.ScopeRepo{"aws": nil}, policy, nil, config.AuthServiceGrantResult{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
