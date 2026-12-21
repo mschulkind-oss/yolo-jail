@@ -125,9 +125,10 @@ var schemaRows = map[string]Outcome{
 	"setup": AtNextRestart, "setups": AtNextRestart,
 	// Named execution environments: resolved when `yolo env run` or a generated shim launches.
 	"envs": AtNextRestart,
-	// `requests` is a project's ask (readable config), not one of TopLevelConfigKeys. A grant it
-	// carries for a mediated loophole is live (Context.Grant); every other ask waits.
+	// `requests` and `repos` are a project's asks/named repositories (readable config, GW-D76).
+	// A grant `requests` carries for a mediated loophole is live (Context.Grant); every other ask waits.
 	"requests": AtNextRestart,
+	"repos":    AtNextRestart,
 }
 
 var nextSessionKeys = map[string]bool{

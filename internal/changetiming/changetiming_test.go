@@ -43,6 +43,7 @@ func TestTimingBackendAndAppliedPredicates(t *testing.T) {
 		{"briefing_provenance", Context{Backend: AppleContainer}, NextSession},
 		{"providers", Context{Backend: AppleContainer}, NextSession},
 		{"resources", Context{Backend: Podman}, AtNextRestart},
+		{"repos", Context{Backend: Podman}, AtNextRestart},
 		{"resources", Context{Backend: Podman, LiveResources: true}, AppliedNow},
 		{"resources", Context{Backend: AppleContainer, LiveResources: true}, AtNextRestart},
 		{"resources", Context{Backend: MacOSUser, LiveResources: true}, NextSession},
