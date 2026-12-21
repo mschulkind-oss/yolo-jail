@@ -260,7 +260,7 @@ func hasPatchFailureBlock(out, owner, tag, commit, paths string) bool {
 	}
 	rest := out[i+len(head):]
 	rebase := strings.Index(rest, "    git rebase "+commit+"\n")
-	return rebase >= 0 && hasStartAnywayLine(rest[rebase:], owner+" ")
+	return rebase >= 0 && hasStartAnywayLine(rest[rebase:], "YOLO_ALLOW_PATCH_FAILURES="+owner+" ")
 }
 
 // hasStartAnywayLine reports whether out lists, under its Start anyway: heading, a copy-pasteable

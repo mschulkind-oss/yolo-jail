@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"io"
+	"os"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -176,7 +177,7 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 	}
 	switch args[0] {
 	case "status":
-		all, verbose := false, false
+		all, verbose := false, explicitVerbose() || os.Getenv(paths.VerboseEnv) == "1"
 		for _, arg := range args[1:] {
 			switch arg {
 			case "--all":

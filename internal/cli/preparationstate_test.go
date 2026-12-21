@@ -334,6 +334,15 @@ func TestPreparationStatusCompactRendersOneLinePerEntry(t *testing.T) {
 	if rc := packPrepare([]string{"status", "--verbose"}, &out, &errOut, false); rc != 0 || strings.Contains(out.String(), "gone-1") {
 		t.Errorf("--verbose without --all showed hidden inactive entries rc=%d:\n%s", rc, out.String())
 	}
+	// Front-door pin: applyVerboseFlag strips --verbose into YOLO_VERBOSE=1 before packPrepare runs.
+	out.Reset()
+	t.Setenv(paths.VerboseEnv, "")
+	savedTyped := verboseFlagTyped
+	t.Cleanup(func() { verboseFlagTyped = savedTyped })
+	rest := applyVerboseFlag([]string{"status", "--verbose"})
+	if rc := packPrepare(rest, &out, &errOut, false); rc != 0 || !strings.Contains(out.String(), "  ready to use: "+input) {
+		t.Errorf("front-door stripped --verbose lost verbose output rc=%d:\n%s", rc, out.String())
+	}
 }
 
 // The next-launch notice names a command the CLI accepts: `status` takes no key argument.

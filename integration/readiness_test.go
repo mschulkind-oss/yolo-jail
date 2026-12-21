@@ -137,7 +137,7 @@ func TestALaunchWhoseProgramCannotInstallIsRefused(t *testing.T) {
 		"the refusal": "yolo did not start this jail, because it could not install a program",
 		"the program": "program " + readinessMissingBin + " (pack " + readinessPack + ")",
 		"the error":   "installer download failed: " + unreachableInstaller,
-		"the hatch":   "\n  " + paths.AllowMissingProgramsEnv + "=1 yolo run --accept-config-changes -- bash -lc 'echo TARGET-$((40+2))'\n",
+		"the hatch":   "\n    " + paths.AllowMissingProgramsEnv + "=1 yolo run --accept-config-changes -- bash -lc 'echo TARGET-$((40+2))'\n",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the refusal does not name %s (%q):\n%s", what, want, all)
