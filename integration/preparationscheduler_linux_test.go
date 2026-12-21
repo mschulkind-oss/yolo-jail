@@ -91,7 +91,7 @@ func TestPreparationSchedulerRealWorkerLifecycle(t *testing.T) {
 	// A normal launch consumes the build notice. The read-only public status must still report the
 	// actual admission rather than losing it with the notice.
 	_ = runCommand(t, work, append(jailRunArgs(), "--", "bash", "-lc", "true"), withoutFixtureProgramInstall(), withHostSemantics())
-	status := prepCLI(t, yoloBin, home, "pack", "prepare", "status")
+	status := prepCLI(t, yoloBin, home, "pack", "prepare", "status", "--verbose")
 	if !strings.Contains(status, "ready to use: "+admitted.ServingEntry) {
 		t.Fatalf("status after notice consumption lost the serving entry %q:\n%s", admitted.ServingEntry, status)
 	}
