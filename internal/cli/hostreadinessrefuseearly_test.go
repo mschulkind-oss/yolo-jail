@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // REFUSE EARLY: once the readiness act knows the launch is going to be refused (a patch series
@@ -159,5 +162,58 @@ func TestAKnownPatchRefusalOfTheForksOwnLaunchStartsNoOptionalRefreshOfAnotherPr
 				}
 			}
 		})
+	}
+}
+
+// A projected MCP server's program and the launched command's own program, both npm, both at 1.0.0
+// on the floor, with 1.1.0 published: the launch's check phase polls both (newer verdicts), then
+// the launched command's update fails (an UpdateRefusal). The refusal stops the launch and starts
+// no optional update of the later program, despite its newer verdict (Floor.HoldRefresh, REFUSE
+// EARLY): zero npm installs of it, and the floor keeps 1.0.0.
+func refuseEarlyNPMFixture(t *testing.T) *floortest.Dist {
+	t.Helper()
+	dist, _ := floorHostFixtureWith(t, `{"kind":"program","bin":"updcli","via":"npm","package":"updcli-pkg"},`+
+		`{"kind":"mcp","name":"fixture-server","bin":"mcpcli","config":{"command":"mcpcli"}},`+
+		`{"kind":"program","bin":"mcpcli","via":"npm","package":"mcpcli-pkg"}`, "")
+	dist.Publish("updcli-pkg", "1.0.0", "bin=updcli")
+	dist.Publish("mcpcli-pkg", "1.0.0", "bin=mcpcli")
+	captureHostExec(t)
+	var errw bytes.Buffer
+	if rc := hostExec(nil, []string{"updcli"}, io.Discard, &errw, nil); rc != 0 || !floorHolds("mcpcli") {
+		t.Fatalf("setup: the first launch: rc=%d\n%s", rc, errw.String())
+	}
+	dist.Publish("updcli-pkg", "1.1.0", "bin=updcli", "fail")
+	dist.Publish("mcpcli-pkg", "1.1.0", "bin=mcpcli")
+	return dist
+}
+
+func TestAKnownUpdateRefusalOfCmd0StartsNoOptionalUpdateOfALaterProgramWithANewerVerdict(t *testing.T) {
+	dist := refuseEarlyNPMFixture(t)
+	got := captureHostExec(t)
+	var errw bytes.Buffer
+	views := len(dist.NpmCalls("view"))
+	installs := len(dist.NpmCalls("install"))
+	rc := hostExec(nil, []string{"updcli"}, io.Discard, &errw, nil)
+	if rc == 0 || got.execed {
+		t.Fatalf("rc=%d execed=%v: the launch ran past a known update refusal\n%s", rc, got.execed, errw.String())
+	}
+	// The check phase did record a newer verdict for the later program: it was polled this launch.
+	polledLater := false
+	for _, l := range dist.NpmCalls("view")[views:] {
+		if strings.Contains(l, "mcpcli-pkg") {
+			polledLater = true
+		}
+	}
+	if !polledLater {
+		t.Fatalf("the later program was never polled, so no newer verdict was recorded:\n%s", errw.String())
+	}
+	for _, l := range dist.NpmCalls("install")[installs:] {
+		if strings.Contains(l, "mcpcli-pkg") {
+			t.Errorf("the refused launch started an optional update of mcpcli: %q\n%s", l, errw.String())
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(paths.HostFloorDir(), "bin", "mcpcli"))
+	if err != nil || !strings.Contains(string(b), "Installed by yolo host: mcpcli 1.0.0,") {
+		t.Errorf("the floor did not keep mcpcli 1.0.0: %v %q", err, b)
 	}
 }

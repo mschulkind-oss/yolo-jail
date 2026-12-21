@@ -361,7 +361,7 @@ func hostReadinessActMode(packs []*packload.Pack, cmd []string, errw io.Writer, 
 	// THE CHECK PHASE runs after the source/patched and brew checks and before the refusal decision:
 	// a refusal already known set HoldRefresh, which makes CheckPhase a no-op, so a refused launch
 	// starts no optional check for any later program (REFUSE EARLY).
-	floor.CheckPhase(ctx, hostCheckScope(packs, progs, cmd0))
+	floor.CheckPhase(ctx, hostCheckScope(r, packs, progs, cmd0, cmd[0]))
 	if len(failed) == 0 {
 		return r, 0
 	}
@@ -457,19 +457,24 @@ func formatHostReadinessError(err error) string {
 	return msg
 }
 
-// hostCheckScope is the programs the launch's JIT check phase polls: cmd0's own program, then the
-// programs of the MCP servers the composed packs project (ensureMCPPrograms's set, in its order).
-func hostCheckScope(packs []*packload.Pack, progs []hostfloor.Program, cmd0 string) []hostfloor.Program {
+// hostCheckScope is the programs the launch's JIT check phase polls (OQ-JHL1, HF-D12): cmd0's own
+// floor program, only when cmd[0] is bare (no path separator) and the act has not already settled
+// it; then the floor programs of the MCP servers the composed packs project (ensureMCPPrograms's
+// set, in its order), each only when the act has not already settled its binary. Unrelated
+// selected packs' programs are never in scope.
+func hostCheckScope(r hostReadiness, packs []*packload.Pack, progs []hostfloor.Program, cmd0, raw0 string) []hostfloor.Program {
 	var scope []hostfloor.Program
 	seen := map[string]bool{}
-	if prog, ok := floorProgram(progs, cmd0); ok {
-		scope = append(scope, prog)
-		seen[cmd0] = true
+	if !strings.ContainsRune(raw0, os.PathSeparator) && !r.done(cmd0) {
+		if prog, ok := floorProgram(progs, cmd0); ok {
+			scope = append(scope, prog)
+			seen[cmd0] = true
+		}
 	}
 	composed, _ := hostMCPPacks(packs)
 	for _, held := range packload.HeldMCPServers(composed) {
 		bin := held.Server.Bin
-		if bin == "" || seen[bin] {
+		if bin == "" || seen[bin] || r.done(bin) {
 			continue
 		}
 		seen[bin] = true
