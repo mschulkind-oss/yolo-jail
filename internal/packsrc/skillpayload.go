@@ -17,11 +17,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/nofollow"
+	"github.com/mschulkind-oss/yolo-jail/internal/orderedpar"
 	"github.com/mschulkind-oss/yolo-jail/internal/pluginpack"
 )
 
@@ -190,12 +192,24 @@ func (s *Store) ResolveSkillPayloads(rows []SkillRequest, opts SkillResolveOptio
 	if err != nil {
 		return []SkillPayloadResult{{State: SkillRefused, Reason: err.Error()}}
 	}
-	var out []SkillPayloadResult
-	for _, g := range groups {
-		out = append(out, s.resolveSkillGroup(g, opts))
+	// Groups are independent pairs behind their own mirror locks and one record lock, so
+	// their fetches overlap; results stay in group order.
+	if opts.Waiting != nil {
+		var mu sync.Mutex
+		waiting := opts.Waiting
+		opts.Waiting = func(msg string) {
+			mu.Lock()
+			defer mu.Unlock()
+			waiting(msg)
+		}
 	}
-	return out
+	return orderedpar.Map(skillGroupResolves, groups, func(g skillGroup) SkillPayloadResult {
+		return s.resolveSkillGroup(g, opts)
+	})
 }
+
+// skillGroupResolves bounds how many repo/ref groups ResolveSkillPayloads resolves at once.
+const skillGroupResolves = 4
 
 func (s *Store) resolveSkillGroup(g skillGroup, opts SkillResolveOptions) SkillPayloadResult {
 	r := SkillPayloadResult{Repo: g.addr.Repo, Ref: g.addr.Ref, State: SkillNotFetched, Reason: "no shared record"}

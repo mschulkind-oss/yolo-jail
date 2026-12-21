@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/orderedpar"
 	"io"
 	"os"
 	"os/exec"
@@ -900,12 +901,24 @@ func floorDeliveredBins(packs []*packload.Pack) map[string]hostfloor.Status {
 		return out
 	}
 	floor := newHostFloor(io.Discard, progs)
-	for _, p := range progs {
-		if st := floor.Status(p); st.Disposition != hostfloor.NoEntry || !floor.OutsideTheFloor(p) {
+	for i, st := range floorStatuses(floor, progs) {
+		if p := progs[i]; st.Disposition != hostfloor.NoEntry || !floor.OutsideTheFloor(p) {
 			out[p.Bin()] = st
 		}
 	}
 	return out
+}
+
+// floorStatusProbes bounds how many programs' Status reads run at once.
+const floorStatusProbes = 4
+
+// floorStatuses is floor.Status of every program, read side by side and returned in progs' order
+// so what is printed from them does not depend on which read finished first. Status reads the
+// prefix and nothing else, so the reads are independent.
+func floorStatuses(floor *hostfloor.Floor, progs []hostfloor.Program) []hostfloor.Status {
+	sp := hostActSpan("floor.status")
+	defer sp.End()
+	return orderedpar.Map(floorStatusProbes, progs, floor.Status)
 }
 
 // floorDepClause is what a dependency line says about a program the floor answers for.
@@ -980,8 +993,19 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 			survey.floor = append(survey.floor, row)
 		}
 	}
-	for _, p := range progs {
-		st := floor.Status(p)
+	// The dry run reads every status up front, side by side; a write run reads each one just
+	// before its Ensure, which may change what a later program's status sees.
+	var probed []hostfloor.Status
+	if !write {
+		probed = floorStatuses(floor, progs)
+	}
+	for i, p := range progs {
+		var st hostfloor.Status
+		if write {
+			st = floor.Status(p)
+		} else {
+			st = probed[i]
+		}
 		row := hostApplyDocFloorEntry{Bin: p.Bin(), Pack: p.Pack, Disposition: string(st.Disposition),
 			Action: "none", Reason: st.Reason, Launcher: st.Launcher}
 		switch {
@@ -1033,16 +1057,19 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 			note(row)
 			continue
 		}
+		ensureSp := hostActSpan("floor.ensure")
 		after, outcome, err := floor.Ensure(withActInterrupt(context.Background(), survey.actInterrupt()), p)
 		if errors.Is(err, hostfloor.ErrNewerRecord) {
 			// Refused, not failed, in the dry run's words: a newer yolo's record, which Ensure
 			// does not install over. The run still does not complete, so it exits 1.
 			pr.Printf("  [red]%-20s %s: will not install it: %s[/red]", "host_floor", p.Bin(),
 				richtext.Escape(err.Error()))
+			ensureSp.End()
 			survey.noteFloorRefused(p.Bin()) // the verdict names it (hostApplyOutcome)
 			rc = 1
 			continue
 		}
+		ensureSp.End()
 		if err != nil {
 			pr.Printf("  [red]%-20s %s: could not install it: %v[/red]", "host_floor", p.Bin(), err)
 			survey.noteFloorFailed(p.Bin()) // the verdict names it (hostApplyOutcome)
@@ -1064,7 +1091,10 @@ func applyHostFloor(pr richtext.Printer, out io.Writer, packs []*packload.Pack, 
 	if !complete {
 		return rc
 	}
-	for _, r := range floor.Reconcile(progs, write) {
+	reconcileSp := hostActSpan("floor.reconcile")
+	removed := floor.Reconcile(progs, write)
+	reconcileSp.End()
+	for _, r := range removed {
 		verb := "would remove"
 		if write {
 			verb = "removed"

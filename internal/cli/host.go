@@ -4732,10 +4732,11 @@ func hostStatus(args []string, out, errw io.Writer, color bool) int {
 	if len(progs) == 0 {
 		pr.Printf("[dim]no programs declared by selected packs[/dim]")
 	}
-	for _, p := range progs {
+	statuses := floorStatuses(floor, progs)
+	for i, p := range progs {
 		selectedBins[p.Bin()] = true
 		share := config.ExplainHostShareMode(p.Pack, p.Bin(), p.Install.HostWrapper)
-		st := floor.Status(p)
+		st := statuses[i]
 		floorNote := string(st.Disposition)
 		if st.Disposition == hostfloor.Provisioned && st.Record != nil {
 			floorNote = fmt.Sprintf("provisioned (%s)", st.Record.Version)
