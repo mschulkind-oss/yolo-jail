@@ -3,7 +3,7 @@ title: "Who may talk to the approval queue: a terminal-delivered secret, never a
 date: 2026-11-09
 status: accepted
 stage: DECIDED
-next: "Complete the remaining real-host, browser and desktop-opener checks for the built read-only slice; implement and pass the mutation slice and its gate tests (T14–T21) under BT-D1"
+next: "Complete the remaining real-host, browser and desktop-opener checks for the built read-only slice; implement and pass the mutation slice and its gate tests (T14–T21) under BT-D1; resolve queue arrival OQ-AE1 without weakening the terminal bootstrap boundary"
 depends-on:
   - README.md
 tags: [design, approvals, queue, browser, security, trust-boundary]
@@ -12,7 +12,8 @@ summary: "The browser trust boundary for the optional approval queue (W2). Loopb
 
 # Who may talk to the approval queue: a terminal-delivered secret, never an ambient one
 
-**Status:** 2026-12-08 (audited against `d4170e8d1853`). Read-only bootstrap, Host/Origin checks,
+**Status:** 2026-12-08 (implementation audited against `d4170e8d1853`; reconciled with the
+umbrella's 2026-12-17 arrival question on 2026-12-21). Read-only bootstrap, Host/Origin checks,
 header-token authentication, rendering hardening and the bootstrap race alarm are built in
 [`internal/approvalqueue`](../../../internal/approvalqueue/) (earlier source checks at `62b8bbda3`
 and `04f300a9e`). No mutation route or mutation tests are implemented. [OQ-BT1](#OQ-BT1) is settled
@@ -77,6 +78,11 @@ authorize building any mutation route.
    [OQ-BT1](#OQ-BT1): one click in the authenticated tab approves, without a per-Allow WebAuthn
    prompt. The bootstrap shape in [§4.2](#42-the-flow) is already ruled and built.
 3. No CLI change is needed for either slice ([§6.1](#61-provenance-a-browser-decision-is-a-host-decision)).
+4. Queue arrival ([README OQ-AE1](README.md#OQ-AE1)) is a separate UX question, but every option is
+   constrained by this boundary: a toast, terminal hint or other arrival surface is at most a
+   credential-free prompt to start or locate the queue. It never receives, embeds or forwards a
+   bootstrap code or session token. A fresh tab still obtains authority only through the flow in
+   [§4.2](#42-the-flow).
 
 ### Non-goals
 
@@ -235,7 +241,29 @@ alarmed code answer 409 and change nothing.
 | The opener's argv | The file's path only, so `ps` shows no code to other users or to a `macos-user` agent |
 | A jail | Reaches none of the above |
 
-### 4.4 Alternatives
+### 4.4 Arrival is a UX question; credential delivery is a boundary
+
+The umbrella's open [OQ-AE1](README.md#OQ-AE1) may eventually choose terminal command, toast link,
+terminal hint, or another entry point. This document does not choose among them. It fixes one
+invariant that all of them must preserve: **the entry point is not the secret.**
+
+- A queue command started from an interactive host terminal may print and automatically open its
+  own fresh link as [§4.2](#42-the-flow) specifies.
+- A toast or terminal hint may tell the user to start the queue or open the terminal associated
+  with an already running queue. It must contain no reusable queue URL, bootstrap code, session
+  token or launcher-file path.
+- Opening the queue origin in a new tab is not authentication. The browser tab has no token until
+  it exchanges a fresh, live code; an old origin URL, bookmark, notification URL or terminal hint
+  cannot resurrect an ended session.
+- If a future arrival option cannot maintain a host terminal for bootstrap delivery, it is out of
+  scope until it is specified separately. It must not replace the bootstrap with a cookie,
+  loopback address, browser history, notification payload or other ambient credential.
+
+This separation avoids letting [OQ-AE1](README.md#OQ-AE1)'s discoverability choice silently become a new authority
+channel. The arrival mechanism may make the queue easier to find; only the terminal-delivered code
+may let the browser talk to it.
+
+### 4.5 Alternatives
 
 | Alternative | Verdict |
 | :--- | :--- |
@@ -479,6 +507,6 @@ overturn).
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="BT-R1"></a>**BT-R1** | *Owner ruling (2026-11-09):* `"a host command ... launches a URL to a browser with a preshared key"`. Delivered as a 128-bit single-use bootstrap code in the URL fragment, printed once to the starting terminal and written into a `0600` launcher file in a fresh `0700` directory so the platform opener's argv carries only the file path and never the code; non-terminal start refused; spent-code replay triggers the race alarm (409, revoke all tokens, warn once per code, open nothing) | 2026-11-09 | [§4.2](#42-the-flow), [§8](#8-the-read-only-slice-requirements) | Yes: [`launcher.go`](../../../internal/approvalqueue/launcher.go), [`auth.go`](../../../internal/approvalqueue/server/auth.go); real-host (T1, T2, T12 host-run) and desktop-opener (L4) checks open |
-| <a id="BT-D1"></a><a id="OQ-BT1"></a>**BT-D1 ([OQ-BT1](#OQ-BT1))** | *Designer decision (2026-12-08, reversible by the owner).* **Option A — The open tab is enough.** One click in the authenticated tab approves, matching the native notification toast's one-click model and keeping the queue bound to `127.0.0.1:<port>` without an unmeasured `localhost` + WebAuthn ceremony. Defense against untrusted request text stays `textContent`-only rendering, strict CSP (`default-src 'none'; script-src 'self'`), static check T7, and hostile-text browser test T8. Rejected alternative: **B** (WebAuthn passkey or fingerprint prompt per Allow — requires switching from `127.0.0.1` to `localhost`, per-launch passkey registration, and unmeasured cross-browser WebAuthn user-verification support; revisit if hostile-text testing ever finds a hole) | 2026-12-08 | [§1](#1-scope-and-verdict), [§4.4](#44-alternatives), [§6](#6-the-mutation-slice-per-action-binding) | No (mutation slice and T14–T21 not implemented) |
+| <a id="BT-D1"></a><a id="OQ-BT1"></a>**BT-D1 ([OQ-BT1](#OQ-BT1))** | *Designer decision (2026-12-08, reversible by the owner).* **Option A — The open tab is enough.** One click in the authenticated tab approves, matching the native notification toast's one-click model and keeping the queue bound to `127.0.0.1:<port>` without an unmeasured `localhost` + WebAuthn ceremony. Defense against untrusted request text stays `textContent`-only rendering, strict CSP (`default-src 'none'; script-src 'self'`), static check T7, and hostile-text browser test T8. Rejected alternative: **B** (WebAuthn passkey or fingerprint prompt per Allow — requires switching from `127.0.0.1` to `localhost`, per-launch passkey registration, and unmeasured cross-browser WebAuthn user-verification support; revisit if hostile-text testing ever finds a hole) | 2026-12-08 | [§1](#1-scope-and-verdict), [§4.5](#45-alternatives), [§6](#6-the-mutation-slice-per-action-binding) | No (mutation slice and T14–T21 not implemented) |
 | <a id="BT-D2"></a>**BT-D2** | *Designer decision (2026-11-09, reversible by the owner).* Authenticate every data route (snapshot and SSE stream) with a per-launch 256-bit `Authorization: Bearer <token>` held only in origin-scoped `sessionStorage` and read SSE via `fetch` instead of `EventSource`, rejecting `HttpOnly; SameSite=Strict` cookies because cookies are not port-isolated and leak to any listener a jail runs on `127.0.0.1` | 2026-11-09 | [§4.1](#41-why-not-the-cookie), [§5](#5-browser-hardening-and-safe-rendering) | Yes: [`server.go`](../../../internal/approvalqueue/server/server.go), [`app.js`](../../../internal/approvalqueue/web/app.js); browser checks (T5, T6, T8, T9 reload, T10) open |
 | <a id="BT-D3"></a>**BT-D3** | *Designer decision (2026-11-09, reversible by the owner).* No CLI change for browser provenance: the mutation slice invokes `yolo approve` on the host with `YOLO_REQUEST_ID` omitted so the store records `via: host`, and logs each decision on the queue's own terminal | 2026-11-09 | [§6.1](#61-provenance-a-browser-decision-is-a-host-decision) | No (mutation slice not implemented) |
