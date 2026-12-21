@@ -2,14 +2,14 @@
 title: "A later profile can start its daemon without restarting the jail"
 status: accepted
 stage: DECIDED
-next: "Write the companion implementation plan (docs/design/attach-daemon-activation-plan.md) against this design, then implement AD-D1 to AD-D7"
+next: "Write the DECIDED companion implementation plan (docs/design/attach-daemon-activation-plan.md) with planning-actions: none, depends-on: [attach-daemon-activation.md], and a literal ## Tasks section of ### Task <id>: <Title> entries implementing AD-D1 to AD-D7"
 tags: [attach, profiles, daemons, lifetime]
 summary: "Add profile-served daemons to a running jail through its existing supervisor, without changing its packs, grants, mounts or serving routes."
 ---
 
 # A later profile can start its daemon without restarting the jail
 
-**Status:** 2026-12-02. Daemon activation is unbuilt; per-session entry snapshots shipped separately ([`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go), `6d86ce955`). Source audited at `a83d17091`; no runtime measurement. [OQ-AD1](#decision-ledger) is settled as designer decision [AD-D7](#AD-D7) (reversible by the owner).
+**Status:** 2026-12-02. Daemon activation is unbuilt; per-session entry snapshots shipped separately ([`sessionsnapshot.go`](../../internal/cli/run/sessionsnapshot.go), `6d86ce955`). Source audited at `a83d17091`; no runtime measurement. [OQ-AD1](#decision-ledger) is settled as designer decision [AD-D7](#AD-D7) (reversible by the owner). Companion-plan handoff format clarified 2026-12-21 in [§9](#9-trade-offs-risks-and-sequencing).
 
 > **In short.** Yolo manages the environment a session enters: choosing a profile later should start an already-authorized daemon, not end the other sessions sharing that environment.
 
@@ -219,6 +219,19 @@ An older jail remains older: no hot-swapping its mounted binaries, changing `YOL
 | Runtime support mistaken for credential-path support | Backend/prerequisite checks before activation, and separate real-host reachability evidence |
 
 I would first make the generic addition, canonical daemon record, extended launch lock, and supervisor snapshot-reading protocol work with a credential-free fixture daemon, then bring AWS's adapter into that existing readiness protocol, and finally exercise idle-bridge first-plan acknowledgment, conflicting-plan refusal ([AD-D7](#AD-D7)), and old-jail refusal. A companion implementation plan (`docs/design/attach-daemon-activation-plan.md`) must be written against the tree before code work; this document is not that handoff.
+
+### Companion plan format requirements
+
+`docs/design/attach-daemon-activation-plan.md` is a `DECIDED` companion plan and must satisfy the companion-plan validation rules so its tasks sync cleanly without a `plan-task-invalid` refusal:
+
+- **Frontmatter:** set `status: accepted`, `stage: DECIDED`, `planning-actions: none`, and `depends-on: [attach-daemon-activation.md]`.
+- **Literal `## Tasks` section:** include a top-level `## Tasks` H2 heading with that exact title (not `## Task breakdown`, `## 4. Tasks`, or `## Implementation tasks`).
+- **Task entries:** under `## Tasks`, define ordered `### Task <local_id>: <Title>` H3 entries (matching the sequencing above: generic activation/supervisor/canonical-record/lock foundation with a credential-free fixture daemon, AWS adapter readiness participation, and idle-bridge first-plan / conflicting-plan / old-jail enforcement), where `<local_id>` matches `^[a-z0-9][a-z0-9-]*$` (for example `1`, `2`, `3`).
+- **Required task metadata:** every `### Task <local_id>: <Title>` entry must carry:
+  - `- **After:** none` (or an acyclic comma-separated list of sibling `<local_id>`s),
+  - `- **Waits on questions:** none` (zero open questions remain in this design),
+  - `- **Criteria:**` containing 1 to 8 nested `- **c1:** ...` (`- **c<N>:**`) items with concrete deliverables and targeted verification commands.
+- **Tree grounding:** verify every file path, symbol, and line reference against the current tree before writing the plan rather than copying line numbers from [§2](#2-what-exists-and-exactly-where-it-stops)'s `2026-12-02` audit verbatim.
 
 ## 10. Open questions
 
