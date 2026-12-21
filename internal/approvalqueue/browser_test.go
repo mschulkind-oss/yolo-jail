@@ -1094,6 +1094,11 @@ func TestBrowserHostileFixture_T8(t *testing.T) {
 		t.Fatalf("pending card not rendered; banner=%q main=%q", bannerTxt, mainTxt)
 	}
 
+	// T8 with the decision controls present: the core hostile request draws Allow once and Deny.
+	if ctl := page.evalString(`JSON.stringify({ allow: !!document.querySelector('#main section.card .decide-allow'), deny: !!document.querySelector('#main section.card .decide-deny') })`, false); ctl != `{"allow":true,"deny":true}` {
+		t.Fatalf("hostile core request lacks decision controls: %s", ctl)
+	}
+
 	// 1. No script executed (sentinel global stays unset) and no JS exceptions.
 	if xss := page.evalString(`String(window.__xss)`, false); xss != "undefined" {
 		t.Fatalf("sentinel window.__xss was set to %q", xss)
@@ -1155,6 +1160,184 @@ func TestBrowserHostileFixture_T8(t *testing.T) {
 	}
 	if !strings.Contains(mainText, bigField) {
 		t.Fatalf("rendered text did not preserve full 1 MiB field (mainText len=%d)", len(mainText))
+	}
+}
+
+// browser-trust-boundary.md §7 T16 (UI half): a deny-only request renders no Allow control, a
+// core request renders Allow once and Deny, and a forged Allow is refused with 409 before any
+// decision runs. T8 (TestBrowserHostileFixture_T8) runs with these controls present too.
+func TestBrowserDecisionControlsAndForgedAllow_T16(t *testing.T) {
+	browser := startHeadlessBrowser(t)
+	dir := t.TempDir()
+	now := time.Now().UTC()
+	const coreID = "r-11111111111111111111111111111111"
+	const denyID = "r-22222222222222222222222222222222"
+	req := func(id, src string) model.RequestView {
+		return model.RequestView{
+			Schema: model.SchemaSupported, ID: id, Source: src, Jail: "j", Workspace: "/tmp/ws", Set: "s",
+			Argv: []string{"cmd"}, Command: "cmd", Repo: "org/repo", CommandDigest: "sha256:0000",
+			Filed: now, Expires: now.Add(10 * time.Minute), State: "pending", Headline: "request " + id,
+		}
+	}
+	sv := model.StateView{
+		Schema: model.SchemaSupported,
+		Sources: []model.SourceView{
+			{Source: "core-src", Status: "ready", Authority: "core", SelectionBasis: "test"},
+			{Source: "deny-src", Status: "ready", Authority: "deny-only", SelectionBasis: "test"},
+		},
+		Requests: []model.RequestView{req(coreID, "core-src"), req(denyID, "deny-src")},
+	}
+	snapBytes, err := json.Marshal(sv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapPath := filepath.Join(dir, "t16-snap.json")
+	if err := os.WriteFile(snapPath, snapBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sv.Event = model.EvState
+	watchBytes, err := json.Marshal(sv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	watchPath := filepath.Join(dir, "t16-watch.jsonl")
+	if err := os.WriteFile(watchPath, append(watchBytes, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, link, errb := startQueueForBrowser(t, snapPath, watchPath)
+	page := browser.newPage(t)
+	page.navigate(link)
+	page.waitQueueLive()
+
+	cardsJSON := page.evalString(`JSON.stringify(Array.from(document.querySelectorAll('#main section.card.host-grant')).map(function (c) {
+		return { id: c.querySelector('dd').textContent, allow: !!c.querySelector('.decide-allow'), deny: !!c.querySelector('.decide-deny') };
+	}))`, false)
+	var cards []struct {
+		ID    string `json:"id"`
+		Allow bool   `json:"allow"`
+		Deny  bool   `json:"deny"`
+	}
+	if err := json.Unmarshal([]byte(cardsJSON), &cards); err != nil {
+		t.Fatalf("cards %s: %v", cardsJSON, err)
+	}
+	seen := map[string]bool{}
+	for _, c := range cards {
+		seen[c.ID] = true
+		switch c.ID {
+		case coreID:
+			if !c.Allow || !c.Deny {
+				t.Errorf("core request %s lacks Allow once or Deny: %+v", c.ID, c)
+			}
+		case denyID:
+			if c.Allow {
+				t.Errorf("deny-only request %s renders an Allow control", c.ID)
+			}
+			if !c.Deny {
+				t.Errorf("deny-only request %s lacks Deny", c.ID)
+			}
+		}
+	}
+	if !seen[coreID] || !seen[denyID] {
+		t.Fatalf("expected both pending cards, got %s", cardsJSON)
+	}
+
+	// Forge an Allow on the deny-only request with its real digest and nonce from /api/state,
+	// and an Allow with a nonce the queue never issued. Both must be refused with 409.
+	forge := func(id, nonceExpr string) string {
+		return page.evalString(`(async function () {
+			var t = sessionStorage.getItem('yolo-queue-token');
+			var st = await (await fetch('/api/state', { headers: { 'Authorization': 'Bearer ' + t } })).json();
+			var r = st.pending.filter(function (x) { return x.id === '`+id+`'; })[0];
+			var res = await fetch('/api/decision', {
+				method: 'POST',
+				headers: { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: '`+id+`', action: 'allow-once', view_digest: r.view_digest, nonce: `+nonceExpr+` })
+			});
+			return String(res.status);
+		})()`, true)
+	}
+	if got := forge(denyID, "r.nonce"); got != "409" {
+		t.Errorf("forged Allow on a deny-only request returned %s, want 409", got)
+	}
+	if got := forge(coreID, "'bogus-nonce'"); got != "409" {
+		t.Errorf("forged Allow with an unissued nonce returned %s, want 409", got)
+	}
+	if log := errb.String(); strings.Contains(log, "decision id=") {
+		t.Fatalf("a refused forged Allow ran a decision; log:\n%s", log)
+	}
+}
+
+// browser-trust-boundary.md §6: a 200 whose body cannot be read establishes no result, so the page
+// reports "Outcome unknown", sends exactly one decision POST, and retries nothing.
+func TestBrowserUnreadableDecisionAnswer_OutcomeUnknown(t *testing.T) {
+	browser := startHeadlessBrowser(t)
+	dir := t.TempDir()
+	now := time.Now().UTC()
+	const coreID = "r-33333333333333333333333333333333"
+	sv := model.StateView{
+		Schema:  model.SchemaSupported,
+		Sources: []model.SourceView{{Source: "core-src", Status: "ready", Authority: "core", SelectionBasis: "test"}},
+		Requests: []model.RequestView{{
+			Schema: model.SchemaSupported, ID: coreID, Source: "core-src", Jail: "j", Workspace: "/tmp/ws", Set: "s",
+			Argv: []string{"cmd"}, Command: "cmd", Repo: "org/repo", CommandDigest: "sha256:0000",
+			Filed: now, Expires: now.Add(10 * time.Minute), State: "pending", Headline: "request " + coreID,
+		}},
+	}
+	snapBytes, err := json.Marshal(sv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapPath := filepath.Join(dir, "unreadable-snap.json")
+	if err := os.WriteFile(snapPath, snapBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sv.Event = model.EvState
+	watchBytes, err := json.Marshal(sv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	watchPath := filepath.Join(dir, "unreadable-watch.jsonl")
+	if err := os.WriteFile(watchPath, append(watchBytes, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, link, _ := startQueueForBrowser(t, snapPath, watchPath)
+	page := browser.newPage(t)
+	page.navigate(link)
+	page.waitQueueLive()
+
+	// Replace fetch for the decision route only: a 200 whose body read fails. The page's own
+	// text() rejection is the only path to the answer, so the result must come from it.
+	got := page.evalString(`new Promise(function (resolve) {
+		window.__decisionCalls = 0;
+		var orig = window.fetch;
+		window.fetch = function (u, o) {
+			if (String(u) === '/api/decision') {
+				window.__decisionCalls++;
+				return Promise.resolve({ status: 200, text: function () { return Promise.reject(new Error('cut')); } });
+			}
+			return orig.apply(this, arguments);
+		};
+		function check() {
+			var r = document.querySelector('.decide-result');
+			if (r && r.textContent.indexOf('Sending') !== 0) {
+				obs.disconnect();
+				resolve(r.textContent + '|' + window.__decisionCalls);
+				return true;
+			}
+			return false;
+		}
+		var obs = new MutationObserver(function () { check(); });
+		obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+		document.querySelector('#main section.card .decide-allow').click();
+		check();
+	})`, true)
+	if !strings.HasPrefix(got, "Outcome unknown") {
+		t.Fatalf("unreadable 200 answer reported %q, want Outcome unknown", got)
+	}
+	if !strings.HasSuffix(got, "|1") {
+		t.Fatalf("expected exactly one decision POST, got %q", got)
 	}
 }
 

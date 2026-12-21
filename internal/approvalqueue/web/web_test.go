@@ -134,8 +134,8 @@ func TestElicitationCardIsReadOnlyAndMakesNoLinkOrPasswordField(t *testing.T) {
 			t.Errorf("app.js contains %q", bad)
 		}
 	}
-	if strings.Count(js, "fetch(") != 2 { // the session exchange and the stream
-		t.Errorf("app.js fetches %d times; a card must add no request", strings.Count(js, "fetch("))
+	if strings.Count(js, "fetch(") != 3 { // the session exchange, the stream, and the one decision POST
+		t.Errorf("app.js fetches %d times; a card must add no request beyond the decision POST", strings.Count(js, "fetch("))
 	}
 	// Every typed control is created disabled.
 	if n, d := strings.Count(js, "ctl.disabled = true"), strings.Count(js, "cb.disabled = true"); n < 4 || d < 1 {

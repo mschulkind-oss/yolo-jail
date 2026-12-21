@@ -37,3 +37,10 @@ code { font-family: ui-monospace, monospace; }
 .form-options { border: 0; padding: 0; margin: 0.2rem 0; }
 .form-option { display: block; }
 .form-field .muted { display: block; }
+.decide { border-top: 1px dashed #8886; margin-top: 0.5rem; padding-top: 0.4rem; }
+.decide > .label { font-size: 0.85rem; color: #777; margin-bottom: 0.3rem; }
+.decide button { margin-left: 0; margin-right: 0.5rem; padding: 0.2rem 0.6rem; font-size: 0.85rem; }
+.decide input { font-size: 0.85rem; margin-right: 0.5rem; min-width: 14rem; }
+.decide-allow { background: #1b7f3b; color: #fff; border: 1px solid #1b7f3b; border-radius: 3px; }
+.decide-deny { background: #a61c1c; color: #fff; border: 1px solid #a61c1c; border-radius: 3px; }
+.decide-result { border: 1px solid #8888; border-radius: 4px; padding: 0.4rem 0.7rem; font-weight: 600; }

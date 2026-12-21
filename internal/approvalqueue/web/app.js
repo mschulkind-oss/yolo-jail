@@ -265,6 +265,125 @@
     return card;
   }
 
+  // Decisions (browser-trust-boundary.md §6, BT-D1). A pending request whose source the listing
+  // marks core gets Allow once and Deny; deny-only gets Deny alone; anything else gets no control.
+  // One click sends one POST; nothing is retried, and the page shows the exit code's meaning.
+  var deciding = false;
+  var RESULT = '';
+  var EXIT_TEXT = {
+    1: 'The store could not be read or written. yolo\'s message follows; the outcome was re-read below, not assumed.',
+    2: 'The queue built a command yolo refused. This is a queue defect; nothing was decided.',
+    3: 'Already decided: yolo found this request decided before your click. The state it finds is shown below.',
+    4: 'No longer listed: yolo no longer lists this request.',
+    5: 'Refused by policy. yolo\'s next step follows.',
+    6: 'No longer confirmable: this request can no longer be confirmed. Deny is still offered.'
+  };
+
+  function pendingView(id) {
+    if (!current) { return null; }
+    var hit = current.pending.filter(function (x) { return x.id === id; });
+    return hit.length === 1 ? hit[0] : null;
+  }
+
+  function decisionText(action, status, body) {
+    var msg = body && body.message ? ' ' + body.message : '';
+    if (status === 409) { return 'Not run: the request changed after it was shown. The fresh view is below.' + msg; }
+    if (status === 503) { return 'Not run.' + msg; }
+    if (status === 200 && !body) {
+      return 'Outcome unknown: the queue answered, but its answer could not be read, so the decision may have run. Nothing is retried; the state below is what the queue shows now.';
+    }
+    if (status !== 200) { return 'Not run: the queue refused the decision (HTTP ' + status + ').' + msg; }
+    if (body.outcome === 'exit') {
+      if (body.exit === 0) {
+        return action === 'allow-once'
+          ? 'Allowed once. Allowed is not executed: the use may be spent with no result.'
+          : 'Denied.';
+      }
+      return (EXIT_TEXT[body.exit] || ('yolo exited with code ' + body.exit + '.')) + msg;
+    }
+    if (body.outcome === 'timeout' || body.outcome === 'signal') {
+      return 'Outcome unknown: yolo did not finish cleanly. Nothing is retried; the state below is what yolo reports now.' + msg;
+    }
+    if (body.outcome === 'start-failed') { return 'Not run: yolo could not be started.' + msg; }
+    return 'Outcome unknown: the queue gave an answer it does not recognize.' + msg;
+  }
+
+  function finishDecision(action, status, body) {
+    if (status === 401) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      showLinkDead();
+      return;
+    }
+    deciding = false;
+    RESULT = status === 0
+      ? 'Outcome unknown: the queue did not answer, so it may or may not have run. Nothing is retried; the state below is what the queue shows now.'
+      : decisionText(action, status, body);
+    if (body && body.view) { render(body.view); }
+    lastKey = '';
+    if (current) { paint(current); }
+  }
+
+  function submitDecision(p, action, note) {
+    if (deciding) { return; }
+    var token = sessionStorage.getItem(TOKEN_KEY);
+    var cur = pendingView(p.id);
+    if (!token) { showLinkDead(); return; }
+    if (!cur) {
+      RESULT = 'Not run: this request is no longer shown as pending.';
+      lastKey = '';
+      if (current) { paint(current); }
+      return;
+    }
+    var body = { id: p.id, action: action, view_digest: cur.view_digest, nonce: cur.nonce };
+    if (note !== undefined) { body.note = note; }
+    deciding = true;
+    RESULT = 'Sending the decision: wait for the answer.';
+    lastKey = '';
+    paint(current);
+    fetch('/api/decision', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store'
+    }).then(function (res) {
+      var status = res.status;
+      return res.text().then(function (t) {
+        var parsed = null;
+        try { parsed = JSON.parse(t); } catch (e) { parsed = null; }
+        finishDecision(action, status, parsed);
+      }, function () { finishDecision(action, status, null); });
+    }, function () {
+      finishDecision(action, 0, null);
+    });
+  }
+
+  function decisionBox(p) {
+    if (p.state !== 'pending' || (p.authority !== 'core' && p.authority !== 'deny-only')) { return null; }
+    var box = el('div', 'decide');
+    box.appendChild(el('div', 'label', 'Decide here: one click sends one decision, and it is never retried. Timed allow and revoke are not offered here.'));
+    if (p.authority === 'core') {
+      var allow = el('button', 'decide-allow', 'Allow once');
+      allow.type = 'button';
+      allow.disabled = deciding;
+      allow.addEventListener('click', function () { submitDecision(p, 'allow-once', undefined); });
+      box.appendChild(allow);
+    }
+    var note = el('input');
+    note.type = 'text';
+    note.maxLength = 500;
+    note.placeholder = 'Optional note for Deny';
+    box.appendChild(note);
+    var deny = el('button', 'decide-deny', 'Deny');
+    deny.type = 'button';
+    deny.disabled = deciding;
+    deny.addEventListener('click', function () {
+      var t = note.value.trim();
+      submitDecision(p, 'deny', t === '' ? undefined : t);
+    });
+    box.appendChild(deny);
+    return box;
+  }
+
   // requestCard renders one request: a pending one, or (past === true) a history entry's
   // request as last seen. Both take the same masking; a past request's reveal keys are
   // prefixed so a Show on one never reveals the other.
@@ -300,6 +419,8 @@
     row(dl, 'Stdin digest', p.stdin_digest);
     row(dl, 'Command (masked)', p.command);
     card.appendChild(dl);
+    var db = past ? null : decisionBox(p);
+    if (db) { card.appendChild(db); }
     card.appendChild(el('h3', '', 'Arguments, one per line'));
     card.appendChild(argvList((past ? 'h:' : 'p:') + p.id, p.argv));
     var agent = el('div', 'agent');
@@ -335,7 +456,7 @@
     banner(BANNER_CLASS[f.state] || 'stale', f.message);
     main().classList.remove('grey');
     var key = JSON.stringify(m, function (k, v) {
-      return (k === 'now' || k === 'checked_ago_s' || k === 'remaining_s' || k === 'message') ? undefined : v;
+      return (k === 'now' || k === 'checked_ago_s' || k === 'remaining_s' || k === 'message' || k === 'nonce') ? undefined : v;
     });
     if (key === lastKey) {
       m.pending.forEach(function (p) {
@@ -352,6 +473,7 @@
     var root = main();
     root.replaceChildren();
     remainingSpans = {};
+    if (RESULT) { root.appendChild(el('p', 'decide-result', RESULT)); }
     var f = m.freshness;
     if (f.state === 'never-loaded') {
       root.appendChild(el('p', 'note', 'Nothing has loaded yet, so there is no list to show. This is not "nothing pending".'));
