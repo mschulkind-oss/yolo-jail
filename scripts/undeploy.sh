@@ -139,7 +139,10 @@ users="$(printf '%s\n' "$others" | awk -F "$tab" '$3 == "installed" { print $1 }
 removed=0
 
 if [ "$kind" = dev ]; then
-    echo "Removing the dev launcher link $bin (-> $(readlink "$bin"))"
+    # The checkout the link names, read with git (the wrapper itself is never run: it would build a bundle).
+    dev_target="$(readlink "$bin")"
+    dev_ver="$(git -C "$(dirname -- "$(dirname -- "$dev_target")")" describe --tags --dirty --always --long --abbrev=12 2>/dev/null || true)"
+    echo "Removing the dev launcher link $bin (-> $dev_target${dev_ver:+, checkout $dev_ver})"
     run rm -f "$bin"
     removed=1
 elif [ "$kind" = legacy ]; then
@@ -173,7 +176,9 @@ elif [ "$runnable" = 1 ]; then
         run "$bin" internal store-gc --uninstall >/dev/null 2>&1 ||
             echo "  ⚠ could not remove it; run '$bin internal store-gc --uninstall' or delete the yolo-store-gc units / com.yolo-jail.store-gc agent by hand" >&2
     fi
-    echo "Removing $bin"
+    ver=""
+    [ "$kind" = deployed ] && ver="$("$bin" --version 2>/dev/null | head -n 1 || true)"
+    echo "Removing $bin${ver:+ ($ver)}"
     run rm -f "$bin"
     removed=1
 else

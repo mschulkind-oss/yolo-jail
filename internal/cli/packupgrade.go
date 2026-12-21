@@ -806,6 +806,7 @@ func packUpgrade(args []string, out, errw io.Writer, color bool) int {
 		}
 	}
 
+	writeVersionHeader(errw)
 	if config.InJail() || os.Getenv(paths.PackUpgradeEndpointEnv) != "" {
 		return upgradePacksViaDoorway(opts, out, errw, color)
 	}

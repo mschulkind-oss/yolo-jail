@@ -259,6 +259,32 @@ func checkSlot(slot, mode, repo string) (string, string, error) {
 	return kind, desc, nil
 }
 
+// sourceVersion is the version a checkout's build will carry: the git describe that
+// bundleCommand stamps into the launcher (sourceStamps), so the deploy output names the
+// version being installed, not the one it replaces.
+func sourceVersion(repo string) string {
+	v, _ := sourceStamps(repo)
+	return stampLabel(v)
+}
+
+// reportInstalled names the launcher just written and the version it carries.
+func reportInstalled(installed, ver string) {
+	fmt.Printf("Installed %s (%s)\n", installed, ver)
+}
+
+// reportReplaced names the launcher a deploy replaced and the version that replaces it.
+func reportReplaced(desc, ver string) {
+	fmt.Printf("Replaced %s with %s.\n", desc, ver)
+}
+
+// stampLabel names a version for human output; an empty stamp (no git) says so.
+func stampLabel(v string) string {
+	if v == "" {
+		return "unknown"
+	}
+	return v
+}
+
 func reportSlot(slot, kind, desc string) {
 	if kind == "absent" {
 		fmt.Printf("Launcher slot %s: empty.\n", slot)
@@ -341,6 +367,10 @@ func checkNoOtherDeployed(slot string) error {
 	return nil
 }
 
+// installBundle is the install step slotDeploy runs; a test substitutes it to exercise the deploy
+// output without a nix bundle build.
+var installBundle = bundleCommand
+
 func slotDeploy(repo, home, gobin, name string) (string, error) {
 	validName, err := validateName(name)
 	if err != nil {
@@ -355,19 +385,22 @@ func slotDeploy(repo, home, gobin, name string) (string, error) {
 		return "", err
 	}
 	reportSlot(slot, kind, desc)
-	if _, err := bundleCommand(bundleOpts{
+	ver := sourceVersion(repo)
+	installed, err := installBundle(bundleOpts{
 		repo:  repo,
 		mode:  "install",
 		home:  home,
 		gobin: gobin,
 		name:  validName,
-	}); err != nil {
+	})
+	if err != nil {
 		return "", err
 	}
+	reportInstalled(installed, ver)
 	if kind == "dev" {
-		fmt.Printf("Switched %s from the dev launcher to a deployed one; `just deploy-dev%s` switches it back.\n", validName, nameArg(validName))
+		fmt.Printf("Switched %s from the dev launcher to a deployed one (%s); `just deploy-dev%s` switches it back.\n", validName, ver, nameArg(validName))
 	} else if kind != "absent" {
-		fmt.Printf("Replaced %s.\n", desc)
+		reportReplaced(desc, ver)
 	}
 	return slot, nil
 }
@@ -403,8 +436,8 @@ func slotDeployDev(repo, gobin, name string) (string, error) {
 		_ = os.Remove(staged)
 		return "", err
 	}
-	fmt.Printf("Installed %s -> %s: every run builds (or reuses) a bundle matched to this checkout. `just deploy%s` switches %s back to a deployed launcher.\n",
-		slot, wrapper, nameArg(validName), validName)
+	fmt.Printf("Installed %s -> %s (checkout %s): every run builds (or reuses) a bundle matched to this checkout. `just deploy%s` switches %s back to a deployed launcher.\n",
+		slot, wrapper, sourceVersion(repoReal), nameArg(validName), validName)
 	switch kind {
 	case "deployed":
 		fmt.Printf("Replaced the deployed launcher. Its installed flake bundle is kept for any other deployed launcher; `just undeploy%s` removes %s.\n", nameArg(validName), validName)

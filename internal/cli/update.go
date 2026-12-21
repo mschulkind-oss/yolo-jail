@@ -377,6 +377,7 @@ func runUpdate(args []string) int {
 // person asked NOW), a report, and unless --check the channel's update.
 // update_check silences unasked-for checks and notices, not this command.
 func updateMain(args []string, d updateDeps) int {
+	writeVersionHeader(d.stderr)
 	checkOnly, force := false, false
 	var opts selfupdate.CheckoutOptions
 	var from string

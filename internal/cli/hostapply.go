@@ -21,6 +21,7 @@ import (
 // Both remain. This one used to also own --shell-init, which is removed and now refuses
 // (refuseShellInit).
 func hostApply(args []string, out, errw io.Writer, color bool, stdin io.Reader) int {
+	writeVersionHeader(errw)
 	return hostApplyDeferring(args, out, errw, color, stdin, "")
 }
 

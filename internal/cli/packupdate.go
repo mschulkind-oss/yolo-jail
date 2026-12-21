@@ -108,6 +108,7 @@ var hostApplyFromPackUpdate = func(args []string, out, errw io.Writer, color boo
 // about whether an agent CLI can reach the npm registry), and an update that silently
 // stopped after the first error would leave the user unable to tell which half ran.
 func packUpdate(out, errw io.Writer, color bool) int {
+	writeVersionHeader(errw)
 	// Install's whole act, with every fork's pin re-resolved: update is the act that moves a pin
 	// (docs/reference/forked-programs-as-packs.md FP-D7), as it is the act that moves an npm version.
 	rc := packInstallPins(out, errw, color, true)

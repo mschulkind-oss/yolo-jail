@@ -165,7 +165,9 @@ _host-state name:
     # next launch starts this deploy's.
     echo "  Running jails keep the host daemons they started; launch a jail again to use this build's. \`yolo host-daemon status\` lists them."
 
-    echo "yolo-jail deployed as $launcher. Verify: $1 loopholes list"
+    # The launcher's own one-line version (`yolo-jail <stamp>`) names the build now in the slot.
+    ver="$("$launcher" --version 2>/dev/null | head -n 1 || true)"
+    echo "${ver:-yolo-jail (version unknown)} deployed as $launcher. Verify: $1 loopholes list"
 
 # Undo `just deploy`/`just install` (any platform) so a packaged yolo runs; `just undeploy --dry-run` previews.
 undeploy *args:

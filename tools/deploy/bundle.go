@@ -1146,7 +1146,6 @@ func bundleCommand(opts bundleOpts) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		fmt.Printf("Installed %s\n", installed)
 		if resolved, err := exec.LookPath(opts.name); err == nil {
 			realResolved, _ := filepath.EvalSymlinks(resolved)
 			realInstalled, _ := filepath.EvalSymlinks(installed)
@@ -1220,6 +1219,9 @@ func runBundleCLI(args []string) error {
 	}
 	if mode == "build-dev" && res != "" {
 		fmt.Println(res)
+	}
+	if mode == "install" && res != "" {
+		reportInstalled(res, sourceVersion(*repo))
 	}
 	return nil
 }

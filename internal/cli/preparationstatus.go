@@ -189,6 +189,7 @@ func packPrepare(args []string, out, errw io.Writer, color bool) int {
 				return 2
 			}
 		}
+		writeVersionHeader(errw)
 		return printPreparationStatus(out, errw, color, "", all, verbose)
 	case "start":
 		if len(args) != 1 {

@@ -379,6 +379,7 @@ func runPrune(args []string) int {
 	if !validatePruneWorkspaceAgeFlags(args, os.Stderr) {
 		return 2
 	}
+	writeVersionHeader(os.Stderr)
 	return prune.Run(pruneOptions(args))
 }
 
