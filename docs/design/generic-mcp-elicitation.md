@@ -344,13 +344,7 @@ When a remote MCP server asks for human confirmation before performing a write, 
 - **Where:** `internal/mcpproxy/`, `internal/httpauthproxy/`, `internal/config/`.
 - **Verify:** Unit tests for pure JSON-RPC `initialize` capability injection, `elicitation/create` extraction, invalid/secret schema `-32602` rejection, and spoofed-ID blocking; end-to-end tests with a local synthetic Streamable HTTP/SSE MCP server proving accept, decline, cancel, upstream `notifications/cancelled`, and concurrent elicitations with zero frames leaked to the client stream and zero vendor names in core.
 
-<!-- tillr: item id="item-gme-mcp-proxy" paths="internal/mcpproxy/,internal/httpauthproxy/,internal/config/" blocked_by="item-gme-broker-schema" from="item-idea-5223bdbc7c" prose="2" -->
 
-- **c1:** `internal/mcpproxy` wraps Streamable HTTP/SSE MCP traffic on the host, injecting `capabilities.elicitation.form` (and `url` when configured) on `initialize` regardless of client capabilities.
-- **c2:** Upstream server-initiated `elicitation/create` requests are intercepted on the host, never forwarded to the in-jail client, validated (returning `-32602` on malformed or secret-bearing schemas), and filed in `internal/brokerstore` with `provenance: "mcp_proxy"` and host-asserted server/jail/workspace identity.
-- **c3:** Human decisions are re-validated against `requestedSchema` and POSTed directly to the upstream MCP server with `Mcp-Session-Id` and host-injected auth; jail-originated JSON-RPC responses carrying an intercepted ID are rejected.
-- **c4:** Upstream `notifications/cancelled` or stream disconnect cancels the pending `brokerstore` elicitation with `ReasonCallerCancelled`, and concurrent in-flight elicitations per session are capped at 8.
-- **c5:** `go test -short ./internal/mcpproxy/... ./internal/httpauthproxy/... ./internal/config/...` passes with a local synthetic MCP server end-to-end test and zero vendor/service names in core.
 
 ### Add a host elicitation doorway for in-jail clients
 
