@@ -35,12 +35,14 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturegc"
 	"github.com/mschulkind-oss/yolo-jail/internal/capturerecords"
 	"github.com/mschulkind-oss/yolo-jail/internal/execx"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 	// Registers the embedded pack FS, so packload.EmbeddedHash names THIS build's tree and
 	// the embedded-tree sweep can tell it from another build's. Without it the hash is
 	// unknown and the sweep keeps every tree — safe, but it never reclaims one.
@@ -1123,6 +1125,59 @@ func Run(opts Options) int {
 					p.line(line)
 				}
 				p.line("  [dim]the capture manifest survives each reap — drift comparison keeps working, for kilobytes[/dim]")
+			}
+			// GC-D6: the GC-D3 pass runs through the same guarded retirement path, deduplicated
+			// against the superseded sweep above. Dry runs only plan; --apply reports only
+			// retirements the fence authorized.
+			swept := map[string]bool{}
+			for _, e := range reap.Entries {
+				swept[e.Key] = true
+			}
+			if err == nil {
+				store := &capture.Store{Dir: joinPath(gs, capturesLeaf)}
+				var gcRep capturegc.Report
+				var gcErr error
+				if apply {
+					gcRep, gcErr = capturegc.Execute(store, storegc.DefaultPolicy(), opts.Now(), opts.ProtectedCaptureKeys)
+				} else {
+					gcRep, gcErr = capturegc.Plan(store, storegc.DefaultPolicy(), opts.Now(), opts.ProtectedCaptureKeys)
+				}
+				if gcErr != nil {
+					p.line(fmt.Sprintf("  [dim]GC-D3 pass skipped — %v[/dim]", gcErr))
+				} else {
+					var n int
+					var b int64
+					if apply {
+						// Only fence-authorized retirements are reported as removed.
+						for _, k := range gcRep.Retired {
+							if swept[k] {
+								continue
+							}
+							n++
+							p.line(fmt.Sprintf("    • %s  [dim]removed (GC-D3)[/dim]", k))
+						}
+						b = gcRep.Bytes
+					} else {
+						for _, a := range gcRep.Plan.Actions {
+							if a.Kind != storegc.ActionRetire || a.Key == "" || a.Reason == storegc.ReasonDeadStaging || swept[a.Key] {
+								continue
+							}
+							n++
+							b += a.Bytes
+							p.line(fmt.Sprintf("    • %s  %s  [dim]%s (GC-D3)[/dim]", a.Key, FmtBytes(a.Bytes), a.Reason))
+						}
+					}
+					if n > 0 {
+						captureBytes += b
+						captureEntries += n
+						p.line(fmt.Sprintf("  %s: %s across %s entry(ies) by the GC-D3 retention policy",
+							verb(apply, "would remove", "removed"), FmtBytes(b), fmtComma(n)))
+					}
+					if gcRep.Skipped > 0 {
+						p.line(fmt.Sprintf("  [dim]%s planned entry(ies) retained — protected by a live or handed key, a durable pin, or the retirement fence[/dim]",
+							fmtComma(gcRep.Skipped)))
+					}
+				}
 			}
 			ledger.add("superseded_captures", "superseded captures", captureBytes)
 		}

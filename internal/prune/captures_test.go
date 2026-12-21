@@ -3,6 +3,7 @@ package prune
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,4 +194,94 @@ func TestSupersededCaptureApplyResumesAnInterruptedRetirement(t *testing.T) {
 	if keys, _ := store.RetiringKeys(); len(keys) != 0 {
 		t.Errorf("the retirement was not completed: %v", keys)
 	}
+}
+
+// GC-D6: `yolo prune` also runs the GC-D3 pass. A sole entry the superseded sweep keeps is
+// still planned once its unused window passes; dry-run plans it read-only, --apply removes it
+// through the guarded path, and a handed key is retained and named as retained.
+func TestCaptureGCD3SectionPlansUnusedWindowAndHonorsHandedKeys(t *testing.T) {
+	o, gs := baseOpts(t)
+	store := &capture.Store{Dir: filepath.Join(gs, "captures")}
+	staleKey, staleRoot := admitManagedCapture(t, store, "stale", "probetool", "STALE-BODY\n")
+	handedKey, handedRoot := admitManagedCapture(t, store, "handed", "otherbin", "HANDED-BODY\n")
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	o.Now = func() time.Time { return now }
+	old := now.Add(-60 * 24 * time.Hour)
+	probetool := capture.Record{Bin: "probetool", Platform: "linux/amd64", Time: old}
+	o.CaptureRecords = records(map[string][]capture.Record{
+		staleRoot:  {probetool},
+		handedRoot: {{Bin: "otherbin", Platform: "linux/amd64", Time: old}},
+	})
+	for _, k := range []string{staleKey, handedKey} {
+		if err := os.Remove(filepath.Join(store.AutoDir(), "gc", "use", k+".json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, root := range []string{staleRoot, handedRoot} {
+		if err := os.Chtimes(filepath.Join(root, ".yolo-capture-complete"), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.ProtectedCaptureKeys = func() (map[string]bool, error) {
+		return map[string]bool{handedKey: true}, nil
+	}
+
+	var buf bytes.Buffer
+	o.Out = &buf
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("rc=%d", rc)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "would remove") || !strings.Contains(out, staleKey) || !strings.Contains(out, "(GC-D3)") {
+		t.Fatalf("dry run did not plan the GC-D3 retirement of %s:\n%s", staleKey, out)
+	}
+	if _, err := os.Stat(capture.TreeDir(staleRoot)); err != nil {
+		t.Fatalf("dry run removed %s: %v", staleKey, err)
+	}
+
+	o.Apply = true
+	buf.Reset()
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("apply rc=%d", rc)
+	}
+	if _, err := os.Stat(capture.TreeDir(staleRoot)); !os.IsNotExist(err) {
+		t.Errorf("apply did not retire %s: %v", staleKey, err)
+	}
+	if _, err := os.Stat(capture.TreeDir(handedRoot)); err != nil {
+		t.Errorf("apply retired the handed key %s: %v", handedKey, err)
+	}
+}
+
+// admitManagedCapture admits an entry with a manifest, so it is a managed (planable) entry
+// rather than an unattributed legacy tree the GC-D3 pass conservatively retains.
+func admitManagedCapture(t *testing.T, store *capture.Store, id, bin, body string) (string, string) {
+	t.Helper()
+	staged, err := store.Stage(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(staged, "out")
+	if err := os.MkdirAll(filepath.Join(out, "tree", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "tree", "bin", bin), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf(`{"schema":1,"home":"/home/agent","platform":"linux/amd64","refScan":"full","relocatable":true,"entries":[{"path":"bin","kind":"dir"},{"path":"bin/%s","kind":"file","size":%d}]}`, bin, len(body))
+	if err := os.WriteFile(capture.ManifestPath(out), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	entry, pub, err := store.AdmitEntryWithPublication(context.Background(), out, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := fmt.Sprintf(`{"schema":1,"kind":"capture","bin":%q,"resolved":%q,"platform":"linux/amd64","act":"record","time":%q}`+"\n",
+		bin, entry.Key, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02T15:04:05Z"))
+	if err := os.WriteFile(capture.ReceiptsPath(entry.Root), []byte(receipt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := pub.Release(); err != nil {
+		t.Fatal(err)
+	}
+	return entry.Key, entry.Root
 }

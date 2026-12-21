@@ -1,6 +1,8 @@
 package run
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -750,45 +752,70 @@ func TestProducerEventsCoalesceIntoTheRegisteredPass(t *testing.T) {
 // capturesAuthority reaps superseded capture entries (retaining the newest per (bin, platform)),
 // debounces daily, and honors YOLO_NO_AUTO_IMAGE_REAP.
 func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	now := time.Now().UTC() // the use markers are stamped by the wall clock; the pass must share it
 
+	// seedEntry admits a managed capture (manifest plus a receipt), so the GC-D3 pass can plan it.
 	seedEntry := func(t *testing.T, store *capture.Store, content string) string {
 		t.Helper()
-		src, err := store.Stage(content)
+		staged, err := store.Stage(content)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(src, "bin"), []byte(content), 0o755); err != nil {
+		out := filepath.Join(staged, "out")
+		if err := os.MkdirAll(filepath.Join(out, "tree", "bin"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		res, err := store.Admit(src)
+		if err := os.WriteFile(filepath.Join(out, "tree", "bin", "claude"), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		manifest := fmt.Sprintf(`{"schema":1,"home":"/home/agent","platform":"linux/amd64","refScan":"full","relocatable":true,"entries":[{"path":"bin","kind":"dir"},{"path":"bin/claude","kind":"file","size":%d}]}`, len(content))
+		if err := os.WriteFile(capture.ManifestPath(out), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		entry, pub, err := store.AdmitEntryWithPublication(context.Background(), out, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return res.Key
+		receipt := fmt.Sprintf(`{"schema":1,"kind":"capture","bin":"claude","resolved":%q,"platform":"linux/amd64","act":"record","time":%q}`+"\n",
+			entry.Key, now.Add(-time.Hour).UTC().Format("2006-01-02T15:04:05Z"))
+		if err := os.WriteFile(capture.ReceiptsPath(entry.Root), []byte(receipt), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := pub.Release(); err != nil {
+			t.Fatal(err)
+		}
+		return entry.Key
 	}
 
-	t.Run("reaps superseded and debounces", func(t *testing.T) {
+	// age makes an entry's verified use the marker mtime, past the GC-D3 7-day superseded window.
+	age := func(t *testing.T, store *capture.Store, key string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(store.AutoDir(), "gc", "use", key+".json")); err != nil {
+			t.Fatal(err)
+		}
+		old := now.Add(-10 * 24 * time.Hour)
+		line := fmt.Sprintf(`{"schema":1,"kind":"capture","bin":"claude","resolved":%q,"platform":"linux/amd64","act":"record","time":%q}`+"\n",
+			key, old.UTC().Format("2006-01-02T15:04:05Z"))
+		if err := os.WriteFile(capture.ReceiptsPath(store.AutoEntryDir(key)), []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(store.AutoEntryDir(key), ".yolo-capture-complete"), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("reaps superseded under GC-D3 and debounces", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		t.Setenv(autoReapOptOutEnv, "")
 		store := &capture.Store{Dir: paths.CapturesDir()}
 		oldKey := seedEntry(t, store, "old-v1")
 		newKey := seedEntry(t, store, "new-v2")
-		supersededKey := seedEntry(t, store, "superseded-v0")
-
-		recs := map[string][]capture.Record{
-			oldKey:        {{Key: oldKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-2 * time.Hour)}},
-			newKey:        {{Key: newKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-1 * time.Hour)}},
-			supersededKey: {{Key: supersededKey, Bin: "claude", Platform: "linux/amd64", Time: now.Add(-3 * time.Hour)}},
-		}
+		age(t, store, oldKey)
 
 		o := &Options{
 			Workspace: t.TempDir(),
 			Now:       func() time.Time { return now },
 			Getenv:    func(string) string { return "" },
-			CaptureRecords: func(dir string) ([]capture.Record, error) {
-				return recs[filepath.Base(dir)], nil
-			},
 		}
 		fillDefaults(o)
 		rep := o.maintainStores(func(prune.Guard) []storegc.Authority {
@@ -798,21 +825,21 @@ func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
 			t.Fatalf("maintainStores = %+v, want VerdictDone", rep.Results)
 		}
 		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(oldKey))); !os.IsNotExist(err) {
-			t.Errorf("expected oldKey tree to be reaped, stat err = %v", err)
+			t.Errorf("expected aged superseded oldKey tree to be reaped, stat err = %v", err)
 		}
 		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(newKey))); err != nil {
-			t.Errorf("expected newest newKey tree to be kept, stat err = %v", err)
+			t.Errorf("expected recently used newKey tree to be kept, stat err = %v", err)
 		}
 
-		// A second pass within the debounce interval must not start new retirements.
-		evenNewerKey := seedEntry(t, store, "newest-v3")
-		recs[evenNewerKey] = []capture.Record{{Key: evenNewerKey, Bin: "claude", Platform: "linux/amd64", Time: now}}
+		// A second pass within the daily debounce must not run the retention pass again.
+		lateKey := seedEntry(t, store, "late-v3")
+		age(t, store, lateKey)
 		o.Now = func() time.Time { return now.Add(time.Hour) }
 		o.maintainStores(func(prune.Guard) []storegc.Authority {
 			return []storegc.Authority{o.capturesAuthority()}
 		})
-		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(newKey))); err != nil {
-			t.Errorf("debounced pass should not reap newKey yet, stat err = %v", err)
+		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(lateKey))); err != nil {
+			t.Errorf("debounced pass should not reap lateKey yet, stat err = %v", err)
 		}
 	})
 

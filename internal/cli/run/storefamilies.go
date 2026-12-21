@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturegc"
 	"os"
 	"os/exec"
 	"sync/atomic"
@@ -107,8 +108,8 @@ func plainFamily(fam storegc.Family, fn func()) storegc.Authority {
 
 // capturesAuthority resumes any interrupted capture retirements and, once per day (debounced
 // via the "captures" stamp and honoring YOLO_NO_AUTO_IMAGE_REAP), reaps superseded capture
-// entries via capture.PruneSupersededCapturesWithOptions (the complement of capture.Select,
-// OQ-PD17), protected by every key a jail was handed (HandedForkKeys). Host-only: in-jail
+// entries under the GC-D3 policy via capturegc.Execute (storegc.PlanPass with DefaultPolicy),
+// protected by every key a jail was handed (HandedForkKeys). Host-only: in-jail
 // the store is a read-only bind.
 func (o *Options) capturesAuthority() storegc.Authority {
 	return storegc.FuncAuthority{Of: storegc.FamilyCaptures, Fn: func(p *storegc.Pass) storegc.Result {
@@ -120,28 +121,16 @@ func (o *Options) capturesAuthority() storegc.Authority {
 		}
 		if o.Getenv(autoReapOptOutEnv) == "" {
 			if due, done := o.classDebounce("captures"); due {
-				records := o.CaptureRecords
-				if records == nil {
-					records = prune.DefaultCaptureRecords
-				}
-				reap, err := capture.PruneSupersededCapturesWithOptions(
-					context.Background(),
-					paths.CapturesDir(),
-					records,
-					true,
-					capture.RetireOptions{ProtectedKeys: HandedForkKeys},
-				)
+				store := &capture.Store{Dir: paths.CapturesDir()}
+				rep, err := capturegc.Execute(store, storegc.DefaultPolicy(), o.Now(), HandedForkKeys)
 				p.Spend(1, false)
 				if err != nil {
 					return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
 				}
 				done()
-				if len(reap.Resumed) > 0 {
-					o.housekeepingNote("captures: continued %d interrupted retirement(s)", len(reap.Resumed))
-				}
-				if len(reap.Entries) > 0 {
-					o.housekeepingNote("captures: reclaimed %s across %d superseded entry(ies)",
-						prune.FmtBytes(reap.Bytes), len(reap.Entries))
+				if len(rep.Retired) > 0 {
+					o.housekeepingNote("captures: reclaimed %s across %d retired entry(ies)",
+						prune.FmtBytes(rep.Bytes), len(rep.Retired))
 				}
 				return storegc.Result{Verdict: storegc.VerdictDone}
 			}
