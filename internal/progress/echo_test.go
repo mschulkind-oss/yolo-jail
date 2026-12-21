@@ -87,8 +87,8 @@ func TestLiveLineSuppressesEchoOnTTYAndRestoresOnDoneAndAbandon(t *testing.T) {
 	}
 
 	_ = slave.Close()
-	_ = master.Close()
 	<-masterDone
+	_ = master.Close()
 
 	// Feed the master output into vt; no stray blank rows from Enter echo.
 	var v vt
