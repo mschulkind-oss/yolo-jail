@@ -151,6 +151,41 @@ scope only. A loophole that runs whenever its pack is selected can still be held
 `[requests.<pack>]` for that project (`run.LoopholesOff` names each switch and the command that
 removes it).
 
+## Pack-free HTTP proxies: `[http_proxy.<name>]`
+
+`[http_proxy.<name>]` is a top-level table in this file, beside `packs` and `[allow.<pack>]`. It is
+user-only: a `yolo-jail.toml` or `yolo-jail.local.toml` that writes it is refused, and it is stripped
+from inherited in-jail config. It declares an HTTP/SSE auth proxy that needs no pack. Core runs it;
+no pack ships code for it.
+
+```toml
+[http_proxy.litellm-tts]
+url = "http://127.0.0.1:4000"
+token_file = "~/.config/litellm/tts-token"
+listen = "127.0.0.1:8320"
+env = "LITELLM_TTS_URL"
+allowed_routes = ["/v1/audio/speech"]
+allowed_methods = ["POST"]
+workspaces = ["~/code/explainers"]   # or ["*"] for every workspace
+```
+
+- **`workspaces`** names the workspaces that get the proxy, as canonical absolute or `~/` paths, or
+  `["*"]`. It is your direct opt-in: a listed workspace gets the proxy at launch with no
+  workspace-level confirmation prompt.
+- **`on_request = true`** lets a project ask for the proxy. The project adds
+  `[requests.http_proxy.<name>]` to its own `yolo-jail.toml`, which goes through the config-change
+  launch gate. It may narrow `allowed_routes` and `allowed_methods` and nothing else.
+- **`[allow.<pack>]` stays pack-only.** It is never a home for a pack-free proxy, and
+  `[allow.http_proxy]` is refused unless a selected pack or broker is named `http_proxy`. Use
+  `[http_proxy.<name>]` for the proxy's own fields.
+- A workspace the proxy does not reach runs no daemon, writes no snapshot, and sees no `env`
+  variable.
+
+Set a field with `yolo config set http_proxy.<name>.<key> <value> --user`. Check the file with
+`yolo config check`. See the state of each proxy, with the token redacted, in `yolo loopholes
+status`. The per-setup behaviour and the full field list are in
+[`loophole-system.md`](../loophole-system.md#pack-free-http-proxies-http_proxyname-in-user-config).
+
 ## Which provider each agent runs on
 
 A **provider** is where models come from. It is selectable by its own name and starts on its own

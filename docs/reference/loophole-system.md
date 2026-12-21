@@ -1058,6 +1058,39 @@ proxy to a second host. When an upstream responds with `Content-Type: text/event
 flushes chunks without response buffering and cancels the upstream request when the jail client
 disconnects.
 
+#### Pack-free HTTP proxies (`[http_proxy.<name>]` in user config)
+
+A proxy needs no pack. A user declares `[http_proxy.<name>]` in `~/.config/yolo-jail/config.toml`
+(or `config.d/`), beside `packs` and `[allow.<pack>]`, and the same core daemons run it:
+`yolo internal daemon http-auth-proxy` on the host and `yolo-jaild http-auth-proxy` in the jail
+([`PFHP-D1`–`PFHP-D8`](../design/pack-free-http-proxy.md#2-settled-shape)). Its fields match the
+pack form above (`url`, `token_file`, `listen`, optional `env`, `allowed_routes`,
+`allowed_methods`, `caller_token`, `strip_headers`, `inject_headers`), plus workspace targeting:
+
+- `workspaces = [...]`: canonical absolute or `~/` workspace paths, or `["*"]` for every workspace.
+  Targeting is set by the user, so a targeted workspace gets the proxy at launch with **no**
+  workspace-level confirmation or launch-gate prompt ([`OQ-PFHP1`](../design/pack-free-http-proxy.md#OQ-PFHP1)).
+  The non-suppressible launch disclosure still names the proxy, its URL, and its ceilings.
+- `on_request = true`: the two-layer opt-in. A workspace adds `[requests.http_proxy.<name>]` to its
+  `yolo-jail.toml` and goes through the ordinary config-change launch gate. The request may narrow
+  `allowed_routes` and `allowed_methods` only, within the user ceiling; it never widens them and
+  cannot name `url`, `token_file`, or `listen`. `workspaces` and `on_request` combine with OR.
+
+A workspace the proxy does not reach gets **zero footprint**: no host daemon, no settings snapshot,
+no `.endpoint`, no jail adapter, and no exported `env` variable ([`PFHP-D6`](../design/pack-free-http-proxy.md#23-workspace-scoping-gating-and-zero-footprint-isolation-pfhp-d6-pfhp-d7)).
+A name is `^[a-z0-9][a-z0-9_-]*$`, and a name that collides with a selected pack's loophole is
+refused ([`PFHP-D5`](../design/pack-free-http-proxy.md#22-fields-and-trust-boundary-pfhp-d2pfhp-d5)).
+`[allow.<pack>]` is never used for a pack-free proxy, and `[http_proxy]` is refused in workspace
+and inherited in-jail config ([`OQ-PFHP2`](../design/pack-free-http-proxy.md#OQ-PFHP2), `PFHP-D1`).
+
+Support by setup ([`PFHP-D8`](../design/pack-free-http-proxy.md#24-setup-parity-and-honest-non-claims-pfhp-d8)):
+`podman-self`, `seatbelt-self`, and `seatbelt-yolo-account` honor it. `apple-container-self` does not
+run general host services, so a granted proxy there is declined with a launch notice naming
+`--setup podman-self` or `--setup seatbelt-self`. `yolo host` treats it as not applicable.
+
+See [`user-config.md`](config/user-config.md) for the user-side keys and `yolo loopholes status` for
+the standing of each proxy (`active`, `dormant`, `skipped`) with token bytes redacted.
+
 ## A brokered loophole's repository scope
 
 A loophole whose host daemon runs a host credential's commands for the jail declares a
