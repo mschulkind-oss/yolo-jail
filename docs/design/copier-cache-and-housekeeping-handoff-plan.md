@@ -55,6 +55,17 @@ Commits named by the accepted design and the later tree agree: `07e503a43` owns 
 - Tests must remain event/channel driven. Do not replace readiness boundaries with sleeps or elapsed-time assumptions. Preserve caller-driven assertions that fail if the production call site disappears.
 - Temp fixtures must follow repository TMPDIR hygiene (`t.TempDir` / `testtmp` helpers and `EvalSymlinks` where relevant), and verification must not mutate a real Nix store or Podman store.
 
+## Decision-to-task traceability
+
+| Decision | Verification task | Required evidence |
+| :--- | :--- | :--- |
+| `CH-D1` | `ch1` | Key changes under all three input changes; unavailable input returns an empty key and exercises the miss path. |
+| `CH-D2` | `ch1` | Valid hit is subprocess-free; invalid/stale entry rebuilds; successful miss atomically overwrites the record; cache-write failure remains non-fatal. |
+| `CH-D3` | `ch1` | Hit repairs the durable out-link and renews `rootOutLink` with the exact recorded store path. |
+| `CH-D4` | `ch2` | Readiness precedes slot entry; blocked cleanup does not block the session; failed readiness starts no slot. |
+
+`ch3` is deliberately downstream of both verification tasks. Documentation must not label a decision `Built` merely because source is present: it needs the named fresh test evidence, and the graduation must distinguish that unit evidence from a real host's Nix-GC or Podman behavior.
+
 ## Tasks
 
 ### Task ch1: Verify the landed image-copier cache against CH-D1 through CH-D3
@@ -70,7 +81,7 @@ Commits named by the accepted design and the later tree agree: `07e503a43` owns 
   - **c3:** A valid hit skips Nix, returns `ImageCopierBinary(storePath)`, repairs `ImageCopierOutLink(repoRoot)`, and calls `rootOutLink`; invalid, stale, relative, non-store, non-regular, or non-executable entries invoke the existing build path and are replaced after a successful build.
   - **c4:** No subprocess is used for keying or hit validation, and a failed Nix build still returns the existing fatal copier result with no fallback image-delivery transport.
 
-- **Disposition if green:** No code change is scheduled for CH-D1–CH-D3; record the exact command and base as verification evidence for `ch3`.
+- **Disposition if green:** No code change is scheduled for CH-D1–CH-D3; record the exact command, selected test set, result, and base SHA as verification evidence for `ch3`.
 - **Disposition if red:** Stop this hand-off at the named failing case. Diagnose whether the source or tree contract is wrong before proposing code; never silently weaken the criterion to match the failure.
 
 ### Task ch2: Verify the landed post-readiness housekeeping handoff against CH-D4
@@ -86,7 +97,7 @@ Commits named by the accepted design and the later tree agree: `07e503a43` owns 
   - **c3:** The existing image-load → `recordCurrentImage` → housekeeping ordering remains intact, and `startMacosUserHousekeeping` remains on its independent native path.
   - **c4:** No fixed delay, synchronous cleanup, or keeper-owned housekeeping process is introduced.
 
-- **Disposition if green:** No code change is scheduled for CH-D4; record the exact command and base as verification evidence for `ch3`.
+- **Disposition if green:** No code change is scheduled for CH-D4; record the exact command, selected test set, result, and base SHA as verification evidence for `ch3`.
 - **Disposition if red:** Stop at the named failing readiness or ordering case and classify unrelated base failures separately; do not move housekeeping to the keeper or add timing sleeps as a workaround.
 
 ### Task ch3: Graduate the accepted design's build status after fresh evidence
