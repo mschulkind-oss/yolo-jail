@@ -415,7 +415,13 @@ func TestFreshLaunchHostGapSpans(t *testing.T) {
 		"launch.settings_preflight",
 		"launch.prepare_programs",
 		"launch.auto_capture",
+		"launch.record_context",
+		"launch.note_network",
 		// Window 2: launch.unify_home -> launch.assemble_argv
+		"launch.refresh_host_shared",
+		"launch.ensure_durable_dir",
+		"launch.retire_jail_venv",
+		"launch.plan_store_packages",
 		"launch.unify_home",
 		"launch.deliver_channel",
 		"launch.stage_jail_grant",

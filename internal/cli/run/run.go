@@ -692,22 +692,27 @@ func Run(opts Options) (rc int) {
 	// profile and where it came from, what changed since the previous launch, and the captured
 	// edits the boot re-applies. Here, once the channel has composed from the same fold, and on
 	// every backend and an attach alike.
+	recordCtxSp := o.Perf.Span("launch.record_context")
 	o.recordLaunchContext(cfg, staged.packs, cname, rt)
+	recordCtxSp.End()
 	injectedArgs := o.Args
 	if len(injectedArgs) > 0 {
 		injectedArgs = o.injectLaunchFlagsDisclosed(staged.packs, injectedArgs)
 	}
 	// A SHARED NETWORK, SAID (OQ-NC3): above the dispatch for the launch flags' reason, so every
 	// arm and an attach print it from here (sharednetwork.go).
+	noteNetSp := o.Perf.Span("launch.note_network")
 	o.noteSharedNetwork(cfg, rt)
 	o.notePodmanMacHostNetwork(cfg, rt)
 	// Non-native setups disclose the inert grant without touching a machine.
 	if rt != "macos-user" { // parity: NotApplicable — podman-workloads is inert outside Seatbelt; the native gate runs under its signal arm
 		_, _, refused := o.podmanWorkloadsForLaunch(rt, cfg)
 		if refused {
+			noteNetSp.End()
 			return 1
 		}
 	}
+	noteNetSp.End()
 
 	// THE JAIL-DAEMON PAYLOAD, composed once here — the fourth B-0 hoist, after the pack
 	// trees, the launch flags and the channel, and for the same reason as every one of
@@ -2600,7 +2605,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		lock.Close()
 		return code
 	}
+	shSp := o.Perf.Span("launch.refresh_host_shared")
 	o.refreshHostSharedPrograms(staged.packs)
+	shSp.End()
 
 	// Refresh the per-jail skills + AGENTS/CLAUDE staging from this launch's own pack tree. An
 	// attach refreshes from the running jail's tree instead, inside attachExisting, so this
@@ -2608,12 +2615,16 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// THE DURABLE DIR, made here because this is a fresh launch and every attach site above
 	// has declined: before the briefing that leads with it and the argv that exports it
 	// (durabledir.go). A failure is one printed line, never a refusal.
+	durSp := o.Perf.Span("launch.ensure_durable_dir")
 	o.ensureDurableDir(rt, cfg)
+	durSp.End()
 
 	var agentsPath string
 
 	// Retire jail-made workspace venvs from the old shared-store model.
+	venvSp := o.Perf.Span("launch.retire_jail_venv")
 	o.retireJailMadeVenv(cfg)
+	venvSp.End()
 
 	// yolo's OWN binaries, and the flake bundle beside them. They are BIND-MOUNTED
 	// into the jail rather than baked into the image (jailprefix.go): that is what
@@ -2638,7 +2649,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// the answer changes what is built. The store-mounted term is the assembler's own
 	// predicate rather than a second reading of it, so a launch cannot promise store
 	// delivery and then omit the mount (storepackages.go).
+	planSp := o.Perf.Span("launch.plan_store_packages")
 	storePkgs, storePkgsOK := o.planStorePackages(cfg, rt, repoRoot, o.hostNixMounted(rt))
+	planSp.End()
 	if storePkgsOK {
 		// C5 rides the same plan: the extras profile is appended BEHIND the workspace's
 		// own packages, so the farm's first-wins rule reproduces the precedence a baked
