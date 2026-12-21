@@ -4,7 +4,7 @@ date: 2026-12-21
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Verify the already-landed CH-D1–CH-D4 source slices, then graduate the design's Built ledger and status; reopen no design decision unless verification exposes a contradiction"
+next: "Complete — CH-D1–CH-D4 are unit-verified at bac169ad3d65 and graduated in docs/design/copier-cache-and-housekeeping-handoff.md by the design seat; nothing remains to edit in ch3"
 depends-on:
   - copier-cache-and-housekeeping-handoff.md
 tags: [plan, image, nix, startup-perf, housekeeping, podman]
@@ -28,7 +28,7 @@ Both halves are source-built at the plan's base. The implementation commits are 
 | `CH-D3` | `ensureCopierOutLink` repairs the durable out-link on a hit, and `BuildImageCopier` calls `rootOutLink` for both hits and successful misses. | Covered by the same `bac169ad3d65` `ch1` targeted unit run (`ok`, `0.271s`); root registration is pinned by injected seams, not by a real Nix GC or real host-root witness. |
 | `CH-D4` | `internal/cli/run/run.go` starts `housekeepingSlots.Go(...)` only after `kp.relay` returns `ready == true` and before `runArmedSession`; `housekeepingslot_test.go` pins the readiness/nonblocking handoff. | Targeted `ch2` unit run passed at `bac169ad3d65` (Task `ch2`'s `Verify` command, 10 named `./internal/cli/run` tests, `ok`, `1.774s`); Linux unit/AST-pin evidence only, not a real Podman storage-lock contention benchmark or native macOS backend witness. |
 
-Commits named by the accepted design and the later tree agree: `07e503a43` owns `CH-D4`, and `0062d681c` owns the `CH-D1`–`CH-D3` source slice. Fresh targeted unit runs at `bac169ad3d65` using the exact `Verify` commands under Tasks `ch1` and `ch2` below (`ch1`: 7 named `./internal/image` tests `ok` in `0.271s`; `ch2`: 10 named `./internal/cli/run` tests `ok` in `1.774s`; zero failures, no code changes) verified both slices at the unit/AST-pin level without exercising real-host Nix GC, native Podman storage-lock contention, or native macOS backends. The design's prose and `Built` values that still say `CH-D1`–`CH-D3` are not built are therefore stale metadata on the current tree, not permission to redesign or duplicate the cache.
+Commits named by the accepted design and the later tree agree: `07e503a43` owns `CH-D4`, and `0062d681c` owns the `CH-D1`–`CH-D3` source slice. Fresh targeted unit runs at `bac169ad3d65` using the exact `Verify` commands under Tasks `ch1` and `ch2` below (`ch1`: 7 named `./internal/image` tests `ok` in `0.271s`; `ch2`: 10 named `./internal/cli/run` tests `ok` in `1.774s`; zero failures, no code changes) verified both slices at the unit/AST-pin level without exercising real-host Nix GC, native Podman storage-lock contention, or native macOS backends. The design seat has graduated [copier-cache-and-housekeeping-handoff.md](copier-cache-and-housekeeping-handoff.md) directly to reflect these verified status facts.
 
 ## Map
 
@@ -41,7 +41,7 @@ Commits named by the accepted design and the later tree agree: `07e503a43` owns 
 | `internal/image/autoload.go` | Existing `BuildCopier` and `RootCopier` seams; the cache remains inside `BuildImageCopier`, not in `resolveCopier`. |
 | `internal/cli/run/run.go` | Post-`ready` launch handoff that starts the asynchronous housekeeping slot. |
 | `internal/cli/run/housekeepingslot_test.go` | No slot before `OnJailReady`, and a paused slot neither blocks `runArmedSession` nor launch return. |
-| `docs/design/copier-cache-and-housekeeping-handoff.md` | After verification, update frontmatter/status and the `CH-D1`–`CH-D4` `Built` ledger so they describe the landed tree. |
+| `docs/design/copier-cache-and-housekeeping-handoff.md` | Frontmatter/status, the `CH-D1`–`CH-D4` `Built` ledger, and Section 5 queue hand-off graduated by the design seat to match the verified tree. |
 
 ## Reuse, invariants, and fences
 
@@ -105,13 +105,14 @@ Commits named by the accepted design and the later tree agree: `07e503a43` owns 
 - **After:** ch1, ch2
 - **Seat:** design
 - **Waits on questions:** none
-- **Scope:** `docs/design/copier-cache-and-housekeeping-handoff.md` only, plus documentation-local link/status checks. Assigned to the `design` seat (`.tillr.toml` default `work-then-judge@v1`) because only the designer may edit design documents under `docs/design/`. Do not alter the four decisions, implementation code, `flake.nix`, `imageIdentity`, or `CHANGELOG.md`.
-- **Verify:** `git diff --check -- docs/design/copier-cache-and-housekeeping-handoff.md`, `uvx vantage-check docs/design/copier-cache-and-housekeeping-handoff.md`, and verify any changed documentation links or referenced symbols against the landed paths. Do not re-run Go test suites on the `design` seat; cite the fresh `ch1` and `ch2` targeted unit runs already recorded at `bac169ad3d65` in `## Built-source ledger at this tree` above (`ch1`: 7 named `./internal/image` tests `ok` in `0.271s`; `ch2`: 10 named `./internal/cli/run` tests `ok` in `1.774s`).
+- **Scope:** `docs/design/copier-cache-and-housekeeping-handoff.md` only, plus documentation-local link/status checks. Assigned to the `design` seat (`.tillr.toml` default `work-then-judge@v1`) because only the designer may edit design documents under `docs/design/`. Because the queued item remained on a `docs`-seat session that cannot edit `docs/design/`, the design seat has already applied the `c1`–`c4` graduation edits directly to `docs/design/copier-cache-and-housekeeping-handoff.md`. Do not alter the four decisions, implementation code, `flake.nix`, `imageIdentity`, or `CHANGELOG.md`.
+- **Verify:** `uvx vantage-check docs/design/copier-cache-and-housekeeping-handoff.md docs/design/copier-cache-and-housekeeping-handoff-plan.md`, `git status --short`, and confirm every criterion `c1`–`c4` holds in `docs/design/copier-cache-and-housekeeping-handoff.md`. Do not edit `docs/design/` from a `docs`-seat run and do not re-run Go test suites; the fresh `ch1` and `ch2` targeted unit runs are already recorded at `bac169ad3d65` in `## Built-source ledger at this tree` above (`ch1`: 7 named `./internal/image` tests `ok` in `0.271s`; `ch2`: 10 named `./internal/cli/run` tests `ok` in `1.774s`).
 - **Criteria:**
   - **c1:** Frontmatter `next` no longer instructs the reader to implement already-landed CH-D1–CH-D3, and the status paragraph describes both the cache and housekeeping handoff as source-built on the verified tree.
   - **c2:** The CH-D1–CH-D4 Decision Ledger `Built` rows are truthful, and the Section 5 queue hand-off is marked complete or retired rather than re-dispatching the same landed work.
   - **c3:** The graduation names the fresh targeted verification from `ch1` and `ch2` (recorded at `bac169ad3d65` in `## Built-source ledger at this tree`); it does not claim a real-host Nix-GC or Podman lock-contention witness that the unit tests did not provide.
   - **c4:** The design remains `status: accepted`, and CH-D1–CH-D4 behavior, non-goals, rejected alternatives, and the existing source references remain unchanged except for verified status facts.
+- **Disposition when nothing is to change:** When `docs/design/copier-cache-and-housekeeping-handoff.md` already satisfies `c1`–`c4` on trunk and `uvx vantage-check docs/design/copier-cache-and-housekeeping-handoff.md docs/design/copier-cache-and-housekeeping-handoff-plan.md` passes with a clean worktree, **nothing is to change**: close this item with those verification commands and results and no commit (do not edit `docs/design/` from a `docs`-seat run).
 
 ## Completion proof
 
