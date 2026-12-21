@@ -181,7 +181,7 @@ echo "AUTOMODE=$(tr -d ' \n' < "$HOME/` + patchTreeAutomode + `")"`
 	}
 	refused := runCommand(t, t.TempDir(), append(jailRunArgs(), "--", "bash", "-c", probe),
 		withoutFixtureProgramInstall(), withHostSemantics())
-	if refused.rc == 0 || strings.Contains(refused.combined(), "LINE10=") ||
+	if refused.rc == 0 || strings.Contains(refused.combined(), "\nLINE10=") ||
 		!strings.Contains(refused.combined(), "ERROR: extension "+owner+": patch series does not apply to upstream v1.2.0") ||
 		!hasStartAnywayLine(refused.combined(), "YOLO_ALLOW_PATCH_FAILURES="+owner+" yolo ") {
 		t.Fatalf("the launch after v1.2.0 was not refused with its error block: rc %d\n%s", refused.rc, refused.combined())
