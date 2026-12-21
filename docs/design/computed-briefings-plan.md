@@ -1073,10 +1073,15 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   broker; fresh launch starts no agent on failure; attach failure leaves existing jail running.
 - **Preconditions:** **t2** landed (`luahook.BriefingCtx`, `luahook.BriefingSession`,
   `luahook.BriefingAccess`, `packload.NewBriefingSession`, `packload.BriefingCtxFor`) and
-  **t3** landed on the base (`ApprovedAccessScope`, `ApprovedRemote`,
+  **t3** landed on the base (Unit C's access-facts, snapshot, and broker-disposition seam:
+  proposed `ApprovedAccessScope`, `brokerscope.ApprovedRemote`,
   `BriefingBrokerDisposition`/`BriefingBrokerStartResult`/`briefingBrokerDispositions`,
-  `brokerstore.ReadAccessSnapshot`, `BriefingAccessSources` — if t3 is absent from the lane
-  base, stop as a staging/base-ordering fault rather than reimplementing Unit C inside t4).
+  `brokerstore.ReadAccessSnapshot`, `BriefingAccessSources`, or `t3`'s landed equivalents in
+  `internal/brokerscope`, `internal/brokerstore`, `internal/config`, and
+  `internal/cli/run/briefingaccess.go`). If `t3` has not landed on the lane base, stop with
+  **`OBSTACLE: trunk`** (stale lane base / unlanded prerequisite `t3` — wait for `t3` to land
+  and restage this lane), **not** `OBSTACLE: definition`: the task spec stands as written and
+  `t4` must not absorb or reimplement Unit C.
   C2's keeper handoff (`JailBriefingRequest` on `keeperPlan`, `keeper.run` composition and
   `unwindUnstarted(1)` teardown) and D's half of C4 (`composeJailBriefingBatch`,
   `publishJailBriefingBatch`, `ComposeHostBriefingBatch`, `RenderHostBriefingBatch`) are
