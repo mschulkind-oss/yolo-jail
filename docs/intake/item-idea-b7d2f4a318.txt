@@ -1,0 +1,18 @@
+Apple Container launch starts the inert openai-auth-broker daemon, which dials host.containers.internal (a Podman name)
+
+Defect (filed from docs/research/macos-backend-performance.md, defect 4, 2026-12-21). On Apple Container the openai-auth loophole is declared inert, yet its in-jail daemon still starts and tries to reach the host through a name that only Podman provides.
+
+Reproduction (Apple Silicon Mac, Apple Container setup, `container` 1.1.0, observed 2026-10-02):
+1. Launch a jail on Apple Container whose config selects the codex pack (which brings `openai-auth`): `YOLO_SETUP=apple-container-self yolo -- true`.
+2. Read the launch output. It contains the loophole notice: the openai-auth loophole "is inert on this backend".
+3. Read the in-jail daemon log for `openai-auth-broker`.
+
+Evidence (MEASURED, 2026-10-02): the launch notice is printed on every Apple Container launch. The daemon log contains `lookup host.containers.internal on 192.168.64.1:53: no such host`. The name is Podman's; Apple Container does not provide it.
+
+Affected path: the loophole `packs/codex-auth/loopholes/openai-auth-broker/loophole.toml`, the `[host_daemon]` section, which starts `yolo internal daemon openai-auth-broker` in the jail.
+
+Expected: when the launch says a loophole is inert on this backend, the in-jail daemon for it does not start and does not dial anything. Or, if the daemon must run, the launch does not promise inertness it does not deliver.
+
+Actual: the launch says the loophole is inert, and the daemon still starts and fails to resolve `host.containers.internal`. The launch continues and no jail operation fails.
+
+Noise or failure: the DNS log line is noise. It does not refuse or fail the launch, and the jail's work is unaffected. It is still a defect because it contradicts the launch notice and leaves a failing daemon in the jail. Do not treat it as a refusal.

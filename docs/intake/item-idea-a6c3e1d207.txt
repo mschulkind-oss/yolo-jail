@@ -1,0 +1,17 @@
+Apple Container and macos-user cannot alternate on one workspace: the other backend's leftovers in .yolo/home break the next launch
+
+Defect (filed from docs/research/macos-backend-performance.md, defect 3, 2026-12-21). One workspace cannot switch from Apple Container to `macos-user` and back. Each switch leaves state in the workspace's `.yolo/home` that the other backend cannot use, and nothing reports it beforehand.
+
+Reproduction (one Apple Silicon Mac, macOS 26.5, `container` 1.1.0, observed 2026-10-02/03):
+1. In workspace W, launch with the Apple Container setup, for example `YOLO_SETUP=apple-container-self yolo -- true`. It completes.
+2. In the same workspace W, launch with the macos-user setup (`YOLO_SETUP=seatbelt-yolo-account`, the setup the benchmark harness uses for macos-user; it needs sudo and a terminal). Its warm-up fails on three empty real directories inside `.yolo/home` that Apple Container created. Failure name: `darwin_home_layout`.
+3. Clear those directories by hand, then launch W again with Apple Container. Failure: `mount failed with errno 17: failed to create directory '.claude-shared-credentials'`. The cause is a symlink that the macos-user run left in `.yolo/home`.
+4. Run `yolo check --no-build` in W after each failure.
+
+Evidence (MEASURED on the Mac, 2026-10-02 and 2026-10-03): both failures happened as described; both were cleared by hand before the run went on.
+
+Expected: a workspace can alternate between `container` and `macos-user` and back. Each launch either works, or refuses before it starts and names the state that blocks it and the command that clears it.
+
+Actual: the macos-user warm-up fails with `darwin_home_layout` (real directories), and the next Apple Container launch fails with errno 17 (symlink). `yolo check` reports neither, so the first sign is a failed launch.
+
+Scope: this record states the defect only. It does not choose how the home directory should be owned or laid out between the two backends.

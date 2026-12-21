@@ -780,7 +780,7 @@ and the runs without yolo beside them, is
 ### Defects found on the way
 
 Each is a yolo defect unless it says otherwise. The first two are fixed from the code; the third
-and fourth are not filed yet.
+and fourth are filed as intake items on 2026-12-21 (their current-tree reproduction is a Mac check, not yet run).
 
 1. **Auto-capture retries on every launch** and takes about 90% of an Apple Container launch.
    Fixed from the code on 2026-10-03, not yet re-run on a Mac (*Launch*, above).
@@ -791,12 +791,13 @@ and fourth are not filed yet.
 3. **One workspace cannot alternate between the two backends.** After an Apple Container jail,
    macos-user's warm-up failed on three real, empty directories in `.yolo/home`
    (`darwin_home_layout`); after macos-user, Apple Container failed on the symlinks macos-user left
-   there (`mount failed with errno 17: failed to create directory '.claude-shared-credentials'`).
-   Both were cleared by hand. `yolo check` reported neither.
+   there (errno 17, `.claude-shared-credentials`). Both were cleared by hand. `yolo check` reported
+   neither. **Filed:** [`docs/intake/item-idea-a6c3e1d207.txt`](../intake/item-idea-a6c3e1d207.txt).
 4. **A jail daemon dials a host service the launch already called unreachable.** Each Apple
    Container launch says the openai-auth loophole "is inert on this backend", then the in-jail
    `openai-auth-broker` daemon still dials it and logs `lookup host.containers.internal on
    192.168.64.1:53: no such host` (the name is podman's). Noise, not a failure: the launch goes on.
+   **Filed:** [`docs/intake/item-idea-b7d2f4a318.txt`](../intake/item-idea-b7d2f4a318.txt).
 5. **Harness (fixed in Appendix A, untested on macos-user):** macOS's per-user agents for
    `_yolojail` counted as jail processes, and mise's trust check stopped macos-user's `go test`.
 
