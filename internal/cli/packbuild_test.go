@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -351,5 +352,93 @@ func TestTheMacSetupRefusalOfACheckoutNamesTheCheckoutAndNoOptIn(t *testing.T) {
 	if !strings.Contains(why, "your checkout /Users/u/src/x") || !strings.Contains(why, "`yolo yolo-account create`") ||
 		strings.Contains(why, "prebuilt") || strings.Contains(why, "tools/x") {
 		t.Errorf("the checkout's refusal = %q, want the checkout and the setup step, and no opt-in", why)
+	}
+}
+
+// THE VERB CALL SITE: yolo pack build must resolve compatible pack-tree programs before planning,
+// batch them through one buildGoBatch call, and print one result line for each original program.
+// Removing the call from packBuildPrograms leaves two jail invocations even though the lower-level
+// batch runner remains green.
+func TestPackBuildBatchesCompatibleGoProgramsAndReportsEachMember(t *testing.T) {
+	fx := packBuildHome(t, packBuildFixtureBuild, "")
+	writeFile(t, filepath.Join(fx, "go.mod"), "module example.test/demo\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(fx, "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	writeFile(t, filepath.Join(fx, "pack.json"), `{"name":"fx","contributes":[`+
+		`{"kind":"program","bin":"alpha","via":"pack","from":".","build":"go build -o alpha ./cmd/alpha","run":"alpha"},`+
+		`{"kind":"program","bin":"beta","via":"pack","from":".","build":"go build -o beta ./cmd/beta","run":"beta"}]}`)
+	var runs atomic.Int32
+	var command atomic.Value
+	withFakeCaptureJail(t, fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform()))
+
+	rc, out, errw := packBuildRun(t, "fx")
+	if rc != 0 || runs.Load() != 1 {
+		t.Fatalf("rc %d, jail runs %d, want 0 and one\nout:\n%s\nerr:\n%s", rc, runs.Load(), out, errw)
+	}
+	if strings.Count(out, "tree digest") != 2 {
+		t.Errorf("member result count is not two:\n%s", out)
+	}
+	for _, label := range []string{"fx/alpha", "fx/beta"} {
+		if !strings.Contains(out, label) {
+			t.Errorf("missing per-member built line %q:\n%s", label, out)
+		}
+	}
+	line, _ := command.Load().(string)
+	if strings.Count(line, "go build") != 1 || !strings.Contains(line, "./cmd/alpha") || !strings.Contains(line, "./cmd/beta") {
+		t.Errorf("pack build jail command = %q", line)
+	}
+
+	rc, out, errw = packBuildRun(t, "fx")
+	if rc != 0 || runs.Load() != 1 || strings.Count(out, "up to date") != 2 {
+		t.Fatalf("second build: rc %d, jail runs %d, want both cached\nout:\n%s\nerr:\n%s", rc, runs.Load(), out, errw)
+	}
+}
+
+func TestPackBuildBatchesAroundAnIncompatibleProgramAndKeepsResultOrder(t *testing.T) {
+	fx := packBuildHome(t, packBuildFixtureBuild, "")
+	writeFile(t, filepath.Join(fx, "go.mod"), "module example.test/mixed\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(fx, "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	writeFile(t, filepath.Join(fx, "pack.json"), `{"name":"fx","contributes":[`+
+		`{"kind":"program","bin":"alpha","via":"pack","from":".","build":"go build -o alpha ./cmd/alpha","run":"alpha"},`+
+		`{"kind":"program","bin":"custom","via":"pack","from":".","build":"make custom","run":"custom"},`+
+		`{"kind":"program","bin":"beta","via":"pack","from":".","build":"go build -o beta ./cmd/beta","run":"beta"}]}`)
+	var runs atomic.Int32
+	var command atomic.Value
+	batch := fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform())
+	withFakeCaptureJail(t, func(o run.Options) int {
+		if strings.Contains(strings.Join(o.Args, " "), "yolo-go-batch") {
+			return batch(o)
+		}
+		runs.Add(1)
+		writeFile(t, filepath.Join(o.Workspace, forkToolchainLeaf), "image\n")
+		tree := capture.TreeDir(filepath.Join(o.Workspace, captureOutLeaf))
+		dir := filepath.Join(tree, ".local", "lib", "yolo-programs", "custom")
+		writeFile(t, filepath.Join(dir, "custom"), "#!/bin/sh\n")
+		if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../lib/yolo-programs/custom/custom", filepath.Join(tree, ".local", "bin", "custom")); err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := capture.ManifestForTree(tree, "/home/agent", captureJailPlatform())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := capture.WriteManifest(filepath.Join(o.Workspace, captureOutLeaf), manifest); err != nil {
+			t.Fatal(err)
+		}
+		return 0
+	})
+
+	rc, out, errw := packBuildRun(t, "fx")
+	if rc != 0 || runs.Load() != 2 {
+		t.Fatalf("rc %d, runs %d, want one batch plus one custom build\nout:\n%s\nerr:\n%s", rc, runs.Load(), out, errw)
+	}
+	alpha, custom, beta := strings.Index(out, "fx/alpha"), strings.Index(out, "fx/custom"), strings.Index(out, "fx/beta")
+	if alpha < 0 || custom < alpha || beta < custom {
+		t.Errorf("result lines lost declaration order:\n%s", out)
 	}
 }

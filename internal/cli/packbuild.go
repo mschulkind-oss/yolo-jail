@@ -15,11 +15,13 @@ package cli
 // `yolo capture <bin>`, which this verb names rather than repeats.
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -169,14 +171,15 @@ func packBuild(args []string, out, errw io.Writer, color bool) int {
 					richtext.Escape(f.Label()), richtext.Escape(f.CaptureArg()))
 			}
 		}
+		var packPrograms []packload.Fork
 		for _, f := range programs {
-			if f.Pack != p.Name {
-				continue
+			if f.Pack == p.Name {
+				packPrograms = append(packPrograms, f)
+				said = true
 			}
-			said = true
-			if !packBuildOne(pr, f, rt, opts, errw, color) {
-				failed = true
-			}
+		}
+		if !packBuildPrograms(pr, packPrograms, rt, opts, errw, color) {
+			failed = true
 		}
 		if !said && len(opts.packs) > 0 {
 			pr.Printf("[dim]nothing to build in pack %s: it declares no program built from its own tree[/dim]",
@@ -244,6 +247,107 @@ func packBuildScope(sel hostPackSet, names []string, errw io.Writer) ([]*packloa
 		}
 	}
 	return out, 0
+}
+
+// packBuildPrograms resolves one pack's programs exactly as packBuildOne does, then offers all
+// pending buildable members to the shared planner. Singleton and ineligible units retain the
+// ordinary per-program path; only a proven unit of at least two enters buildGoBatch.
+func packBuildPrograms(pr richtext.Printer, programs []packload.Fork, rt string, opts packBuildOptions,
+	errw io.Writer, color bool) bool {
+	if len(programs) == 0 {
+		return true
+	}
+	platform := forkBuildPlatform(rt)
+	candidates := make([]goBuildCandidate, 0, len(programs))
+	prepared := make(map[int]goBatchMember, len(programs))
+	for index, original := range programs {
+		pin := run.ResolvePackTreeProgram(original, platform, opts.prebuiltOptIn[original.Bin], opts.overrides)
+		candidate := goBuildCandidate{Index: index, Parsed: false}
+		if pin.Reason == "" {
+			f := pin.Fork
+			b := forkBuild{Fork: f, Commit: pin.Commit, Platform: platform}
+			candidate = goBuildCandidateFor(index, b, rt)
+			goos, arch, _ := strings.Cut(platform, "/")
+			if f.IsPrebuilt() || (rt == "macos-user" && !darwinPackTreeBuildable(hostFloorMacProbes())) ||
+				(packdecl.Install{Platforms: f.Platforms}).UnpublishedReason(goos, arch) != "" {
+				candidate.Parsed = false
+			}
+			prepared[index] = goBatchMember{Build: b, Spec: candidate.Spec}
+		}
+		candidates = append(candidates, candidate)
+	}
+	units := planGoBuildBatches(candidates, goBuildChecks{
+		HasGoMod: hasGoModBoundary, IsMainPackage: isMainPackage, OutputExcluded: outputTargetExcluded,
+	})
+	ok := true
+	outputs := make([][]byte, len(programs))
+	for _, unit := range units {
+		if !unit.Batch {
+			index := unit.Members[0].Index
+			var line bytes.Buffer
+			if !packBuildOne(richtext.Printer{W: &line, Color: color}, programs[index], rt, opts, errw, color) {
+				ok = false
+			}
+			outputs[index] = slices.Clone(line.Bytes())
+			continue
+		}
+		members := make([]goBatchMember, len(unit.Members))
+		store := &capture.Store{Dir: paths.CapturesDir()}
+		for i, candidate := range unit.Members {
+			member := prepared[candidate.Index]
+			member.Spec = candidate.Spec
+			member.AfterLock = func() (*capture.Entry, error, bool) {
+				if opts.force {
+					return nil, nil, false
+				}
+				entry, _, err := resolveForkBuild(store, member.Build.Fork.Bin, member.Build.Platform,
+					member.Build.selectSource(), member.Build.Commit, member.Build.recipe())
+				return entry, err, err == nil
+			}
+			members[i] = member
+		}
+		start := time.Now()
+		results := buildGoBatch(members, buildMode{
+			force: opts.force, lock: pidlock.Mode{Wait: true, Bound: forkBuildWaitBound}, runtime: rt,
+			keepJailOutput: true, jailStdout: errw,
+		}, store, richtext.Printer{W: errw, Color: color}, errw, errw, color)
+		for resultIndex, result := range results {
+			var line bytes.Buffer
+			linePr := richtext.Printer{W: &line, Color: color}
+			b, label := result.Member.Build, richtext.Escape(result.Member.Build.Fork.Label())
+			retry := "yolo pack build " + b.Fork.Pack
+			if opts.setup.Name != "" {
+				retry += " --setup " + opts.setup.Name
+			}
+			switch {
+			case result.Err != nil:
+				why := result.Err.Error() + b.Fork.PrebuiltOptInClause(b.Platform)
+				linePr.Printf("[red]failed[/red]     %s  [dim]%s — then run `%s`[/dim]", label,
+					richtext.Escape(why), richtext.Escape(retry))
+				var ns forkBuildNotStarted
+				if errors.As(result.Err, &ns) {
+					for _, notice := range notStartedLines(result.Err, sealPacks(b.Fork), "  ", "`"+retry+"`") {
+						fmt.Fprintln(errw, notice)
+					}
+				}
+				ok = false
+			case result.Entry == nil:
+				linePr.Printf("[red]failed[/red]     %s  [dim]no capture entry was produced — then run `%s`[/dim]", label, richtext.Escape(retry))
+				ok = false
+			case result.Reused:
+				linePr.Printf("[green]up to date[/green] %s  [dim]tree digest %s, %s[/dim]  [cyan]%s[/cyan]",
+					label, shortSHA(b.Commit), b.Platform, result.Entry.Key)
+			default:
+				linePr.Printf("[green]built[/green]      %s  [dim]tree digest %s, %s, in %s[/dim]  [cyan]%s[/cyan]",
+					label, shortSHA(b.Commit), b.Platform, time.Since(start).Round(time.Second), result.Entry.Key)
+			}
+			outputs[unit.Members[resultIndex].Index] = slices.Clone(line.Bytes())
+		}
+	}
+	for _, output := range outputs {
+		_, _ = pr.W.Write(output)
+	}
+	return ok
 }
 
 // packBuildOne builds one pack-tree program through the launch's build act and prints its one

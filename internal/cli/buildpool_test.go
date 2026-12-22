@@ -16,15 +16,18 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
@@ -998,5 +1001,226 @@ func TestAnIndependentBuildWaitsForAFreshConflictToSettle(t *testing.T) {
 	defer mu.Unlock()
 	if independentBuilt {
 		t.Error("an independent build started while another key's fresh patch conflict was still being discovered")
+	}
+}
+
+// THE LAUNCH CALL SITE: addForkKeys must offer compatible pending pack-tree programs to the planner
+// and hand the resulting unit to one pool slot and one sealed build jail. Deleting that dispatch
+// leaves two independent jail invocations even though the planner and runner tests still pass.
+func TestBuildPoolBatchesCompatibleGoPackProgramsInOneJail(t *testing.T) {
+	home := floortest.ResolvedTemp(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("YOLO_VERSION", "")
+	root := floortest.ResolvedTemp(t)
+	writeFile(t, filepath.Join(root, "src", "go.mod"), "module example.test/demo\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(root, "src", "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	p := &packload.Pack{Name: "demo", Root: root, Decl: &packdecl.Manifest{Contributes: []packdecl.Contribution{
+		{Kind: packdecl.KindProgram, Bin: "alpha", Via: packdecl.ViaPack, From: "src", Build: "go build -o bin/alpha ./cmd/alpha", Run: "bin/alpha"},
+		{Kind: packdecl.KindProgram, Bin: "beta", Via: packdecl.ViaPack, From: "src", Build: "go build -o bin/beta ./cmd/beta", Run: "bin/beta"},
+	}}}
+	forks := packload.PackTreePrograms([]*packload.Pack{p})
+	pins := make([]packload.ForkPin, len(forks))
+	for i, f := range forks {
+		digest, err := f.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins[i] = packload.ForkPin{Fork: f, Commit: digest}
+	}
+	var runs atomic.Int32
+	var command atomic.Value
+	withFakeCaptureJail(t, fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform()))
+	stream := &launchStream{}
+	act := &run.ActInterrupt{}
+	forkReq := run.ForkBuildRequest{
+		Pins: pins, Platform: captureJailPlatform(), Runtime: "podman", Workspace: floortest.ResolvedTemp(t),
+		Stderr: stream, Progress: progress.Config{}, Interrupt: act,
+	}
+	got, _ := runBuildSlot(run.BuildSlotRequest{Forks: &forkReq}, stream, false)
+	if runs.Load() != 1 {
+		t.Fatalf("sealed build jail calls = %d, want one", runs.Load())
+	}
+	line, _ := command.Load().(string)
+	if strings.Count(line, "go build") != 1 || !strings.Contains(line, "./cmd/alpha") || !strings.Contains(line, "./cmd/beta") {
+		t.Errorf("batched build line = %q", line)
+	}
+	store := &capture.Store{Dir: paths.CapturesDir()}
+	for i, pin := range pins {
+		delivery := got[pin.Fork.Bin]
+		if delivery.Key == "" || delivery.Reason != "" {
+			t.Errorf("%s delivery = %+v", pin.Fork.Bin, delivery)
+			continue
+		}
+		b := forkBuild{Fork: pin.Fork, Commit: pin.Commit, Platform: forkReq.Platform}
+		entry, _, err := resolveForkBuild(store, pin.Fork.Bin, forkReq.Platform, b.selectSource(), pin.Commit, b.recipe())
+		if err != nil {
+			t.Errorf("resolve %s: %v", pin.Fork.Bin, err)
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(entry.Tree, ".local", "lib", "yolo-programs", pin.Fork.Bin, "bin", pin.Fork.Bin)); err != nil {
+			t.Errorf("%s executable missing: %v", pin.Fork.Bin, err)
+		}
+		if _, err := os.Stat(capture.ReceiptsPath(entry.Root)); err != nil {
+			t.Errorf("%s receipt missing: %v", pin.Fork.Bin, err)
+		}
+		if i > 0 && !strings.Contains(stream.terminal(), pin.Fork.Label()) {
+			t.Errorf("batch disclosure omits %s:\n%s", pin.Fork.Label(), stream.terminal())
+		}
+	}
+}
+
+func fakeBatchCaptureJail(t *testing.T, runs *atomic.Int32, command *atomic.Value, bins []string, platform string) func(run.Options) int {
+	t.Helper()
+	return func(o run.Options) int {
+		runs.Add(1)
+		command.Store(strings.Join(o.Args, " "))
+		writeFile(t, filepath.Join(o.Workspace, forkToolchainLeaf), "image-identity-abc\n")
+		tree := capture.TreeDir(filepath.Join(o.Workspace, captureOutLeaf))
+		for _, bin := range bins {
+			file := filepath.Join(tree, ".local", "lib", "yolo-go-batch", bin)
+			writeFile(t, file, "#!/bin/sh\necho "+bin+"\n")
+			if err := os.Chmod(file, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		manifest, err := capture.ManifestForTree(tree, "/home/agent", platform)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := capture.WriteManifest(filepath.Join(o.Workspace, captureOutLeaf), manifest); err != nil {
+			t.Fatal(err)
+		}
+		return 0
+	}
+}
+
+func TestBuildPoolBatchesCompatiblePlainGoForksAfterCheckout(t *testing.T) {
+	home := floortest.ResolvedTemp(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", "")
+	source := floortest.ResolvedTemp(t)
+	writeFile(t, filepath.Join(source, "go.mod"), "module example.test/plain\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(source, "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	previousCheckout := forkCheckout
+	forkCheckout = func(_ *packsrc.Store, _ packsrc.Addr, _ string) (string, error) { return source, nil }
+	t.Cleanup(func() { forkCheckout = previousCheckout })
+	pins := make([]packload.ForkPin, 0, 2)
+	for _, bin := range []string{"alpha", "beta"} {
+		pins = append(pins, packload.ForkPin{Commit: forkTestCommit, Fork: packload.Fork{
+			Pack: "plain", Base: "base", Bin: bin, Source: forkTestSource,
+			Build:    "go build -o $HOME/.local/bin/" + bin + " ./cmd/" + bin,
+			Produces: []string{".local/bin/" + bin},
+		}})
+	}
+	var runs atomic.Int32
+	var command atomic.Value
+	withFakeCaptureJail(t, fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform()))
+	stream := &launchStream{}
+	act := &run.ActInterrupt{}
+	req := run.ForkBuildRequest{Pins: pins, Platform: captureJailPlatform(), Runtime: "podman",
+		Workspace: floortest.ResolvedTemp(t), Stderr: stream, Interrupt: act}
+	got, _ := runBuildSlot(run.BuildSlotRequest{Forks: &req}, stream, false)
+	if runs.Load() != 1 {
+		t.Fatalf("sealed build jail calls = %d, want one", runs.Load())
+	}
+	for _, pin := range pins {
+		if got[pin.Fork.Bin].Key == "" || got[pin.Fork.Bin].Reason != "" {
+			t.Errorf("%s delivery = %+v", pin.Fork.Bin, got[pin.Fork.Bin])
+		}
+	}
+	if line, _ := command.Load().(string); strings.Count(line, "go build") != 1 {
+		t.Errorf("plain-fork command = %q", line)
+	}
+}
+
+func TestBuildPoolLeavesCustomAndDryRunBuildsOnThePerProgramPath(t *testing.T) {
+	home := floortest.ResolvedTemp(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", "")
+	root := floortest.ResolvedTemp(t)
+	writeFile(t, filepath.Join(root, "src", "go.mod"), "module example.test/mixed\n\ngo 1.24\n")
+	for _, bin := range []string{"custom", "dryrun"} {
+		writeFile(t, filepath.Join(root, "src", "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	p := &packload.Pack{Name: "mixed", Root: root, Decl: &packdecl.Manifest{Contributes: []packdecl.Contribution{
+		{Kind: packdecl.KindProgram, Bin: "custom", Via: packdecl.ViaPack, From: "src", Build: "make custom", Run: "custom"},
+		{Kind: packdecl.KindProgram, Bin: "dryrun", Via: packdecl.ViaPack, From: "src", Build: "go build -n -o dryrun ./cmd/dryrun", Run: "dryrun"},
+	}}}
+	forks := packload.PackTreePrograms([]*packload.Pack{p})
+	pins := make([]packload.ForkPin, len(forks))
+	for i, f := range forks {
+		digest, err := f.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins[i] = packload.ForkPin{Fork: f, Commit: digest}
+	}
+	var runs atomic.Int32
+	withFakeCaptureJail(t, func(o run.Options) int {
+		runs.Add(1)
+		args := strings.Join(o.Args, " ")
+		bin := "custom"
+		if strings.Contains(args, "dryrun") {
+			bin = "dryrun"
+		}
+		writeFile(t, filepath.Join(o.Workspace, forkToolchainLeaf), "image\n")
+		tree := capture.TreeDir(filepath.Join(o.Workspace, captureOutLeaf))
+		dir := filepath.Join(tree, ".local", "lib", "yolo-programs", bin)
+		writeFile(t, filepath.Join(dir, bin), "#!/bin/sh\n")
+		if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../lib/yolo-programs/"+bin+"/"+bin, filepath.Join(tree, ".local", "bin", bin)); err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := capture.ManifestForTree(tree, "/home/agent", captureJailPlatform())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := capture.WriteManifest(filepath.Join(o.Workspace, captureOutLeaf), manifest); err != nil {
+			t.Fatal(err)
+		}
+		return 0
+	})
+	stream := &launchStream{}
+	req := run.ForkBuildRequest{Pins: pins, Platform: captureJailPlatform(), Runtime: "podman",
+		Workspace: floortest.ResolvedTemp(t), Stderr: stream, Interrupt: &run.ActInterrupt{}}
+	got, _ := runBuildSlot(run.BuildSlotRequest{Forks: &req}, stream, false)
+	if runs.Load() != 2 {
+		t.Fatalf("sealed build jail calls = %d, want one per incompatible program", runs.Load())
+	}
+	for _, pin := range pins {
+		if got[pin.Fork.Bin].Key == "" {
+			t.Errorf("%s was not delivered: %+v", pin.Fork.Bin, got[pin.Fork.Bin])
+		}
+	}
+}
+
+func TestBuildGoBatchForLaunchSurfacesCtrlCWithoutStartingAJail(t *testing.T) {
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 1, 1, &run.ActInterrupt{})
+	pool.addFork(packload.Fork{Pack: "demo", Bin: "alpha"}, func(*poolItem) {})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	pool.ctx = ctx
+	members := make([]goBatchMember, 0, 2)
+	for _, bin := range []string{"alpha", "beta"} {
+		members = append(members, goBatchMember{Build: forkBuild{Fork: packload.Fork{Pack: "demo", Bin: bin}}})
+	}
+	got := buildGoBatchForLaunch(members, "podman", &capture.Store{Dir: t.TempDir()}, pool.report, pool.items[0], false)
+	for _, delivery := range got {
+		if !strings.Contains(delivery.Delivery.Reason, "Ctrl-C") || delivery.Delivery.Key != "" {
+			t.Errorf("cancelled delivery = %+v", delivery.Delivery)
+		}
+	}
+	if !strings.Contains(pool.items[0].buf.String(), "Ctrl-C") {
+		t.Errorf("cancelled batch omitted its warning:\n%s", pool.items[0].buf.String())
 	}
 }

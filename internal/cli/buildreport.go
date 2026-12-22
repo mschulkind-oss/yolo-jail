@@ -151,6 +151,9 @@ func (r *buildReport) logLine(key, line string) {
 type buildStart struct {
 	// fork is what is built, which names the line, the progress line and the log.
 	fork packload.Fork
+	// label and runs override the ordinary single-fork wording for one batch that shares a jail/log.
+	label string
+	runs  string
 	// what is the build's subject: "v1.0.0 (3f2a9c1e) + 1 patch (series ab12cd34)", a plain fork's
 	// "<source> at <commit>".
 	what string
@@ -194,7 +197,11 @@ func shortReasonFromWhy(why string) string {
 // line, printed at once. It never fails: a log that cannot be opened is one fewer place the output
 // lands, and the start line says which log there is.
 func (r *buildReport) begin(s buildStart, it *poolItem) *buildRun {
-	b := &buildRun{r: r, it: it, key: s.fork.Key(), label: s.fork.Label(), started: time.Now()}
+	label := s.label
+	if label == "" {
+		label = s.fork.Label()
+	}
+	b := &buildRun{r: r, it: it, key: s.fork.Key(), label: label, started: time.Now()}
 	b.openLog(s)
 	reason := s.shortReason
 	if reason == "" {
@@ -208,7 +215,11 @@ func (r *buildReport) begin(s buildStart, it *poolItem) *buildRun {
 	if where := b.logName(); where != "" {
 		head += "[dim]; log: " + richtext.Escape(where) + "[/dim]"
 	}
-	it.pool.say(head + "\n[dim]  " + richtext.Escape(sealDisclosure(r.rt)+"; "+buildRuns(s.fork, s.line)) + "[/dim]")
+	runs := s.runs
+	if runs == "" {
+		runs = buildRuns(s.fork, s.line)
+	}
+	it.pool.say(head + "\n[dim]  " + richtext.Escape(sealDisclosure(r.rt)+"; "+runs) + "[/dim]")
 	return b
 }
 

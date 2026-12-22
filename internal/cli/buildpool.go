@@ -53,6 +53,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
@@ -991,87 +992,134 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer func(string, entrypoint.ForkDelivery)) {
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	missing, packTrees := 0, 0
-	for _, p := range req.Pins {
-		if p.Fork.Patched() {
-			pool.addSettlingFork(p.Fork, func(it *poolItem) {
-				if req.FreshUpdate {
-					noteSkipPatchesFresh(it.stream(), color, p.Fork)
-					after := req.FreshBoundary[p.Fork.Key()]
-					boundaryErr := req.FreshBoundaryErr[p.Fork.Key()]
-					result := advancePatchedFork(p.Fork, advanceOptions{platform: req.Platform, runtime: req.Runtime,
-						workspace: req.Workspace, out: it.stream(), errw: it.stream(), color: color, launch: true,
-						freshCheck: true, freshBoundary: after, freshBoundaryErr: boundaryErr,
-						freshIdentity: req.FreshIdentity[p.Fork.Key()],
-						hand:          req.Hand, act: req.Interrupt, report: pool.report, slot: it})
-					delivery := result.forkDelivery()
-					delivery.FreshFailure = result.freshFailure()
-					if result.pending != nil {
-						delivery.FreshError = result.pending
-					}
-					answer(p.Fork.Bin, delivery)
-					return
-				}
-				d := deliverPatchedFork(p.Fork, req, pool.report, it, color)
-				answer(p.Fork.Bin, d)
-			})
-			continue
-		}
-		if req.FreshUpdate && !p.Fork.IsPackTree() {
-			// A pack-tree program has no upstream to re-resolve: its revision is its staged tree's
-			// digest, so --update builds it as any launch does.
-			pool.addFork(p.Fork, func(it *poolItem) {
-				delivery := freshPlainPreparationForLaunch(it.pool.ctx, p.Fork, req, it.stream())
-				answer(p.Fork.Bin, delivery)
-			})
-			continue
-		}
-		b := forkBuild{Fork: p.Fork, Commit: p.Commit, Platform: req.Platform}
-		// FRESH ANSWER: under --update a build or fetch that answers no key fails the explicit
-		// request (run.refuseFreshPreparation), before readiness or YOLO_ALLOW_MISSING_PROGRAMS can
-		// let the launch start without it. A pack-tree program reaches this arm under --update too.
-		freshAnswer := func(d entrypoint.ForkDelivery) {
-			if req.FreshUpdate && d.Key == "" && d.FreshFailure == "" {
-				d.FreshFailure = d.Reason
-				if d.FreshFailure == "" {
-					d.FreshFailure = "no build was delivered"
-				}
+	type pendingBuild struct {
+		pin     packload.ForkPin
+		build   forkBuild
+		missErr error
+		cand    goBuildCandidate
+	}
+	type poolAction struct {
+		index int
+		add   func()
+	}
+	var actions []poolAction
+	pending := map[int]pendingBuild{}
+	freshAnswer := func(f packload.Fork, d entrypoint.ForkDelivery) {
+		if req.FreshUpdate && d.Key == "" && d.FreshFailure == "" {
+			d.FreshFailure = d.Reason
+			if d.FreshFailure == "" {
+				d.FreshFailure = "no build was delivered"
 			}
-			answer(p.Fork.Bin, d)
 		}
-		entry, _, missErr := resolveForkBuild(store, p.Fork.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
-		if missErr == nil {
-			// A HIT PRINTS NOTHING (BG-D10), a pack-tree program's as a fork's.
-			pool.addReusedFork(p.Fork)
-			answer(p.Fork.Bin, entrypoint.ForkDelivery{Key: entry.Key, Reused: true})
-			continue
-		}
-		if p.Fork.IsPrebuilt() {
-			// THE PREBUILT ARTIFACT (§7): fetched and verified by the host, with no jail and no build
-			// slot; the launch's disclosure line says it once the slot has answered.
-			pool.addFork(p.Fork, func(it *poolItem) {
-				freshAnswer(fetchPrebuiltForLaunch(b, req.Runtime, it, color))
-			})
-			continue
-		}
-		if p.Fork.IsPackTree() {
-			packTrees++
-			if strings.TrimSpace(p.Fork.Build) == "" {
-				// NO BUILD LINE (BG-D5): the host's copy, admitted under the build's lock, with no jail
-				// and no build slot.
-				pool.addFork(p.Fork, func(it *poolItem) {
-					freshAnswer(copyPackTreeForLaunch(b, req.Runtime, it, color, missErr))
+		answer(f.Bin, d)
+	}
+
+	for index, pin := range req.Pins {
+		p, f := pin, pin.Fork
+		if f.Patched() {
+			actions = append(actions, poolAction{index, func() {
+				pool.addSettlingFork(f, func(it *poolItem) {
+					if req.FreshUpdate {
+						noteSkipPatchesFresh(it.stream(), color, f)
+						after := req.FreshBoundary[f.Key()]
+						boundaryErr := req.FreshBoundaryErr[f.Key()]
+						result := advancePatchedFork(f, advanceOptions{platform: req.Platform, runtime: req.Runtime,
+							workspace: req.Workspace, out: it.stream(), errw: it.stream(), color: color, launch: true,
+							freshCheck: true, freshBoundary: after, freshBoundaryErr: boundaryErr,
+							freshIdentity: req.FreshIdentity[f.Key()], hand: req.Hand, act: req.Interrupt, report: pool.report, slot: it})
+						delivery := result.forkDelivery()
+						delivery.FreshFailure = result.freshFailure()
+						if result.pending != nil {
+							delivery.FreshError = result.pending
+						}
+						answer(f.Bin, delivery)
+						return
+					}
+					answer(f.Bin, deliverPatchedFork(f, req, pool.report, it, color))
 				})
+			}})
+			continue
+		}
+		if req.FreshUpdate && !f.IsPackTree() {
+			actions = append(actions, poolAction{index, func() {
+				pool.addFork(f, func(it *poolItem) {
+					answer(f.Bin, freshPlainPreparationForLaunch(it.pool.ctx, f, req, it.stream()))
+				})
+			}})
+			continue
+		}
+
+		b := forkBuild{Fork: f, Commit: p.Commit, Platform: req.Platform}
+		entry, _, missErr := resolveForkBuild(store, f.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
+		if missErr == nil {
+			actions = append(actions, poolAction{index, func() {
+				pool.addReusedFork(f)
+				answer(f.Bin, entrypoint.ForkDelivery{Key: entry.Key, Reused: true})
+			}})
+			continue
+		}
+		if f.IsPrebuilt() {
+			actions = append(actions, poolAction{index, func() {
+				pool.addFork(f, func(it *poolItem) { freshAnswer(f, fetchPrebuiltForLaunch(b, req.Runtime, it, color)) })
+			}})
+			continue
+		}
+		if f.IsPackTree() {
+			packTrees++
+			if strings.TrimSpace(f.Build) == "" {
+				actions = append(actions, poolAction{index, func() {
+					pool.addFork(f, func(it *poolItem) { freshAnswer(f, copyPackTreeForLaunch(b, req.Runtime, it, color, missErr)) })
+				}})
 				continue
 			}
-			pool.addFork(p.Fork, func(it *poolItem) {
-				freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
-			})
+		} else {
+			missing++
+		}
+		pending[index] = pendingBuild{pin: p, build: b, missErr: missErr,
+			cand: goBuildCandidateFor(index, b, req.Runtime)}
+	}
+
+	candidates := make([]goBuildCandidate, 0, len(pending))
+	for index := range pending {
+		candidates = append(candidates, pending[index].cand)
+	}
+	slices.SortFunc(candidates, func(a, b goBuildCandidate) int { return a.Index - b.Index })
+	units := planGoBuildBatches(candidates, goBuildChecks{
+		HasGoMod: hasGoModBoundary, IsMainPackage: isMainPackage, OutputExcluded: outputTargetExcluded,
+	})
+	for _, unit := range units {
+		unit := unit
+		first := pending[unit.Members[0].Index]
+		firstIndex := unit.Members[0].Index
+		if !unit.Batch {
+			actions = append(actions, poolAction{firstIndex, func() {
+				f, b, missErr := first.pin.Fork, first.build, first.missErr
+				pool.addFork(f, func(it *poolItem) {
+					freshAnswer(f, buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
+				})
+			}})
 			continue
 		}
-		missing++
-		pool.addFork(p.Fork, func(it *poolItem) {
-			freshAnswer(buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
-		})
+		members := make([]goBatchMember, 0, len(unit.Members))
+		for _, candidate := range unit.Members {
+			p := pending[candidate.Index]
+			members = append(members, goBatchMember{
+				Build: p.build, Spec: candidate.Spec, MissWhy: buildMissWhy(p.build, p.missErr),
+			})
+		}
+		actions = append(actions, poolAction{firstIndex, func() {
+			pool.addFork(first.pin.Fork, func(it *poolItem) {
+				deliveries := buildGoBatchForLaunch(members, req.Runtime, store, pool.report, it, color)
+				for _, result := range deliveries {
+					freshAnswer(result.Member.Build.Fork, result.Delivery)
+				}
+			})
+		}})
+	}
+
+	slices.SortFunc(actions, func(a, b poolAction) int { return a.index - b.index })
+	for _, action := range actions {
+		action.add()
 	}
 	if missing > 0 && !req.Interrupt.Interrupted() {
 		pool.say(fmt.Sprintf("[bold]fork builds[/bold]  %d %s never built at %s on this machine[dim] — each is built "+
@@ -1083,4 +1131,154 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 			"content on this machine[dim] — each is built once now, and every later launch with the same "+
 			"tree uses that build[/dim]", packTrees, plural(packTrees, "program", "programs")))
 	}
+}
+
+// goBuildCandidateFor is the planner input for a resolved launch or pack-build pin.
+func goBuildCandidateFor(index int, b forkBuild, rt string) goBuildCandidate {
+	spec, parsed := parseGoBuildCommand(b.Fork.Build)
+	kind, source, srcDir := goBuildKindPlainSource, packsrc.BuildSource(b.Fork.Source), ""
+	if b.Fork.IsPackTree() {
+		kind, source, srcDir = goBuildKindPackTree, b.Fork.BuildSource(), b.Fork.SourceDir()
+	}
+	packs := sealPacks(b.Fork)
+	slices.Sort(packs)
+	return goBuildCandidate{
+		Index: index, Kind: kind, Pack: b.Fork.Pack, Source: source, Revision: b.Commit,
+		Platform: b.Platform, Runtime: rt, SealPacks: strings.Join(packs, "\x1f"), NodeFloor: b.Fork.NodeFloor,
+		BuildCaches: len(b.Fork.BuildCaches), SrcDir: srcDir, LockPath: b.lockPath(),
+		Produces: slices.Clone(b.Fork.Produces), Spec: spec, Parsed: parsed,
+	}
+}
+
+type launchGoBatchDelivery struct {
+	Member   goBatchMember
+	Delivery entrypoint.ForkDelivery
+}
+
+// buildGoBatchForLaunch adapts one planned batch to the launch pool's one-slot/report lifecycle.
+func buildGoBatchForLaunch(members []goBatchMember, rt string, store *capture.Store, report *buildReport,
+	it *poolItem, color bool) []launchGoBatchDelivery {
+	deliveries := make([]launchGoBatchDelivery, len(members))
+	for i := range members {
+		deliveries[i].Member = members[i]
+	}
+	stopped := func(member goBatchMember, what string) entrypoint.ForkDelivery {
+		b := member.Build
+		epr := richtext.Printer{W: it.stream(), Color: color}
+		if b.Fork.IsPackTree() {
+			epr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("Warning: %s was not built from %s — a Ctrl-C ended this launch's wait for its builds. The next launch builds it, or %s now.",
+				b.Fork.Bin, packTreeWhat(b), packTreeRetry(b.Fork))))
+			return entrypoint.ForkDelivery{Reason: buildOf(b) + " was " + what + ": a Ctrl-C ended the launch's " +
+				"wait for its builds — the next launch builds it, or " + packTreeRetry(b.Fork) + " on the host"}
+		}
+		epr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("Warning: %s was not built at %s — a Ctrl-C ended this launch's wait for its fork builds, and this launch continues without %s. The next launch builds it.",
+			b.Fork.Key(), shortSHA(b.Commit), b.Fork.Bin)))
+		return entrypoint.ForkDelivery{Reason: buildOf(b) + " was " + what + ": a Ctrl-C ended the launch's " +
+			"wait for its fork builds — the next launch builds it"}
+	}
+	if it.stopped() {
+		for i := range members {
+			deliveries[i].Delivery = stopped(members[i], "not started")
+		}
+		return deliveries
+	}
+	release, ok := it.build()
+	if !ok {
+		for i := range members {
+			if it.refused() {
+				deliveries[i].Delivery = entrypoint.ForkDelivery{Reason: buildOf(members[i].Build) +
+					" was not started: another fork's patch series does not apply and the launch started no further builds"}
+			} else {
+				deliveries[i].Delivery = stopped(members[i], "not started")
+			}
+		}
+		return deliveries
+	}
+	defer release()
+	if refused := report.refusedSeal(members[0].Build.Fork); refused != nil {
+		for i, member := range members {
+			report.skipLine(member.Build.Fork, refused, it.stream())
+			deliveries[i].Delivery = entrypoint.ForkDelivery{Reason: buildOf(member.Build) +
+				" was not started: its build jail would refuse to start on the host — the next launch builds it" +
+				member.Build.Fork.PrebuiltOptInClause(member.Build.Platform), Cause: refused.cause}
+		}
+		return deliveries
+	}
+
+	labels := make([]string, len(members))
+	for i := range members {
+		labels[i] = members[i].Build.Fork.Label()
+	}
+	first := members[0].Build
+	memberIndexes := make([]int, len(members))
+	for i := range memberIndexes {
+		memberIndexes[i] = i
+	}
+	line := renderBatchGoBuildScript(members[0].Spec.ModuleRoot, members[0].Spec.Env,
+		members[0].Spec.Flags, batchPackages(members, memberIndexes))
+	r := report.begin(buildStart{
+		fork: first.Fork, label: "Go build batch: " + strings.Join(labels, ", "),
+		what:        "one sealed build of " + strings.Join(labels, ", ") + " at " + shortSHA(first.Commit),
+		why:         ", " + plural(len(members), "compatible program", "compatible programs") + " share one Go module build",
+		shortReason: "first build", line: line, runs: "it runs once: " + line,
+	}, it)
+	ctx := it.context()
+	bound := false
+	results := buildGoBatch(members, buildMode{
+		lock: pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()}, run: r,
+		runJail: childJail(ctx, color, &bound), runtime: rt, admitCtx: ctx, sourceCheckoutCtx: ctx,
+	}, store, richtext.Printer{W: it.stream(), Color: color}, it.stream(), it.stream(), color)
+	allReused, anyFailure := true, false
+	for i, result := range results {
+		b := result.Member.Build
+		if result.Err == nil {
+			allReused = allReused && result.Reused
+			if result.Entry != nil {
+				deliveries[i].Delivery = entrypoint.ForkDelivery{Key: result.Entry.Key, Reused: result.Reused}
+				continue
+			}
+			result.Err = errors.New("no capture entry was produced")
+		}
+		allReused, anyFailure = false, true
+		if bound {
+			result.Err = fmt.Errorf("it ran past the %s bound and was stopped: %w", forkBuildWaitBound, result.Err)
+		}
+		if ctx.Err() != nil {
+			r.fail("interrupted")
+			deliveries[i].Delivery = stopped(result.Member, "stopped")
+			continue
+		}
+		var ns forkBuildNotStarted
+		if errors.As(result.Err, &ns) && !bound {
+			cause := ns.buildCause(sealPacks(b.Fork))
+			cause.Log = r.logPath
+			if ns.configRefused(b.Fork) {
+				report.noteRefused(b.Fork, cause)
+			}
+			deliveries[i].Delivery = entrypoint.ForkDelivery{Reason: buildOf(b) + " was not started: " + result.Err.Error() +
+				" on the host — the next launch builds it" + b.Fork.PrebuiltOptInClause(b.Platform), Cause: cause}
+			continue
+		}
+		deliveries[i].Delivery = entrypoint.ForkDelivery{Reason: buildOf(b) + " failed on the host (" + result.Err.Error() +
+			withBuildLog(r.logPath) + ")"}
+	}
+	if anyFailure {
+		r.fail("failed")
+		epr := richtext.Printer{W: it.stream(), Color: color}
+		for i := range results {
+			if results[i].Err != nil {
+				epr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("Warning: could not build %s in the shared Go build (%v)",
+					results[i].Member.Build.Fork.Label(), results[i].Err)))
+			}
+		}
+		for _, line := range r.failureLines() {
+			epr.Print(line)
+		}
+	} else {
+		if allReused {
+			r.markReused()
+		}
+		r.done("[green]built[/green] " + richtext.Escape(strings.Join(labels, ", ")+"; this jail runs them"))
+	}
+	return deliveries
 }
