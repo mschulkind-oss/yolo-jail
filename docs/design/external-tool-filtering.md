@@ -3,7 +3,7 @@ title: "Fine-grained per-workspace filtering for external Model Context Protocol
 date: 2026-12-16
 status: accepted
 stage: DECIDED
-next: "Author the companion implementation plan (docs/design/external-tool-filtering-plan.md) covering OQ-EF1 through OQ-EF5 and EF-D1 through EF-D7, then build"
+next: "Build from the companion plan (docs/design/external-tool-filtering-plan.md), starting with Task 1, the pure evaluator"
 tags: [design, mcp, permissions, service-grants, coworker]
 summary: "How a workspace narrows external Model Context Protocol tools and writes on top of OQ-GS2 default-off service grants using generic allow, ask, and deny rules under a user-scope ceiling, without hardcoding vendor or service names in core; all five owner rulings (OQ-EF1 through OQ-EF5) are settled."
 vantage:
@@ -16,20 +16,25 @@ depends-on:
 
 # Fine-grained per-workspace filtering for external Model Context Protocol tools and writes
 
-**Status:** 2026-12-18. All five owner rulings ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)) are
+**Status:** 2026-12-22. All five owner rulings ([OQ-EF1](#OQ-EF1) through [OQ-EF5](#OQ-EF5)) are
 settled, and designer decisions [`EF-D6`](#EF-D6) and [`EF-D7`](#EF-D7) fix the unmatched-tool
 verdict and the layer resolution order the plan builds on
-([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)); nothing in this document is built yet. Next step
-is authoring the companion implementation plan (`docs/design/external-tool-filtering-plan.md`). The
-underlying default-off `[auth_services.*]` grant layer from
+([§4.4](#44-layer-resolution-order-ef-d6-ef-d7)); nothing in this document is built yet. The build
+hand-off is the companion [implementation plan](external-tool-filtering-plan.md), which also fixes
+the config key spellings this document leaves to it. The
+underlying default-off `[auth_services.*]` and `sign_in = "once"` grant layer from
 [`OQ-GS2`](generalized-service-sign-in.md#OQ-GS2) is shipped in `ReadAuthServices`
 (`internal/config/authservices.go`), `ResolveAuthServiceGrants`
-(`internal/config/authservicegrants.go`), and `onceServersAndWithheldOf`
-(`internal/cli/run/mcpauthshare.go`), while the generic host-side proxy for the
+(`internal/config/authservicegrants.go`), `ResolveMCPServerGrants`
+(`internal/config/mcpservergrants.go`), and `onceServersAndWithheldOf`
+(`internal/cli/run/mcpauthshare.go`). The generic host-side proxy package for the
 [Model Context Protocol (MCP)](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
-(`internal/mcpproxy` in
+(`internal/mcpproxy` from
 [`generic-mcp-elicitation.md` §4](generic-mcp-elicitation.md#4-layer-2a-host-side-mcp-proxy-elicitationcreate-mediation))
-remains unbuilt.
+is implemented as a standalone package (`internal/mcpproxy/proxy.go`,
+`internal/mcpproxy/proto/proto.go`) with zero launch-path callers yet; tool-filter enforcement,
+mandatory launch routing into `internal/mcpproxy`, and retirement of direct jail credential
+delivery are assigned in the companion [implementation plan](external-tool-filtering-plan.md).
 
 > **In short.** Approving an external Model Context Protocol (MCP) service for a workspace
 > currently opens every tool that server exposes, including destructive writes. Per-workspace
@@ -179,7 +184,7 @@ auth, only MCP tool calls lack fine-grained per-workspace filtering today:
 
 | Consumer surface | Live code today | Fine-grained control today | In scope here? |
 | :--- | :--- | :--- | :--- |
-| **Remote MCP servers** (Streamable HTTP and SSE under `mcp_servers`) | `onceServersAndWithheldOf` in `internal/cli/run/mcpauthshare.go` withholds ungranted `auth_service`-bound servers; host proxy `internal/mcpproxy` is designed in [`generic-mcp-elicitation.md` §4](generic-mcp-elicitation.md#4-layer-2a-host-side-mcp-proxy-elicitationcreate-mediation) (`GME-D5`), not yet built | All-or-nothing per server (`"off"` or granted). Ordinary `sign_in = "once"` servers without an explicit `auth_service` binding are not yet gated through `AuthServiceGrantResult` in `mcpauthshare.go` | **Yes (primary v1 target)** |
+| **Remote MCP servers** (Streamable HTTP and SSE under `mcp_servers`) | `onceServersAndWithheldOf` in `internal/cli/run/mcpauthshare.go` withholds ungranted `auth_service`-bound and `sign_in = "once"` servers; host proxy `internal/mcpproxy` ([`generic-mcp-elicitation.md` §4](generic-mcp-elicitation.md#4-layer-2a-host-side-mcp-proxy-elicitationcreate-mediation), `GME-D5`) exists standalone with zero launch-path callers yet | All-or-nothing per server (`"off"` or granted); jails still connect directly upstream until launch routing into `internal/mcpproxy` lands | **Yes (primary v1 target)** |
 | **Local `stdio` MCP servers** (in-jail subprocesses under `mcp_servers`) | Spawned inside the jail from derived agent config; no host JSON-RPC boundary | Whole-server `"off"` only | **Ruled in [OQ-EF3](#OQ-EF3)** |
 | **Declarative HTTP proxies** (`[http_proxy.<name>]`) | `PackFreeHTTPProxySpec` and `PackFreeHTTPProxyStanding` in `internal/config/httpproxy.go`, served by `internal/httpauthproxy/` | Already has user-ceiling and workspace-narrowing (`[requests.http_proxy.<name>]`) `allowed_routes` and `allowed_methods` | **No ([`EF-D2`](#EF-D2))**: HTTP route and method ceilings already own this surface |
 | **HTTP pack operation brokers** (`pack-brokers-http`) | `internal/callbroker/` | Already has classified `read` and `write` cells and scoped ceilings ([Scoped broker policy: policy model](../reference/scoped-broker-policy/policy-and-scopes.md)) | **No ([`EF-D2`](#EF-D2))**: operation brokers already own this surface |
@@ -246,7 +251,7 @@ reversible by the owner):
 
 | State or effect | Single owner | Boundary |
 | :--- | :--- | :--- |
-| Live `tools/call` (and opt-in `tools/list` stripping per [OQ-EF3](#OQ-EF3)) JSON-RPC interception | Planned host MCP proxy (`internal/mcpproxy`, composed with `internal/httpauthproxy/` per [`GME-D5`](generic-mcp-elicitation.md#GME-D5)) | Host only; jail never holds upstream bearer token or bypasses the proxy ([`EF-D5`](#EF-D5)) |
+| Live `tools/call` (and opt-in `tools/list` stripping per [OQ-EF3](#OQ-EF3)) JSON-RPC interception | Host MCP proxy (`internal/mcpproxy`, served behind `svcendpoint` and the loopback HTTP/SSE adapter per [`GME-D5`](generic-mcp-elicitation.md#GME-D5); launch wiring assigned in the companion plan) | Host only; jail never holds upstream bearer token or bypasses the proxy ([`EF-D5`](#EF-D5)) |
 | Pending `ask` requests, one-use or timed approvals, and wait lifecycle (reusing the standard broker lifecycle per [OQ-EF4](#OQ-EF4)) | `internal/brokerstore` (reusing [Scoped broker policy: approvals](../reference/scoped-broker-policy/approvals-and-facts.md) and [lifecycle](../reference/scoped-broker-policy/lifecycle-and-routing.md#unified-broker-lifecycle-and-budgets)) | Host only; answered via `yolo approve`, desktop notification, or browser queue |
 | User-scope ceiling config | Host-only `yolo allow` (extended for tool-filter rules per [`config/editing.md`](../reference/config/editing.md#the-commands)) | `~/.config/yolo-jail/config.toml`; refused inside a jail |
 | Workspace-scope filter rules | `yolo request` (extended for tool-filter rules) | `yolo-jail.toml` and `yolo-jail.local.toml`; untrusted until gated |
