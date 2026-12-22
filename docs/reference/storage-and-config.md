@@ -220,18 +220,24 @@ every one. The four that carry meaning for how a jail behaves:
 - **`agents/<container-name>/`** — the per-jail staging tree for composed briefings and
   merged skills, rebuilt on every invocation and mounted `:ro`; under `home/`, the podman
   jail's home skeletons: a new one per fresh launch, bound `:ro` at `/home/agent`, never
-  edited, and reaped with the whole entry; and under `pack-trees/`, the staged packs: a new
-  tree per launch, bound `:ro` at `/ctx/packs`, never edited, gone once its container is
-  known gone ([`OQ-PK2`](pack-system.md#oq-pk2)). A `packs/` directory there is the one
+  edited, and reaped either inside an active root by `PruneStaleAgentSubdirsGuarded`
+  ([`bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md`](bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md#intra-root-stale-agent-staging-agentscname))
+  or with the whole orphan entry; and under `pack-trees/`, the staged packs: a new
+  tree per launch, bound `:ro` at `/ctx/packs`, never edited, swept once unreferenced and
+  unmounted or when its container is known gone ([`OQ-PK2`](pack-system.md#oq-pk2)). A `packs/` directory there is the one
   shared tree a jail launched before per-launch trees still binds; nothing writes it. On
   macos-user, `tree-copies/` holds each patched extension's copy, one per build and shared
   by the launches handed it ([`PPX-D51`](pi-extensions.md#PPX-D51)).
 
 Also worth knowing by name, because each is a distinct on-disk contract rather than a
 cache: `approvals/` (never mounted), `captures/` (the machine-wide install-capture store,
-mounted `:ro` at `/ctx/captures`), `packs/` (the content-addressed pack store),
+mounted `:ro` at `/ctx/captures`), `packs/` (the content-addressed pack store; bare
+`packs/mirrors/` are retained while materialized `packs/trees/` checkouts are bounded by
+[`bounded-pack-and-snapshot-gc/pack-and-skill-stores.md`](bounded-pack-and-snapshot-gc/pack-and-skill-stores.md#pack-commit-trees-packstrees)),
 `flake-bundle` (a symlink `just install` swaps at the newest staged generation under
-`flake-bundles/<stamp>/`, so a running jail keeps the generation it bound), `locks/`, `bin/wrap` (the one generated
+`flake-bundles/<stamp>/`, bounded to keep-3 plus live mounts/processes by
+[`bounded-pack-and-snapshot-gc/coordinator-and-triggers.md`](bounded-pack-and-snapshot-gc/coordinator-and-triggers.md#newly-wired-store-families-bgc-d5),
+so a running jail keeps the generation it bound), `locks/`, `bin/wrap` (the one generated
 directory a *user* is asked to prepend to their own PATH), and `host-floor/` (the **host agent
 floor**: yolo's own copies of the selected packs' agents, which `yolo host` runs by path; `0700`,
 on no PATH of the user's, and never mounted into a jail in any mode, because the host executes it
@@ -249,10 +255,13 @@ others once no program holding one runs
 ([`model-lists-and-pickers.md` MM-D27](../design/model-lists-and-pickers.md#MM-D27)).
 `host-trees/` holds the host's copies of each patched extension's good build, one directory per
 build, which the link `yolo host apply` owns at the extension's place in the home names: `0700`,
-never mounted into a jail in any mode, because the host agent loads that code, and self-bounded, a
-render keeping the build its link names and the one before, `yolo host apply --assert` removing a
-dropped extension's copies and `--revert` all of them
-([`pi-extensions.md` §8.3](pi-extensions.md#83-at-the-host)).
+never mounted into a jail in any mode, because the host agent loads that code. Newly materialized
+builds carry a `.lease` file locked by `yolo host --` across `exec`; automatic housekeeping and
+hourly `store-gc` keep the linked build, any leased build, all pre-lease legacy directories, and
+the two newest unlinked builds (`HostSnapshotKeep = 3`), while `yolo prune --apply` clears
+unlinked legacy builds — `yolo host apply` never reclaims superseded `host-trees/` during render
+([`bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md`](bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md#host-snapshot-leases-host-floorprograms-and-host-trees),
+[`pi-extensions.md` §8.3](pi-extensions.md#83-at-the-host)).
 
 **`embedded-packs/`** holds the on-disk copy of the packs compiled into the binary: one
 read-only tree per build, named by a content hash of the embedded pack files, populated by

@@ -439,9 +439,11 @@ jail's first migration runs at an unattended boot).
 | jail / preview | `<workspace>/.yolo/archive/config/<agent>-<name>/<basename>` |
 
 - **Keyed by surface, with no stamp layer, and once per surface for the life of the home.** The
-  other archive buckets keep the newest few stamped generations; this one holds the user's own
-  pre-yolo file, which nothing regenerates. `yolo prune` leaves a directory whose name is not a
-  stamp alone (`PruneHostArchive`), so it never reaps this bucket. The writer copies only when
+  other archive buckets keep the newest few stamped generations (pruned manually by `yolo prune`
+  and automatically by post-launch housekeeping and `store-gc`,
+  [`bounded-pack-and-snapshot-gc/coordinator-and-triggers.md`](bounded-pack-and-snapshot-gc/coordinator-and-triggers.md#newly-wired-store-families-bgc-d5));
+  this one holds the user's own pre-yolo file, which nothing regenerates. `PruneHostArchive` leaves
+  a directory whose name is not a stamp alone, so it never reaps this bucket. The writer copies only when
   the destination does not exist, because a second adoption's file is already yolo's output and
   would overwrite the original it exists to be compared against.
 - **A failed copy refuses the adoption.** The file is left as found, the surface reports

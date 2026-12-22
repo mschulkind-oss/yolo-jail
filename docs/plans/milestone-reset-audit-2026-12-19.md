@@ -3117,7 +3117,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-90560` · census ordinal 122.
 
 Unified coordinator and families landed in 859ca43a9. storeGCPass = run.RunStoreGCPass, family authorities and FlakeBundleKeep=3 are present. Static landing evidence; do not replay the old missing-prerequisite diagnosis.
 
-[Owning source](../design/bounded-pack-and-snapshot-gc.md#route-bounded-store-reclaimers-through-prune-and-store-gc).
+[Owning source](../reference/bounded-pack-and-snapshot-gc/coordinator-and-triggers.md#unified-store-gc-coordinator-bgc-d7).
 
 ### item-seatbelt-podman-workloads-pmw2
 
@@ -3201,7 +3201,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-90930` · census ordinal 268.
 
 Duplicate companion of item-build-storegc-bounded-families-wiring (#122): same BGC-D5/D7 criteria and same shipped 859ca43a9 implementation. Deduplicate this definition-sync-failed record into #122, then reconcile closure once.
 
-[Owning source](../design/bounded-pack-and-snapshot-gc-plan.md#task-t3-wire-bounded-store-reclaimers-into-yolo-prune-housekeeping-and-clistoregcpass).
+[Owning source](../reference/bounded-pack-and-snapshot-gc/coordinator-and-triggers.md).
 
 ### item-request-38b66949ca
 
@@ -3209,7 +3209,7 @@ Duplicate companion of item-build-storegc-bounded-families-wiring (#122): same B
 
 Assignment: **Close-or-Defer** · proposed rank `r-90940` · census ordinal 269.
 
-Missing-prerequisite follow-up is obsolete: PruneHostFloorLeased, PruneHostTreesLeased and PruneStaleAgentSubdirsGuarded exist (8e495fb55); coordinator caller is present (859ca43a9).
+Missing-prerequisite follow-up is obsolete: PruneHostFloorLeased, PruneHostTreesLeased and PruneStaleAgentSubdirsGuarded exist (8e495fb55); coordinator caller is present (859ca43a9). The retired design and companion plan paths quoted in the historical excerpt below have graduated into [Bounded store garbage collection](../reference/bounded-pack-and-snapshot-gc/README.md) ([host snapshots and active agent staging](../reference/bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md#host-snapshot-leases-host-floorprograms-and-host-trees)).
 
 ````text
 Captured request:
@@ -4997,12 +4997,14 @@ Sources: [Dependency update lifecycle, startup budgets, and caching (`DU-D1`–`
 
 Close/reconcile landed BGC wiring and stale prerequisite records (#32/#122/#268/#269). v0.24.0 retains only newer capture/cache/pack-tree policy and unified acceptance deltas (#30/#31/#33/#274).
 
+**Historical excerpt note (graduated 2026-12-22):** All `BGC-D1`–`BGC-D7` work is built (`854db3af9`, `cb5a57df5`, `8e495fb55`, `859ca43a9`, `37738f6d5`) — the fenced snapshot below preserves the earlier roadmap wording (including its superseded "execute remaining `BGC-D2`–`BGC-D7` tasks" instruction and retired `../design/bounded-pack-and-snapshot-gc*.md` paths). For the current evergreen reference, see [Bounded store garbage collection (`BGC-D1`–`BGC-D7`)](../reference/bounded-pack-and-snapshot-gc/README.md#why-its-this-way).
+
 ````text
 11. [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state (`BGC-D1`–`BGC-D7`)](../design/bounded-pack-and-snapshot-gc.md#6-decision-ledger) —
     `BGC-D1` (`854db3af9`) landed; execute remaining `BGC-D2`–`BGC-D7` tasks in [the companion plan](../design/bounded-pack-and-snapshot-gc-plan.md) for `host-floor/programs`, `host-trees`, intra-`<cname>` stale staging sweeps, `skill-imports/` compaction/orphan cleanup, and unified `yolo prune` wiring, coordinated with [good-citizen storage management](../design/good-citizen-storage-management.md) and [avoiding redundant pack trees](BACKLOG.md#pack-copy-volume).
 ````
 
-Sources: [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state (`BGC-D1`–`BGC-D7`)](../design/bounded-pack-and-snapshot-gc.md#6-decision-ledger); [the companion plan](../design/bounded-pack-and-snapshot-gc-plan.md); [good-citizen storage management](../design/good-citizen-storage-management.md); [avoiding redundant pack trees](BACKLOG.md#pack-copy-volume).
+Sources: [Bounded store garbage collection (`BGC-D1`–`BGC-D7`)](../reference/bounded-pack-and-snapshot-gc/README.md#why-its-this-way); [good-citizen storage management](../design/good-citizen-storage-management.md); [avoiding redundant pack trees](BACKLOG.md#pack-copy-volume).
 
 ### R012
 
@@ -5656,11 +5658,13 @@ Later: settled EF1-5 plan shaping (#109) and still-open CF1-3 owner packet (#193
 
 v0.24.0: remaining FICLONE production staging/call-site proof #171. Preserve regular-copy fallback and containment.
 
+**Historical excerpt note (graduated 2026-12-22):** The retired `../design/bounded-pack-and-snapshot-gc.md` path in the fenced historical roadmap snapshot below now lives at [Bounded store garbage collection](../reference/bounded-pack-and-snapshot-gc/README.md).
+
 ````text
 32. **Linux `FICLONE` / `--reflink=auto` staging for pack trees, `host-floor`, and setups**: use `ioctl(FICLONE)` or `--reflink=auto` with regular-copy fallback when staging `packs/trees`, `host-floor/programs`, `.yolo/setups/*/home`, and per-jail `agents/<jail>/pack-trees/` on reflink-capable filesystems (XFS `reflink=1` and btrfs), complementing [bounded store GC](../design/bounded-pack-and-snapshot-gc.md) and macOS APFS `clonefile(2)` in [disk-footprint.md](../reference/disk-footprint.md#MSO-D3).
 ````
 
-Sources: [bounded store GC](../design/bounded-pack-and-snapshot-gc.md); [disk-footprint.md](../reference/disk-footprint.md#MSO-D3).
+Sources: [bounded store GC](../reference/bounded-pack-and-snapshot-gc/README.md); [disk-footprint.md](../reference/disk-footprint.md#MSO-D3).
 
 ### R071
 

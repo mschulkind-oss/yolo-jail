@@ -47,8 +47,9 @@ machine after every reclaimer shipped, and the mise store after its first 30-day
 yolo writes bytes in many stores: the runtime's image store, `/nix/store`, the shared download
 cache, the shared mise tool store, vendor version directories, captures and staging trees. Every
 one of them has a reclaimer, an explicit statement that nothing reclaims it, or an owner that is
-not yolo. Reclaimers run from the **housekeeping slot** of every launch, never from a timer, and
-`yolo prune` is the recovery tool that runs the same functions by hand. `yolo stores` lists every
+not yolo. Reclaimers run from the **housekeeping slot** of launches and from the host-only hourly
+`yolo internal store-gc` coordinator ([`bounded-pack-and-snapshot-gc/coordinator-and-triggers.md`](bounded-pack-and-snapshot-gc/coordinator-and-triggers.md)),
+and `yolo prune` is the recovery tool that runs the same functions by hand. `yolo stores` lists every
 store, its size and who, if anyone, reclaims it.
 
 This reference was graduated from two design docs, `minimal-disk-footprint.md` (the image
@@ -71,7 +72,10 @@ slot and the inventory), and from the lifecycle-sweep half of the plan `storage-
 | The macos-user staged `home-overlay/` and `ctx/` reclaimers, and APFS `clonefile(2)` home-overlay staging | `internal/macosuser` (`stagedreap.go`, `copytree.go`, `copytree_darwin.go`, `copytree_other.go`), wired by `internal/prune` (`prunecmd.go`) and `internal/cli/stores` (`inventory.go`) |
 | The sealed build cache age purge and housekeeping reap | `internal/prune` (`PurgeSealedBuildCache`, `prunecmd.go`), `internal/cli/run` (`reapSealedBuildCache`), `internal/cli/stores` (`stateReclaimers`) |
 
-**Reads with:** [`image-retention.md`](image-retention.md) (what the image and GC-root reapers
+**Reads with:** [`bounded-pack-and-snapshot-gc/README.md`](bounded-pack-and-snapshot-gc/README.md)
+(bounded keep-N and age GC for pack trees, leased host snapshots, active agent staging, skill imports,
+flake bundles, host archives, and the unified `store-gc` coordinator),
+[`image-retention.md`](image-retention.md) (what the image and GC-root reapers
 may delete, and on what evidence), [`image-staging-vs-baking.md`](image-staging-vs-baking.md)
 (how an image is built and delivered), [`storage-and-config.md`](storage-and-config.md) (where
 these stores live), [`sealed-build-cache.md`](sealed-build-cache.md) (the dedicated persistent
@@ -277,14 +281,17 @@ process, same lifetime, same environment.
 
 **What runs there, each class on its own daily stamp:** the superseded-image reap, the
 [build-state links](#build-state-links) (before the store outputs, whose candidates those links
-keep rooted), other builds' embedded pack trees, yolo's own store outputs, the shared cache's
-measure and (with consent) purge, the mise store's measure and (with consent) removal,
-agent-staging orphans with retired loophole state, the launching workspace's agent logs (every
-launch, no stamp), [orphaned per-jail
+keep rooted), other builds' embedded pack trees, pack commit trees (`packs/trees`), leased host
+snapshots (`host-floor/programs` and `host-trees`), workspace skill imports (`skill-imports`),
+yolo's own store outputs, the shared cache's measure and (with consent) purge plus size cap,
+stamped host archive buckets (`archive/`, sparing `archive/config/`), the sealed build cache
+(`build-cache`), the mise store's measure and (with consent) removal, agent-staging orphans plus
+intra-`<cname>` stale subdirectories and retired loophole state, the launching workspace's agent
+logs (every launch, no stamp), [orphaned per-jail
 state](#orphaned-per-jail-state), image tars, superseded flake-bundle generations, unused
 [development bundles](#development-bundles), superseded install captures (`captures/`), and the start of the detached scratch-volume remover
-([`durable-scratch-space.md`](jail-home.md)). `runHousekeeping` is the
-list.
+([`durable-scratch-space.md`](jail-home.md)). `runHousekeeping` and `runStorePass` hold the
+full list ([`bounded-pack-and-snapshot-gc/coordinator-and-triggers.md`](bounded-pack-and-snapshot-gc/coordinator-and-triggers.md)).
 
 Three properties anything added must respect:
 
@@ -297,11 +304,14 @@ Three properties anything added must respect:
 - **Nothing that needs a terminal runs there.** The [offer](#the-offer) happens before the
   container attaches.
 
-**On `macos-user`** the launch runs a slot of its own for four classes only, the retired
-loophole-state generations, the shared cache's offered purge, other builds' embedded pack trees
-and [orphaned per-jail state](#orphaned-per-jail-state), started on its own goroutine before the
-backend's dispatch ([BF-D3](#BF-D3), [BF-D4](#BF-D4)). **`yolo host`** runs none: it execs into its
-program, and none of the slot's stores grows at that notch.
+**On `macos-user`** the launch runs a slot of its own (`runMacosUserHousekeeping`) on a goroutine
+before backend dispatch ([BF-D3](#BF-D3), [BF-D4](#BF-D4)) covering the shared cache's offered
+purge, retired loophole-state generations, macos-user Copilot packages, embedded pack trees, pack
+commit trees, leased `host-floor` and `host-trees` snapshots, stamped archive buckets, sealed build
+cache, workspace pastes, and [orphaned per-jail state](#orphaned-per-jail-state) (omitting
+container-only generations, skill imports, and captures). **`yolo host`** execs into its program
+and runs no container launch slot; host-only workflows and idle machines are covered by the hourly
+`yolo internal store-gc` pass ([`bounded-pack-and-snapshot-gc/coordinator-and-triggers.md`](bounded-pack-and-snapshot-gc/coordinator-and-triggers.md#trigger-matrix)).
 
 ## Two tiers, one mapping
 
@@ -352,9 +362,10 @@ Reclaim now? [y]es / [n]ot now (ask again in 7 days) / ne[v]er (yolo prune stays
 
 <a id="triggers-and-defaults"></a>
 
-- **Automatic tier:** every launch, in the slot, at most once a day per class. A host launch
-  acts on host stores; a nested launch acts on its own podman store and state dir, never on
-  `/nix/store`.
+- **Automatic tier:** every launch in the housekeeping slot and hourly via `yolo internal store-gc`
+  (`run.RunStoreGCPass`, [`bounded-pack-and-snapshot-gc/coordinator-and-triggers.md`](bounded-pack-and-snapshot-gc/coordinator-and-triggers.md)),
+  each class debounced at most once a day. A host launch acts on host stores; a nested launch acts
+  on its own podman store and state dir, never on `/nix/store`.
 - **Offered tier:** before the container attaches, as above.
 - **Measure late, offer early.** The size a prompt shows is the previous slot's dated
   measurement, or a probe cheap enough to run in front of a launch. A cache walk never runs
@@ -726,13 +737,16 @@ show.
 
 <a id="lifecycle-sweeps"></a>
 
-The sweeps of derived junk, from `yolo prune` and, for staging and per-jail state, the slot:
+The sweeps of derived junk, from `yolo prune`, the slot, and the `store-gc` coordinator:
 
 - **Dangling out-links** in `build/` (`run-result-*`) whose target is gone. No liveness needed: a
   dangling link protects nothing.
 - **Orphaned agent staging** (`agents/<name>`) for names with no tracking file, no live container
   and no live host-services session, past an age floor. A staging sweep declines when the session
   listing cannot run.
+- **Intra-root stale agent staging** (`agents/<name>/{pack-trees,home,.discard}` inside active
+  container roots), reclaiming crashed-launch leftovers once live containers, sessions, and live
+  mount sources are all known ([`bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md`](bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md#intra-root-stale-agent-staging-agentscname)).
 - **Orphaned per-jail state**, described [below](#orphaned-per-jail-state).
 - **Regenerable agent logs**, age-purged per workspace overlay after 30 days: the allowlisted log
   directories `copilot/logs`, `gemini/tmp`, `pi/agent/logs` and `codex/log`, and the shared
@@ -821,10 +835,11 @@ The [build-state links](#build-state-links) are swept by the slot and by `yolo p
 directory per source snapshot under the state dir, `dev-bundles/<identity>-<uuid>/`: the
 launcher at `bin/yolo` and the bundle a launch mounts under `share/yolo-jail/`. A developer's
 machine gains one per edit-and-run: 113 of them, 16 GB, in the maintainer's jail on 2026-10-24.
-`prune.PruneDevBundles` is the one rule, and three callers run it: `yolo prune` (reported in the
-dry run, reclaimed by `--apply`), the [housekeeping slot](#the-housekeeping-slot), and
-`yolo internal dev-bundle-reap`, which `matched-bundle.py` runs with each launcher it has just
-published.
+`prune.PruneDevBundles` is the one rule, and four callers run it: `yolo prune` (reported in the
+dry run, reclaimed by `--apply`), the [housekeeping slot](#the-housekeeping-slot),
+`yolo internal dev-bundle-reap` (which `matched-bundle.py` runs with each launcher it has just
+published), and the unified `yolo internal store-gc` coordinator (`RunStoreGCPass`,
+[`BGC-D6`](bounded-pack-and-snapshot-gc/README.md#BGC-D6)).
 
 **A bundle is kept** when any of these holds:
 
@@ -945,8 +960,10 @@ number; each is now one of the mechanisms above.
 
 <a id="what-this-does-not-license"></a>
 
-- **A daemon, timer or cron entry for reclaim** ([A6](#why-its-this-way)). The slot gives the same
-  benefit without a lifecycle yolo does not have.
+- **A second background daemon, timer, or cron entry for reclaim** ([A6](#why-its-this-way),
+  amended by [`GC-D2`](../design/automatic-store-gc.md#GC-D2) and
+  [`BGC-D7`](bounded-pack-and-snapshot-gc/README.md#BGC-D7)). Automatic maintenance runs only from
+  the launch housekeeping slot and the single scheduled `yolo internal store-gc` coordinator.
 - **A byte-budget config key** ([OQ-DF4](#why-its-this-way)). A ceiling evicts what the next
   launch rebuilds; residue with a name gets a reclaimer instead. *(Amended for shared `cache/`
   by owner ruling [`OQ-GSM2`](../design/good-citizen-storage-management.md#OQ-GSM2), 2026-12-18,
@@ -1080,7 +1097,7 @@ record](#the-mise-use-record).
 | OQ-BF9 | **`yolo stores` records one dated sample per store per run, bounded, default on, `--no-record` to opt out.** | A read-only command could never report a rate. |
 | OQ-BF10 | **Host-cache aliasing is for content-addressed stores only, and the reason is injection, not size.** Built for pants' `lmdb_store`, which still aliases on any podman. **Superseded by [OQ-BF11](#OQ-BF11), built 2026-10-22**: the content-addressed store keeps its gates and package caches join it. | A path-keyed store is a write channel from jail to host. |
 | <a id="OQ-BF11"></a>[OQ-BF11](#OQ-BF11) | **Package caches are aliased too: a fixed list in code, caches never configs or credentials, only where jail-written files are owned by the user, only on a matching OS and architecture, each alias announced.** Ruled and built 2026-10-22; "owned by the user" is rootless podman, and macos-user waits for its run-as-you mode. | Poisoning a path-keyed cache takes intent; [the misguided-agent principle](misguided-agent-principle.md) puts that out of scope, and Safehouse shares the same caches read-write. A config file holds tokens a helpful agent would use, so it never crosses. |
-| A6 | **No background or periodic reclaim: no daemon, timer or cron.** Reaffirmed as [OQ-YW1](central-yolo-watcher.md#OQ-YW1). **Superseded for user-level store maintenance by [GC-D2](../design/automatic-store-gc.md#GC-D2)** (`yolo internal store-gc` scheduled hourly via user-level `launchd`/`systemd --user` with user-scope `store_maintenance = false` opt-out, producer event coalescing, and the quiet launch slot; no `sudo`, lingering, `crontab`, or booted stopped guest). | It adds a lifecycle yolo does not have and maximizes P7 exposure; the launch fires at least as often as the artifacts are made. |
+| A6 | **No background or periodic reclaim: no daemon, timer or cron.** Reaffirmed as [OQ-YW1](central-yolo-watcher.md#OQ-YW1). **Superseded for user-level store maintenance by [GC-D2](../design/automatic-store-gc.md#GC-D2) and [BGC-D7](bounded-pack-and-snapshot-gc/README.md#BGC-D7)** (`yolo internal store-gc` scheduled hourly via user-level `launchd`/`systemd --user` with user-scope `store_maintenance = false` opt-out, producer event coalescing, and the quiet launch slot; no `sudo`, lingering, `crontab`, or booted stopped guest, and no second daemon or timer). | It adds a lifecycle yolo does not have and maximizes P7 exposure; the launch fires at least as often as the artifacts are made. |
 | <a id="BF-D1"></a>BF-D1 | **The vendor version prune runs once per launcher invocation, after the install-or-update branch, under a frozen update policy too; it yields silently to a writer holding the install lock, pays no subprocess in the steady state, and never fails the command.** | A prune moves no version, so a frozen launcher still needs it; a delete that cannot be made must not stop the program under `set -e`. |
 | <a id="BF-D2"></a>BF-D2 | **On `macos-user`, `yolo prune` asks no container runtime and `yolo stores` lists the backend's own storage.** Its running jails are its host-services sessions, read from the locks each session holds; container-only prune sections print one not-applicable line and exit 0; every staging sweep keeps live sessions' staging and declines when sessions cannot be listed; no `sudo`; only this user's sessions are read. | The backend runs no container, so both commands used to fail asking a runtime named `macos-user`. |
 | <a id="BF-D3"></a>BF-D3 | **A `macos-user` launch runs a slot of its own for retired loophole state and the shared cache's offer**, after the config approval and before the launch lock, on its own goroutine, never after the backend returns. | Those two classes grow on a Mac whatever the backend; the others need a container runtime's liveness. |

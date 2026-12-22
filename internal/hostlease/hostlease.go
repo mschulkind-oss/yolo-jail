@@ -1,5 +1,6 @@
 // Package hostlease is the per-version liveness lease of the host snapshot stores
-// (docs/design/bounded-pack-and-snapshot-gc.md BGC-D2): a `.lease` file inside each version
+// (docs/reference/bounded-pack-and-snapshot-gc/host-snapshots-and-staging.md#host-snapshot-leases-host-floorprograms-and-host-trees;
+// decision docs/reference/bounded-pack-and-snapshot-gc/README.md#BGC-D2): a `.lease` file inside each version
 // directory of host-floor/programs/<bin>/ and host-trees/<slug>/, on which `yolo host -- <cmd>`
 // holds a shared flock for the program's life.
 //

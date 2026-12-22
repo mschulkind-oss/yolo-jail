@@ -259,8 +259,7 @@ These are source routes, not additional counted release records. Every document 
 26. [Cross-workspace fork-build deduplication, host CPU contention hints, and guardrails git fast path](../design/fork-build-dedup-and-git-churn.md) · [R010 scope](milestone-reset-audit-2026-12-19.md#r010).
 27. [Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency](../design/container-boot-and-teardown-perf.md) · [R010 scope](milestone-reset-audit-2026-12-19.md#r010).
 28. [The cold build-jail image work](BACKLOG.md#build-jail-image-delivery) · [R010 scope](milestone-reset-audit-2026-12-19.md#r010).
-29. [Bounded keep-N and age-based GC for pack trees, host snapshots, and global store state](../design/bounded-pack-and-snapshot-gc.md) · [R011 scope](milestone-reset-audit-2026-12-19.md#r011).
-30. [Implementation plan: bounded keep-N and age-based GC for pack trees, host snapshots, and global store state](../design/bounded-pack-and-snapshot-gc-plan.md) · [R011 scope](milestone-reset-audit-2026-12-19.md#r011).
+29. [Bounded store garbage collection](../reference/bounded-pack-and-snapshot-gc/README.md) · [R011 scope](milestone-reset-audit-2026-12-19.md#r011).
 31. [Good-citizen storage tiering, cache bounds, shadow visibility, and `.yolo/durable` cleanup](../design/good-citizen-storage-management.md) · [R011 scope](milestone-reset-audit-2026-12-19.md#r011).
 32. [avoiding redundant pack trees](BACKLOG.md#pack-copy-volume) · [R011 scope](milestone-reset-audit-2026-12-19.md#r011).
 33. [Good-citizen storage management : implementation plan seed](../design/good-citizen-storage-management-plan.md) · [R012 scope](milestone-reset-audit-2026-12-19.md#r012).

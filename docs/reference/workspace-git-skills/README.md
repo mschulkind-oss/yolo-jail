@@ -99,7 +99,9 @@ and `yolo skills list` for the on-demand configuration/state/delivery view.
   activation crosses this key. Bundled scripts arrive only as files.
 - No new broker operation, grant, remote scope entry, credential or host write RPC.
 - No workspace-selected packs, user-scope imports, audiences, renaming or exclusion filters.
-- No host workspace-skill delivery and no cleanup/GC policy for stored objects.
+- No host workspace-skill delivery. Stored `objects.git` compaction and fail-closed
+  orphan-partition cleanup are governed separately by
+  [`bounded-pack-and-snapshot-gc/pack-and-skill-stores.md`](../bounded-pack-and-snapshot-gc/pack-and-skill-stores.md#workspace-skill-imports-skill-imports).
 - Old builds that do not know the key refuse it as unknown, rather than silently importing.
 
 ## Where the code lives

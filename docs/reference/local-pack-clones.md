@@ -51,7 +51,9 @@ files as they are on disk now: committed, edited, and untracked-but-not-ignored,
 
 **Reads with:** [`patched-forks.md`](patched-forks.md) (the local-checkout and local-clone-map
 rules this reuses, and the throttle it retires), [`pack-system.md`](pack-system.md) (the git pack
-store, ref rule, and lockfile), [`happy-path-principle.md`](happy-path-principle.md) (every stop
+store, ref rule, and lockfile), [`bounded-pack-and-snapshot-gc/pack-and-skill-stores.md`](bounded-pack-and-snapshot-gc/pack-and-skill-stores.md#pack-commit-trees-packstrees)
+(bounded keep-N and age GC of regenerable `packs/trees/` checkouts; `packs/mirrors/` and user
+clones are untouched), [`happy-path-principle.md`](happy-path-principle.md) (every stop
 names the next step), [`report-tiers.md`](report-tiers.md) (why `local` provenance lines are
 always printed).
 
