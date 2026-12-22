@@ -123,8 +123,8 @@ specific installer or shared read-write cache.
   - **c1:** The combined focused suite and strict documentation check pass; no unrelated whole-module suite is used to substitute for the named targeted checks.
   - **c2:** The m3 nested-jail witness passed for the available-path and absent-host-path cases, proving the production bind, read-only, and conditional-env behavior without starting an interactive Claude session.
   - **c3:** The combined evidence covers schema/skew, backend parity, exact `when_mount` gating, disclosure truth, the three read-only seed mounts, the no-`data/`/no-`store/` boundary, and the zero-effect fallback without relying on helper-only tests.
-  - **c4:** Once c1–c3 pass, advance the MOD-D2 decision-ledger Built cell and `next:`/status prose to record the implementation and automated evidence. Do not wait for Task m5's human live result before recording MOD-D2 as built; keep Task m5 visibly named as post-build follow-up.
-- **Fence:** Record the build from automated verification, not from `claude plugin list`, `details`, or `marketplace list`. Those commands do not exercise the seed and are not substitutes for either the nested witness or the separate live check.
+  - **c4:** Once c1–c3 pass, advance the MOD-D2 decision-ledger Built cell and `next:`/status prose to record the implementation and automated evidence. Do not wait for Task m5's human live result before recording MOD-D2 as built; keep Task m5 visibly named as post-build follow-up with its own evidence and rollback status.
+- **Fence:** The human follow-up must never be expressed as a condition of the m4 Built update. Record the build from automated verification, not from `claude plugin list`, `details`, or `marketplace list`; those commands do not exercise the seed and are not substitutes for either the nested witness or the separate live check.
 
 ### Task m5: Record the post-build human live loader follow-up
 
