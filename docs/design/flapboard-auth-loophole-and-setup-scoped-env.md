@@ -17,15 +17,15 @@ vantage:
 
 **Decision attribution:** The repair supervisor selected Option A for [`OQ-SSE1`](#OQ-SSE1) and [`OQ-SSE2`](#OQ-SSE2) (and the ordered `env.layers` representation in [§3.3](#33-ordered-serialized-env-layers)) under the owner's direct implementation request. These are delegated implementation decisions reversible by the owner, not historical explicit owner rulings.
 
-> **In short.** Core's shipped declarative `[http_proxy]` loophole (and the in-flight pack-free `[http_proxy]` design) already keeps Flapboard's bearer token strictly on the host without adding Flapboard to core; the companion implementation adds setup-scoped `[env]` blocks in config so container-only transport variables (`host.containers.internal`, `/ctx/...`) never leak into `host-self` or non-container setups.
+> **In short.** Core's shipped declarative `[http_proxy]` loophole and implemented pack-free `[http_proxy.<name>]` path already keep Flapboard's bearer token strictly on the host without adding Flapboard to core; landed setup-scoped `[env]` blocks keep container-only transport variables (`host.containers.internal`, `/ctx/...`) out of `host-self` and non-container setups.
 
 **Why it matters.** Unscoped `[env]` entries in user or workspace config apply to every setup, so pointing a container jail at `http://host.containers.internal:8080` or `/ctx/flapboard-token` breaks `yolo host` (`host-self`) and `seatbelt-self` launches that share the same config.
 
-**The shape.** Keep Part 1 deliberately out of yolo-jail core by reusing declarative `[http_proxy]` ([`SSE-D1`](#SSE-D1)), add setup-aware `[env]` hydration backed by `internal/setup` ([`SSE-D2`](#SSE-D2), [`SSE-D3`](#SSE-D3)), preserve [`SE-D16`](../reference/providers.md#SE-D16) nested-jail secret isolation ([`SSE-D4`](#SSE-D4)), using the scoped tables ([`OQ-SSE1`](#OQ-SSE1)) and unchanged pack gate ([`OQ-SSE2`](#OQ-SSE2)) settled below.
+**The shape.** Part 1 stays deliberately outside yolo-jail core by reusing declarative `[http_proxy]` ([`SSE-D1`](#SSE-D1)); setup-aware `[env]` hydration is backed by `internal/setup` ([`SSE-D2`](#SSE-D2), [`SSE-D3`](#SSE-D3)), preserves [`SE-D16`](../reference/providers.md#SE-D16) nested-jail secret isolation ([`SSE-D4`](#SSE-D4)), and uses the settled scoped tables ([`OQ-SSE1`](#OQ-SSE1)) with the unchanged pack gate ([`OQ-SSE2`](#OQ-SSE2)).
 
 **Cost.** Adds setup-scoped tables to `[env]` schema validation, hydration, nested-config projection, private-env redaction, and `yolo config why` / `yolo check` diagnostics.
 
-**Start at [§3](#3-proposed-shape-for-setup-scoped-env)** for the resolution rules and TOML shape. Delegated implementation choices and designer decisions are recorded in the [Decision Ledger](#5-decision-ledger).
+**Start at [§3](#3-settled-contract-for-setup-scoped-env)** for the resolution rules and TOML shape. Delegated implementation choices and designer decisions are recorded in the [Decision Ledger](#5-decision-ledger).
 
 **Needs your ruling:** None — setup-scoped env and generic transport choices are settled in the [Decision Ledger](#5-decision-ledger), and upstream project/role representation rulings ([`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3)) are settled in the [companion handoff](flapboard-transparent-proxy-handoff.md) on workspace-scoped paired `<project>:<role>` valued grants naming Flapboard project slugs (keeping Git grants independent). The earlier jail-attribution proposal is not the approved authorization design.
 
@@ -79,7 +79,7 @@ The original behavior had two channels:
 - **Config env was unscoped.** Config hydration now routes host, launch, and check consumers through `config.ResolveEnvForSetup`, retains ordered `env.layers` in `mergeEnvironmentLayers`, and validates inactive scopes in `validateReadableEnvironment` without reading their files. Use `[env.container]` for container-only hostnames or mounted paths; ordinary `[env]` remains unconditional.
 - **Pack `[[env]]` only distinguishes host vs non-host.** [`envFold`](../../internal/packload/packload.go) in `internal/packload/packload.go` honors `jail_only = true` by skipping those entries when `atHost` is `true` (unconfined `yolo host` launches). However, `jail_only = true` still fires on `seatbelt-self` and `seatbelt-yolo-account` (`setup.KindGuest`), where container-only hostnames (`host.containers.internal`) and container bind mounts (`/ctx/...`) do not exist.
 
-## 3. Proposed shape for setup-scoped `[env]`
+## 3. Settled contract for setup-scoped `[env]`
 
 ### 3.1 Setup-aware resolution and merge order (`SSE-D2`, `SSE-D3`)
 
