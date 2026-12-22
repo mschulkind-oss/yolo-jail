@@ -3,7 +3,7 @@ title: "Flapboard auth-injecting loophole and setup-scoped environment variables
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Build paired <project>:<role> valued-grant validation (flapboard-transparent-proxy-handoff-plan.md), run fetched-pack acceptance (BACKLOG.md#fetched-pack-acceptance), and capture real rootless Linux and macOS witnesses"
+next: "Start fbp1 in flapboard-transparent-proxy-handoff-plan.md; after landing, complete fbp2 then fbp3 without another design approval; run fbp4 afterward to record landed status, then run fetched-pack acceptance (BACKLOG.md#fetched-pack-acceptance) and capture real rootless Linux and macOS witnesses"
 tags: [design, loopholes, http-proxy, env, setups, config]
 summary: "Record the settled service-agnostic HTTP-proxy boundary for Flapboard and the landed setup-scoped [env] contract that keeps container-only transport variables out of host-self."
 vantage:

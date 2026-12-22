@@ -3,7 +3,7 @@ title: "Flapboard auth proxy and setup-scoped env — implementation plan"
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Build the settled paired <project>:<role> valued-grant contract through flapboard-transparent-proxy-handoff-plan.md, then run fetched-pack acceptance and real rootless/macOS witnesses"
+next: "Start fbp1 in flapboard-transparent-proxy-handoff-plan.md; after landing, complete fbp2 then fbp3 without another design approval; run fbp4 afterward to record landed status, then run fetched-pack acceptance and real rootless/macOS witnesses"
 tags: [plan, env, setups, config, loopholes]
 summary: "Accepted implementation plan (past seed stage) for setup-scoped env and generic token-injecting proxy adoption: file map, reuse points, verification gates, landed slices, and remaining bounded tasks."
 ---
