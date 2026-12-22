@@ -2,9 +2,9 @@
 title: "Plan: The host floor checks for updates once per host start, not once an hour"
 date: 2026-12-08
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Build Task hf3 (process-tree start token, CLI check-phase wiring, and HF-D12 CheckPhase/PrepareNPM fix)"
+next: "None. Tasks hf1–hf4 are built: hf1 3db2bc261, hf2 3de7b39e6, hf3 a50a62557 (+ d1c50edfe), hf4 7e64b6f85."
 depends-on:
   - host-floor-update-cadence.md
 tags: [plan, host-floor, updates, program-delivery, host, evergreen]
@@ -15,7 +15,7 @@ summary: "Tree-grounded implementation plan for host-floor-update-cadence.md aft
 
 **Status:** 2026-12-21. Originally written against `355a81b9b` / `1fe82cf53` (where the owner's 2026-12-07 rulings on
 [`OQ-HF1`](host-floor-update-cadence.md#OQ-HF1) Option B and
-[`OQ-HF2`](host-floor-update-cadence.md#OQ-HF2) Option B are recorded); amended against `3de7b39e6` (`hf1` landed in `3db2bc261`, `hf2` landed in `3de7b39e6`; `hf3` and `hf4` not yet built) to settle [HF-D12](host-floor-update-cadence.md#decision-ledger) (`CheckPhase` + `PrepareNPM`) and [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1) (lazy launch scope).
+[`OQ-HF2`](host-floor-update-cadence.md#OQ-HF2) Option B are recorded); amended against `3de7b39e6` (`hf1` landed in `3db2bc261`, `hf2` landed in `3de7b39e6`; `hf3` (`a50a62557`) and `hf4` (`7e64b6f85`) are now built) to settle [HF-D12](host-floor-update-cadence.md#decision-ledger) (`CheckPhase` + `PrepareNPM`) and [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1) (lazy launch scope).
 
 **Design:** [`host-floor-update-cadence.md`](host-floor-update-cadence.md) (ruled
 [`OQ-HF1`](host-floor-update-cadence.md#OQ-HF1) Option B,
