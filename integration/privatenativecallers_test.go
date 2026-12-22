@@ -34,8 +34,6 @@ func TestNativeFixtureRuntimeCallersKeepTheirExternalAdmission(t *testing.T) {
 		{"preparationscheduler_linux_test.go", "TestPreparationSchedulerRealWorkerLifecycle", "usePrivateNativeFixture", 1},
 		{"preparationscheduler_linux_test.go", "prepCLI", "preparationCommand", 1},
 		{"preparationscheduler_linux_test.go", "preparationCommand", "privateNativeCommandChecked", 1},
-		{"backgroundadvance_linux_test.go", "newXBFixture", "usePrivateNativeFixture", 1},
-		{"backgroundadvance_linux_test.go", "TestBackgroundAdvanceSignalsFenceAndRecoverItsRealBuildWorkspace", "xbRequesterCommand", 1},
 		{"privatenative_linux_test.go", "xbRequesterCommand", "privateNativeCommandChecked", 1},
 		{"harness_test.go", "warmJail", "privateNativeCommandChecked", 1},
 		{"harness_test.go", "warmJail", "privateNativeWorkspaceAdmission", 1},

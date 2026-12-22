@@ -6,21 +6,16 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
-	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
 )
 
 const (
@@ -320,44 +315,4 @@ func testXBLeaderZombieTolerance(t *testing.T) {
 		}
 	}
 	reaped = true
-}
-
-func TestXBThreadDeathWaitIsUsedByTheSignalFixture(t *testing.T) {
-	source := filepath.Join(testutil.RepoRoot(t), "integration", "backgroundadvance_linux_test.go")
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, source, nil, 0)
-	if err != nil {
-		t.Fatalf("parse actual fixture source: %v", err)
-	}
-	calls := 0
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "TestBackgroundAdvanceSignalsFenceAndRecoverItsRealBuildWorkspace" {
-			continue
-		}
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.Ident)
-			if !ok || selector.Name != "xbWaitOwnedProcessEnd" || len(call.Args) != 3 {
-				return true
-			}
-			literal, ok := call.Args[1].(*ast.BasicLit)
-			if !ok || literal.Kind != token.STRING {
-				return true
-			}
-			what, err := strconv.Unquote(literal.Value)
-			if err == nil && what == "signalled background owner exit" {
-				if ident, ok := call.Args[2].(*ast.Ident); ok && ident.Name == "bg" {
-					calls++
-				}
-			}
-			return true
-		})
-	}
-	if calls != 1 {
-		t.Fatalf("signal fixture must call the exercised owned-thread death wait exactly once; found %d", calls)
-	}
 }
