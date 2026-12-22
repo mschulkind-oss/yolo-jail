@@ -160,7 +160,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 > buildability, but do not cut a release after `t1`: Step 5 ships only when the host-view cutover
 > and interception removal land together.
 
-### Task t1: Remove the temporary credential-view switch and jail bridge, make jail credential views unconditional, and complete the host cutover by making the managed view the default for `yolo host -- claude` (t1 does not remove interception; Tasks `t2` and `t3` do that) ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
+### Task t1: Remove the temporary credential-view switch and jail bridge, make jail credential views unconditional, and complete the host cutover by defaulting `yolo host -- claude` to the managed view (t1 does not remove interception; Tasks `t2` and `t3` do that) ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
 
 - **After:** none
 - **Seat:** build
