@@ -26,7 +26,7 @@ These locations surfaced during design and should be re-checked by the planner o
 
 1. **User-scope storage tiering ([`GSM-D1`](good-citizen-storage-management.md#GSM-D1)–[`GSM-D3`](good-citizen-storage-management.md#GSM-D3), blocked on [OQ-GSM1](good-citizen-storage-management.md#OQ-GSM1)):**
    - `internal/paths/paths.go` (`GlobalStorage`, `GlobalStorageUnder`, `GlobalCache`, `WorkspaceStateDir`), `internal/paths/setupstate.go`, `internal/paths/unifiedhome.go`.
-   - `internal/config/relocations.go`, `internal/config/validate.go`, `internal/config/config.go` — mirror user-scope-only loading and parent-existence validation used by `cache_relocations`.
+   - `internal/config/relocations.go`, `internal/config/validate.go`, `internal/config/config.go` — mirror user-scope-only loading and parent-existence validation used by `cache_relocations`. Note: [`shared-data-artifacts-plan.md`](shared-data-artifacts-plan.md) (`t2`) introduces the user-scope `[storage]` table first with `artifacts_fast_root` and `artifacts_cold_root`; extend that `[storage]` table with `cache_root`, `state_root`, and `workspace_rebuildable_root`.
    - `internal/cli/run/assemble_parts.go`, `internal/cli/run/mounts.go`, `internal/storage/ensure.go`, and `internal/macosuser/` — ensure container and non-VM mount/link builders consume resolved tier roots.
    - Check `internal/render/configkeys.go`, `internal/cli/config_ref.txt`, and `internal/cli/run/posturelock_test.go` for any new config keys.
 2. **Zero-side-effect `yolo paths` and fast workspace/shadow visibility ([`GSM-D4`](good-citizen-storage-management.md#GSM-D4), [`GSM-D5`](good-citizen-storage-management.md#GSM-D5)):**
