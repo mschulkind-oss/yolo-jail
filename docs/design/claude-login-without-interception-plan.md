@@ -4,11 +4,11 @@ date: 2026-12-08
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Owner runs Parts A to C, M5, and the day on a real rootless host in docs/plans/runbooks/claude-credential-view-measures.md (OQ-CL1 gate); once passed, execute Tasks t1 to t4 in order"
+next: "Owner runs Parts A to C, M5, the remaining host /logout measure, and the day on a real rootless host in docs/plans/runbooks/claude-credential-view-measures.md (OQ-CL1 gate); once passed, execute Tasks t1 to t4, including OQ-CI1's default `yolo host -- claude` cutover"
 depends-on:
   - claude-login-without-interception.md
 tags: [plan, credentials, oauth, claude, broker, interception, notches, network, macos-user]
-summary: "Tree-grounded hand-off for the remaining unbuilt work of claude-login-without-interception.md: step 5 (CL-D7 deletion of interception, the temporary switch, and CL-D22's jail bridge), gated on the owner completing step 1's Linux measures and rootless-host day. Steps 2 to 4, the bridge, the host-notch view (with ULS-D2 host_shared_credentials), and the Mac lab follow-ups are already built at d4170e8d1."
+summary: "Tree-grounded hand-off for the remaining unbuilt work of claude-login-without-interception.md: step 5 (CL-D7 deletion of interception, the temporary switch, and CL-D22's jail bridge, plus OQ-CI1's default `yolo host -- claude` cutover), gated on the owner completing step 1's Linux measures and rootless-host day. Steps 2 to 4, the bridge, the opt-in host-notch view, and the Mac lab follow-ups are already built at d4170e8d1."
 ---
 
 # Plan: Claude login without interception ([CL-D7](claude-login-without-interception.md#CL-D7))
@@ -40,9 +40,11 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 - **Built — host-notch view (`CL-D27`, amended by `HD-D23`, plus `ULS-D2`):** `hostClaudeView`
   (`internal/cli/hostclaudeview.go`) starts a per-launch broker (`--end-with-pid`) and writes a
   managed view in `<state dir>/host-agents/<pack>` when `YOLO_CLAUDE_CREDENTIAL_VIEW=1` or
-  `host_shared_credentials = true` (user-scope, default false). `CL-D28`'s `ensureHostViewBroker`
-  was already retired by `HD-D23`; only the unused `markHostViewsKept` / `HostViewsKeptBy` helper
-  remains in `internal/oauthbroker/views.go`.
+  `host_shared_credentials = true` (user-scope, default false). That opt-in is the measuring
+  path; [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger) makes this view the
+  default for `yolo host -- claude` in Step 5. `CL-D28`'s `ensureHostViewBroker` was already
+  retired by `HD-D23`; only the unused `markHostViewsKept` / `HostViewsKeptBy` helper remains in
+  `internal/oauthbroker/views.go`.
 - **Built and natively confirmed on macOS (2026-10-29):** the Mac lab follow-ups
   ([`mac-claude-lab-followups-plan.md`](mac-claude-lab-followups-plan.md)): `CLAUDE_CODE_TMPDIR`
   alignment, scoped Darwin `security` adapter (`internal/claudesecurity/`,
@@ -52,7 +54,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
   [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md)
   Parts A to C (M1–M10 on Linux), M5 enrollment, and the day on a real rootless Linux host have
   not run yet (`Results` table is empty). Because automated tests may never start Claude
-  interactively or make API calls ([`AGENTS.md`](../../AGENTS.md#testing)), Step 1 is an
+  interactively or make API calls ([`AGENTS.md`](../../AGENTS.md#testing--workflow)), Step 1 is an
   owner-executed gate under [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger).
   **Do not start Tasks `t1`–`t4` until the owner records passing Linux measures and the
   rootless-host day.**
@@ -88,13 +90,16 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
    does not hardcode an agent name in core (e.g., the pack's `claude-oauth-broker` capability /
    `mcp_auth` store or a generic brokered-view declaration, preserving `AGENTS.md`: *"Core does
    not know what an agent is"*).
-5. **`host_shared_credentials = true` (`ULS-D2`) resolves `CL-D27`'s host-deletion item.**
-   `internal/cli/hostclaudeview.go` already supports `config.HostSharedCredentialsEnabled()`
-   (user-scope, default false) alongside `YOLO_CLAUDE_CREDENTIAL_VIEW=1`. Removing
-   `YOLO_CLAUDE_CREDENTIAL_VIEW` therefore leaves `host_shared_credentials = true` as the opt-in
-   for `yolo host -- claude`, keeping [`OQ-NC7`](../plans/notch-convergence.md#7-decision-ledger)
-   intact (host Claude keeps `~/.claude` by default). Keep `claudeview.SecureStorageEnv`
-   (`CLAUDE_SECURESTORAGE_CONFIG_DIR`) for `hostClaudeView` even after deleting the jail bridge.
+5. **Step 5 completes `CL-D27`'s host cutover ([`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger)).**
+   `internal/cli/hostclaudeview.go` already supports
+   `config.HostSharedCredentialsEnabled()` (user-scope, default false) alongside
+   `YOLO_CLAUDE_CREDENTIAL_VIEW=1`. Removing `YOLO_CLAUDE_CREDENTIAL_VIEW` must not leave Claude
+   behind an opt-in: [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger) rules
+   that a `yolo host -- claude` started by yolo joins the machine login through the managed view by
+   default, while a host Claude yolo did not start keeps its own `~/.claude`. Preserve
+   `host_shared_credentials`'s opt-in behavior for other host credential views, and keep
+   `claudeview.SecureStorageEnv` (`CLAUDE_SECURESTORAGE_CONFIG_DIR`) for `hostClaudeView` even
+   after deleting the jail bridge.
 6. **`EnsureCAAndLeaf` currently creates `BrokerDir()`.** Both `internal/oauthbroker/refresh.go`
    and `internal/cli/run/claudelogincatchup.go` rely on `EnsureCAAndLeaf` having created
    `BrokerDir()` before `refresh.lock` is opened. When `EnsureCAAndLeaf` is deleted in Task `t2`,
@@ -122,10 +127,10 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 ## Traps and gates common to every task
 
 - **Call-site rule:** every new or updated test must fail if the production call site is deleted
-  ([`AGENTS.md`](../../AGENTS.md#testing)).
+  ([`AGENTS.md`](../../AGENTS.md#testing--workflow)).
 - **Tri-state liveness for retirement:** retiring the legacy `.claude-shared-credentials` dual
   write (`CL-D2`) must never treat "could not query the container runtime" as "no container runs"
-  ([`AGENTS.md`](../../AGENTS.md#architecture)).
+  ([`AGENTS.md`](../../AGENTS.md#architecture--silent-failure-traps)).
 - **Event-driven tests:** no sleeps or elapsed-time bounds as pass conditions; no test may invoke
   `claude` interactively or make network calls.
 - **Temp-dir hygiene:** use `t.TempDir()`, `testtmp.ChildEnv`, and `testtmp.ShortDir()` so
@@ -159,9 +164,9 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
   - **c1:** `YOLO_CLAUDE_CREDENTIAL_VIEW` (`claudeview.SwitchEnv`, `DefaultOn`, `Selected`, `ResolvedValue`, `claudeCredentialViewEnvArgs`, `entrypoint.skipsForCredentialView`) is removed; every jail launch with `claude-oauth-broker` active registers and delivers the per-workspace credential view unconditionally on podman, Apple Container, and `macos-user`.
   - **c2:** `internal/cli/run/claudesecurestorage.go`, `internal/cli/run/sharedclaudelogin.go`, and their `macos-user` bridge wiring are deleted; no jail launch sets `CLAUDE_SECURESTORAGE_CONFIG_DIR`.
   - **c3:** `packs/claude/pack.toml` no longer declares `.claude-shared-credentials` (`[[state]]`) or `hook = "shared_credentials"`; `shared_credentials` hook execution in `internal/entrypoint/packhooks.go` remains intact for `pi`, `muse-code`, and `agy`.
-  - **c4:** `hostClaudeView` (`internal/cli/hostclaudeview.go`), `prepareHostCredViews` (`internal/cli/hostcredview.go`), and `claudeCredentialViewAgent` (`internal/entrypoint/claudesecurity.go`) recognize Claude's brokered view without relying on Claude's removed `shared_credentials` hook and without hardcoding an agent name in core; `hostClaudeView` is enabled solely by `host_shared_credentials = true` (`ULS-D2`), keeps `claudeview.SecureStorageEnv`, and remains off by default ([`OQ-NC7`](../plans/notch-convergence.md#7-decision-ledger)).
+  - **c4:** `hostClaudeView` (`internal/cli/hostclaudeview.go`), `prepareHostCredViews` (`internal/cli/hostcredview.go`), and `claudeCredentialViewAgent` (`internal/entrypoint/claudesecurity.go`) recognize Claude's brokered view without relying on Claude's removed `shared_credentials` hook and without hardcoding an agent name in core; `hostClaudeView` keeps `claudeview.SecureStorageEnv` and becomes the default for `yolo host -- claude` as [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger) rules. `host_shared_credentials` keeps its existing opt-in behavior for other agents; a host Claude yolo did not start remains on its own login.
   - **c5:** Upgrading workspaces that still hold a legacy `.claude/.credentials.json -> ../.claude-shared-credentials/.credentials.json` symlink have that exact symlink replaced by a regular view file at registration, while any other symlink is still refused (`ErrViewIsLink`).
-  - **c6:** Targeted unit tests pin the unconditional view registration across backends, the absence of `CLAUDE_SECURESTORAGE_CONFIG_DIR` on jail launches, `hostClaudeView` under `host_shared_credentials = true` (and off by default), and Darwin `claudesecurity` adapter generation.
+  - **c6:** Targeted unit tests pin the unconditional view registration across backends, the absence of `CLAUDE_SECURESTORAGE_CONFIG_DIR` on jail launches, the default `yolo host -- claude` view cutover, the retained opt-in behavior for other host views, and Darwin `claudesecurity` adapter generation.
 - **Change:** Collapse the view switch to unconditional whenever `brokerLoopholeActive(cfg)` is true, delete the jail bridge files and `packs/claude/pack.toml`'s shared-credentials hook/state, update the three hook-dependent readers (`hostClaudeView`, `prepareHostCredViews`, `claudeCredentialViewAgent`), and remove `RetireViewRegistration` only if no non-switch caller needs it (keep it if superseding `claude-oauth-broker` retires an existing registration).
 - **Fence:** Do not delete `internal/oauthterminator/`, `internal/oauthbroker/cert.go`, or loophole schema keys yet (Tasks `t2` and `t3`); do not touch `shared_credentials` in `packs/pi`, `packs/muse-code`, or `packs/agy`.
 - **Commit:** `feat(claude): make credential view unconditional and remove jail bridge`
@@ -209,7 +214,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 - **Scope:** `docs/design/claude-login-without-interception.md`, `docs/design/claude-login-without-interception-plan.md`, `docs/plans/notch-convergence.md`, `docs/reference/claude-oauth-interposition.md`, `docs/reference/agent-credentials.md`, `packs/claude-auth/loopholes/claude-oauth-broker/README.md`, `userguide/`
 - **Verify:** `scripts/vantage-check.sh docs/design/claude-login-without-interception.md docs/design/claude-login-without-interception-plan.md docs/plans/notch-convergence.md docs/reference/claude-oauth-interposition.md docs/reference/agent-credentials.md userguide/`
 - **Criteria:**
-  - **c1:** `docs/design/claude-login-without-interception.md` and this plan record [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) and `CL-D7` as built (`stage: BUILT`), noting the tree-grounded retention of `state_files` (for mount sentinels) and `host_shared_credentials` (for `yolo host -- claude`).
+  - **c1:** `docs/design/claude-login-without-interception.md` and this plan record [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) and `CL-D7` as built (`stage: BUILT`), including [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger)'s default `yolo host -- claude` cutover, while noting the tree-grounded retention of `state_files` (for mount sentinels) and `host_shared_credentials` (for other agents).
   - **c2:** `docs/plans/notch-convergence.md` closes [`OQ-NC2`](../plans/notch-convergence.md#7-decision-ledger) and Tier 1 item 4, pointing to the credential view.
   - **c3:** `docs/reference/claude-oauth-interposition.md`, `docs/reference/agent-credentials.md`, `packs/claude-auth/loopholes/claude-oauth-broker/README.md`, and any `userguide/` references no longer describe `platform.claude.com` TLS interception, `oauth-terminator`, or `YOLO_CLAUDE_CREDENTIAL_VIEW` as active behavior.
   - **c4:** `scripts/vantage-check.sh` passes on every modified document with zero broken links or frontmatter errors.
