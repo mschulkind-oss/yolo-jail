@@ -205,7 +205,7 @@ func sourceAgentLauncherSegmentsWithTmpdir(inst *packdecl.Install, d ForkDeliver
 		"__YOLO_EXEC_PREFIX__", token,
 		// The gate a patched extension this agent loads puts on it (patchedtrees.go, PPX-D18).
 		"__YOLO_TREE_GATE__", shquote.Quote(inst.Gate),
-	}, append(append(append(launchFlagSplices(flags), useInstalledSplices(inst.Bin, sourceOwner(inst, d))...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative)...)...)...)
+	}, append(append(append(launchFlagSplices(flags), useInstalledSplices(inst.Bin, sourceOwner(inst, d))...), refreshSplices(inst.Refresh)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative)...)...)...)
 	return strings.Split(r.Replace(sourceLauncherTemplate), token)
 }
 

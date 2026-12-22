@@ -54,24 +54,16 @@ func TestReadinessPhasePerfThroughBootstrap(t *testing.T) {
 }
 
 func TestProgramRefreshPhasePerfAtForegroundAndDetachedCalls(t *testing.T) {
-	for _, mode := range []string{"foreground", "detached"} {
-		for _, rc := range []string{"0", "3"} {
-			t.Run(mode+rc, func(t *testing.T) {
-				p := newPrelaunchProbe(t, false)
-				if mode == "detached" {
-					p = newTimingProbe(t, false, false)
-				}
-				sink := programPerfFile(t, p.home)
-				stdout, _ := p.run(t, "", "FAKE_REFRESH_RC="+rc, registryDownEnv)
-				if mode == "detached" {
-					waitForJobs(t, p, 1)
-				}
-				if !strings.Contains(stdout, "RAN") {
-					t.Fatal("refresh changed launch behavior")
-				}
-				requireProgramPhase(t, sink, "program_refresh", "tool", mode, rc)
-			})
-		}
+	for _, rc := range []string{"0", "3"} {
+		t.Run("foreground"+rc, func(t *testing.T) {
+			p := newPrelaunchProbe(t, false)
+			sink := programPerfFile(t, p.home)
+			stdout, _ := p.run(t, "", "FAKE_REFRESH_RC="+rc, registryDownEnv)
+			if !strings.Contains(stdout, "RAN") {
+				t.Fatal("refresh changed launch behavior")
+			}
+			requireProgramPhase(t, sink, "program_refresh", "tool", "foreground", rc)
+		})
 	}
 }
 

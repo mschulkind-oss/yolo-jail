@@ -4,9 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
-	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
@@ -87,10 +85,6 @@ REFRESH_STATE_NAME=__YOLO_REFRESH_STATE_NAME__
 # gates every expansion of the list, for HAS_REFRESH's bash-3.2 reason.
 HAS_REFRESH_DUE=__YOLO_HAS_REFRESH_DUE__
 REFRESH_DUE_ON_CHANGE=(__YOLO_REFRESH_DUE_ON_CHANGE__)
-# WHEN the refresh runs: "launch" before the exec, "next-launch" in the background, so the
-# launch does not wait and what it installs is the next launch's (program-delivery.md OQ-PD30).
-# The user's agent_updates policy, BAKED for UPDATES_ENABLED's reason: a jail cannot move it.
-REFRESH_TIMING=__YOLO_REFRESH_TIMING__
 # The declared WORTH-RUNNING test (packdecl.Refresh.OnlyIf, pi-extension-store-builds.md XB-D23):
 # the refresh runs only when a listed file — home-relative, or relative to where the program
 # starts — holds one of the listed strings. HAS_REFRESH_ONLY_IF gates every expansion.
@@ -107,10 +101,8 @@ REFRESH_SESSION_HOMES=(__YOLO_REFRESH_SESSION_HOMES__)
 `
 
 // prelaunchRefreshShellFn defines the declared refresh: its variables, its functions, and the
-// BACKGROUND JOB'S DISPATCH (a term coined here: the launcher re-entered as the job that runs a
-// next-launch refresh, OQ-PD31). It is spliced into every template right after updateBoundShellFn,
-// the last fragment it reads, and so ahead of the program's own install and update: the job must
-// stop there, before any of them, and run the refresh alone. The CALL that runs the refresh on a
+// It is spliced into every template right after updateBoundShellFn, the last fragment it reads,
+// and so ahead of the program's own install and update. The CALL that runs the refresh on a
 // launch is prelaunchRefreshCallShell, spliced after the MCP/LSP refresh and immediately before
 // the exec — §3.2's "strictly before exec", and after every step that can change what $REAL_BIN
 // is.
@@ -123,40 +115,6 @@ REFRESH_SESSION_HOMES=(__YOLO_REFRESH_SESSION_HOMES__)
 // __YOLO_EXEC_PREFIX__ is the npm template's resolved interpreter (a declared node_floor), so a
 // `#!/usr/bin/env node` program is refreshed under the node it is launched under; the native
 // template renders it empty.
-//
-// # The background arm (REFRESH_TIMING=next-launch)
-//
-// The launcher execs the program, so work that outlives the launch has to be started before the
-// exec and must belong to nothing the program inherits. _refresh_in_background starts THIS
-// LAUNCHER again, as the job, through `yolo internal no-terminal --detach`: a session of its own
-// (no terminal, a process group no terminal signal reaches, which a stock macOS has no setsid(1)
-// for), a /dev/null stdin, and its stdout and stderr appended to REFRESH_LOG. Re-entering the
-// launcher rather than writing the job out twice keeps one implementation of the lock, the
-// stamp, the bound and the heartbeat, and needs nothing bash 3.2 lacks: the job is a process of
-// its own, so its $$ is its own and the heartbeat follows the job's life, not the agent's.
-//
-// What the background arm keeps from the launch path: the lock (taken by the job, never waited
-// for: a held lock means another refresh is doing this work), the bound (the job's act runs under
-// _bounded), the stamp (written on every outcome), and the content key (recorded on success).
-// What it does not move: a launch whose watched content has never been refreshed with
-// (DueOnChange) still refreshes BEFORE the exec, because that is the first install of what the
-// settings name and the race DueOnChange closes is the program installing it unlocked at startup.
-// The program's own update and its MCP servers' are not the refresh, and still complete first.
-//
-// It writes nothing to the terminal once the program runs. The launch says ONE line, before the
-// exec, naming the log; a job that did not succeed leaves REFRESH_RESULT, which the next launch
-// prints once and deletes — except a FAILED act whose upstream answered, which the next launch
-// retries in front of the program and refuses on if it fails again (PD-NF1, _refresh_report_last).
-//
-// A job that never reaches its own ending is reported too. A podman or Apple Container jail that
-// exits SIGKILLs every process in it, so no trap of the job's runs: its lock is left behind, to age
-// past STALE_LOCK, and nothing it would have said is written. So the job writes a PROVISIONAL
-// result before its act ("did not finish"), carrying the token its lock holds, and replaces it
-// under the lock when the act ends. A launch says a provisional result only once the lock no
-// longer carries that token or is older than STALE_LOCK, so a second terminal of the same jail
-// says nothing while the job still runs. Until then every launcher sharing the store reads the
-// dead job's lock as held: it skips its refresh, and one whose watched content is new waits for
-// the lock first, up to UPDATE_TIMEOUT.
 const prelaunchRefreshShellFn = programPhasePerfShellFn + lockShellFns + `
 # --- pre-launch refresh (pi-extensions.md §17.2, §17.3) -------------------------
 # The stamp has the LOCK'S SCOPE (pi-extension-store-builds.md XB-D14): it lives beside the
@@ -188,12 +146,6 @@ REFRESH_BEAT_PID=""
 # different settings share is refreshed once for each and then stops, instead of taking turns.
 REFRESH_SEEN_DIR="$REFRESH_STATE/$BIN.seen"
 REFRESH_KEY=""
-# Where a BACKGROUND refresh (REFRESH_TIMING=next-launch) writes what it says, and what it leaves
-# for the next launch to say. In THIS home's own storage (~/.local is per workspace), never the
-# store the stamp is in, which may outlive this home: the report is about the job this home started.
-REFRESH_LOG_DIR="$HOME/.local/state/yolo/refresh"
-REFRESH_LOG="$REFRESH_LOG_DIR/$BIN.log"
-REFRESH_RESULT="$REFRESH_LOG_DIR/$BIN.result"
 
 # _refresh_state_dir makes the directory the stamp and the seen markers live in, and never the
 # STORE above it: a missing store is a mount that did not happen, and inventing it in a home
@@ -425,205 +377,11 @@ _refresh_act() {
     # it records is from an earlier jail start (XB-D26), not at every launch an offline start makes.
     if [ "$rc" = 0 ]; then
         _refresh_record_seen || true
-        # A refresh that succeeded clears a failed background refresh's report (_refresh_report_last).
-        YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
     else
         _refresh_record_failed || true
     fi
     return "$rc"
 }
-
-# --- the background refresh (REFRESH_TIMING=next-launch; program-delivery.md OQ-PD31) ---------
-# _refresh_note_result WHAT NEXT [TOKEN] leaves the one line the next launch says about a
-# background refresh that did not succeed: what happened, where its log is, and what to do.
-# Written whole and renamed, so a launch never prints half of one. With TOKEN (the lock's owner
-# token, which may be empty) it is PROVISIONAL: a first line "pending TOKEN" that
-# _refresh_report_last reads and never prints.
-_refresh_note_result() {
-    {
-        [ "$#" -lt 3 ] || printf 'pending %s\n' "$3"
-        printf '  ⚠ %s: the background refresh (%s) %s — its log is %s. %s\n' \
-            "$BIN" "${REFRESH_ARGV[*]}" "$1" "$REFRESH_LOG" "$2"
-    } > "$REFRESH_RESULT.tmp" 2>/dev/null &&
-        YOLO_BYPASS_SHIMS=1 mv -f "$REFRESH_RESULT.tmp" "$REFRESH_RESULT" 2>/dev/null || true
-}
-
-# _refresh_note_failed WHAT leaves a FAILED result (PD-NF1): the job's act failed and its upstream
-# answered. Its first line is "failed", which _refresh_report_last acts on rather than only says.
-_refresh_note_failed() {
-    {
-        printf 'failed\n'
-        printf '  ⚠ %s: the background refresh (%s) %s — its log is %s.\n' \
-            "$BIN" "${REFRESH_ARGV[*]}" "$1" "$REFRESH_LOG"
-    } > "$REFRESH_RESULT.tmp" 2>/dev/null &&
-        YOLO_BYPASS_SHIMS=1 mv -f "$REFRESH_RESULT.tmp" "$REFRESH_RESULT" 2>/dev/null || true
-}
-
-# _REFRESH_RETRY is 1 once _refresh_report_last found a FAILED background refresh: this launch runs
-# the refresh again IN FRONT of the program, whatever the stamp and the timing say, and refuses if it
-# fails again with its upstream reachable (PD-NF1).
-_REFRESH_RETRY=0
-# _REFRESH_USE_INSTALLED is launch-scoped: the hatch runs the installed program without starting
-# another refresh later in this same invocation.
-_REFRESH_USE_INSTALLED=0
-
-# _refresh_report_last says, once, how the last background refresh this home started ended, when
-# it did not succeed. A success leaves nothing to say. A PROVISIONAL result is the job's own
-# "did not finish", which the job replaces under its lock when its act ends: while the lock still
-# carries the job's token and is no older than STALE_LOCK the job may still be running, so it waits
-# for a later launch. Read once, so what is said is one whole result.
-#
-# A FAILED result (the job's act failed and its upstream answered) is not only said (PD-NF1): under
-# the user's hatch it is said, deleted, and what is installed runs; otherwise it is said and KEPT, and
-# this launch retries the refresh in front of the program (_REFRESH_RETRY), refusing if that fails as
-# well. THE CLEAR RULE: a failed result is deleted by a refresh that succeeds (foreground or
-# background, _refresh_act), by a launch the hatch covers, and by a retry that could not reach the
-# upstream (nothing is then known to be newer); a refused retry keeps it, so the next launch retries in
-# front again rather than starting a background refresh and running the older version meanwhile.
-_refresh_report_last() {
-    [ -s "$REFRESH_RESULT" ] || return 0
-    local said first nl='
-'
-    { said=$(<"$REFRESH_RESULT"); } 2>/dev/null || return 0
-    first=${said%%"$nl"*}
-    if [ "$first" = "failed" ]; then
-        case $said in
-        *"$nl"*) said=${said#*"$nl"} ;;
-        *) said="" ;;
-        esac
-        [ -z "$said" ] || printf '%s\n' "$said" >&2
-        # An agent_updates hold (UPDATES_ENABLED, which _refresh_due is otherwise the only reader of)
-        # runs what is installed, as it does for every update act: no retry, so no refusal.
-        if [ "$UPDATES_ENABLED" != "1" ]; then
-            echo "  $BIN: agent_updates holds its updates, so it is not retried — running what is installed." >&2
-            YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
-            return 0
-        fi
-        if _yolo_use_installed; then
-            echo "  $BIN: running what is installed, as ` + patchrecovery.UseInstalledEnv + ` asks." >&2
-            _REFRESH_USE_INSTALLED=1
-            YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
-            return 0
-        fi
-        echo "  $BIN: retrying it before $BIN starts." >&2
-        _REFRESH_RETRY=1
-        return 0
-    fi
-    if [ "${first%% *}" = "pending" ]; then
-        if [ -e "$REFRESH_LOCK" ] &&
-            [ "$(_refresh_lock_owner)" = "${first#pending }" ] &&
-            [ "$(( $(date +%s) - $(_stamp_mtime "$REFRESH_LOCK") ))" -le "$STALE_LOCK" ]; then
-            return 0
-        fi
-        case $said in
-        *"$nl"*) said=${said#*"$nl"} ;;
-        *) said="" ;;
-        esac
-    fi
-    [ -z "$said" ] || printf '%s\n' "$said" >&2
-    YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
-}
-
-# _refresh_job is the background refresh itself: this launcher, re-entered by
-# _refresh_in_background, in a session of its own with its output in REFRESH_LOG. It runs the act
-# the launch path runs, under the same lock, bound and stamp, and it never waits: a lock another
-# holds means another refresh is doing this work already, so this one stops.
-_refresh_job() {
-    local lrc=0 rc=0
-    echo "--- $(date '+%Y-%m-%d %H:%M:%S') $BIN: background refresh (${REFRESH_ARGV[*]})"
-    _take_refresh_lock || lrc=$?
-    if [ "$lrc" = 1 ]; then
-        echo "--- another refresh holds $REFRESH_LOCK and is doing this work; this one stops."
-        return 0
-    fi
-    if [ "$lrc" != 0 ]; then
-        # Stamped where the store can hold a stamp, as the launch path does. No content key is
-        # recorded: a job is started only for content a refresh has already seen.
-        _refresh_touch || true
-        _refresh_note_result "could not take its lock ($REFRESH_STORE is missing or not writable)" \
-            "Nothing was refreshed: check that $REFRESH_STORE is a directory this jail can write."
-        # Last, like every job's closing line: its log says a job has ended only once it has.
-        echo "--- cannot take the refresh lock $REFRESH_LOCK ($REFRESH_STORE is missing or not writable)."
-        return 0
-    fi
-    # Asked again UNDER the lock: a refresh that finished after this job was started stamped it.
-    if ! _refresh_due; then
-        _drop_refresh_lock
-        echo "--- already refreshed since this job was started; nothing to do."
-        return 0
-    fi
-    # The PROVISIONAL result (prelaunchrefresh.go): what a later launch says if nothing replaces it,
-    # because the jail exited under the job or the job was stopped. _refresh_job_act replaces it.
-    _refresh_note_result "did not finish (the jail exited, or the job was stopped, while it ran)" \
-        "A launch runs it again once its lock is free, and the lock of an exited jail frees itself after $((STALE_LOCK / 60)) minutes; to retry now, run: $BIN ${REFRESH_ARGV[*]}" \
-        "$REFRESH_TOKEN"
-    _start_refresh_heartbeat
-    # _shielded for its SIGTERM and SIGHUP arms, which release the lock when the JOB is sent one (a
-    # kill of its process group). A podman or Apple Container jail that exits sends none: it
-    # SIGKILLs the job, no trap runs, and the lock stays until it is older than STALE_LOCK — what
-    # the provisional result above reports. Nothing here has a terminal to type a Ctrl-C into.
-    _shielded '_stop_refresh_heartbeat; _drop_refresh_lock' _refresh_job_act || rc=$?
-    echo "--- $(date '+%Y-%m-%d %H:%M:%S') $BIN: background refresh ended (status $rc)"
-    return 0
-}
-
-# _refresh_job_act is the job's act: _refresh_act, then the result that replaces the provisional
-# one. Both run under the lock, inside the shield, so a launch that finds the lock released finds
-# the result final.
-_refresh_job_act() {
-    local rc=0
-    _refresh_act detached || rc=$?
-    if [ "$rc" = 0 ]; then
-        YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
-    elif ! _yolo_registry_reachable; then
-        # COULD NOT CHECK (PD-NF3): its upstream did not answer, so nothing says a newer version
-        # exists. Nothing for the next launch to act on; the log says what happened.
-        echo "--- the refresh did not succeed, and the npm registry could not be reached to check for a newer version."
-        YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
-    elif [ "$rc" = 124 ]; then
-        _refresh_note_failed "timed out after ${UPDATE_TIMEOUT}s"
-    else
-        _refresh_note_failed "failed (status $rc)"
-    fi
-    return "$rc"
-}
-
-# _refresh_in_background starts the job and says so, or says why it need not. It returns 0 when
-# the refresh is handled (the job started, or a live lock shows one already running), 1 when
-# this launch cannot start a job (no yolo with the detach verb, or no log directory), and 2 when
-# the store is unusable — the launch path then reports that as it always has.
-_refresh_in_background() {
-    # A job never starts a job: the dispatch below takes every re-entered launcher before it gets
-    # here, and this line keeps a launcher that somehow did from starting them in a chain.
-    [ -z "${_YOLO_REFRESH_JOB:-}" ] || return 1
-    [ -d "$REFRESH_STORE" ] || return 2
-    # A LIVE lock is a refresh already running, in this jail or another: a second job would only
-    # find it held.
-    if [ -e "$REFRESH_LOCK" ] &&
-        [ "$(( $(date +%s) - $(_stamp_mtime "$REFRESH_LOCK") ))" -le "$STALE_LOCK" ]; then
-        echo "  $BIN: another refresh holds $REFRESH_LOCK — running what is installed." >&2
-        return 0
-    fi
-    command -v yolo >/dev/null 2>&1 || return 1
-    mkdir -p "$REFRESH_LOG_DIR" 2>/dev/null || return 1
-    # The job is this launcher, re-entered: _YOLO_REFRESH_JOB sends it to the dispatch, and
-    # _YOLO_LAUNCHER_ACTIVE goes back to what it was before this launcher added $BIN, or the
-    # re-entry guard would exec the program instead. "$0" is this script's own path.
-    _YOLO_LAUNCHER_ACTIVE="${_YOLO_LAUNCHER_ACTIVE%":$BIN"}" _YOLO_REFRESH_JOB="$BIN" YOLO_BYPASS_SHIMS=1 \
-        yolo internal ` + NoTerminalVerb + ` --detach --log="$REFRESH_LOG" -- "$0" </dev/null >/dev/null 2>&1 || return 1
-    echo "  $BIN: refreshing in the background (${REFRESH_ARGV[*]}); the next launch runs what it installs. Its log: $REFRESH_LOG" >&2
-    return 0
-}
-
-# The JOB'S DISPATCH: re-entered as the background job, this launcher runs the refresh and nothing
-# else — no install, no update, no MCP server refresh, no exec — and ends.
-if [ "${_YOLO_REFRESH_JOB:-}" = "$BIN" ]; then
-    unset _YOLO_REFRESH_JOB
-    if [ "$HAS_REFRESH" = "1" ] && [ -x "$REAL_BIN" ]; then
-        _refresh_job || true
-    fi
-    exit 0
-fi
 
 # _prelaunch_refresh RETURNS 0 or STOPS THE COMMAND. Launching the program outranks refreshing it
 # (§4.1 invariant 2) for every outcome but one: a refresh that failed while its upstream answered,
@@ -632,28 +390,8 @@ fi
 _prelaunch_refresh() {
     [ "$HAS_REFRESH" = "1" ] || return 0
     [ -x "$REAL_BIN" ] || return 0
-    _refresh_report_last
-    # The one-invocation hatch is for this program run, not a reason to retry in the background.
-    [ "$_REFRESH_USE_INSTALLED" = 1 ] && return 0
-    if ! _refresh_worth; then
-        # Nothing here is worth refreshing any more, so a failed result has nothing to retry.
-        if [ "$_REFRESH_RETRY" = 1 ]; then YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true; fi
-        return 0
-    fi
-    [ "$_REFRESH_RETRY" = 1 ] || _refresh_due || return 0
-    # NEXT-LAUNCH (OQ-PD30): the refresh runs behind the program instead of in front of it —
-    # unless this launch's watched content is new, which is the first install of what the
-    # settings name, and stays in front (OQ-PD31), or a background refresh failed (_REFRESH_RETRY).
-    if [ "$REFRESH_TIMING" = "next-launch" ] && [ "$_REFRESH_RETRY" != 1 ] && ! _refresh_content_unseen; then
-        local brc=0
-        _refresh_in_background || brc=$?
-        if [ "$brc" = 0 ]; then
-            return 0
-        fi
-        if [ "$brc" = 1 ]; then
-            echo "  ($BIN: yolo cannot run this refresh in the background here, so it runs now)" >&2
-        fi
-    fi
+    _refresh_worth || return 0
+    _refresh_due || return 0
     local lrc=0
     _take_refresh_lock || lrc=$?
     if [ "$lrc" = 1 ] && _refresh_content_unseen; then
@@ -704,14 +442,10 @@ _prelaunch_refresh() {
         echo "  ⚠ $BIN: the pre-launch refresh was interrupted (Ctrl-C) — running what is installed." >&2
     else
         # A FAILED REFRESH has no version query (PD-NF3): its upstream decides. Unreachable runs
-        # what is installed, said in one line, and clears a failed background result (nothing is
-        # known to be newer); reachable REFUSES (PD-NF1), with the refresh's stamp removed so the
-        # next launch retries it rather than running the older content for the rest of the start. A launch the
-        # hatch covers clears the background result too.
+        # what is installed, said in one line; reachable REFUSES (PD-NF1), with the refresh's stamp
+        # removed so the next launch retries it rather than running the older content for the rest
+        # of the start.
         _yolo_failed_act "$rc" "the pre-launch refresh (${REFRESH_ARGV[*]})" _yolo_registry_reachable
-        if [ -z "$_YOLO_FAIL_HEAD" ] || _yolo_use_installed; then
-            YOLO_BYPASS_SHIMS=1 rm -f "$REFRESH_RESULT" 2>/dev/null || true
-        fi
         _yolo_refuse_failed "$REFRESH_STAMP_NOW"
     fi
     return 0
@@ -755,13 +489,7 @@ func RefreshSeenRel(lockRel, bin string) string {
 // landing in the bare `REFRESH_ARGV=(…)` — the same treatment UpdateVerb gets. The lock is
 // ONE word, Quote'd, and joined to $HOME inside the script rather than baked absolute, which
 // is how every other home path in both templates is spelled.
-//
-// timing is Install.RefreshTiming, the user's: anything but "next-launch" bakes "launch", so a
-// value the generator did not set runs the refresh where it always ran.
-func refreshSplices(r *packdecl.Refresh, timing string) []string {
-	if timing != config.AgentUpdatesNextLaunch {
-		timing = config.AgentUpdatesAtLaunch
-	}
+func refreshSplices(r *packdecl.Refresh) []string {
 	if r == nil {
 		return append([]string{
 			"__YOLO_HAS_REFRESH__", shquote.Quote(boolFlag(false)),
@@ -770,7 +498,6 @@ func refreshSplices(r *packdecl.Refresh, timing string) []string {
 			"__YOLO_REFRESH_STATE_NAME__", shquote.Quote(RefreshStateDirName),
 			"__YOLO_HAS_REFRESH_DUE__", shquote.Quote(boolFlag(false)),
 			"__YOLO_REFRESH_DUE_ON_CHANGE__", "",
-			"__YOLO_REFRESH_TIMING__", shquote.Quote(timing),
 		}, append(onlyIfSplices(nil), sessionHomeSplices(nil)...)...)
 	}
 	return append([]string{
@@ -781,7 +508,6 @@ func refreshSplices(r *packdecl.Refresh, timing string) []string {
 		// Join, like the argv: a LIST of home-relative files, each one word.
 		"__YOLO_HAS_REFRESH_DUE__", shquote.Quote(boolFlag(len(r.DueOnChange) > 0)),
 		"__YOLO_REFRESH_DUE_ON_CHANGE__", shquote.Join(r.DueOnChange),
-		"__YOLO_REFRESH_TIMING__", shquote.Quote(timing),
 	}, append(onlyIfSplices(r.OnlyIf), sessionHomeSplices(r.SessionHomes)...)...)
 }
 

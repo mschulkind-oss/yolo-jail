@@ -356,14 +356,9 @@ them, and yolo cannot tell you which version of any of them ran. To freeze Copil
 set = { COPILOT_AUTO_UPDATE = "false", DISABLE_AUTOUPDATER = "1" }
 ```
 
-**Pi's extensions update the first time you start pi in a jail**, before it opens, and again after each jail relaunch. To have pi
-start at once instead, set `"agent_updates": { "pi": "next-launch" }`: the update then runs in the
-background while you work, and your next launch of pi uses it. yolo names the update's log as pi
-starts, and tries a failed update again in front of pi at the next launch, stopping if it fails again. New extensions in
-your pi settings still install before pi opens. On Podman, the same setting also controls extensions
-a pack declares for yolo to build: with `"next-launch"`, a fresh launch starts with its last good
-build or fallback and tries any due update in the background. A later launch can use the new build
-if that update finishes first; the setting does not guarantee the next launch gets a newer one.
+**Pi's extensions update the first time you start pi in a jail**, before it opens, and again after each jail relaunch.
+Set `"agent_updates": { "pi": false }` to keep pi's extensions as they are. New extensions in your pi settings still
+install before pi opens.
 
 If the refresh did not reach a hand-added package, two pi sessions started together may both
 install it, as on any machine pi runs on.

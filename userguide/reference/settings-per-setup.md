@@ -468,7 +468,6 @@ The `--network` CLI flag overrides `network.mode` for a jail that launch starts,
 | `profiles` † | works | works | works[^reentry] | works[^profmac] | any entry[^reentry] |
 | `profile` † / `-p <name>`, a list for pi[^profset] | works — refuses a `-p` it cannot honor | works | works[^reentry] | works[^profmac] | any entry[^reentry] |
 | `agent_updates` † | works | works | works | works | fresh launch |
-| `agent_updates` set to `"next-launch"` (pi's extension update in the background) | works[^nextlaunch] | works[^nextlaunch] | works[^nextlaunch] | works[^nextlaunch] | fresh launch |
 | `env.sources` and the rest of `[env]` (dotenv files and inline values) | works | works | works[^reentry] | works — per-session, not editable in-jail | any entry[^reentry] |
 | `nix build` usable inside the jail | works — host daemon, store read-only[^gcroot] | **absent, silent** — possible, not planned for now[^nixmac] | **absent, silent** — possible, not planned for now[^nixmac] | works — the host's own `nix`, through its daemon[^munix] | fresh launch |
 | GNU behaviour of `sed`/`find`/`grep`/`tar` | works — GNU userland baked | works | works | BSD tools — GNU flags fail[^bsd] | fresh launch |
@@ -503,7 +502,6 @@ Two things cut across the whole table. First, **the Seatbelt setups have no re-e
 
 [^reentry]: On Apple Container the jail's home is the workspace's own `.yolo/home`, and every entry, a re-entry included, rewrites the provider/profile/`env.sources` channel and each agent's own env file there before the command starts. Checked by tests; not yet run on a Mac. On podman the same files are live binds.
 
-[^nextlaunch]: Pi starts without waiting, the update runs while you work, and the launch after it runs what it installed. On podman and Apple Container, a jail that exits while the update runs ends it and leaves its lock behind. For ten minutes every jail on the machine then skips pi's extension update, and a launch whose pi settings name a new extension first waits up to a minute. A launch after that runs the update again, and the project it stopped in says it did not finish. Checked by tests, which also run on macOS; not yet run in a jail on a Mac.
 
 [^gcroot]: The image turns on `nix-command` and `flakes` in `/etc/nix/nix.conf`, so plain `nix build` and `nix shell` work with no flags. It needs a multi-user nix on the host, the kind with a nix daemon. An in-jail `nix build`'s result gets no durable garbage-collection root, so a host `nix-collect-garbage` can delete a store path a running jail is executing from, with no warning in either place.
 

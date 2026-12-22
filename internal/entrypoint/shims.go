@@ -578,13 +578,9 @@ func generateAgentLaunchers(e *Env) error {
 		// TestBothInstallShapesGetALauncher (launcherdir_test.go) is that pin.
 		installs, _ := p.HonoredInstalls()
 		gate := treeGateFor(trees, p.Name)
-		// When the user wants this pack's pre-launch refresh run (OQ-PD30): keyed by the pack,
-		// as UPDATES_ENABLED is, so every program of one pack refreshes on one timing.
-		timing := agentUpdatesRefreshTiming(e, p.Name)
 		for i := range installs {
 			inst := &installs[i]
 			inst.Gate = gate
-			inst.RefreshTiming = timing
 			if !packdecl.ValidBinName(inst.Bin) {
 				// The launcher is FILED at filepath.Join(LaunchDir, bin); a traversal
 				// bin would write outside the anchor into the jail's persistent home.
@@ -790,7 +786,7 @@ func npmAgentLauncherSegmentsWithTmpdir(pack string, inst *packdecl.Install, sta
 		"__YOLO_EXEC_PREFIX__", token,
 		// The gate a patched extension this agent loads puts on it (patchedtrees.go, PPX-D18).
 		"__YOLO_TREE_GATE__", shquote.Quote(inst.Gate),
-	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative)...)...)...)
+	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, true, sandboxContext, sandboxNative)...)...)...)
 	return strings.Split(r.Replace(npmLauncherTemplate), token)
 }
 
@@ -898,7 +894,7 @@ func nativeAgentLauncherWithTmpdir(pack string, inst *packdecl.Install, stampDir
 		// The gate a patched extension this agent loads puts on it (patchedtrees.go, PPX-D18).
 		"__YOLO_TREE_GATE__", shquote.Quote(inst.Gate),
 		"__YOLO_COMPATIBILITY__", nativeCompatibilityShell(inst.VersionCompatibility, sandboxContext, sandboxNative),
-	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh, inst.RefreshTiming)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, false, sandboxContext, sandboxNative)...)...)...)
+	}, append(append(append(append(launchFlagSplices(flags), useInstalledSplices(binName, pack)...), refreshSplices(inst.Refresh)...), modelMenuSplices(inst.ModelMenu)...), startupSplicesWithTmpdir(inst, false, sandboxContext, sandboxNative)...)...)...)
 	return r.Replace(nativeLauncherTemplate)
 }
 

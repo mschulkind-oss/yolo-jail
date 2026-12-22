@@ -101,9 +101,6 @@ type prelaunchProbe struct {
 	// path, when set, is the launcher's PATH in place of this process's, so a cell can say
 	// which yolo, if any, _bounded finds.
 	path string
-	// timing is the rendered Install's RefreshTiming: "" and "launch" run the refresh before the
-	// exec, "next-launch" in the background (prelaunchrefreshtiming_test.go).
-	timing string
 	// fork renders a fork's SOURCE launcher instead (forklauncher.go); its program sits at the
 	// native path, so a fork probe is made with native set.
 	fork bool
@@ -190,19 +187,19 @@ func (p *prelaunchProbe) write(t *testing.T) {
 		}
 		body = strings.Join(sourceAgentLauncherSegments(&packdecl.Install{Kind: packdecl.InstallKindSource,
 			Bin: "tool", ForkedBy: "forkpack", Produces: []string{".local/bin/tool"},
-			Refresh: p.refresh, RefreshTiming: p.timing},
+			Refresh: p.refresh},
 			ForkDelivery{Key: p.key}, p.stamps, keyDir, filepath.Join(p.home, "ws", ".yolo", "receipts.jsonl"),
 			p.captures, p.updates, launcherServers{}, nil), "")
 	} else if p.native {
 		body = nativeAgentLauncher("probe",
 			&packdecl.Install{Kind: "native", Bin: "tool",
-				InstallerURL: "https://example.invalid/never-fetched.sh", Refresh: p.refresh, RefreshTiming: p.timing,
+				InstallerURL: "https://example.invalid/never-fetched.sh", Refresh: p.refresh,
 				Gate: p.gate, ProbeArgs: p.probe},
 			p.stamps, filepath.Join(p.home, "ws", ".yolo", "receipts.jsonl"), "",
 			p.updates, p.servers, nil)
 	} else {
 		body = npmAgentLauncher("probe",
-			&packdecl.Install{Kind: "npm", Bin: "tool", Package: "tool", Refresh: p.refresh, RefreshTiming: p.timing,
+			&packdecl.Install{Kind: "npm", Bin: "tool", Package: "tool", Refresh: p.refresh,
 				Gate: p.gate, ProbeArgs: p.probe},
 			p.stamps, filepath.Join(p.home, "ws", ".yolo", "receipts.jsonl"),
 			p.updates, p.servers, nil)

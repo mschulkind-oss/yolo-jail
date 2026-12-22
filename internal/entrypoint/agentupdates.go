@@ -34,14 +34,6 @@ func agentUpdatesAllows(e *Env, pack string) bool {
 	return agentUpdatesValue(e.Getenv(AgentUpdatesEnv), pack)
 }
 
-// agentUpdatesRefreshTiming is when pack's pre-launch refresh runs in this jail (OQ-PD30):
-// config.AgentUpdatesNextLaunch for one the user moved to the background, and
-// config.AgentUpdatesAtLaunch otherwise. The launcher generator bakes it, beside the
-// UPDATES_ENABLED agentUpdatesAllows decides.
-func agentUpdatesRefreshTiming(e *Env, pack string) string {
-	return refreshTimingValue(e.Getenv(AgentUpdatesEnv), pack)
-}
-
 // PackPolicyAllows is agentUpdatesAllows' reading over a wire value the caller already holds:
 // `true`, `false`, a timing, or a per-pack object with "*" as the default key, open when absent
 // or unparseable. It is THE reader of that shape at the host too — `agent_updates` for the host
@@ -56,20 +48,12 @@ func PackPolicyAllows(wire, pack string) bool { return agentUpdatesValue(wire, p
 // tests exercise one implementation of the precedence rule — the same split
 // config.hostApplyOnLaunchValue makes, for the same reason.
 func agentUpdatesValue(wire, pack string) bool {
-	allowed, _ := agentUpdatesDecision(wire, pack)
+	return agentUpdatesDecision(wire, pack)
+}
+
+// agentUpdatesDecision is the ONE reading of the wire: whether pack may move. The pack's own
+// entry when it is a valid setting, else "*"'s, else the default (allowed).
+func agentUpdatesDecision(wire, pack string) (allowed bool) {
+	allowed, _ = config.PackPolicyDecision(wire, pack)
 	return allowed
-}
-
-// refreshTimingValue is agentUpdatesRefreshTiming's reading, split for the same reason.
-func refreshTimingValue(wire, pack string) string {
-	_, timing := agentUpdatesDecision(wire, pack)
-	return timing
-}
-
-// agentUpdatesDecision is the ONE reading of the wire: whether pack may move, and when its
-// pre-launch refresh runs. Both answers come from one setting, chosen once — the pack's own
-// entry when it is a valid setting, else "*"'s, else the default (allowed, at launch) — so a
-// specific `true` beats a `"*": "next-launch"` whole rather than inheriting its timing.
-func agentUpdatesDecision(wire, pack string) (allowed bool, timing string) {
-	return config.PackPolicyDecision(wire, pack)
 }
