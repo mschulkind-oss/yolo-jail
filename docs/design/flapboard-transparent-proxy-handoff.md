@@ -3,25 +3,29 @@ title: "Transparent Flapboard proxy: measured support and remaining integration"
 date: 2026-12-21
 status: accepted
 stage: DECIDED
-next: "Execute flapboard-transparent-proxy-handoff-plan.md: build value_format = \"pair\" valued-grant validation in core, adopt in external Flapboard pack, and capture fetched-pack and real-host witnesses"
+next: "Complete external Flapboard pack adoption, upstream Flapboard receiver support, fetched-pack acceptance (BACKLOG.md#fetched-pack-acceptance), and real rootless Linux and macOS witnesses"
 tags: [design, loopholes, http-proxy, identity, flapboard]
-summary: "Local authenticated client delivery is implemented; service-neutral project/role binding rulings (OQ-FBP1 through OQ-FBP3) are settled on workspace-scoped paired <project>:<role> valued grants using Flapboard project slugs, with generic value_format = \"pair\" validation handed off for build."
+summary: "Local authenticated client delivery and core value_format = \"pair\" valued-grant validation (FBP-D5) are landed; service-neutral project/role binding rulings (OQ-FBP1 through OQ-FBP3) are settled, with external Flapboard pack adoption, upstream receiver support, fetched-pack acceptance, and real-host witnesses remaining open."
 vantage:
   status-chip: true
 ---
 
 # Transparent Flapboard proxy
 
-**Status:** 2026-12-21. Settled (`status: accepted`, `stage: DECIDED`, zero open questions).
+**Status:** 2026-12-22. Settled (`status: accepted`, `stage: DECIDED`, zero open questions).
 Offline CLI compatibility is measured against disposable local endpoints
 (`TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter`); generic ordinary-shell projection
 (`[http_proxy.client_env]`) is implemented and exercised through the private channel and a real
 shell (`TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach`). Service-neutral project/role
-binding rulings ([`OQ-FBP1`](#OQ-FBP1)–[`OQ-FBP3`](#OQ-FBP3)) are settled (`559487d01`) and
-handed off in [`flapboard-transparent-proxy-handoff-plan.md`](flapboard-transparent-proxy-handoff-plan.md).
-Core `value_format = "pair"` valued-grant validation ([`FBP-D5`](#FBP-D5)), external pack
-adoption, upstream Flapboard receiver support, fetched-pack acceptance, and real rootless
-Linux / native macOS witnesses remain unbuilt.
+binding rulings ([`OQ-FBP1`](#OQ-FBP1)–[`OQ-FBP3`](#OQ-FBP3)) are settled (`559487d01`), and
+core `value_format = "pair"` valued-grant validation ([`FBP-D5`](#FBP-D5)) plus offline
+concurrent multi-project `{grant.<kind>}` header-isolation tests are landed on `main`
+(`fbp1`–`fbp3`: `48e4de7fd`, `e032b3122`, `8be5d8f08`; `Grant.ValueFormat`,
+`ValidateGrantValues`, `loopholeRequestsOf`, `userSourcedRequestError`, `requestLoopholeKind`,
+`internal/httpauthproxy/proxy_pair_test.go`). External pack adoption, upstream Flapboard
+receiver support, fetched-pack acceptance, and real rootless Linux / native macOS witnesses
+remain open (tracked in
+[`flapboard-transparent-proxy-handoff-plan.md`](flapboard-transparent-proxy-handoff-plan.md)).
 
 > **In short.** Local authenticated client delivery (`[http_proxy.client_env]`,
 > `caller_token = true`, host-fenced bearer injection) is built and settled; upstream identity
@@ -293,12 +297,18 @@ reversible by the owner):
 ### Current code seams verified at base
 
 - `loopholedecl.Grant` ([`internal/loopholedecl/grants.go`](../../internal/loopholedecl/grants.go))
-  currently parses boolean and flat string-list (`Valued = true`) grant kinds via `grantKeys`
-  and `parseGrants`, with no `value_format` key yet.
+  parses boolean, flat string-list (`Valued = true`), and opt-in paired-value
+  (`value_format = "pair"`, `Grant.ValueFormat` via `keyValueFormat` in `grantKeys` and
+  `parseGrants`) grant kinds, with pure pair-grammar and key-uniqueness validation in
+  `ValidateGrantValues` (`pairTokenRE`, landed in `48e4de7fd`).
 - `ResolveLoopholeGrants` ([`internal/config/loopholegrants.go`](../../internal/config/loopholegrants.go))
   enforces kind-level `on_request` ceilings (refusing valued kinds under `always` with
-  `ValuedKindUnderAlwaysError`) and reads workspace lists in `loopholeRequestsOf` plus
-  user-sourced default lists in `userSourcedRequestError` / `withUserSourcedRequests`.
+  `ValuedKindUnderAlwaysError`) and calls `loopholedecl.ValidateGrantValues` in both
+  `loopholeRequestsOf` (`[requests.<pack>.<kind>]`) and `userSourcedRequestError`
+  (`[allow.<pack>.<kind>]`); `requestLoopholeKind`
+  ([`internal/cli/request.go`](../../internal/cli/request.go)) calls `ValidateGrantValues`
+  before mutating workspace config (landed in `e032b3122`, pinned across `yolo request`,
+  `yolo config check`, `yolo check`, and the launch gate).
 - `compareLoopholeGrants` ([`internal/config/loopholegrantgate.go`](../../internal/config/loopholegrantgate.go))
   is a pure diff function called by `readLoopholeGrantsGate`: it computes and returns a
   `loopholeGrantOutcome` containing the proposed `next` `loopholeGrantRecord` of per-value
@@ -306,13 +316,17 @@ reversible by the owner):
   prompts with those lines and persists approved records via `loopholeGrantsGate.record` /
   `recordSilently` (`writeLoopholeGrantRecord`) to `<approvals>/<container>.loophole-grants.json`.
 - `expandInjectHeaderValue` and `(*Proxy).ServeHTTP`
-  ([`internal/httpauthproxy/proxy.go`](../../internal/httpauthproxy/proxy.go)) already strip
-  incoming auth, reserved, stripped, and injection-target headers, expand `{grant.<kind>}` as
+  ([`internal/httpauthproxy/proxy.go`](../../internal/httpauthproxy/proxy.go)) strip incoming
+  auth, reserved, stripped, and injection-target headers, expand `{grant.<kind>}` as
   comma-joined granted values (and `{grants}` as sorted granted kind names), and omit headers
-  whose expanded value is empty.
+  whose expanded value is empty. Concurrent multi-project `{grant.<kind>}` header isolation,
+  spoofed-header/alias stripping, ungranted/pending omission, and unrelated Git/broker grant
+  independence are pinned offline in
+  [`internal/httpauthproxy/proxy_pair_test.go`](../../internal/httpauthproxy/proxy_pair_test.go)
+  (landed in `8be5d8f08`).
 - Under [OQ-FBP1](#OQ-FBP1), [OQ-FBP2](#OQ-FBP2), and [`FBP-D5`](#FBP-D5), core reuses existing
   valued grants and `{grant.<kind>}` expansion with opt-in `value_format = "pair"` grammar
-  validation; no map-valued grant kind or per-request policy engine is added to core.
+  validation; no map-valued grant kind or per-request policy engine was added to core.
 
 <a id="agreed-upstream-metadata-v1-not-implemented-upstream"></a>
 
@@ -392,27 +406,31 @@ establish verified identity.
 Follow [`flapboard-transparent-proxy-handoff-plan.md`](flapboard-transparent-proxy-handoff-plan.md)
 for the bounded build, adoption, and verification hand-off:
 
-- **Yolo core build (`FBP-D5`):** land `value_format = "pair"` in `internal/loopholedecl`, wire
-  config/CLI validation in `internal/config` and `internal/cli`, and add offline tests proving
-  concurrent multi-project isolation (`payments:writer,platform:reader` with no cross-project
-  role mixing), malformed/duplicate/conflicting refusal, spoofed-header stripping, and zero
-  Git-grant coupling.
-- **External pack and upstream receiver:** update the external Flapboard pack manifest to declare
-  a valued pair grant and inject `{grant.<kind>}`, implement ceiling-narrowing assertion checks
-  in Flapboard, and verify end-to-end against a real or contract-matched Flapboard endpoint.
-  Fetched-pack delivery checks in [`BACKLOG.md`](../plans/BACKLOG.md#fetched-pack-acceptance)
-  remain independent of upstream identity rollout.
-- **Real-host witnesses:** run rootless Linux Podman (`podman info --format '{{.Host.Security.Rootless}}'`)
-  and native macOS `seatbelt-self` witnesses outside nested containers.
+- **Yolo core build (`FBP-D5`, landed):** `value_format = "pair"` schema and
+  `ValidateGrantValues` in `internal/loopholedecl` (`fbp1`, `48e4de7fd`), config/launch/CLI
+  validation in `internal/config` and `internal/cli` (`fbp2`, `e032b3122`), and offline tests
+  in `internal/httpauthproxy/proxy_pair_test.go` proving concurrent multi-project isolation
+  (`payments:writer,platform:reader` with no cross-project role mixing), spoofed-header/alias
+  stripping, ungranted/pending omission, and zero Git/broker grant coupling (`fbp3`,
+  `8be5d8f08`) are landed on `main`.
+- **External pack and upstream receiver (open):** update the external Flapboard pack manifest to
+  declare a valued pair grant and inject `{grant.<kind>}`, implement ceiling-narrowing assertion
+  checks in Flapboard, and verify end-to-end against a real or contract-matched Flapboard
+  endpoint. Fetched-pack delivery checks in
+  [`BACKLOG.md`](../plans/BACKLOG.md#fetched-pack-acceptance) remain independent of upstream
+  identity rollout.
+- **Real-host witnesses (open):** run rootless Linux Podman
+  (`podman info --format '{{.Host.Security.Rootless}}'`) and native macOS `seatbelt-self`
+  witnesses outside nested containers.
 
 The test-only receiver model covers canonical and legacy aliases, disagreement,
 duplicates, jail-ID bounds, optional-label bounds/controls, partial/absent metadata,
 ordinary-token ignore behavior and missing/wrong bearer. The actual installed ordinary
 CLI is exercised offline through the authenticated adapter/front/host proxy against
 that model with both accepted jail-ID spellings. It needs no new proxy-aware mode.
-Yolo's generic ordinary-shell projection is implemented; core pair-grammar validation,
-upstream implementation, and external pack adoption remain separate bounded tasks. No deployed
-end-to-end claim.
+Yolo's generic ordinary-shell projection and core pair-grammar validation (`FBP-D5`) are
+implemented; upstream Flapboard implementation, external pack adoption, fetched-pack
+acceptance, and real-host witnesses remain open. No deployed end-to-end claim.
 
 ## Decision Ledger
 
@@ -422,11 +440,11 @@ none is presented as an unquoted owner ruling.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-FBP1"></a>[`OQ-FBP1`](#OQ-FBP1) | **A — Workspace-scoped grants.** One approved `(project, role)` set per workspace at the existing two-layer workspace approval gate (`[allow.<pack>]` + `[requests.<pack>]`); `yolo host` keeps direct host auth; session narrowing can layer on later. | 2026-12-17 | [Settled service-neutral project and role bindings](#settled-service-neutral-project-and-role-bindings) | Unbuilt (pack adoption & pair validation in companion plan) |
-| <a id="OQ-FBP2"></a>[`OQ-FBP2`](#OQ-FBP2) | **A — Paired `<project>:<role>` valued grant.** Store `<project>:<role>` pairs in a valued grant and inject `{grant.<kind>}` into a pack header, preserving per-project role isolation without adding a policy engine or map-valued grant model in core. | 2026-12-17 | [Settled service-neutral project and role bindings](#settled-service-neutral-project-and-role-bindings) | Unbuilt (pair grammar validation & pack adoption in companion plan) |
-| <a id="OQ-FBP3"></a>[`OQ-FBP3`](#OQ-FBP3) | **A — Flapboard project slug.** Bindings name Flapboard's project slug (e.g. `yolo-jail`); repo discovery suggests a name only during request authoring, keeping Flapboard identity independent of Git host/org layout. | 2026-12-17 | [Settled service-neutral project and role bindings](#settled-service-neutral-project-and-role-bindings) | Unbuilt (external pack adoption & upstream receiver) |
+| <a id="OQ-FBP1"></a>[`OQ-FBP1`](#OQ-FBP1) | **A — Workspace-scoped grants.** One approved `(project, role)` set per workspace at the existing two-layer workspace approval gate (`[allow.<pack>]` + `[requests.<pack>]`); `yolo host` keeps direct host auth; session narrowing can layer on later. | 2026-12-17 | [Settled service-neutral project and role bindings](#settled-service-neutral-project-and-role-bindings) | Partial — core pair validation & two-layer workspace gate checks landed (`fbp1`–`fbp3`: `48e4de7fd`, `e032b3122`, `8be5d8f08`); external pack adoption, upstream receiver & real-host witnesses open |
+| <a id="OQ-FBP2"></a>[`OQ-FBP2`](#OQ-FBP2) | **A — Paired `<project>:<role>` valued grant.** Store `<project>:<role>` pairs in a valued grant and inject `{grant.<kind>}` into a pack header, preserving per-project role isolation without adding a policy engine or map-valued grant model in core. | 2026-12-17 | [Settled service-neutral project and role bindings](#settled-service-neutral-project-and-role-bindings) | Partial — core `value_format = "pair"` validation & offline `{grant.<kind>}` header-isolation tests landed (`fbp1`–`fbp3`: `48e4de7fd`, `e032b3122`, `8be5d8f08`); external pack adoption & upstream receiver open |
+| <a id="OQ-FBP3"></a>[`OQ-FBP3`](#OQ-FBP3) | **A — Flapboard project slug.** Bindings name Flapboard's project slug (e.g. `yolo-jail`); repo discovery suggests a name only during request authoring, keeping Flapboard identity independent of Git host/org layout. | 2026-12-17 | [Settled service-neutral project and role bindings](#settled-service-neutral-project-and-role-bindings) | Partial — core slug-pair grammar validation (`pairTokenRE`, `ValidateGrantValues`) landed (`fbp1`–`fbp2`: `48e4de7fd`, `e032b3122`); external pack adoption, upstream receiver & real-host witnesses open |
 | <a id="FBP-D1"></a>`FBP-D1` | **Delegated implementation decision (reversible by owner):** Keep ordinary local URL and bearer-capability delivery (`caller_token = true`, one host integration credential, optional `[http_proxy.client_env]` projected through the private per-entry channel and native `launchEnv`). Do not mint per-jail upstream tokens or reopen local transport delivery. | 2026-12-14 | [Settled behavior](#settled-behavior), [Yolo-local ordinary-shell delivery (implemented)](#yolo-local-ordinary-shell-delivery-implemented) | Yes |
-| <a id="FBP-D2"></a>`FBP-D2` | **Reopened scope boundary (`330287fb0`, reversible by owner):** Replace the jail-attribution target with approved project/role identities while keeping Git and Flapboard grants strictly independent; repository discovery may suggest request names, never confer authority, and Git privileges are not exported in v1. | 2026-12-14 | [Design scope correction](#transparent-flapboard-proxy), [Invariants and ownership](#invariants-and-ownership) | Unbuilt ([OQ-FBP1](#OQ-FBP1)–[OQ-FBP3](#OQ-FBP3) settled; see companion plan) |
-| <a id="FBP-D3"></a>`FBP-D3` | **Designer's decision (reversible by owner):** Keep `internal/httpauthproxy`, `internal/loopholedecl`, and `internal/config` service-agnostic and policy-engine-free; keep grant parsing, resolution, gate diffing, and header expansion pure over resolved state with one writer per config/header surface. | 2026-12-16 | [Invariants and ownership](#invariants-and-ownership) | Partial (generic proxy built; `value_format = "pair"` unbuilt) |
-| <a id="FBP-D4"></a>`FBP-D4` | **Designer's decision (reversible by owner):** Require concurrent `(project, role)` bindings to preserve per-project role isolation without cross-project mixing, refuse malformed/duplicate/conflicting entries at validation, treat upstream assertions as strictly ceiling-narrowing (ignored by ordinary tokens, `400` on malformed asserting-token headers), and never derive project authority from `{workspace_name}`. | 2026-12-16 | [Invariants and ownership](#invariants-and-ownership) | Unbuilt ([OQ-FBP1](#OQ-FBP1)–[OQ-FBP3](#OQ-FBP3) settled; see companion plan) |
-| <a id="FBP-D5"></a>`FBP-D5` | **Designer's decision (reversible by owner):** Add optional `value_format = "pair"` on valued `[[grants]]` (`Grant.ValueFormat` in `internal/loopholedecl/grants.go`, refused on unvalued kinds and fail-closed on unknown format names), enforcing single-`:` printable ASCII slug tokens (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`) and rejecting duplicate or same-key conflicting pairs in `loopholeRequestsOf`, `userSourcedRequestError`, and `requestLoopholeKind`. | 2026-12-21 | [Service-agnostic pair-grammar validation](#service-agnostic-pair-grammar-validation-fbp-d5-designers-decision) | Unbuilt (see companion plan) |
+| <a id="FBP-D2"></a>`FBP-D2` | **Reopened scope boundary (`330287fb0`, reversible by owner):** Replace the jail-attribution target with approved project/role identities while keeping Git and Flapboard grants strictly independent; repository discovery may suggest request names, never confer authority, and Git privileges are not exported in v1. | 2026-12-14 | [Design scope correction](#transparent-flapboard-proxy), [Invariants and ownership](#invariants-and-ownership) | Partial — core Git/broker grant independence pinned offline (`TestProxyPairGrantIgnoresUnrelatedGrants`, `8be5d8f08`); external pack adoption & upstream receiver open |
+| <a id="FBP-D3"></a>`FBP-D3` | **Designer's decision (reversible by owner):** Keep `internal/httpauthproxy`, `internal/loopholedecl`, and `internal/config` service-agnostic and policy-engine-free; keep grant parsing, resolution, gate diffing, and header expansion pure over resolved state with one writer per config/header surface. | 2026-12-16 | [Invariants and ownership](#invariants-and-ownership) | Yes — generic proxy & service-agnostic `value_format = "pair"` validation landed (`fbp1`–`fbp3`: `48e4de7fd`, `e032b3122`, `8be5d8f08`) |
+| <a id="FBP-D4"></a>`FBP-D4` | **Designer's decision (reversible by owner):** Require concurrent `(project, role)` bindings to preserve per-project role isolation without cross-project mixing, refuse malformed/duplicate/conflicting entries at validation, treat upstream assertions as strictly ceiling-narrowing (ignored by ordinary tokens, `400` on malformed asserting-token headers), and never derive project authority from `{workspace_name}`. | 2026-12-16 | [Invariants and ownership](#invariants-and-ownership) | Partial — core pair refusal & offline concurrent multi-project isolation landed (`fbp1`–`fbp3`: `48e4de7fd`, `e032b3122`, `8be5d8f08`); upstream ceiling-narrowing receiver & real-host witnesses open |
+| <a id="FBP-D5"></a>`FBP-D5` | **Designer's decision (reversible by owner):** Add optional `value_format = "pair"` on valued `[[grants]]` (`Grant.ValueFormat` in `internal/loopholedecl/grants.go`, refused on unvalued kinds and fail-closed on unknown format names), enforcing single-`:` printable ASCII slug tokens (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`) and rejecting duplicate or same-key conflicting pairs in `loopholeRequestsOf`, `userSourcedRequestError`, and `requestLoopholeKind`. | 2026-12-21 | [Service-agnostic pair-grammar validation](#service-agnostic-pair-grammar-validation-fbp-d5-designers-decision) | Yes — landed (`fbp1`–`fbp3`: `48e4de7fd`, `e032b3122`, `8be5d8f08`; `Grant.ValueFormat`, `ValidateGrantValues`, `loopholeRequestsOf`, `userSourcedRequestError`, `requestLoopholeKind`, `proxy_pair_test.go`) |
