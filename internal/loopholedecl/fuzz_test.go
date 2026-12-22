@@ -2,6 +2,7 @@ package loopholedecl
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,44 @@ func checkDecoded(t *testing.T, who string, data []byte, m *Manifest) {
 	t.Helper()
 	if m == nil {
 		return
+	}
+	// Every accepted host_command_hints entry satisfies HCH-D3's shape, whatever the input (hostcommandhint.go).
+	for i, h := range m.HostCommandHints {
+		if len(h.Commands) == 0 && len(h.ArgGlobs) == 0 {
+			t.Fatalf("%s accepted host_command_hints[%d] with no commands or arg_globs: %q", who, i, data)
+		}
+		for _, g := range h.ArgGlobs {
+			if _, err := path.Match(g, ""); err != nil {
+				t.Fatalf("%s accepted host_command_hints[%d].arg_globs %q, which path.Match refuses: %q", who, i, g, data)
+			}
+		}
+		switch h.Rewrite {
+		case RewriteReplaceBin, RewriteKeepArgv, RewriteTemplate, RewriteAdvisory:
+		default:
+			t.Fatalf("%s accepted host_command_hints[%d] with rewrite %q: %q", who, i, h.Rewrite, data)
+		}
+		for _, list := range [][]string{h.Commands, h.Subcommands, h.ArgGlobs} {
+			for _, s := range list {
+				if strings.TrimSpace(s) == "" {
+					t.Fatalf("%s accepted host_command_hints[%d] with a blank list entry: %q", who, i, data)
+				}
+			}
+		}
+		if h.Rewrite == RewriteReplaceBin && m.ClientBin == "" {
+			t.Fatalf("%s accepted replace_bin host_command_hints[%d] without client_bin: %q", who, i, data)
+		}
+		if h.Rewrite == RewriteKeepArgv && m.ClientBin == "" && m.CallBroker == nil && m.Brokered == nil {
+			t.Fatalf("%s accepted keep_argv host_command_hints[%d] with no executable path: %q", who, i, data)
+		}
+		if h.Rewrite == RewriteAdvisory && h.NarrowedNote == "" {
+			t.Fatalf("%s accepted advisory host_command_hints[%d] without narrowed_note: %q", who, i, data)
+		}
+		if h.Rewrite == RewriteAdvisory && h.Example != "" {
+			t.Fatalf("%s accepted an advisory host_command_hints[%d] carrying an example: %q", who, i, data)
+		}
+		if h.Rewrite == RewriteTemplate && h.Example == "" {
+			t.Fatalf("%s accepted a template host_command_hints[%d] with no example: %q", who, i, data)
+		}
 	}
 	problems := m.PackShippedProblems(fuzzDir + "/loophole.toml")
 	if m.JailEnv != nil && m.JailEnv.Len() > 0 && !hasProblem(problems, "jail_env") {
@@ -89,6 +128,11 @@ func FuzzLoopholeDecl(f *testing.F) {
 	f.Add([]byte("name = \"x\"\n[settings.url]\ntype = \"string\"\nscope = \"user\"\n[settings.token_file]\ntype = \"string\"\nscope = \"user\"\n[http_proxy]\nlisten = \"127.0.0.1:8311\"\ncaller_token = true\nstrip_headers = [\"X-Actor\"]\n[http_proxy.inject_headers]\n\"X-Actor\" = \"{actor}\"\n"), "x", uint8(4))
 	f.Add([]byte(clientEnvProxyManifest), "x", uint8(4))
 	f.Add([]byte(``), "", uint8(4))
+	f.Add([]byte("name = \"x\"\ndescription = \"d\"\nclient_bin = \"journalctl\"\n[[host_command_hints]]\ncommands = [\"journalctl\"]\n"), "", uint8(4))
+	f.Add([]byte("name = \"x\"\ndescription = \"d\"\nclient_bin = \"git\"\n[[host_command_hints]]\ncommands = [\"git\"]\nsubcommands = [\"push\"]\nrewrite = \"keep_argv\"\n"), "", uint8(4))
+	f.Add([]byte("name = \"x\"\ndescription = \"d\"\n[[host_command_hints]]\ncommands = [\"aws\"]\nrewrite = \"advisory\"\n"), "", uint8(4))
+	f.Add([]byte("name = \"x\"\ndescription = \"d\"\n[[host_command_hints]]\ncommands = [\"a\"]\nrewrite = \"keep_argv\"\n"), "", uint8(4))
+	f.Add([]byte("name = \"x\"\ndescription = \"d\"\nclient_bin = \"x\"\n[[host_command_hints]]\narg_globs = [\"/dev/tty[\"]\nrewrite = \"replace_bin\"\n"), "", uint8(4))
 	f.Fuzz(func(t *testing.T, data []byte, token string, variant uint8) {
 		sm, serr := Decode(data, fuzzDir)
 		if serr == nil {

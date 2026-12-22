@@ -202,6 +202,12 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 					loopholedecl.CallBrokerJoin{Cell: "ec2_mutate", Resource: "ec2_instance"},
 				)
 			}
+			// The host-command hints (HCH-D3) are a post-legacy addition: the frozen JSONC snapshot
+			// predates them, so each shipped module names its hints here, and a hint added, dropped or
+			// reworded fails this test until the delta is written down.
+			if hints, ok := hostCommandHintDeltas[key]; ok {
+				want.HostCommandHints = hints
+			}
 			if !reflect.DeepEqual(want, got) {
 				wv, gv := reflect.ValueOf(*want), reflect.ValueOf(*got)
 				for i := 0; i < wv.NumField(); i++ {
@@ -219,4 +225,36 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 			}
 		})
 	}
+}
+
+// hostCommandHintDeltas is what each shipped module's loophole.toml declares as
+// [[host_command_hints]] beyond the legacy snapshot. Only these six name a hint (HCH-D3).
+var hostCommandHintDeltas = map[string][]loopholedecl.HostCommandHint{
+	"journal__journal": {{
+		Commands: []string{"journalctl"}, Rewrite: loopholedecl.RewriteReplaceBin,
+		NarrowedNote: "`read` forces `--user` onto every request; `read_all` passes through unchanged.",
+	}},
+	"host-processes__host-processes": {{
+		Commands: []string{"ps", "pgrep", "pstree"}, Rewrite: loopholedecl.RewriteTemplate, Example: "yolo-ps",
+		NarrowedNote: "`yolo-ps` shows only processes named by the allowlisted `view` grant; `yolo-ps --tree` also shows the descendants of those granted processes, with their command lines.",
+	}},
+	"macos-log__macos-log": {{
+		Commands: []string{"log"}, Subcommands: []string{"show", "stream"}, Rewrite: loopholedecl.RewriteReplaceBin,
+		NarrowedNote: "`read` narrows to entries logged by the macos-user sandbox account; `read_all` passes through unchanged.",
+	}},
+	"serial__serial": {{
+		Commands:     []string{"minicom", "picocom", "cu", "stty", "tio"},
+		ArgGlobs:     []string{"/dev/ttyUSB*", "/dev/ttyACM*", "/dev/cu.usb*", "/dev/serial/by-id/*"},
+		Rewrite:      loopholedecl.RewriteTemplate,
+		Example:      "yolo-serial list",
+		NarrowedNote: "`monitor`, `read` and `write` need their grants, and the `devices` glob grant gates which devices yolo-serial lists and opens.",
+	}},
+	"git__git-broker": {{
+		Commands: []string{"git"}, Subcommands: []string{"push", "fetch", "pull", "ls-remote", "clone"},
+		Rewrite: loopholedecl.RewriteKeepArgv,
+	}},
+	"aws-auth__aws-auth": {{
+		Commands: []string{"aws"}, Rewrite: loopholedecl.RewriteAdvisory,
+		NarrowedNote: "aws-auth serves narrowed AWS SSO credentials to Bedrock SDKs and ships no aws CLI. For scoped S3 and Cost Explorer commands, use the aws-broker loophole (packs/aws). To refresh the host SSO session, run `aws sso login` directly in a host terminal.",
+	}},
 }

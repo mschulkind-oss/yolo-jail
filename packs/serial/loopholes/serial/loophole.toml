@@ -13,6 +13,15 @@ transport = "loopback-tls"
 lifecycle = "spawned"
 doctor_cmd = ["yolo", "internal", "daemon", "serial", "--self-check", "--settings", "{settings}"]
 
+# Host command hint (HCH-D3): serial terminal programs and device paths are answered by yolo-serial,
+# which reaches only the devices the serial grant names.
+[[host_command_hints]]
+commands = ["minicom", "picocom", "cu", "stty", "tio"]
+arg_globs = ["/dev/ttyUSB*", "/dev/ttyACM*", "/dev/cu.usb*", "/dev/serial/by-id/*"]
+rewrite = "template"
+example = "yolo-serial list"
+narrowed_note = "`monitor`, `read` and `write` need their grants, and the `devices` glob grant gates which devices yolo-serial lists and opens."
+
 # One grant kind, valued: `devices`' values are the device globs yolo-serial may list and open.
 # It was the workspace-scope `allowed_devices` setting, which an agent could write and which
 # defaulted to five globs; now a project asks with `[requests.serial] devices = [...]` (or

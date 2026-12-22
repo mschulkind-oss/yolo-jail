@@ -32,6 +32,13 @@ platforms = ["linux"]
 transport = "loopback-tls"
 lifecycle = "spawned"
 
+# Host command hint (HCH-D3): a bare `journalctl` on the host is answered by the read-only
+# in-jail client, which takes the same arguments. Linux only, like the loophole itself.
+[[host_command_hints]]
+commands = ["journalctl"]
+rewrite = "replace_bin"
+narrowed_note = "`read` forces `--user` onto every request; `read_all` passes through unchanged."
+
 # Two grant kinds (plan PD-11): `read_all` granted is the full mode, the client's args unchanged;
 # else `read` granted is the user mode, `--user` forced onto every request; else the daemon
 # refuses, naming `read`. The bridge reads only its grant file, and with no `grants` key in it

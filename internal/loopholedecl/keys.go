@@ -262,7 +262,7 @@ func retiredTopKeyRefusal(key string, legacy bool) string {
 var (
 	topKeys = []string{
 		keyName, keyDescription, keyClientBin, keyVersion, keyTransport, keyLifecycle,
-		keyIntercepts, keyBrokerIP, keyCACert, keyJailEnv, keyDoctorCmd, keyHostDaemon,
+		keyIntercepts, keyHostCommandHints, keyBrokerIP, keyCACert, keyJailEnv, keyDoctorCmd, keyHostDaemon,
 		keyJailDaemon, keyHostBindMounts, keyHostDevices, keyStateFiles, keyRequires, keyPlatforms, keyServes,
 		keySettings, keyCallBroker, keyHTTPProxy, keyBrokered, keyGrants, keyAccess, keyBinaries, keyInheritFromParentJail,
 	}
@@ -332,6 +332,13 @@ func unknownKeyNotes(data *jsonx.OrderedMap, manifestPath string, strict bool) [
 	}
 	if m, ok := getOrNil(data, keyRequires).(*jsonx.OrderedMap); ok {
 		check(m, keyRequires+".", requiresKeys)
+	}
+	if list, ok := getOrNil(data, keyHostCommandHints).([]any); ok {
+		for i, entry := range list {
+			if m, isMap := entry.(*jsonx.OrderedMap); isMap {
+				check(m, fmt.Sprintf("%s[%d].", keyHostCommandHints, i), hostCommandHintKeys)
+			}
+		}
 	}
 	if list, ok := getOrNil(data, keyIntercepts).([]any); ok {
 		for i, entry := range list {

@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("name = \"x\"\ndescription = \"d\"\nclient_bin = \"x\"\n[[host_command_hints]]\narg_globs = [\"/dev/tty[\"]\nrewrite = \"replace_bin\"\n")
+string("")
+uint8(4)

@@ -42,6 +42,13 @@ doctor_cmd = [
   "--settings", "{settings}",
 ]
 
+# Host command hint (HCH-D3): an advisory only, never executable. aws-auth serves narrowed AWS SSO
+# credentials to Bedrock SDKs; it ships no aws CLI.
+[[host_command_hints]]
+commands = ["aws"]
+rewrite = "advisory"
+narrowed_note = "aws-auth serves narrowed AWS SSO credentials to Bedrock SDKs and ships no aws CLI. For scoped S3 and Cost Explorer commands, use the aws-broker loophole (packs/aws). To refresh the host SSO session, run `aws sso login` directly in a host terminal."
+
 # The four config keys this loophole owns. There is no top-level `aws_auth` key and there must not
 # be one: OQ-SSO4 rules the profile, the role and the policy user-config only, and this mechanism
 # already says that per key.

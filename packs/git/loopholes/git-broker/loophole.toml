@@ -33,6 +33,14 @@ lifecycle = "spawned"
 # `yolo check` asks the daemon which host ssh and git it would run.
 doctor_cmd = ["yolo", "internal", "daemon", "git-broker", "--self-check"]
 
+# Host command hint (HCH-D3): the remote-touching git subcommands go through the broker, keeping
+# the caller's argv. Local git (status, commit, diff) is not listed and does not match. This also
+# suppresses the automatic client_bin match for `git`, so precedence is decided here (hch2 pins it).
+[[host_command_hints]]
+commands = ["git"]
+subcommands = ["push", "fetch", "pull", "ls-remote", "clone"]
+rewrite = "keep_argv"
+
 # THE REPOSITORY SCOPE (loopholedecl/brokered.go, ID-2). `remote_host: "*"` makes core read
 # every remote of the workspace, on any host, `url` and `pushurl` alike, and put each URL in
 # the config-change prompt verbatim; the scope file records what a human approved with

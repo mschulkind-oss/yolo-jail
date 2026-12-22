@@ -43,6 +43,14 @@ lifecycle = "spawned"
 # file is in force.
 doctor_cmd = ["yolo", "internal", "daemon", "host-processes", "--self-check", "--settings", "{settings}"]
 
+# Host command hint (HCH-D3): ps, pgrep and pstree are answered by yolo-ps, which lists processes
+# through the host-processes grant rather than by running them on the host.
+[[host_command_hints]]
+commands = ["ps", "pgrep", "pstree"]
+rewrite = "template"
+example = "yolo-ps"
+narrowed_note = "`yolo-ps` shows only processes named by the allowlisted `view` grant; `yolo-ps --tree` also shows the descendants of those granted processes, with their command lines."
+
 # One grant kind, valued: `view`'s values are the process names yolo-ps may show, and
 # `yolo-ps --tree` also shows every process below a granted one, with its command line. It was
 # the workspace-scope `visible` setting, which an agent could write; now a project asks for names

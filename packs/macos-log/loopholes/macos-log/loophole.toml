@@ -19,6 +19,14 @@ platforms = ["darwin"]
 transport = "loopback-tls"
 lifecycle = "spawned"
 
+# Host command hint (HCH-D3): `log show` and `log stream` are answered by yolo-log, which reads
+# the sandbox account's unified log rather than the host's.
+[[host_command_hints]]
+commands = ["log"]
+subcommands = ["show", "stream"]
+rewrite = "replace_bin"
+narrowed_note = "`read` narrows to entries logged by the macos-user sandbox account; `read_all` passes through unchanged."
+
 # Two grant kinds, the journal bridge's (plan PD-11): `read_all` granted passes yolo-log's
 # arguments to `log` unchanged, reading every entry on the Mac (the host user must be allowed to
 # read the log, which an admin is); else `read` granted keeps `show` and `stream` only and sends

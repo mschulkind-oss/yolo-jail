@@ -285,6 +285,9 @@ type Manifest struct {
 	Transport string
 	// Lifecycle is one of ValidLifecycles; absent means "external".
 	Lifecycle string
+	// HostCommandHints are the `[[host_command_hints]]` declarations (hostcommandhint.go), in
+	// written order; nil when the manifest declares none.
+	HostCommandHints []HostCommandHint
 	// Intercepts are the hostnames whose TLS the loophole terminates. Non-nil
 	// after a successful decode (possibly empty).
 	Intercepts []Intercept
@@ -857,6 +860,11 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 	if err != nil {
 		return nil, err
 	}
+	hostHints, err := parseHostCommandHints(manifestPath, getOrNil(data, keyHostCommandHints),
+		clientBin, brokered != nil || callBroker != nil)
+	if err != nil {
+		return nil, err
+	}
 	if httpProxy != nil && httpProxy.ClientEnv != nil && len(grants) == 0 {
 		return nil, Errorf("%s: http_proxy.client_env requires a declared grant; add [[grants]] or remove client_env", manifestPath)
 	}
@@ -951,6 +959,7 @@ func walk(data *jsonx.OrderedMap, manifestPath, dirName string, legacy bool) (*M
 		Transport:             transport,
 		Lifecycle:             lifecycle,
 		Intercepts:            intercepts,
+		HostCommandHints:      hostHints,
 		BrokerIP:              brokerIP,
 		CACert:                caCert,
 		CACertSet:             caCertSet,

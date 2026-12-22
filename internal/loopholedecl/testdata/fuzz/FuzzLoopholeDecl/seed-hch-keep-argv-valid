@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("name = \"x\"\ndescription = \"d\"\nclient_bin = \"git\"\n[[host_command_hints]]\ncommands = [\"git\"]\nsubcommands = [\"push\"]\nrewrite = \"keep_argv\"\n")
+string("")
+uint8(4)
