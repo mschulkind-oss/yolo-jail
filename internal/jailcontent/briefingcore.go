@@ -36,7 +36,7 @@ func coreLines(in BriefingInput, v briefingView, topics []BriefingTopic) []strin
 	}
 	// The host-requests topic carries the procedure; this always-loaded line makes the host-only
 	// trigger visible before the refusal and approval reminders.
-	lines = append(lines, "- **Host-only work**: Need host environment/capability? Request `yolo host-run` (check active loopholes first); "+
+	lines = append(lines, "- **Host-only work**: Need host environment/capability? Run `yolo host-run check [--name <id>] -- <cmd>` first, then request `yolo host-run`; "+
 		"no confinement bypass or human handoff. Relay full refusal menu; one command per code block. "+
 		"Background `yolo wait <id>`; retry once on exit 0. Human runs `yolo approve`, `yolo config apply`, `yolo allow`.")
 	if blocked := coreBlockedLine(in.BlockedTools); blocked != "" {

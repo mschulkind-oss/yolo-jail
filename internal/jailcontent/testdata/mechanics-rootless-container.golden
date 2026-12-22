@@ -640,6 +640,9 @@ when they say they are done, run `yolo wait r-<id>` again. Never wait in a loop.
 `yolo wait` lists the requests still waiting on you, after a restart too. Run `yolo history`
 (or `yolo history requests` / `yolo history r-<id>`) before saying you cannot tell what happened.
 
+Before writing that line, run `yolo host-run check [--json] [--name <fresh-label>] -- <command>`:
+it checks the active loopholes and brokers for the command and prints the exact line to use.
+
 When you need something only the host can do, write ONE line for the human to run in a host
 terminal, and the output comes back to you; nothing needs to run here first:
 
