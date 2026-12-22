@@ -375,3 +375,67 @@ func TestPanelNilSafety(t *testing.T) {
 	it.ClearTail()
 	it.Complete(StateBuilt, "built")
 }
+
+func TestPanelQuietOutputIndicatorTracksLastTailLine(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	tee := &splitTee{}
+	p := (Config{
+		Live:      true,
+		Plain:     true,
+		Immediate: true,
+		Width:     func() int { return 80 },
+		Height:    func() int { return 24 },
+		Now:       func() time.Time { return now },
+		Tick:      make(chan time.Time),
+	}).StartPanel(tee)
+
+	a := p.AddItem("pi-fork/pi", "patch changed")
+	a.SetState(StateActive, "building")
+	a.AppendTail("npm http fetch", false)
+
+	now = now.Add(quietOutputThreshold - time.Second)
+	if h := a.headerMarkup(now); strings.Contains(h, "quiet") {
+		t.Fatalf("quiet indicator shown before the threshold: %q", h)
+	}
+
+	now = now.Add(time.Second)
+	if h := a.headerMarkup(now); !strings.Contains(h, "(15s, quiet 15s)") {
+		t.Fatalf("quiet indicator missing at the threshold: %q", h)
+	}
+
+	a.AppendTail("added 812 packages", false)
+	if h := a.headerMarkup(now); strings.Contains(h, "quiet") {
+		t.Fatalf("quiet indicator survived a new output line: %q", h)
+	}
+	p.Done()
+}
+
+func TestPanelPostOutputStatusIsVisible(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	tee := &splitTee{}
+	p := (Config{
+		Live:      true,
+		Plain:     true,
+		Immediate: true,
+		Width:     func() int { return 80 },
+		Height:    func() int { return 24 },
+		Now:       func() time.Time { return now },
+		Tick:      make(chan time.Time),
+	}).StartPanel(tee)
+
+	a := p.AddItem("pi-fork/pi", "patch changed")
+	a.SetState(StateActive, "building")
+	a.AppendTail("npm http fetch", false)
+	a.SetStatus("reclaiming")
+	now = now.Add(time.Second)
+	p.Tick()
+
+	frame := tee.transient.String()
+	if !strings.Contains(frame, "    reclaiming") {
+		t.Errorf("post-output status hidden behind tail lines:\n%s", frame)
+	}
+	if !strings.Contains(frame, "    npm http fetch") {
+		t.Errorf("tail line lost when status is shown:\n%s", frame)
+	}
+	p.Done()
+}

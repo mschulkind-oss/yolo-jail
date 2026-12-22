@@ -20,6 +20,10 @@ const (
 	defaultPanelHeight = 24
 )
 
+// quietOutputThreshold is how long an active build may print nothing before its header shows how
+// long it has been quiet.
+const quietOutputThreshold = 15 * time.Second
+
 // PanelItemState is the lifecycle state of one item in a Panel.
 type PanelItemState int
 
@@ -99,7 +103,9 @@ type PanelItem struct {
 	result    string
 	workStart time.Time
 	endTime   time.Time
-	lines     []tailEntry
+	// lastOutput is when the item last printed a tail line, or when it became active.
+	lastOutput time.Time
+	lines      []tailEntry
 }
 
 // StartPanel begins a multi-section progress panel writing to w.
@@ -571,21 +577,25 @@ func (p *Panel) renderRows(now time.Time) []string {
 		if it.state != StateActive || perActive <= 0 {
 			continue
 		}
-		if len(it.lines) > 0 {
-			ls := it.lines
-			if len(ls) > perActive {
-				ls = ls[len(ls)-perActive:]
-			}
-			for _, e := range ls {
-				tag := "dim"
-				if e.warn {
-					tag = "yellow"
-				}
-				m := fmt.Sprintf("    [%s]%s[/%s]", tag, richtext.Escape(e.text), tag)
-				rows = append(rows, truncateANSI(richtext.Render(m, !p.cfg.Plain), w))
-			}
-		} else if it.status != "" {
+		// A status is shown before any output, and after output only when it is a phase
+		// other than the stage the header already names: a transition must not be hidden.
+		statusShown := it.status != "" && (len(it.lines) == 0 || it.status != it.stage)
+		lineBudget := perActive
+		if statusShown {
 			m := fmt.Sprintf("    [dim]%s[/dim]", richtext.Escape(it.status))
+			rows = append(rows, truncateANSI(richtext.Render(m, !p.cfg.Plain), w))
+			lineBudget--
+		}
+		ls := it.lines
+		if len(ls) > lineBudget {
+			ls = ls[len(ls)-lineBudget:]
+		}
+		for _, e := range ls {
+			tag := "dim"
+			if e.warn {
+				tag = "yellow"
+			}
+			m := fmt.Sprintf("    [%s]%s[/%s]", tag, richtext.Escape(e.text), tag)
 			rows = append(rows, truncateANSI(richtext.Render(m, !p.cfg.Plain), w))
 		}
 	}
@@ -605,6 +615,9 @@ func (it *PanelItem) SetState(state PanelItemState, stage string) {
 	}
 	if it.workStart.IsZero() && (state == StateChecking || state == StateActive) {
 		it.workStart = p.cfg.Now()
+	}
+	if state == StateActive && it.state != StateActive {
+		it.lastOutput = p.cfg.Now()
 	}
 	it.state = state
 	it.stage = stage
@@ -687,6 +700,7 @@ func (it *PanelItem) AppendTail(line string, warn bool) {
 	if keep <= 0 {
 		return
 	}
+	it.lastOutput = p.cfg.Now()
 	it.lines = append(it.lines, tailEntry{text: text, warn: warn})
 	if len(it.lines) > keep {
 		it.lines = it.lines[len(it.lines)-keep:]
@@ -773,8 +787,14 @@ func (it *PanelItem) headerMarkup(now time.Time) string {
 		if it.note != "" {
 			notePart = fmt.Sprintf(" (%s)", richtext.Escape(it.note))
 		}
-		return fmt.Sprintf("  [cyan]●[/cyan] [bold]%s[/bold]%s  [cyan]%s[/cyan]  [dim](%s)%s[/dim]",
-			name, reasonPart, richtext.Escape(stage), elapsed, notePart)
+		quietPart := ""
+		if !it.lastOutput.IsZero() {
+			if quiet := now.Sub(it.lastOutput); quiet >= quietOutputThreshold {
+				quietPart = ", quiet " + formatElapsed(quiet, false)
+			}
+		}
+		return fmt.Sprintf("  [cyan]●[/cyan] [bold]%s[/bold]%s  [cyan]%s[/cyan]  [dim](%s%s)%s[/dim]",
+			name, reasonPart, richtext.Escape(stage), elapsed, quietPart, notePart)
 	case StateBuilt:
 		res := it.result
 		if res == "" {
