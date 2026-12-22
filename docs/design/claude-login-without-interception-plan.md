@@ -52,12 +52,13 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
   removed-view `/logout` handling.
 - **Blocking external prerequisite (Step 1 — owner-only, NOT an automated task):**
   [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md)
-  Parts A to C (M1–M10 on Linux), M5 enrollment, and the day on a real rootless Linux host have
-  not run yet (`Results` table is empty). Because automated tests may never start Claude
+  Parts A to C (M1–M10 on Linux), M5 enrollment, the unmeasured host-session `/logout` half of
+  H4, and the day on a real rootless Linux host have not run yet (`Results` table is empty).
+  Because automated tests may never start Claude
   interactively or make API calls ([`AGENTS.md`](../../AGENTS.md#testing--workflow)), Step 1 is an
   owner-executed gate under [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger).
-  **Do not start Tasks `t1`–`t4` until the owner records passing Linux measures and the
-  rootless-host day.**
+  **Do not start Tasks `t1`–`t4` until the owner records passing Linux measures, the remaining
+  H4 host-session `/logout`, and the rootless-host day.**
 
 ---
 
@@ -157,7 +158,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 - **After:** none
 - **Seat:** build
 - **Waits on questions:**
-  - [`docs/design/claude-login-without-interception.md#7-what-must-be-measured-before-building`](claude-login-without-interception.md#7-what-must-be-measured-before-building) ("M1-M10 Linux measures and a day on a real rootless host") — owner-only runbook gate ([`docs/plans/runbooks/claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md)) required by [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) before deleting the interception.
+  - [`docs/design/claude-login-without-interception.md#7-what-must-be-measured-before-building`](claude-login-without-interception.md#7-what-must-be-measured-before-building) ("M1-M10 Linux measures, the remaining H4 host-session `/logout`, and a day on a real rootless host") — owner-only runbook gate ([`docs/plans/runbooks/claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md)) required by [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) before deleting the interception and cutting the host view over by default.
 - **Scope:** `internal/claudeview/`, `internal/cli/run/claudecredentialview.go`, `internal/cli/run/claudecredentialview_test.go`, `internal/cli/run/claudesecurestorage.go`, `internal/cli/run/claudesecurestorage_test.go`, `internal/cli/run/sharedclaudelogin.go`, `internal/cli/run/claudeviewretirement_test.go`, `internal/cli/run/assemble_parts.go`, `internal/cli/run/run.go`, `internal/cli/hostclaudeview.go`, `internal/cli/hostclaudeview_test.go`, `internal/cli/hostcredview.go`, `internal/entrypoint/packhooks.go`, `internal/entrypoint/darwinhomelayout.go`, `internal/entrypoint/claudesecurity.go`, `internal/entrypoint/credentialview_test.go`, `internal/macosuser/runplan.go`, `internal/macosuser/credentialview_test.go`, `internal/oauthbroker/viewretirement.go`, `internal/oauthbroker/viewretirement_test.go`, `packs/claude/pack.toml`
 - **Verify:** `go test -short -timeout 600s ./internal/claudeview ./internal/oauthbroker ./internal/entrypoint ./internal/macosuser ./internal/cli ./internal/cli/run -run 'Claude|CredentialView|SecureStorage|HostCredView|SharedCred|ViewRetirement'`
 - **Criteria:**
