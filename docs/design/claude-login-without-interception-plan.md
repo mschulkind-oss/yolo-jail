@@ -158,7 +158,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 > switch and jail bridge and makes the managed host view the default; Tasks `t2` and `t3` remove
 > the interception. No task claims to ship that cutover alone.
 
-### Task t1: Remove the temporary switch and jail bridge, make the credential view unconditional, and make the managed host view the default without removing interception ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
+### Task t1: Remove the temporary switch and jail bridge, make the credential view unconditional, and make the managed host view the default; do not remove interception ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
 
 - **After:** none
 - **Seat:** build
