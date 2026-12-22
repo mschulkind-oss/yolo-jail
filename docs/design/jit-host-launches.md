@@ -25,7 +25,7 @@ design-audit:
 
 **Start at [§3 Convergent host launches without all-or-nothing skips](#3-convergent-host-launches-without-all-or-nothing-skips).**
 
-**Reads with:** [`jit-host-launches-plan.md`](jit-host-launches-plan.md) (the four-task build hand-off), [`host-apply-staleness.md`](../reference/host-apply-staleness.md) (the host launch gate this amends), [`host-agent-environment.md`](../reference/host-agent-environment.md) (`host_floor` and `HNR-D1`), [`automatic-store-gc.md`](automatic-store-gc.md) (family safety authority and retirement fences), [`host-floor-update-cadence.md`](host-floor-update-cadence.md) (start-scoped floor checks), [`item-idea-dcfe7951e6.txt`](../intake/item-idea-dcfe7951e6.txt) (verbatim intake).
+**Reads with:** [`jit-host-launches-plan.md`](jit-host-launches-plan.md) (the four-task build hand-off), [`host-apply-staleness.md`](../reference/host-apply-staleness.md) (the host launch gate this amends), [`host-agent-environment.md`](../reference/host-agent-environment.md) (`host_floor` and `HNR-D1`), [`automatic-store-gc.md`](automatic-store-gc.md) (family safety authority and retirement fences), [`host-floor-update-cadence.md`](../reference/host-floor-update-cadence.md) (start-scoped floor checks), [`item-idea-dcfe7951e6.txt`](../intake/item-idea-dcfe7951e6.txt) (verbatim intake).
 
 ---
 

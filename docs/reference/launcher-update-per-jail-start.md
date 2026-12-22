@@ -28,8 +28,8 @@ summary: "How every in-jail launcher checks an unpinned program once per jail st
 **Status:** Verified 2026-12-03 against `a364a8c74`. Graduated from
 `docs/design/launcher-update-per-jail-start.md`. Linux podman behavior is covered by unit tests and
 `integration/installmechanism_test.go`; macOS witnesses are **unverified** and tracked in
-[Unverified on macOS](#unverified-on-macos). The host floor's counterpart cadence is designed
-separately in [`host-floor-update-cadence.md`](../design/host-floor-update-cadence.md)
+[Unverified on macOS](#unverified-on-macos). The host floor's counterpart cadence is documented
+separately in [`host-floor-update-cadence.md`](host-floor-update-cadence.md)
 ([LU-D11](#LU-D11)).
 
 Every in-jail launcher drops the old hourly `UPDATE_INTERVAL` throttle. An unpinned program is
@@ -48,7 +48,7 @@ workspace's per-workspace install prefix.
 stamp scope), [`pi-extensions.md`](pi-extensions.md#17-the-pre-launch-refresh) (the refresh's
 tiers), [`program-readiness.md`](program-readiness.md) (readiness vs. currency),
 [`happy-path-principle.md`](happy-path-principle.md) (every stop names the next step),
-[`host-floor-update-cadence.md`](../design/host-floor-update-cadence.md) (the same rule at the
+[`host-floor-update-cadence.md`](host-floor-update-cadence.md) (the same rule at the
 host, where there is no jail start).
 
 | Part | Lives in |
@@ -74,7 +74,7 @@ host, where there is no jail start).
 - Host-side checks are out of scope here: pack branch refresh and the patched fork's upstream check
   belong to [`local-pack-clones.md`](local-pack-clones.md), and the host floor's
   evergreen poll and pre-launch refresh belong to
-  [`host-floor-update-cadence.md`](../design/host-floor-update-cadence.md) ([LU-D11](#LU-D11)).
+  [`host-floor-update-cadence.md`](host-floor-update-cadence.md) ([LU-D11](#LU-D11)).
 
 ## The ruling
 
@@ -165,7 +165,7 @@ older than 7 days (`CHECK_GARBAGE=604800`). That is garbage collection only and 
 | failed-refresh marker | `<key>.failed.<id>`: due again at the next start; a success removes all `<key>.failed*` markers. |
 | MCP server refresh (`serverRefreshDue`) | `~/.local/state/yolo/launch-checks/servers/<package>.<id>`, kept on every outcome except a refusal (and not written on a busy lock); `ServerRefreshInterval` deleted. |
 | `UPDATE_TIMEOUT`, `UPDATE_GRACE`, `PROBE_TIMEOUT`, `STALE_LOCK`, `REFRESH_HEARTBEAT`, `ServerRefreshTimeout` | Unchanged: all are bounds or lock liveness, not throttles. |
-| host `DefaultUpdateInterval`, `BranchRefreshInterval`, patch check | Unchanged here ([LU-D11](#LU-D11)). |
+| host floor update cadence, `BranchRefreshInterval`, patch check | Owned separately ([`host-floor-update-cadence.md`](host-floor-update-cadence.md), [`local-pack-clones.md`](local-pack-clones.md); [LU-D11](#LU-D11)). |
 
 Existing legacy `*.stamp` files and `~/.cache/yolo-agent-stamps` are ignored and never deleted
 ([LU-D9](#LU-D9)).
@@ -251,4 +251,4 @@ and sibling docs.
 | <a id="LU-D8"></a>LU-D8 | *Implementation decision, reversible.* The refresh keeps its lock and end-of-act marker; its markers are per id. | 2026-11-23 |
 | <a id="LU-D9"></a>LU-D9 | *Implementation decision, reversible.* Old stamps are ignored, never deleted. | 2026-11-23 |
 | <a id="LU-D10"></a>LU-D10 | *Coordinator decision.* A refused install (exit 75) releases the marker, so the next invocation retries. | 2026-11-23 |
-| <a id="LU-D11"></a>LU-D11 | *Coordinator decision.* This change covers the in-jail launchers only; pack refresh and the patch check belong to [`local-pack-clones.md`](local-pack-clones.md), and the host floor's poll belongs to [`host-floor-update-cadence.md`](../design/host-floor-update-cadence.md), under the same ruling. | 2026-11-23 |
+| <a id="LU-D11"></a>LU-D11 | *Coordinator decision.* This change covers the in-jail launchers only; pack refresh and the patch check belong to [`local-pack-clones.md`](local-pack-clones.md), and the host floor's poll belongs to [`host-floor-update-cadence.md`](host-floor-update-cadence.md), under the same ruling. | 2026-11-23 |

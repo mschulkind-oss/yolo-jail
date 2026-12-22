@@ -1914,7 +1914,7 @@ Assignment: **Later** · proposed rank `r-10810` · census ordinal 201.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/host-floor-update-cadence-plan.md#task-hf2-implement-probe-first-offline-guard-and-clock-free-pre-launch-refresh-in-internalhostfloor).
+[Owning source](../reference/host-floor-update-cadence.md#probe-before-expensive-acts).
 
 ### item-host-floor-update-cadence-hf3
 
@@ -1924,7 +1924,7 @@ Assignment: **Later** · proposed rank `r-10820` · census ordinal 202.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/host-floor-update-cadence-plan.md#task-hf3-implement-the-process-tree-start-token-and-wire-check-phase-and-nesting-through-internalcli).
+[Owning source](../reference/host-floor-update-cadence.md#the-host-start-and-start-token).
 
 ### item-host-floor-update-cadence-hf4
 
@@ -1934,7 +1934,7 @@ Assignment: **Later** · proposed rank `r-10830` · census ordinal 203.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/host-floor-update-cadence-plan.md#task-hf4-remove-obsolete-integration-stamp-aging-verify-combined-packages-and-advance-docs-to-stage-built).
+[Owning source](../reference/host-floor-update-cadence.md#decision-ledger).
 
 ### item-part-2dea14f9c39cb16372691f2539ed806fcebfa5e85be9414626a0190b1f09c7e2
 
@@ -3546,7 +3546,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-90790` · census ordinal 200.
 
 Host-floor cadence umbrella; concrete #201-203 own remaining behavior.
 
-[Owning source](../design/host-floor-update-cadence.md).
+[Owning source](../reference/host-floor-update-cadence.md).
 
 ### item-design-design-startup-message-gallery
 
@@ -6203,13 +6203,13 @@ Close-or-Defer mixed owner/source reconciliation. MB/HWD/T2S source questions pe
     [the boundary broker's write kinds for every workspace](../design/boundary-broker.md#OQ-BB23);
     [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1) and [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2) for
     Claude's MCP sign-ins in macOS Keychain at `yolo host` (its Mac checks size the second);
-    [host floor update cadence](../design/host-floor-update-cadence.md#OQ-HF1)
-    ([OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2)) carrying "once per start, no hourly throttle" to `yolo host`; and
+    [host floor update cadence](../reference/host-floor-update-cadence.md#OQ-HF1)
+    ([OQ-HF2](../reference/host-floor-update-cadence.md#OQ-HF2)) carrying "once per start, no hourly throttle" to `yolo host`; and
     [the startup-message gallery's Stage 4 maintenance ratchet](../design/startup-message-gallery.md#OQ-SMG1).
     ([OQ-GW16](../design/github-write-scopes.md#OQ-GW16) is ruled; [OQ-VP1](../reference/cli-color.md#OQ-VP1) is built and graduated; [live config apply](../design/live-config-apply.md#OQ-LA7-question) is graduated.)
 ````
 
-Sources: [where `yolo config migrate` keeps workspace backups (`YOLO-JAIL-35`)](../design/config-migration-backup-location.md#OQ-MB1); [OQ-MB2](../design/config-migration-backup-location.md#OQ-MB2); [host wrapper diagnostics silence vs. `OQ-RO3` (`YOLO-JAIL-11`)](../design/host-wrapper-diagnostics-silence.md#OQ-HWD1); [restart-surviving non-btrfs Tier-2 local scratch mount (`YOLO-JAIL-32`)](../design/tier2-local-scratch-mount.md#OQ-T2S1); [OQ-T2S2](../design/tier2-local-scratch-mount.md#OQ-T2S2); [the boundary broker's write kinds for every workspace](../design/boundary-broker.md#OQ-BB23); [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1); [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2); [host floor update cadence](../design/host-floor-update-cadence.md#OQ-HF1); [OQ-HF2](../design/host-floor-update-cadence.md#OQ-HF2); [the startup-message gallery's Stage 4 maintenance ratchet](../design/startup-message-gallery.md#OQ-SMG1); [OQ-GW16](../design/github-write-scopes.md#OQ-GW16); [OQ-VP1](../reference/cli-color.md#OQ-VP1); [live config apply](../design/live-config-apply.md#OQ-LA7-question).
+Sources: [where `yolo config migrate` keeps workspace backups (`YOLO-JAIL-35`)](../design/config-migration-backup-location.md#OQ-MB1); [OQ-MB2](../design/config-migration-backup-location.md#OQ-MB2); [host wrapper diagnostics silence vs. `OQ-RO3` (`YOLO-JAIL-11`)](../design/host-wrapper-diagnostics-silence.md#OQ-HWD1); [restart-surviving non-btrfs Tier-2 local scratch mount (`YOLO-JAIL-32`)](../design/tier2-local-scratch-mount.md#OQ-T2S1); [OQ-T2S2](../design/tier2-local-scratch-mount.md#OQ-T2S2); [the boundary broker's write kinds for every workspace](../design/boundary-broker.md#OQ-BB23); [OQ-KH1](../design/claude-keychain-at-host.md#OQ-KH1); [OQ-KH2](../design/claude-keychain-at-host.md#OQ-KH2); [host floor update cadence](../reference/host-floor-update-cadence.md#OQ-HF1); [OQ-HF2](../reference/host-floor-update-cadence.md#OQ-HF2); [the startup-message gallery's Stage 4 maintenance ratchet](../design/startup-message-gallery.md#OQ-SMG1); [OQ-GW16](../design/github-write-scopes.md#OQ-GW16); [OQ-VP1](../reference/cli-color.md#OQ-VP1); [live config apply](../design/live-config-apply.md#OQ-LA7-question).
 
 ### R120
 
