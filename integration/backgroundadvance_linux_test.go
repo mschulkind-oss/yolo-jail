@@ -138,7 +138,7 @@ func newXBFixture(t *testing.T) *xbFixture {
 	up.release("1.0.0", "ten", "")
 	agent, ext := resolvedTempDir(t), resolvedTempDir(t)
 	xbManifests(t, agent, ext, "git+file://"+up.dir+"?ref=main")
-	userConfig := `{"packs":[{"source":"file://` + agent + `","name":"` + xbAgent + `"},{"source":"file://` + ext + `","name":"` + xbExt + `"}],"profile":{"` + xbBin + `":"` + xbProfile + `"},"agent_updates":{"` + xbAgent + `":"next-launch"}}`
+	userConfig := `{"packs":[{"source":"file://` + agent + `","name":"` + xbAgent + `"},{"source":"file://` + ext + `","name":"` + xbExt + `"}],"profile":{"` + xbBin + `":"` + xbProfile + `"},"agent_updates":{"` + xbAgent + `":true}}`
 	packHome(t, userConfig)
 	home := withPrivateFixtureYoloStore(t)
 	usePrivateNativeFixture(t, xbNativeFixture(home, userConfig, agent, ext, up.dir))

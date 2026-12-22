@@ -42,7 +42,7 @@ func TestPreparationNativeConstructorsRefuseUnclassifiedCurrentInputsBeforeExecu
 	upstream.release("1.0.0", "ten", "")
 	pack := resolvedTempDir(t)
 	initial := preparationNativeManifest(upstream.dir, "main", "printf 'PREPARED_TREE\\n' > prepared.txt")
-	cfg := `{"packs":[{"source":"file://` + pack + `","name":"synthetic"}],"agent_updates":{"synthetic":"next-launch"}}`
+	cfg := `{"packs":[{"source":"file://` + pack + `","name":"synthetic"}],"agent_updates":{"synthetic":true}}`
 	cfgPath := filepath.Join(home, ".config", "yolo-jail", "config.jsonc")
 	write(cfgPath, cfg, 0644)
 	write(filepath.Join(pack, "pack.json"), initial, 0644)
@@ -227,7 +227,7 @@ func TestXBNativeRequesterRetainsRawRolesAndRefusesChangedFiniteGraph(t *testing
 	up.release("1.0.0", "ten", "")
 	agent, ext := resolvedTempDir(t), resolvedTempDir(t)
 	xbManifests(t, agent, ext, "git+file://"+up.dir+"?ref=main")
-	cfg := `{"packs":[{"source":"file://` + agent + `","name":"` + xbAgent + `"},{"source":"file://` + ext + `","name":"` + xbExt + `"}],"profile":{"` + xbBin + `":"` + xbProfile + `"},"agent_updates":{"` + xbAgent + `":"next-launch"}}`
+	cfg := `{"packs":[{"source":"file://` + agent + `","name":"` + xbAgent + `"},{"source":"file://` + ext + `","name":"` + xbExt + `"}],"profile":{"` + xbBin + `":"` + xbProfile + `"},"agent_updates":{"` + xbAgent + `":true}}`
 	cfgDir := filepath.Join(home, ".config", "yolo-jail")
 	if err := os.MkdirAll(cfgDir, 0755); err != nil {
 		t.Fatal(err)

@@ -60,7 +60,7 @@ func TestAnUnmodifiedNpmExtensionIsBuiltOnTheHostAndMountedReadOnly(t *testing.T
 		`{"kind":"files","into":"`+npmTreeInto+`","source":"`+npmTreeSource+`","fallback":"`+npmTreeSource+`"},`+
 		`{"kind":"config-list","surface":"`+npmTreeAgentBin+`/settings","path":"/packages",`+
 		`"add":["`+npmTreeEntry+`"]}]}`)
-	packHome(t, `{"agent_updates": {"*": "launch"}, "packs": [{"source": "file://`+agent+`", "name": "`+npmTreeAgentPack+`"}, `+
+	packHome(t, `{"agent_updates": {"*": true}, "packs": [{"source": "file://`+agent+`", "name": "`+npmTreeAgentPack+`"}, `+
 		`{"source": "file://`+ext+`", "name": "`+npmTreeExtPack+`"}]}`)
 	withPrivateFixtureYoloStore(t)
 

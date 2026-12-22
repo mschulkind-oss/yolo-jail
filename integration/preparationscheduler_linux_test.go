@@ -50,7 +50,7 @@ func TestPreparationSchedulerRealWorkerLifecycle(t *testing.T) {
 	upstream.release("1.0.0", "ten", "")
 	packDir := resolvedTempDir(t)
 	writePreparationPack(t, packDir, upstream.dir, "printf 'PREPARED_TREE\\n' > prepared.txt")
-	userConfig := `{"packs":[{"source":"file://` + packDir + `","name":"synthetic"}],"agent_updates":{"synthetic":"next-launch"}}`
+	userConfig := `{"packs":[{"source":"file://` + packDir + `","name":"synthetic"}],"agent_updates":{"synthetic":true}}`
 	packHome(t, userConfig)
 	home := withPrivateFixtureYoloStore(t)
 	work := writeProject(t, `{}`)

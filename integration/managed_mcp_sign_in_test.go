@@ -115,6 +115,9 @@ func managedMCPHome(t *testing.T, source, integration bool) string {
 	if source {
 		allow += `,"claude-auth":{"off":true}`
 	}
+	// sign_in = "once" servers are default-off per workspace; the user's `always` grant is what
+	// lets this fixture's server render and sign in.
+	allow += `,"mcp_servers":{"always":["configured-alias"]}`
 	// Legacy selection keeps existing leaf source IDs. Readable custom handles
 	// containing '/' are rejected by Source.validate; no schema migration here.
 	text := `{"packs":[` + strings.Join(packs, ",") + `],"allow":{` + allow + `},"mcp_servers":{"configured-alias":{"url":"https://mcp.fixture.invalid/mcp","sign_in":"once"}}}`
