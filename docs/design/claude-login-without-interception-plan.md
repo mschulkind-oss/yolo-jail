@@ -149,7 +149,8 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 ## Tasks
 
 > **Prerequisite gate:** Tasks `t1`–`t4` implement Step 5 (`CL-D7`). Do not dispatch them until
-> the owner has completed Step 1's Linux measures and rootless-host day in
+> the owner has completed Step 1's Linux measures, the remaining H4 host-session `/logout`, and
+> the rootless-host day in
 > [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) and
 > confirmed pass ([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger)).
 
