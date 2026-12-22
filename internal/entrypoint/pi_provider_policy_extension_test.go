@@ -439,7 +439,7 @@ func TestPiSubagentsChildrenLoadTheProviderPolicy(t *testing.T) {
 	if src == "" {
 		src = runnablePiSubagentsCheckout()
 		if src == "" {
-			t.Skip("no pi-subagents checkout with src/shared/required-child-extensions.ts AND node_modules/yaml " +
+			t.Skip("no pi-subagents checkout with src/shared/required-child-extensions.ts AND node_modules/yaml AND node_modules/@earendil-works/pi-tui " +
 				"was found under ~/.pi/agent (yolo-patched/pi-subagents, git/github.com/mschulkind/pi-subagents), " +
 				"so its launch planner was not asked; set YOLO_TEST_PI_SUBAGENTS to an installed checkout to run this")
 		}
@@ -660,7 +660,8 @@ func runnablePiSubagentsCheckout() string {
 	} {
 		_, e1 := os.Stat(filepath.Join(c, "src", "shared", "required-child-extensions.ts"))
 		_, e2 := os.Stat(filepath.Join(c, "node_modules", "yaml"))
-		if e1 == nil && e2 == nil {
+		_, e3 := os.Stat(filepath.Join(c, "node_modules", "@earendil-works", "pi-tui"))
+		if e1 == nil && e2 == nil && e3 == nil {
 			return c
 		}
 	}
