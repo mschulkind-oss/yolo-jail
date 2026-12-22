@@ -8,7 +8,7 @@ next: "Owner runs Parts A to C, M5, the remaining host /logout measure, and the 
 depends-on:
   - claude-login-without-interception.md
 tags: [plan, credentials, oauth, claude, broker, interception, notches, network, macos-user]
-summary: "Tree-grounded hand-off for the remaining unbuilt work of claude-login-without-interception.md: step 5 (CL-D7 deletion of interception, the temporary switch, and CL-D22's jail bridge, plus OQ-CI1's default `yolo host -- claude` cutover), gated on the owner completing step 1's Linux measures and rootless-host day. Steps 2 to 4, the bridge, the opt-in host-notch view, and the Mac lab follow-ups are already built at d4170e8d1."
+summary: "Tree-grounded hand-off for the remaining unbuilt work of claude-login-without-interception.md: step 5 (CL-D7 deletion of interception, the temporary switch, and CL-D22's jail bridge, plus OQ-CI1's default `yolo host -- claude` cutover), gated on the owner completing step 1's Linux measures, the remaining H4 host-session /logout, and rootless-host day. Steps 2 to 4, the bridge, the opt-in host-notch view, and the Mac lab follow-ups are already built at d4170e8d1."
 ---
 
 # Plan: Claude login without interception ([CL-D7](claude-login-without-interception.md#CL-D7))
