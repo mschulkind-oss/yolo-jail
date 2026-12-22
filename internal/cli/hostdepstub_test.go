@@ -146,10 +146,15 @@ func TestMain(m *testing.M) {
 	// `yolo host-daemon`, `yolo broker` and host launches ensure real host singletons;
 	// they get a private directory, not the machine-wide /tmp/yolo-<name>.* (testsupport).
 	releaseSingletons := testsupport.IsolateHostSingletons()
+	// AN EMPTY HOME OF ITS OWN (testsupport.IsolateHome): paths.UserConfigPath is under $HOME, and a
+	// test that writes user config without pointing HOME elsewhere used to overwrite the developer's
+	// real ~/.config/yolo-jail/config.jsonc. A test that sets HOME itself still gets its own.
+	releaseHome := testsupport.IsolateHome()
 	code := m.Run()
 	removePatchedTemplate()
 	releasePodman()
 	removeYoloStandIn()
+	releaseHome()
 	releaseSingletons()
 	releaseStagedTree()
 	os.Exit(releaseTmp(code))
