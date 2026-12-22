@@ -340,6 +340,9 @@ type forkBuild struct {
 	Fork     packload.Fork
 	Commit   string
 	Platform string
+	// batchID overrides the ordinary single-build identity for one synthetic multi-program
+	// Go build workspace. Every workspace/lifecycle decision then uses the same batch identity.
+	batchID string
 	// Series is a PATCHED fork's series as its act read it, once (docs/reference/patched-forks.md
 	// §3.2): the bytes the build replays and whose digest its recipe carries. nil for a plain fork.
 	Series *packsrc.Series
@@ -412,6 +415,9 @@ func patchedBuildSource(source string) string { return packsrc.BuildSource(sourc
 // fork's key besides, so two forks of one upstream stage apart. The lock and the staging workspace
 // are keyed on it, so two builds of one key serialize and anything else does not.
 func (b forkBuild) id() string {
+	if b.batchID != "" {
+		return b.batchID
+	}
 	if b.Fork.FollowsUpstream() {
 		return patchedBuildID(b.Fork.Key(), b.buildSource(), b.Commit, b.recipe(), b.Platform)
 	}
@@ -947,6 +953,85 @@ func buildFork(b forkBuild, mode buildMode, out, errw io.Writer, color bool) (*c
 	return entry, err
 }
 
+type preparedForkBuildWorkspace struct {
+	staging, cname      string
+	releaseWorkspace    func()
+	workspaceLaunchHeld bool
+	retainWorkspace     *bool
+}
+
+// prepareForkBuildWorkspace proves an old deterministic staging path is reclaimable, applies the
+// Apple build admission gate, creates a fresh staging tree, and clears its old returned witness.
+// Both single-build and batched builds use this exact ownership sequence before staging source.
+func prepareForkBuildWorkspace(admitCtx context.Context, store *capture.Store, b forkBuild,
+	mode buildMode, stagingID string) (*preparedForkBuildWorkspace, error) {
+	if admitCtx == nil {
+		admitCtx = context.Background()
+	}
+	staging := store.StagingDir(stagingID)
+	cname := stagingJailName(staging)
+	var releaseWorkspace func()
+	workspaceLaunchHeld := false
+	fail := func(err error) (*preparedForkBuildWorkspace, error) {
+		if releaseWorkspace != nil {
+			releaseWorkspace()
+		}
+		return nil, err
+	}
+	if captureWorkspaceArtifactsExist(staging, cname) {
+		var locked bool
+		releaseWorkspace, locked = run.TryWorkspaceLaunchLockFor(cname)
+		workspaceLaunchHeld = locked
+		if !locked {
+			return fail(forkBuildWorkspaceOwnershipError(b, staging, cname,
+				"workspace launch ownership is busy or could not be checked", "Wait for that workspace launch to finish, then retry the launch."))
+		}
+		if run.KeeperAlive(cname) {
+			return fail(forkBuildWorkspaceOwnershipError(b, staging, cname,
+				"the yolo process that closes the previous build jail is still running, or yolo could not check", "Wait for it to finish and make sure the container runtime is reachable, then run the launch again."))
+		}
+		oldRuntime, runtimeErr := readForkBuildRuntime(staging)
+		if launchedRuntime, ok := run.LaunchedRuntime(cname); ok && slices.Contains(paths.AllRuntimes, launchedRuntime) {
+			if runtimeErr == nil && oldRuntime != launchedRuntime {
+				return fail(forkBuildWorkspaceOwnershipError(b, staging, cname,
+					fmt.Sprintf("the saved runtime record %q disagrees with the runtime that started the build jail, %q", oldRuntime, launchedRuntime),
+					"Ask the person who runs the host to confirm that build jail is gone and to delete only these two paths, then run the launch again."))
+			}
+			oldRuntime, runtimeErr = launchedRuntime, nil
+		}
+		if runtimeErr != nil || !slices.Contains(paths.AllRuntimes, oldRuntime) {
+			return fail(forkBuildWorkspaceOwnershipError(b, staging, cname,
+				"the original capture runtime cannot be established", "Have a host operator verify this specific capture has ended before clearing only these retained paths, then retry."))
+		}
+		if !(oldRuntime == "macos-user" && forkBuildRunReturned(staging)) {
+			present, known := probeForkBuildContainer(admitCtx, cname, oldRuntime, forkBuildProbeTimeout)
+			if !known || present {
+				return fail(forkBuildWorkspaceNotReusable(b, staging, cname, oldRuntime, present, known))
+			}
+		}
+		cleanupForkBuildWorkspace(staging, cname)
+	}
+	if err := appleRequiredBuildAdmission(admitCtx, mode.runtime, b.Fork.CaptureArg()); err != nil {
+		return fail(err)
+	}
+	staging, err := store.Stage(stagingID)
+	if err != nil {
+		return fail(forkStagingError{err})
+	}
+	cname = actJailName(staging, mode.runtime)
+	retained := false
+	retainWorkspace := mode.retainWorkspace
+	if retainWorkspace == nil {
+		retainWorkspace = &retained
+	}
+	if err := os.Remove(forkBuildRunReturnedPath(staging)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fail(forkStagingError{fmt.Errorf("clearing the previous run's witness for build %s: %w", b.id(), err)})
+	}
+	return &preparedForkBuildWorkspace{staging: staging, cname: cname,
+		releaseWorkspace: releaseWorkspace, workspaceLaunchHeld: workspaceLaunchHeld,
+		retainWorkspace: retainWorkspace}, nil
+}
+
 // buildForkUnderLock is buildFork's act once the build's lock is held: the hit after the lock, the
 // staged workspace and its source, the sealed jail, the admit and the receipt. The workspace is
 // cleaned up when it returns, before the caller's settle.
@@ -984,87 +1069,19 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		admitCtx = context.Background()
 	}
 	stagingID := "fork-" + b.id()
-	staging := store.StagingDir(stagingID)
-	// A retained workspace's jail is named by its record (stagingJailName), not by this run's setup.
-	cname := stagingJailName(staging)
-	var releaseWorkspaceLaunch func()
-	workspaceLaunchHeld := false
+	prepared, err := prepareForkBuildWorkspace(admitCtx, store, b, mode, stagingID)
+	if err != nil {
+		return nil, err
+	}
+	staging, cname := prepared.staging, prepared.cname
+	releaseWorkspaceLaunch := prepared.releaseWorkspace
+	workspaceLaunchHeld := prepared.workspaceLaunchHeld
+	mode.retainWorkspace = prepared.retainWorkspace
 	defer func() {
 		if releaseWorkspaceLaunch != nil {
 			releaseWorkspaceLaunch()
 		}
 	}()
-	if captureWorkspaceArtifactsExist(staging, cname) {
-		var locked bool
-		releaseWorkspaceLaunch, locked = run.TryWorkspaceLaunchLockFor(cname)
-		workspaceLaunchHeld = locked
-		if !locked {
-			return nil, forkBuildWorkspaceOwnershipError(b, staging, cname,
-				"workspace launch ownership is busy or could not be checked", "Wait for that workspace launch to finish, then retry the launch.")
-		}
-		if run.KeeperAlive(cname) {
-			releaseWorkspaceLaunch()
-			releaseWorkspaceLaunch = nil
-			workspaceLaunchHeld = false
-			return nil, forkBuildWorkspaceOwnershipError(b, staging, cname,
-				"the yolo process that closes the previous build jail is still running, or yolo could not check", "Wait for it to finish and make sure the container runtime is reachable, then run the launch again.")
-		}
-		oldRuntime, runtimeErr := readForkBuildRuntime(staging)
-		// A keeper record contributes only a recognized runtime. An unsupported value is not a
-		// conflict with a valid sidecar; it is unusable provenance, and cannot become a probe target.
-		if launchedRuntime, ok := run.LaunchedRuntime(cname); ok && slices.Contains(paths.AllRuntimes, launchedRuntime) {
-			if runtimeErr == nil && oldRuntime != launchedRuntime {
-				releaseWorkspaceLaunch()
-				releaseWorkspaceLaunch = nil
-				workspaceLaunchHeld = false
-				return nil, forkBuildWorkspaceOwnershipError(b, staging, cname,
-					fmt.Sprintf("the saved runtime record %q disagrees with the runtime that started the build jail, %q", oldRuntime, launchedRuntime),
-					"Ask the person who runs the host to confirm that build jail is gone and to delete only these two paths, then run the launch again.")
-			}
-			oldRuntime, runtimeErr = launchedRuntime, nil
-		}
-		if runtimeErr != nil || !slices.Contains(paths.AllRuntimes, oldRuntime) {
-			releaseWorkspaceLaunch()
-			releaseWorkspaceLaunch = nil
-			workspaceLaunchHeld = false
-			return nil, forkBuildWorkspaceOwnershipError(b, staging, cname,
-				"the original capture runtime cannot be established", "Have a host operator verify this specific capture has ended before clearing only these retained paths, then retry.")
-		}
-		// A macos-user build that returned is proven ended by the same evidence
-		// forkBuildWorkspaceReclaimable accepts: the lock is held and the keeper is not alive
-		// (checked above), and the host-side returned witness exists. Native capture has no
-		// container probe, so asking it would only answer unknown.
-		if !(oldRuntime == "macos-user" && forkBuildRunReturned(staging)) {
-			present, known := probeForkBuildContainer(admitCtx, cname, oldRuntime, forkBuildProbeTimeout)
-			if !known || present {
-				releaseWorkspaceLaunch()
-				releaseWorkspaceLaunch = nil
-				workspaceLaunchHeld = false
-				return nil, forkBuildWorkspaceNotReusable(b, staging, cname, oldRuntime, present, known)
-			}
-		}
-		cleanupForkBuildWorkspace(staging, cname)
-	}
-	// Required-build admission applies to the new child only. Retained workspace
-	// ownership and its original backend must be established before this gate.
-	if err := appleRequiredBuildAdmission(admitCtx, mode.runtime, f.CaptureArg()); err != nil {
-		return nil, err
-	}
-	staging, err := store.Stage(stagingID)
-	if err != nil {
-		return nil, forkStagingError{err}
-	}
-	// This run's jail, under the setup its act runs as (actJailName, SUP-D14).
-	cname = actJailName(staging, mode.runtime)
-	retained := false
-	// A witness left from an earlier run must not outlive into this one: it licenses reuse of a
-	// retained workspace (the retry above) and admission (forkBuildWorkspaceReclaimable).
-	if err := os.Remove(forkBuildRunReturnedPath(staging)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, forkStagingError{fmt.Errorf("clearing the previous run's witness for build %s: %w", b.id(), err)}
-	}
-	if mode.retainWorkspace == nil {
-		mode.retainWorkspace = &retained
-	}
 	defer func() {
 		// TIMED: the wait for the jail to be known gone, its diagnostics kept, the workspace removed.
 		defer advanceSpan(f, "cleanup").End()
