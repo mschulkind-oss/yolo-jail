@@ -358,6 +358,13 @@ func loopholeRequestsOf(requests *jsonx.OrderedMap, d LoopholeGrantDeclaration) 
 			return out, fmt.Errorf("%s: %s carries %s; write %s = [\"...\"], one entry each", path, key, noun, key)
 		}
 		if len(values) > 0 {
+			if err := loopholedecl.ValidateGrantValues(g, values); err != nil {
+				noun := g.ValueNoun
+				if noun == "" {
+					noun = "values"
+				}
+				return out, fmt.Errorf("%s: %v; correct it with `yolo request %s %s <%s>` or remove it (`yolo config unset %s`)", path, err, d.Pack, key, noun, path)
+			}
 			out[key] = values
 		}
 	}
@@ -400,6 +407,9 @@ func userSourcedRequestError(pack string, g loopholedecl.Grant, value, onRequest
 	if len(values) == 0 {
 		return fmt.Errorf("%s is empty, so it asks for nothing; name the %s every project asks for, or remove it "+
 			"(`yolo config unset %s`)", path, g.ValueNoun, path)
+	}
+	if err := loopholedecl.ValidateGrantValues(g, values); err != nil {
+		return fmt.Errorf("%s: %v; correct it or remove it (`yolo config unset %s`)", path, err, path)
 	}
 	listed := false
 	if onRequest == nil {

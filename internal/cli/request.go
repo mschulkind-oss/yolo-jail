@@ -22,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/configedit"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailhistory"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 const requestUsage = `usage: yolo request <source> <capability> [resource] [--local] [--dry-run]
@@ -382,6 +383,13 @@ func requestLoopholeKind(workspace string, decl config.LoopholeGrantDeclaration,
 			"  For example:  yolo request %s %s <%s>\n",
 			decl.Pack, kind, loopholeValueNoun(g), decl.Pack, kind, loopholeValueNoun(g))
 		return 1
+	}
+	if g.Valued {
+		if err := loopholedecl.ValidateGrantValues(g, values); err != nil {
+			fmt.Fprintf(errw, "yolo request: %s %s: %v\n  For example:  yolo request %s %s <%s>\n",
+				decl.Pack, kind, err, decl.Pack, kind, loopholeValueNoun(g))
+			return 1
+		}
 	}
 
 	if workspace == "" {
