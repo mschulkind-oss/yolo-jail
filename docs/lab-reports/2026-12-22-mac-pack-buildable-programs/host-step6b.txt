@@ -1,0 +1,4 @@
+yolo-jail 0.23.0+166.ge032b3122b9c | darwin/arm64 | host
+yolo host: installing hostpt-x for yolo host (not installed yet): pack fx/pack's build of its own tree (tools/x)
+yolo host: no build of hostpt-x from pack fx/pack's tools/x at tree digest 281121d4 on this machine yet; building it in a separate sandboxed macOS account (once per tree digest per Mac)
+yolo host: could not install hostpt-x: building hostpt-x from pack fx/pack's tools/x at tree digest 281121d4 failed: the same build failed at 2026-12-22T14:46:05-05:00 (the build line ran and failed with exit status 3); not retried until 2026-12-22T14:51:05-05:00 — retry now with `yolo pack build fx/pack`, or change the pack's source (the next commit builds at once); its log: /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/build-jail-fork-28108f7a1cf9e88d.log — retry: `yolo pack build fx/pack --setup host-self`

@@ -1,0 +1,24 @@
+yolo-jail 0.23.0+166.ge032b3122b9c | darwin/arm64 | host
+yolo host: installing hostpt-x for yolo host (pack fx/pack's tools/x changed: it is now your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev at tree digest 94652c36 (installed: checkout tree 8a5d7134)): pack fx/pack's build of its own tree (tools/x)
+yolo host: no build of hostpt-x from your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev at tree digest 94652c36 on this machine yet; building it in a separate sandboxed macOS account (once per tree digest per Mac)
+build program fx/pack/hostpt-x (built from your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev)  your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev at tree digest 94652c36, in a build jail
+  isolated: no credential, no host file, no env_sources, and this Mac's own network, so what this Mac reaches, the build reaches; it copies your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev into ~/.local/lib/yolo-programs/hostpt-x, runs there: printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x, and links ~/.local/bin/hostpt-x to x
+  its build jail's output is in /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/build-jail-fork-50abfcf78a801331.log as it runs
+Resolving hostpt-x…
+Building the fork build's tools with nix (the floor a macos-user launch runs on)… checking package availability
+Building the fork build's tools with nix (the floor a macos-user launch runs on): done (3.9s)
+Note: could not read your login keychain (no login keychain at /Users/Shared/yolo/pbp-host-2026-12-22/home/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+Trusting 1 certificate authority from this Mac's System keychain: <employer CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-fork-50abfcf78a801331-75077044.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-fork-50abfcf78a801331-75077044.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+Preparing the capture sandbox at /Users/Shared/yolo-captures/fork-50abfcf78a801331.
+--- the capture bootstrap's output ---
+yolo-jail macos-user bootstrap ok
+--- end of the capture bootstrap's output ---
+capture-run: 8 paths in /Users/Shared/yolo-captures/fork-50abfcf78a801331/out/tree (2 renamed, 0 copied)
+Guest pack tree /Users/Shared/yolo-staged/packs/yolo-fork-50abfcf78a801331-75077044.sha256-80f98c8f661bf327a5d4d2c0 is removed in the background once sandbox processes 62300 (container), 62308 (bash), 62313 (aws-vpn-client) and 3 more have exited (log: /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/macos-user-pack-tree-reap.log).
+built fx/pack/hostpt-x  2d0cf61abc6c60dc  8 paths, 27 B  /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/captures/auto/entries/2d0cf61abc6c60dc
+yolo host: installed hostpt-x from your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev at tree digest 94652c36 (2d0cf61abc6c60dc)
+yolo host: installed hostpt-x checkout tree 94652c36 → /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/host-floor/bin/hostpt-x
+yolo host: hostpt-x: built from your checkout /Users/Shared/yolo/pbp-host-2026-12-22/dev (programs.overrides.hostpt-x in ~/.config/yolo-jail/config.toml) — at tree digest 94652c36; an edit there is built at the next `yolo host` launch
+Resolving hostpt-x: done (6.7s)
+yolo host: starting hostpt-x (yolo's copy, ~/.local/share/yolo-jail/host-floor/bin/hostpt-x)
+x-dev2

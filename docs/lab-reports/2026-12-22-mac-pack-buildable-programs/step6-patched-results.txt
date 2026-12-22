@@ -1,0 +1,6 @@
+    macosuserprograms_test.go:229: account, the broken build:
+    macosuserprograms_test.go:229: self, the broken build:
+--- PASS: TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt (71.33s)
+    --- PASS: TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt/account (56.31s)
+    --- PASS: TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt/self (15.02s)
+ok  	github.com/mschulkind-oss/yolo-jail/integration	109.479s

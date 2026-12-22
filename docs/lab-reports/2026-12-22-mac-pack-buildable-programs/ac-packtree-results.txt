@@ -1,0 +1,29 @@
+    packtreeprogram_test.go:59: private fixture HOME=$TMPDIR/TestPackTreeProgramBuildsOnceAndRebuildsOnChange4235994647/004 yolo-state=$TMPDIR/TestPackTreeProgramBuildsOnceAndRebuildsOnChange4235994647/004/.local/share/yolo-jail; shared links only=[cache embedded-packs stores] -> $TMPDIR/yolo-integration-store-3763962950/yolo-jail
+    packtreeprogram_test.go:80: the first launch:
+    packtreeprogram_test.go:91: the launch after the edit:
+    packtreeprogram_test.go:100: the launch with no change:
+--- PASS: TestPackTreeProgramBuildsOnceAndRebuildsOnChange (30.45s)
+    packtreeprogram_test.go:144: private fixture HOME=$TMPDIR/TestPackTreeProgramBuildFailureRefusesOnlyIt526803449/004 yolo-state=$TMPDIR/TestPackTreeProgramBuildFailureRefusesOnlyIt526803449/004/.local/share/yolo-jail; shared links only=[cache embedded-packs stores] -> $TMPDIR/yolo-integration-store-3763962950/yolo-jail
+    packtreeprogram_test.go:152: the launch failed; the keeper's log, kept here because the test's temp dir is deleted:
+    packtreeprogram_test.go:154: the launch with the broken build:
+    packtreeprogram_test.go:172: the refusal names the pack's other program too, whose install worked
+    packtreeprogram_test.go:179: the launch failed; the keeper's log, kept here because the test's temp dir is deleted:
+    packtreeprogram_test.go:182: the launch with the hatch:
+    packtreeprogram_test.go:184: rc = 1: YOLO_ALLOW_MISSING_PROGRAMS must start the jail and run packtreefail-other
+--- FAIL: TestPackTreeProgramBuildFailureRefusesOnlyIt (19.61s)
+    packtreeprogram_test.go:201: the artifact's TLS server is trusted through SSL_CERT_FILE, which darwin's root pool ignores
+--- SKIP: TestPackTreeProgramUsesThePrebuiltWithoutSources (0.00s)
+    packtreeprogram_test.go:294: the artifact's TLS server is trusted through SSL_CERT_FILE, which darwin's root pool ignores
+--- SKIP: TestPackTreeProgramUsesThePrebuiltOverItsSourceOnlyWithTheOptIn (0.00s)
+    programoverride_test.go:73: private fixture HOME=$TMPDIR/TestPackTreeProgramOverrideBuildsTheCheckout956912863/005 yolo-state=$TMPDIR/TestPackTreeProgramOverrideBuildsTheCheckout956912863/005/.local/share/yolo-jail; shared links only=[cache embedded-packs stores] -> $TMPDIR/yolo-integration-store-3763962950/yolo-jail
+    programoverride_test.go:93: the first launch:
+    programoverride_test.go:100: the launch with no change:
+    programoverride_test.go:108: the launch after the edit:
+--- PASS: TestPackTreeProgramOverrideBuildsTheCheckout (33.58s)
+    programoverride_test.go:120: private fixture HOME=$TMPDIR/TestPackTreeProgramOverrideBuildFailureRefusesTheLaunch2247376719/005 yolo-state=$TMPDIR/TestPackTreeProgramOverrideBuildFailureRefusesTheLaunch2247376719/005/.local/share/yolo-jail; shared links only=[cache embedded-packs stores] -> $TMPDIR/yolo-integration-store-3763962950/yolo-jail
+    programoverride_test.go:121: the launch failed; the keeper's log, kept here because the test's temp dir is deleted:
+    programoverride_test.go:123: the launch whose checkout does not build:
+--- PASS: TestPackTreeProgramOverrideBuildFailureRefusesTheLaunch (12.63s)
+FAIL
+FAIL	github.com/mschulkind-oss/yolo-jail/integration	111.910s
+FAIL

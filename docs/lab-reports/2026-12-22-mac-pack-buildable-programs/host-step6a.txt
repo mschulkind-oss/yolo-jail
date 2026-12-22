@@ -1,0 +1,21 @@
+yolo-jail 0.23.0+166.ge032b3122b9c | darwin/arm64 | host
+yolo host: installing hostpt-x for yolo host (pack fx/pack now delivers it as pack fx/pack's tools/x at tree digest 281121d4 (installed: checkout tree 94652c36)): pack fx/pack's build of its own tree (tools/x)
+yolo host: no build of hostpt-x from pack fx/pack's tools/x at tree digest 281121d4 on this machine yet; building it in a separate sandboxed macOS account (once per tree digest per Mac)
+build program fx/pack/hostpt-x (built from its pack's tree)  pack fx/pack's tools/x at tree digest 281121d4, in a build jail
+  isolated: no credential, no host file, no env_sources, and this Mac's own network, so what this Mac reaches, the build reaches; it copies tools/x into ~/.local/lib/yolo-programs/hostpt-x, runs there: echo building; exit 3, and links ~/.local/bin/hostpt-x to x
+  its build jail's output is in /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/build-jail-fork-28108f7a1cf9e88d.log as it runs
+Resolving hostpt-x…
+Building the fork build's tools with nix (the floor a macos-user launch runs on)… checking package availability
+Building the fork build's tools with nix (the floor a macos-user launch runs on): done (5.2s)
+Note: could not read your login keychain (no login keychain at /Users/Shared/yolo/pbp-host-2026-12-22/home/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+Trusting 1 certificate authority from this Mac's System keychain: <employer CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-fork-28108f7a1cf9e88d-44fa45c7.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-fork-28108f7a1cf9e88d-44fa45c7.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+Preparing the capture sandbox at /Users/Shared/yolo-captures/fork-28108f7a1cf9e88d.
+--- the capture bootstrap's output ---
+yolo-jail macos-user bootstrap ok
+--- end of the capture bootstrap's output ---
+building
+capture-run: capture: installer /usr/bin/env failed, so nothing was captured: exit status 3
+the capture driver exited 1 — nothing was captured.
+Guest pack tree /Users/Shared/yolo-staged/packs/yolo-fork-28108f7a1cf9e88d-44fa45c7.sha256-8e72870fcdf9472e80b7a535 is removed in the background once sandbox processes 62716 (yolo), 62717 (container), 62722 (com.apple.Virtua) and 6 more have exited (log: /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/macos-user-pack-tree-reap.log).
+yolo host: could not install hostpt-x (building hostpt-x from pack fx/pack's tools/x at tree digest 281121d4 failed: the build line ran and failed with exit status 3; its log: /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/build-jail-fork-28108f7a1cf9e88d.log — retry: `yolo pack build fx/pack --setup host-self`); the installed checkout tree 94652c36 is not the build the pack now asks for, so yolo host no longer runs it
+yolo host: could not install hostpt-x: building hostpt-x from pack fx/pack's tools/x at tree digest 281121d4 failed: the build line ran and failed with exit status 3; its log: /Users/Shared/yolo/pbp-host-2026-12-22/home/.local/share/yolo-jail/logs/build-jail-fork-28108f7a1cf9e88d.log — retry: `yolo pack build fx/pack --setup host-self`

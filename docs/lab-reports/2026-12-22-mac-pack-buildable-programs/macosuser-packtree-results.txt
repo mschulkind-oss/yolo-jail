@@ -1,0 +1,43 @@
+    macosuserpacktree_test.go:37: the launch left its staged pack tree behind: [/Users/Shared/yolo-staged/packs/yolo-yolo-it-2760639200-26f6d850-seatbelt-yolo-account.sha256-b6e6d3683c32078993844462]
+--- FAIL: TestMacosUserANormalExitLeavesNoStagedPackTree (39.89s)
+    macosuserpacktree_test.go:62: `yolo -- true` left its staged pack tree behind: [/Users/Shared/yolo-staged/packs/yolo-yolo-it-2286756412-bd641afa-seatbelt-yolo-account.sha256-b6e6d3683c32078993844462]
+--- FAIL: TestMacosUserATrueSessionKeepsNoPackTree (38.27s)
+    macosuserpacktree_test.go:87: the launch did not say it handed its tree to the reaper:
+    macosuserpacktree_test.go:91: the reaper left the pack tree behind after the process exited: [/Users/Shared/yolo-staged/packs/yolo-yolo-it-28812182-3e2872fe-seatbelt-yolo-account.sha256-b6e6d3683c32078993844462]
+--- FAIL: TestMacosUserASessionsLingeringProcessDoesNotKeepItsPackTree (68.76s)
+    macosuserprograms_test.go:154: the first launch (account):
+    macosuserprograms_test.go:161: the launch after the edit (account):
+    macosuserprograms_test.go:164: the launch with no change (account):
+    detachedwriters_test.go:127: stopped the processes left running under this test's HOME $TMPDIR/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeaccoun1122238317/003: pid 50614 (internal pack-tree-reap)
+    macosuserprograms_test.go:154: the first launch (self):
+    macosuserprograms_test.go:161: the launch after the edit (self):
+    macosuserprograms_test.go:164: the launch with no change (self):
+    detachedwriters_test.go:127: stopped the processes left running under this test's HOME $TMPDIR/TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChangeself1368037259/003: pid 52930 (internal pack-tree-reap), pid 54784 (internal pack-tree-reap)
+--- PASS: TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange (82.35s)
+    --- PASS: TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/account (55.63s)
+    --- PASS: TestMacosUserPackTreeProgramBuildsOnceAndRebuildsOnChange/self (26.72s)
+    macosuserprograms_test.go:203: account, "dev1":
+    macosuserprograms_test.go:203: account, "":
+    macosuserprograms_test.go:203: account, "dev2":
+    macosuserprograms_test.go:203: self, "dev1":
+    macosuserprograms_test.go:203: self, "":
+    macosuserprograms_test.go:203: self, "dev2":
+    detachedwriters_test.go:127: stopped the processes left running under this test's HOME $TMPDIR/TestMacosUserPackTreeProgramOverrideBuildsTheCheckoutself1409958658/004: pid 56054 (internal pack-tree-reap), pid 56377 (internal pack-tree-reap)
+--- PASS: TestMacosUserPackTreeProgramOverrideBuildsTheCheckout (49.20s)
+    --- PASS: TestMacosUserPackTreeProgramOverrideBuildsTheCheckout/account (25.22s)
+    --- PASS: TestMacosUserPackTreeProgramOverrideBuildsTheCheckout/self (23.99s)
+    macosuserprograms_test.go:229: account, the broken build:
+    macosuserprograms_test.go:231: rc 1: the launch did not stop for the broken build
+    macosuserprograms_test.go:229: self, the broken build:
+    macosuserprograms_test.go:231: rc 1: the launch did not stop for the broken build
+--- FAIL: TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt (41.63s)
+    --- FAIL: TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt/account (29.82s)
+    --- FAIL: TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt/self (11.81s)
+    macosuserprograms_test.go:271: set YOLO_TEST_DARWIN_PREBUILT_URL to an https artifact for darwin/arm64 and YOLO_TEST_DARWIN_PREBUILT_SHA256 to its sha256 to run done step 5 here
+    macosuserprograms_test.go:271: set YOLO_TEST_DARWIN_PREBUILT_URL to an https artifact for darwin/arm64 and YOLO_TEST_DARWIN_PREBUILT_SHA256 to its sha256 to run done step 5 here
+--- PASS: TestMacosUserPackTreeProgramUsesThePrebuiltWithoutSources (0.14s)
+    --- SKIP: TestMacosUserPackTreeProgramUsesThePrebuiltWithoutSources/account (0.07s)
+    --- SKIP: TestMacosUserPackTreeProgramUsesThePrebuiltWithoutSources/self (0.06s)
+FAIL
+FAIL	github.com/mschulkind-oss/yolo-jail/integration	336.209s
+FAIL
