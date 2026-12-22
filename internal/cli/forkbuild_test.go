@@ -732,6 +732,18 @@ func TestForkBuildAndTreeBuildJailArgvSetStagingTMPDIR(t *testing.T) {
 	}
 }
 
+// TestBuildJailArgvEndsTheProcessGroup pins that a build jail's capture-run ends the installer's
+// process group on exit (--end-process-group): without it a build that crashed while a grandchild
+// held stdout open hung the jail's capture until the grandchild exited.
+func TestBuildJailArgvEndsTheProcessGroup(t *testing.T) {
+	if argv := forkBuildJailArgv("make"); !slices.Contains(argv, "--end-process-group") {
+		t.Errorf("forkBuildJailArgv missing --end-process-group: %v", argv)
+	}
+	if argv := treeBuildJailArgv("make", "ext"); !slices.Contains(argv, "--end-process-group") {
+		t.Errorf("treeBuildJailArgv missing --end-process-group: %v", argv)
+	}
+}
+
 func TestRunCaptureChildSetsStagingTMPDIR(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("TMPDIR", "/tmp")

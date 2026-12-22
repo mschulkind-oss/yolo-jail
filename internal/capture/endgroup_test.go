@@ -7,7 +7,9 @@ package capture
 // end, so the guest pack tree the act staged was kept.
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,11 +38,19 @@ func processAlive(pid int) bool {
 // cleanup if it is still running.
 func leftChild(t *testing.T, child string, rc int, end bool) (int, error) {
 	t.Helper()
+	return leftChildWithStdout(t, child, rc, end, nil)
+}
+
+// leftChildWithStdout is leftChild with the installer's stdout set to out. A writer that is not an
+// *os.File makes the child's stdout a pipe the driver copies, so a child that keeps it open holds
+// Run's stdio past WaitDelay: the case a build line that crashed with a grandchild left behind is.
+func leftChildWithStdout(t *testing.T, child string, rc int, end bool, out io.Writer) (int, error) {
+	t.Helper()
 	home := t.TempDir()
 	fixtureHome(t, home)
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	cmd := writeInstaller(t, "("+child+") & echo $! > '"+pidFile+"'\nexit "+strconv.Itoa(rc)+"\n")
-	_, err := Run(Options{Home: home, Out: filepath.Join(t.TempDir(), "out"), Command: cmd, EndProcessGroup: end})
+	_, err := Run(Options{Home: home, Out: filepath.Join(t.TempDir(), "out"), Command: cmd, EndProcessGroup: end, Stdout: out})
 	b, rerr := os.ReadFile(pidFile)
 	if rerr != nil {
 		t.Fatalf("the installer recorded no child: %v (run: %v)", rerr, err)
@@ -81,5 +91,39 @@ func TestEndProcessGroupEndsWhatTheInstallerLeftRunning(t *testing.T) {
 	pid, _ := leftChild(t, "sleep 30", 3, false)
 	if !processAlive(pid) {
 		t.Errorf("without EndProcessGroup the child %d is gone too, so this test proves nothing", pid)
+	}
+}
+
+// TestEndProcessGroupEndsAChildThatHoldsStdioOpenPastAFailedInstaller: a failing installer whose
+// background child keeps stdout open returns its failure promptly, and the child is ended before Run
+// returns rather than waited on until it exits.
+func TestEndProcessGroupEndsAChildThatHoldsStdioOpenPastAFailedInstaller(t *testing.T) {
+	prev := processGroupGrace
+	processGroupGrace = 200 * time.Millisecond
+	t.Cleanup(func() { processGroupGrace = prev })
+	var out bytes.Buffer
+	pid, err := leftChildWithStdout(t, "sleep 30", 3, true, &out)
+	if err == nil {
+		t.Errorf("Run's error = nil, want the installer's failure")
+	}
+	if processAlive(pid) {
+		t.Errorf("the installer's child %d outlived Run", pid)
+	}
+}
+
+// TestEndProcessGroupSucceedsWhenAChildHoldsStdioOpenPastASucceededInstaller: an installer that exits
+// 0 while its background child keeps stdout open is a success — the wait for stdio is cut at
+// WaitDelay (exec.ErrWaitDelay), which is not the installer's failure — and the child is ended.
+func TestEndProcessGroupSucceedsWhenAChildHoldsStdioOpenPastASucceededInstaller(t *testing.T) {
+	prev := processGroupGrace
+	processGroupGrace = 200 * time.Millisecond
+	t.Cleanup(func() { processGroupGrace = prev })
+	var out bytes.Buffer
+	pid, err := leftChildWithStdout(t, "sleep 30", 0, true, &out)
+	if err != nil {
+		t.Errorf("Run's error = %v, want nil: the installer succeeded", err)
+	}
+	if processAlive(pid) {
+		t.Errorf("the installer's child %d outlived Run", pid)
 	}
 }

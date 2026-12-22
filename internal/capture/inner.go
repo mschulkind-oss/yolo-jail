@@ -669,6 +669,11 @@ func (d *driver) install() error {
 	err := cmd.Run()
 	if d.opts.EndProcessGroup && cmd.Process != nil {
 		endProcessGroup(cmd.Process.Pid)
+		// The installer exited 0 and only a child it left behind held its stdio open past WaitDelay:
+		// that child is ended just now, and the installer itself succeeded.
+		if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+			err = nil
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("capture: installer %s failed, so nothing was captured: %w",
