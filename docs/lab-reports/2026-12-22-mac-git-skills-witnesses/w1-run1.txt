@@ -1,0 +1,70 @@
+yolo-jail 0.23.0+166.ge032b3122b9c | darwin/arm64 | host
+Flake source: ~/.local/share/yolo-jail/dev-bundles/7f4518fa3e32c714-dfa09a9848a5d060694849176bd55084/share/yolo-jail (flake bundle beside the binary)
+  skills from fixture/selected @ 885b512: 1 of 1 (probe); repository readable as data; 1 executable files in it
+Jail binaries: ~/.local/share/yolo-jail/dev-bundles/7f4518fa3e32c714-dfa09a9848a5d060694849176bd55084/share/yolo-jail/bin/linux-arm64 (prebuilt, from the flake bundle)
+Evaluating the image identity with nix…
+Evaluating the image identity with nix: done (2.6s)
+Fetching source
+Building the jail image with nix…
+  Building the jail image with nix… (17s)
+  Building the jail image with nix… (33s)
+  Building the jail image with nix… (49s)
+Building the jail image with nix: done (53.3s)
+Image load needed: first run (no images loaded into container yet)
+Building the image copier with nix…
+Building the image copier with nix: done (2.1s)
+Copying the image layers for container… layer 91 of 91 (3.2 of 3.2 GB)
+Copying the image layers for container: done — 91 layer(s), 3.2 GB (14.7s)
+Writing the image archive…
+Writing the image archive: done (2.6s)
+Loading the 3.2 GB image archive into container…
+  Loading the 3.2 GB image archive into container… (18s)
+Loading the 3.2 GB image archive into container: done (21.8s)
+  Copied image: 91 layer(s), 3.2 GB sent; 0 layer(s), 0 MB reused from container's store (a 3.2 GB archive)
+Done: loaded image
+Created this workspace's tool disk yolo-workspace-c8dc45ea-apple-container-self.mise for /mise. On Apple Container each workspace keeps its own, so this workspace downloads its tools once, and `yolo prune --apply` removes the disk once the workspace is gone.
+Note: could not read your login keychain (no login keychain at /Users/Shared/yolo/gss-2026-12-22-ac/home/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the jail this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+5 certificates in this Mac's keychains were left out of the jail's trust: expired, not for TLS servers, or not trusted by macOS for TLS.
+yolo: setup apple-container-self (Apple Container, as you; bridged) - from YOLO_SETUP | Jail: yolo-workspace-c8dc45ea-apple-container-self | Runtime: container
+A background yolo process keeps this jail's container running until the last session quits. Its log: /Users/Shared/yolo/gss-2026-12-22-ac/home/.local/share/yolo-jail/logs/jail-keeper-yolo-workspace-c8dc45ea-apple-container-self.log
+Started the background yolo process (pid 60382).
+[0/6] [0s]
+[1/6] Fetching image [0s]
+[2/6] Unpacking image [0s]
+[3/6] Fetching kernel [0s]
+[4/6] Fetching init image [0s]
+[5/6] Unpacking init image [0s]
+[6/6] Starting container [0s]
+[6/6] Starting container [0s]
+Trusting 1 certificate authority from this Mac's System keychain: <employer CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /home/agent/.yolo-ca-bundle.crt, the image's public roots plus it; NODE_EXTRA_CA_CERTS names /home/agent/.config/yolo-extra-ca.pem, so Node adds it.
+  cgroup delegate: not available (no host daemon socket)
+Checking that the jail can reach the internet…
+Warning: this jail has no outbound network access — nothing it tried answered:
+  - github.com:443: the connection timed out (no answer in 3s)
+  Anything that needs the internet will fail, and each client will name itself rather
+  than the network: an agent's login or token refresh, a package install, a model call.
+  If this jail is meant to be offline, ignore this warning.
+  Next step: if the Mac itself is online, Apple Container's network is not carrying
+  traffic out. Check for a VPN or an endpoint-security network filter that blocks the
+  container network, then restart Apple Container's services and relaunch:
+      container system stop && container system start
+  If this network only lets traffic out through a proxy, give the jail HTTPS_PROXY with
+  `yolo config set env.set.HTTPS_PROXY <url> --user`.
+Checking that the jail can reach the internet: done (2.6s)
+image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+[2m📦 Provisioning tools...[0m
+[1;36m  ↳ mise install[0m
+[1;36m  ↳ bootstrap[0m
+[1;36m⚡ Executing: sh /workspace/probe.sh[0m
+HOME=/home/agent id=root
+payload-v1
+sibling-v1
+scripts-link=/home/agent/.yolo-packs/_skill-payloads/d6d063bb00b101ae5bdb01def0a0ebe2568ccda4f7f7be8b126c2c1c08fa8cac/skills/chosen/scripts
+total 8
+drwxr-xr-x 5 root root 160 Dec 22 14:42 .
+drwxr-xr-x 7 root root 224 Dec 22 14:42 ..
+-rw-r--r-- 1 root root  17 Dec 22 14:42 LICENSE
+-rw-r--r-- 1 root root  44 Dec 22 14:42 SKILL.md
+lrwxr-xr-x 1 root root 126 Dec 22 14:42 scripts -> /home/agent/.yolo-packs/_skill-payloads/d6d063bb00b101ae5bdb01def0a0ebe2568ccda4f7f7be8b126c2c1c08fa8cac/skills/chosen/scripts
+  14:42:40.101 The last session of yolo-workspace-c8dc45ea-apple-container-self quit. Ending the jail.
+  14:42:40.566 The background yolo process is done.

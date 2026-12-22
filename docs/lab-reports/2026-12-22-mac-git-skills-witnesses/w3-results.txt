@@ -1,0 +1,29 @@
+w3-a.log:--- PASS: TestRemoveSealedSkillTreeRefusesLinkedAncestorWithoutChangingOutsideModes (0.00s)
+w3-a.log:--- PASS: TestRemoveSealedSkillTreeRefusesLinkedAncestorEvenWithinItsBase (0.00s)
+w3-a.log:--- PASS: TestRemoveSealedSkillTreeRejectsItsBaseBeforePermissionRestoration (0.00s)
+w3-a.log:--- PASS: TestSkillPayloadOmittedIntermediateLinkSurvivesPublicationAndLaunchCopy (0.93s)
+w3-a.log:--- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions (9.10s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/ancestor-case (0.78s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/selected-escape (0.62s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/selected-cycle (0.62s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/selected-dangling (0.61s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/selected-case (0.77s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/selected-unicode-case (0.74s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/missing-marker (0.60s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/missing-directory (0.58s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/marker-bound (0.69s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/explicit-missing-license (0.62s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/explicit-license-collision (0.70s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/safe-support (1.06s)
+w3-a.log:    --- PASS: TestSkillPayloadSelectedRefusalsAndSupportingOmissions/marker-symlink (0.70s)
+w3-a.log:ok  	github.com/mschulkind-oss/yolo-jail/internal/packsrc	12.370s
+w3-a.log:--- PASS: TestSourcedRegistrationArchiveFallbackPreservesRecordedLinks (0.01s)
+w3-a.log:ok  	github.com/mschulkind-oss/yolo-jail/internal/hostskills	3.788s
+w3-a.log:--- PASS: TestSyncOwnedLinksPreservesOnlyPlannedLinksAndDirectoryInode (0.01s)
+w3-a.log:--- PASS: TestSyncOwnedLinksReplacesExistingDirectoryWithPlannedSymlink (0.01s)
+w3-a.log:ok  	github.com/mschulkind-oss/yolo-jail/internal/treesync	0.286s
+w3-b.log:    ordinarysealedcleanup_test.go:12: foreign-owner fixture needs a root parent; child runs as uid65534
+w3-b.log:--- SKIP: TestRemoveSealedSkillTreeOrdinaryCompatibilityAsUnprivilegedOwner (0.00s)
+w3-b.log:--- PASS: TestSourcedAppleContainerReadingRootUsesSetupBackend (0.00s)
+w3-b.log:--- PASS: TestDiscardRemoverDeletesSealedPayloadAsUnprivilegedOwner (0.01s)
+w3-b.log:ok  	github.com/mschulkind-oss/yolo-jail/internal/cli/run	1.140s

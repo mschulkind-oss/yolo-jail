@@ -1,0 +1,29 @@
+yolo-jail 0.23.0+162.g792c8daca218 | darwin/arm64 | host
+yolo: warning: YOLO_JAIL is not a recognized launch setting; unset YOLO_JAIL. Run `yolo config-ref` for the documented launch settings.
+This jail shares the host's network, so the host's loopback services are reachable from it; agent autonomy stays on, because what confines the agent is the filesystem boundary, which a shared network does not remove.
+  skills from fixture/selected @ 4190187: 1 of 1 (probe); repository readable as data; 1 executable files in it
+2026-12-22T14:25:16.212-05:00 listening on 127.0.0.1:58509, advertising 127.0.0.1:58509 to the jail (caller-supplied) — cert-pinned, token-authenticated -> /private/tmp/yolo-host-services-0564ad67-2205415319/pack-upgrade.endpoint
+Host caches aliased (writable) — this jail shares these host stores instead of keeping second copies:
+  go: ~/.local/share/go/pkg/mod → /Users/Shared/yolo/gss-2026-12-22-sbself/workspace/.yolo/setups/seatbelt-self/home/go/pkg/mod
+  cargo: ~/.cargo/registry → /Users/Shared/yolo/gss-2026-12-22-sbself/workspace/.yolo/setups/seatbelt-self/home/.cargo/registry
+image paste: Ctrl+V with an image on the host clipboard saves it to .yolo/paste/ and types its path (osascript)
+yolo: setup seatbelt-self (Seatbelt, deny-by-default, as you; shares the Mac's network) - from YOLO_SETUP
+macos-user runs the agent as you (the seatbelt-self setup, experimental), with no second account, under the deny-by-default Seatbelt profile: it opens this workspace, the agent's own home in .yolo/setups/<setup>/home and the tools, and denies the rest of your files, your keychain and your other processes.
+nix: the host's client (/nix/store/d8i6acpk5zs4a0jfyj1m9mh6nqj8sim3-nix-2.34.7/bin) is on the sandbox PATH, as a daemon client.
+Note: could not read your login keychain (no login keychain at /Users/Shared/yolo/gss-2026-12-22-sbself/home/Library/Keychains/login.keychain-db), so a certificate authority you trusted only there is not trusted in the sandbox this launch; the ones in this Mac's System keychain are still trusted. If the keychain is locked, unlock it (`security unlock-keychain`) and launch again.
+Trusting 1 certificate authority from this Mac's System keychain: <employer CA>. NIX_SSL_CERT_FILE, SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO name /Users/Shared/yolo-staged/env/yolo-workspace-447fdfd9-seatbelt-self.b39f03c27f3f08e8.ca-bundle.crt, the tool profile's public roots plus it. NODE_EXTRA_CA_CERTS names /Users/Shared/yolo-staged/env/yolo-workspace-447fdfd9-seatbelt-self.b39f03c27f3f08e8.extra-ca.pem, which holds only these. 5 more certificate authorities in this Mac's System keychain were left out: expired, not for TLS servers, or not trusted by macOS for TLS.
+Fonts in the sandbox: FONTCONFIG_FILE names /Users/Shared/yolo-staged/env/yolo-workspace-447fdfd9-seatbelt-self.b39f03c27f3f08e8.fonts.conf, listing this Mac's font folders and the tool profile's share/fonts.
+loopback: the sandbox reaches every port of your loopback, as a jail on the host network would
+Setting up the sandbox (Seatbelt profile + bootstrap).
+sandbox: Seatbelt profile /Users/Shared/yolo-staged/profile-yolo-workspace-447fdfd9-seatbelt-self.b39f03c27f3f08e8.sb (deny-default, 568 lines) (--verbose prints it in full)
+yolo-jail macos-user bootstrap ok
+YOLO_PACK_ROOT=/Users/Shared/yolo-staged/packs/yolo-workspace-447fdfd9-seatbelt-self.sha256-1e2241e5fe2548885c6a6ace HOME=/Users/Shared/yolo/gss-2026-12-22-sbself/workspace/.yolo/setups/seatbelt-self/home id=<owner>
+payload-v1
+sibling-v1
+scripts-link=/Users/Shared/yolo-staged/packs/yolo-workspace-447fdfd9-seatbelt-self.sha256-1e2241e5fe2548885c6a6ace/_skill-payloads/d9745ef2f3b655de478975e97f43ee092acefb16f5c791210a1e9f21835f6900/skills/chosen/scripts
+total 16
+drwxr-xr-x@ 5 <owner>  _yolojail  160 Dec 22 14:25 .
+drwxr-xr-x@ 7 <owner>  _yolojail  224 Dec 22 14:25 ..
+-r--r--r--@ 1 <owner>  _yolojail   17 Dec 22 14:24 LICENSE
+-r--r--r--@ 1 <owner>  _yolojail   44 Dec 22 14:24 SKILL.md
+lrwxr-xr-x@ 1 <owner>  _yolojail  204 Dec 22 14:25 scripts -> /Users/Shared/yolo-staged/packs/yolo-workspace-447fdfd9-seatbelt-self.sha256-1e2241e5fe2548885c6a6ace/_skill-payloads/d9745ef2f3b655de478975e97f43ee092acefb16f5c791210a1e9f21835f6900/skills/chosen/scripts

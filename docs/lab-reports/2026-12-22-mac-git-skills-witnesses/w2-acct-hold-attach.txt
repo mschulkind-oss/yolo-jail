@@ -1,0 +1,32 @@
+## hold: launching
+readiness: ready
+producer (launcher pid 47882) still running after readiness
+## before removal
+locks
+mirrors
+skill-payloads
+stamps
+## after removal
+locks
+stamps
+## attach
+attach rc=1
+## caches after attach
+locks
+stamps
+mirrors: not recreated
+skill-payloads: not recreated
+## release
+held launcher rc=0
+yolo-jail macos-user bootstrap ok
+held-session-released
+## stop
+Nothing to stop. No macos-user session of this workspace (yolo-workspace-968e900c-seatbelt-yolo-account) is running, and the macos-user backend has no persistent jail, because every invocation is a fresh sandbox.
+Cannot connect to Podman. Please verify your connection to the Linux system using `podman system connection list`, or try `podman machine init` and `podman machine start` to manage a new Linux VM
+Error: unable to connect to Podman socket: Get "http://d/v6.1.4/libpod/_ping": dial unix /var/folders/j6/pyrkv3zj4yq0587k26f2pw400000gn/T/storage-run-501/podman/podman.sock: connect: no such file or directory
+## liveness
+? — launched by an older yolo, which did not record its setup. It ends when its agent exits;
+    a new launch records it.
+
+Podman is installed but not answering (Cannot connect to Podman. Please verify your connection to the Linux system using `podman system connection list`, or try `podman machine init` and `podman machine start` to manage a new Linux VM); no yolo jail is recorded on it. Start it:
+    podman machine start

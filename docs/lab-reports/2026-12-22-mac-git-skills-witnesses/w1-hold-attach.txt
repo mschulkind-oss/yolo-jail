@@ -1,0 +1,33 @@
+readiness: READY-HELD; held producer pid 60543 alive: yes
+## jail
+yolo-workspace-c8dc45ea-apple-container-self arm64
+## before removal
+locks
+mirrors
+skill-payloads
+stamps
+## after removal
+locks
+stamps
+## attach
+attach rc=0
+HOME=/home/agent id=root
+payload-v1
+sibling-v1
+scripts-link=/home/agent/.yolo-packs/_skill-payloads/d6d063bb00b101ae5bdb01def0a0ebe2568ccda4f7f7be8b126c2c1c08fa8cac/skills/chosen/scripts
+Attaching to existing jail (yolo-workspace-c8dc45ea-apple-container-self)...
+## caches after attach
+locks
+stamps
+mirrors: not recreated
+skill-payloads: not recreated
+## release
+held launcher rc=0
+1
+## stop
+yolo-jail 0.23.0+166.ge032b3122b9c | darwin/arm64 | host
+No jail running for this workspace (yolo-workspace-c8dc45ea-apple-container-self).
+## liveness
+(end of jail list)
+## capture/install markers
+       0
