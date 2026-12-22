@@ -54,8 +54,19 @@ stale. Do not implement from it.
 
 When promoting this sketch to `status: accepted` and `stage: DECIDED`, keep
 `planning-actions: none` and `depends-on: [storage-tiers.md]` in the frontmatter, and write
-`## Tasks` using `### Task <local_id>: <Title>` headings with `- **After:**`, `- **Seat:**`,
-`- **Waits on questions:**`, and `- **Criteria:**`.
+`## Tasks` using `### Task <local_id>: <Title>` headings with:
+
+- `- **After:**` (`none` or prior task IDs),
+- `- **Seat:**` (for example `build`),
+- `- **Waits on questions:** none` — literally `none` with no explanatory text (every question in
+  [storage-tiers.md](storage-tiers.md) is settled; any non-`none` value must name a backticked
+  `` `<doc>#<id>` `` question reference, so put notes such as macOS Seatbelt being a second
+  delivery in task prose or a criterion, never on the `Waits on questions` line), and
+- `- **Criteria:**` with 1 to 8 indented bullets labeled `- **c1:** <text>`, `- **c2:** <text>`,
+  … (unlabeled bullets fail `plan-task-invalid`).
+
+Run `tillr-item sync --check-plan docs/design/storage-tiers-plan.md` after promoting to `DECIDED`
+and confirm zero findings before committing.
 
 Re-read the mount assembly order, the attach path, `yolo stores`, the reapers and the briefing's
 storage section after the rulings. Supply a bounded file map, and tests that exercise the production

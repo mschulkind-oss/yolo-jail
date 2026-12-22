@@ -510,8 +510,19 @@ that point (owner ruling 2026-10-09, [BS-D12](#decision-ledger)).
 Promoting [the companion plan sketch](storage-tiers-plan.md) from `stage: SKETCH` to an
 executable build plan requires YAML frontmatter carrying `status: accepted`, `stage: DECIDED`,
 `planning-actions: none`, and `depends-on` listing `storage-tiers.md`, plus a `## Tasks` section
-whose headings use `### Task <local_id>: <Title>` with `- **After:**`, `- **Seat:**`,
-`- **Waits on questions:**`, and `- **Criteria:**`.
+whose headings use `### Task <local_id>: <Title>` with:
+
+- `- **After:**` (`none` or comma-separated task IDs),
+- `- **Seat:**` (for example `build`),
+- `- **Waits on questions:** none` — literally `none` with no trailing prose, because every
+  question in this design is settled ([BS-D15](#BS-D15)–[BS-D18](#BS-D18)) and any non-`none`
+  text must carry a backticked `` `<doc>#<id>` `` question reference; keep scope boundaries such
+  as macOS Seatbelt being a second delivery in task prose or a criterion instead, and
+- `- **Criteria:**` followed by 1 to 8 indented bullets labeled `- **c1:** <text>`,
+  `- **c2:** <text>`, … (never unlabeled bullets).
+
+Verify the promoted plan passes `tillr-item sync --check-plan docs/design/storage-tiers-plan.md`
+with zero findings before committing.
 
 ## 9. Open questions
 
