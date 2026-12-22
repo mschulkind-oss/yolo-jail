@@ -359,6 +359,12 @@ const HoldExecEnv = "YOLO_HOLD_EXEC"
 // than the variable, and its readers fall back to wording true of podman.
 const JailBackendEnv = "YOLO_JAIL_BACKEND"
 
+// HostOSEnv carries the LAUNCHER'S host operating system (runtime.GOOS) into the jail and the
+// macOS-user bootstrap, so an in-jail reader can tell which host a jail was launched from
+// without probing (HCH-D5). Emitted by container assembly and by the macOS-user plan, and by no
+// other launch; an absent value means a launcher older than the variable.
+const HostOSEnv = "YOLO_HOST_OS"
+
 // MacosUserTmpdirContextEnv carries the macos-user launch's resolved temp-validation roots into
 // its native entrypoint. The host producer, not env_sources or the running shell, is the authority.
 const MacosUserTmpdirContextEnv = "YOLO_MACOS_USER_TMPDIR_CONTEXT"

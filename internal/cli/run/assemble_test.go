@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -588,6 +589,8 @@ func podmanLinuxGolden(home string) []string {
 	// The container backend, on EVERY container launch (paths.JailBackendEnv): the one
 	// variable that names it.
 	add("-e", paths.JailBackendEnv+"=podman")
+	// The launcher's host OS, on every container launch (paths.HostOSEnv, HCH-D5).
+	add("-e", paths.HostOSEnv+"="+goruntime.GOOS)
 	// host services sockets dir mount (podman, always).
 	add("-v", hostServiceSocketsDir("yolo-ws-abcd1234", false)+":/run/yolo-services:rw")
 	// devices/gpu/kvm: none. resources: podman always gets --pids-limit 32768.

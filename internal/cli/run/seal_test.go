@@ -46,7 +46,7 @@ var sealedEnvAllowlist = map[string]bool{
 	"OVERMIND_SOCKET": true, "PNPM_STORE_DIR": true, "RUSTUP_HOME": true, "TZ": true,
 	"UV_CACHE_DIR": true, "VISUAL": true, "YOLO_AGENT_UPDATES": true, "YOLO_CONTEXT_DIR": true,
 	"YOLO_CONTRACT_TAGS": true, "YOLO_DURABLE_DIR": true, "YOLO_HOST_CA_FILE": true, "YOLO_HOME_STATE": true, "YOLO_HOST_DIR": true, "YOLO_HOST_LAYERS": true,
-	"YOLO_HOST_LOOPBACK": true, "YOLO_JAIL_BACKEND": true, "YOLO_JAIL_MAIN": true, "YOLO_LAUNCH_ID": true,
+	"YOLO_HOST_LOOPBACK": true, "YOLO_JAIL_BACKEND": true, "YOLO_HOST_OS": true, "YOLO_JAIL_MAIN": true, "YOLO_LAUNCH_ID": true,
 	"YOLO_PACK_ROOT": true, "YOLO_GPU_ENABLED": true, "YOLO_SETUP": true,
 	"YOLO_SEALED_BUILD": true, "YOLO_VERSION": true,
 	// The boot's read-only boundary assertion carries destinations, never host bytes.

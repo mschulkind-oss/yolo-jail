@@ -191,7 +191,7 @@ func TestRunInvokesUnknownYOLOEnvironmentWarningBeforeBackend(t *testing.T) {
 		}
 		for _, name := range []string{
 			"YOLO_RUNTIME", "YOLO_PACK_ROOT", "YOLO_CTX_ROOT", "YOLO_MCP_SERVERS", "YOLO_MODEL_FRONTIER",
-			"YOLO_NO_TMUX", "YOLO_NO_HERDR", "YOLO_JAIL_BACKEND", "YOLO_BLOCK_CONFIG",
+			"YOLO_NO_TMUX", "YOLO_NO_HERDR", "YOLO_JAIL_BACKEND", "YOLO_HOST_OS", "YOLO_BLOCK_CONFIG",
 		} {
 			if !slices.Contains(names, name) {
 				t.Errorf("recognized name %s missing from callback input %v", name, names)

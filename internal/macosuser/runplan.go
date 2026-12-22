@@ -3,6 +3,7 @@ package macosuser
 import (
 	"encoding/json"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -860,6 +861,8 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	// buildPlan so every plan carries it, the one the probe argv below reads included, and
 	// PlanInvariants can check it.
 	sandboxEnv = withEnvVar(sandboxEnv, paths.HostLoopbackEnvVar, paths.HostLoopbackShared)
+	// The launcher's host OS (paths.HostOSEnv, HCH-D5): this plan runs only on darwin.
+	sandboxEnv = withEnvVar(sandboxEnv, paths.HostOSEnv, goruntime.GOOS)
 	if session.LaunchID != "" {
 		sandboxEnv = withEnvVar(sandboxEnv, paths.LaunchIDEnv, session.LaunchID)
 	}
