@@ -28,6 +28,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 )
 
@@ -44,7 +46,7 @@ import (
 // user-facing now, and the one fact it must leave them with is SCOPE: there is a
 // single grant per machine, so every subcommand here acts on every workspace and
 // every jail at once.
-const OperatorUsage = `Usage: yolo openai-auth <status|import|logout>
+const OperatorUsage = `Usage: yolo openai-auth <status|import|logout|usage>
        yolo openai-auth token
 
 Manage this machine's OpenAI subscription login: the ONE Codex/ChatGPT grant the
@@ -59,6 +61,11 @@ Subcommands:
                       Invoke again before expiry to renew through the same
                       subscription broker Pi uses. No refresh or ID token.
                       Exit 0: JSON; 1: unavailable/login needed; 2: usage error.
+  usage               Print OpenAI/Codex subscription usage JSON on the host
+                      through openai-auth-broker's flock-serialized cache and
+                      429 backoff (no tokens exposed). Exit 0: usage JSON;
+                      1: 429 cooldown JSON on stdout or unavailable;
+                      2: usage error / in-jail.
   status              What the grant is — the account it belongs to, its expiry,
                       generation, last refresh and last error code, plus
                       FINGERPRINTS of the tokens. Never the tokens themselves.
@@ -115,6 +122,8 @@ func runOperator(args []string, ensure func(io.Writer) (string, func(), error), 
 	switch args[0] {
 	case "token":
 		return openauthclient.RunToken(args[1:], os.Getenv, stdout, stderr)
+	case "usage":
+		return openaiauthdaemon.RunHostUsage(args[1:], config.InJail(), stdout, stderr)
 	case "status", "import", "logout":
 	case "-h", "--help", "help":
 		fmt.Fprintln(stdout, OperatorUsage)

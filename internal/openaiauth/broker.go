@@ -73,6 +73,10 @@ func (e *RefreshError) Unwrap() error { return e.Err }
 type Request struct {
 	CallerGeneration uint64
 	Caller           string
+	// Force bypasses the lead freshness cache check (for example after an
+	// upstream 401) while still honoring CallerGeneration so concurrent
+	// callers coalesce via DecisionStale without double-redeeming a token.
+	Force bool
 }
 
 type Decision string
@@ -225,7 +229,7 @@ func (b Broker) Refresh(ctx context.Context, request Request) (Result, error) {
 			event.ErrorCode = state.LastErrorCode
 			return ErrLoginRequired
 		}
-		if time.UnixMilli(state.ExpiresAtMS).Sub(b.now()) > b.lead() {
+		if !request.Force && time.UnixMilli(state.ExpiresAtMS).Sub(b.now()) > b.lead() {
 			result = Result{State: state, Decision: DecisionCached}
 			event.Decision = DecisionCached
 			return nil

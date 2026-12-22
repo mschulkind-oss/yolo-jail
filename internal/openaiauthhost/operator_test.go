@@ -200,3 +200,22 @@ func TestOperatorRefusesImportingABrokerView(t *testing.T) {
 		t.Error("a refused import still wrote canonical state")
 	}
 }
+
+func TestOperatorUsageHelpAndInJail(t *testing.T) {
+	ensure := func(io.Writer) (string, func(), error) {
+		t.Fatal("usage must not start an operator daemon")
+		return "", nil, nil
+	}
+	var stdout, stderr bytes.Buffer
+	if rc := runOperator([]string{"usage", "--help"}, ensure, &stdout, &stderr); rc != 0 ||
+		!strings.Contains(stdout.String(), "yolo openai-auth usage") {
+		t.Fatalf("usage --help: rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
+	}
+	t.Setenv("YOLO_VERSION", "1")
+	stdout.Reset()
+	stderr.Reset()
+	if rc := runOperator([]string{"usage"}, ensure, &stdout, &stderr); rc != 2 ||
+		!strings.Contains(stderr.String(), "yolo internal codex-usage") {
+		t.Fatalf("in-jail usage: rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
+	}
+}

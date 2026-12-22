@@ -317,3 +317,35 @@ func TestRefreshDueUsesFiveMinuteDefault(t *testing.T) {
 		t.Fatal("credential beyond refresh boundary is due")
 	}
 }
+
+func TestRefreshForceBypassesLeadButRespectsCallerGeneration(t *testing.T) {
+	var calls atomic.Int32
+	b, now := testBroker(t, refreshFunc(func(context.Context, string) (Tokens, error) {
+		calls.Add(1)
+		return Tokens{
+			AccessToken:  "forced-access-1",
+			IDToken:      "forced-id-1",
+			RefreshToken: "forced-refresh-1",
+			ExpiresAt:    time.Now().Add(24 * time.Hour),
+		}, nil
+	}))
+	state := initialState(now)
+	state.ExpiresAtMS = now.Add(24 * time.Hour).UnixMilli()
+	if err := writeState(b.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+
+	// Force refreshes an unexpired token when CallerGeneration matches.
+	res, err := b.Refresh(context.Background(), Request{CallerGeneration: state.Generation, Force: true})
+	if err != nil || res.Decision != DecisionRefreshed || res.State.AccessToken != "forced-access-1" {
+		t.Fatalf("forced refresh = %#v, %v", res, err)
+	}
+	// A second caller with the old CallerGeneration gets DecisionStale without a second refresh.
+	stale, err := b.Refresh(context.Background(), Request{CallerGeneration: state.Generation, Force: true})
+	if err != nil || stale.Decision != DecisionStale || stale.State.AccessToken != "forced-access-1" {
+		t.Fatalf("stale forced refresh = %#v, %v", stale, err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("upstream calls = %d, want 1", calls.Load())
+	}
+}

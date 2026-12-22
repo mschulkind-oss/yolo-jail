@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ type HandlerConfig struct {
 	Upstream     Upstream
 	AuthorizeURL string
 	LoginTimeout time.Duration
+	UsageDir     string
 }
 
 // BuildHandler serves the JAIL-FACING protocol: the agent-neutral local actions, with every
@@ -64,6 +66,11 @@ func BuildAccessHandler(config HandlerConfig) hostservice.Handler {
 }
 
 func buildHandler(config HandlerConfig, allowed func(string) bool) hostservice.Handler {
+	usageDir := config.UsageDir
+	if usageDir == "" && config.Broker.StatePath != "" {
+		usageDir = filepath.Dir(config.Broker.StatePath)
+	}
+	usage := newUsageCache(usageDir)
 	return func(session *hostservice.Session) {
 		action := field(session, "action")
 		if action == "" {
@@ -172,6 +179,8 @@ func buildHandler(config HandlerConfig, allowed func(string) bool) hostservice.H
 			// missing state as already logged out, so a second logout is a success rather
 			// than an error a script has to special-case.
 			_ = session.JSON(map[string]any{"ok": true, "logged_out": true})
+		case "usage":
+			_ = session.JSON(usage.get(context.Background(), config.Broker, session.JailID))
 		default:
 			session.Stderr("unknown action: " + action + "\n")
 			session.Exit(2)
@@ -181,7 +190,7 @@ func buildHandler(config HandlerConfig, allowed func(string) bool) hostservice.H
 
 func jailActionAllowed(action string) bool {
 	switch action {
-	case "ping", "token", "refresh", "status", "login":
+	case "ping", "token", "refresh", "status", "login", "usage":
 		return true
 	default:
 		return false
