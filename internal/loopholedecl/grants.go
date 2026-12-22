@@ -38,6 +38,10 @@ type Grant struct {
 	RequestableByDefault bool
 	// ValueNoun names a valued kind's values in refusals ("process names"). Valued kinds only.
 	ValueNoun string
+	// ValueFormat names the shape each of a valued kind's values must take. Empty leaves the
+	// values an unconstrained non-empty string list; "pair" is the only format this build reads:
+	// each value is `<left>:<right>`, two slug tokens (see ValidateGrantValues). Valued kinds only.
+	ValueFormat string
 	// LegacyEnable marks the kind a legacy `loopholes.<name>.enabled: true` becomes. At most one
 	// per manifest.
 	LegacyEnable bool
@@ -62,6 +66,7 @@ const (
 	keyValued               = "valued"
 	keyRequestableByDefault = "requestable_by_default"
 	keyValueNoun            = "value_noun"
+	keyValueFormat          = "value_format"
 	keyLegacyEnable         = "legacy_enable"
 	keyLegacySetting        = "legacy_setting"
 	keyLegacyValues         = "legacy_values"
@@ -69,8 +74,49 @@ const (
 )
 
 // grantKeys is one `[[grants]]` entry's census.
-var grantKeys = []string{keyKind, keyText, keyValued, keyRequestableByDefault, keyValueNoun,
+var grantKeys = []string{keyKind, keyText, keyValued, keyRequestableByDefault, keyValueNoun, keyValueFormat,
 	keyLegacyEnable, keyLegacySetting, keyLegacyValues, keyLegacyDefaultValues}
+
+// valueFormatPair is the one value_format this build reads.
+const valueFormatPair = "pair"
+
+// pairTokenRE spells one side of a pair: a printable ASCII slug, no whitespace, comma, colon, or
+// control character, at most 64 bytes.
+var pairTokenRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// ValidateGrantValues checks a request's values against the grant's value_format. A grant with
+// no value_format is unconstrained here (its non-empty string list is checked at decode), so
+// this returns nil for it. For "pair", each value must be exactly `<left>:<right>` with both
+// sides matching pairTokenRE, and no left key may repeat: a repeated exact pair, or the same
+// left with a different right (`payments:reader` beside `payments:writer`), is refused.
+// Distinct left keys (`payments:writer`, `platform:reader`) pass.
+func ValidateGrantValues(g Grant, values []string) error {
+	if g.ValueFormat == "" {
+		return nil
+	}
+	if g.ValueFormat != valueFormatPair {
+		return Errorf("grant %q has value_format %q, which this build does not read", g.Kind, g.ValueFormat)
+	}
+	seen := make(map[string]string, len(values))
+	for _, v := range values {
+		parts := strings.Split(v, ":")
+		if len(parts) != 2 {
+			return Errorf("grant %q value %q is not a pair: write <left>:<right>, one colon between two names", g.Kind, v)
+		}
+		left, right := parts[0], parts[1]
+		if !pairTokenRE.MatchString(left) || !pairTokenRE.MatchString(right) {
+			return Errorf("grant %q value %q: each side of the pair must be 1-64 characters of letters, digits, '.', '_', or '-', starting with a letter or digit", g.Kind, v)
+		}
+		if prev, dup := seen[left]; dup {
+			if prev == right {
+				return Errorf("grant %q names the pair %q twice; list each pair once", g.Kind, v)
+			}
+			return Errorf("grant %q names key %q with two values (%q and %q); a key takes one right side", g.Kind, left, left+":"+prev, v)
+		}
+		seen[left] = right
+	}
+	return nil
+}
 
 // loopholeGrantKindRE spells a loophole grant kind. Snake case rather than ValidGrantKind's
 // hyphens, because the kind is a key of `[requests.<pack>]` and a value of the readable config's
@@ -183,6 +229,19 @@ func parseGrants(manifestPath string, raw any) ([]Grant, error) {
 			return nil, Errorf("%s: %s is valued, so it cannot be requestable_by_default: its values are "+
 				"the project's to name, and there is no default value for the ceiling to offer; drop "+
 				"requestable_by_default", manifestPath, at)
+		}
+		if v, ok := m.Get(keyValueFormat); ok {
+			// Explicitly set: any value but "pair" (including "") is refused, fail-closed.
+			s, isStr := v.(string)
+			if !isStr || s != valueFormatPair {
+				return nil, Errorf("%s: %s.%s = %v names no value format this build reads; the only "+
+					"format is %q", manifestPath, at, keyValueFormat, v, valueFormatPair)
+			}
+			g.ValueFormat = s
+		}
+		if g.ValueFormat != "" && !g.Valued {
+			return nil, Errorf("%s: %s sets value_format but is not valued; value_format shapes a valued "+
+				"kind's values, so set valued = true or drop it", manifestPath, at)
 		}
 		if !g.Valued && g.ValueNoun != "" {
 			return nil, Errorf("%s: %s sets value_noun but is not valued; value_noun names a valued "+
