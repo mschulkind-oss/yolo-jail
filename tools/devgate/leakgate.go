@@ -46,12 +46,30 @@ func removeTreeWritable(root string) error {
 	return os.RemoveAll(root)
 }
 
-func makePrivateTmpDir() (string, error) {
-	base := ""
-	if info, err := os.Stat("/tmp"); err == nil && info.IsDir() {
-		base = "/tmp"
+// maxPrivateTmpBaseLen keeps the private TMPDIR short enough that Unix socket paths
+// beneath it stay well under sun_path's limit (104 bytes on macOS, 108 on Linux).
+const maxPrivateTmpBaseLen = 32
+
+// privateTmpBase picks the directory the private TMPDIR is minted under. An explicit,
+// short, existing absolute TMPDIR wins so the gate honors the caller's scratch space;
+// anything else (unset, relative, long, or missing) falls back to /tmp.
+func privateTmpBase(tmpdir string) string {
+	if tmpdir != "" {
+		td := filepath.Clean(tmpdir)
+		if filepath.IsAbs(td) && len(td) <= maxPrivateTmpBaseLen {
+			if info, err := os.Stat(td); err == nil && info.IsDir() {
+				return td
+			}
+		}
 	}
-	return os.MkdirTemp(base, "yt.")
+	if info, err := os.Stat("/tmp"); err == nil && info.IsDir() {
+		return "/tmp"
+	}
+	return ""
+}
+
+func makePrivateTmpDir() (string, error) {
+	return os.MkdirTemp(privateTmpBase(os.Getenv("TMPDIR")), "yt.")
 }
 
 func describeEntry(dir, name string) string {

@@ -279,3 +279,35 @@ func TestSelectAffectedHubFanoutFromGoGraph(t *testing.T) {
 		t.Fatalf("selectAffected = (%q, %v, %q), want (some, %v, %q)", mode, pkgs, note, want, wantNote)
 	}
 }
+
+func TestPrivateTmpBaseHonorsShortTMPDIR(t *testing.T) {
+	tmp := "/tmp"
+	if info, err := os.Stat(tmp); err != nil || !info.IsDir() {
+		t.Skip("/tmp is not a directory on this host")
+	}
+	long := filepath.Join(t.TempDir(), strings.Repeat("d", 40))
+	if err := os.MkdirAll(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if len(long) <= maxPrivateTmpBaseLen {
+		t.Fatalf("test path %q must exceed %d bytes", long, maxPrivateTmpBaseLen)
+	}
+	for _, tc := range []struct {
+		name   string
+		tmpdir string
+		want   string
+	}{
+		{"short existing absolute dir", "/", "/"},
+		{"trailing slash is cleaned", "/./", "/"},
+		{"unset falls back to /tmp", "", tmp},
+		{"long existing dir falls back to /tmp", long, tmp},
+		{"missing short dir falls back to /tmp", "/nonexistent-devgate-tmpdir", tmp},
+		{"relative dir falls back to /tmp", "relative", tmp},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := privateTmpBase(tc.tmpdir); got != tc.want {
+				t.Errorf("privateTmpBase(%q) = %q, want %q", tc.tmpdir, got, tc.want)
+			}
+		})
+	}
+}
