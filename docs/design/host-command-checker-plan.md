@@ -15,7 +15,7 @@ vantage:
 
 # Host-command checker: implementation plan
 
-**Written against:** `06056359722d4da1e582762b09c6d9f400929a91`, 2026-12-17. Planning only; no runtime changed by this document. **Design:** [host-command-checker.md](host-command-checker.md).
+**Revalidated against:** `bbf590b8efb035d475830d11d4d9ef424f981e88`, 2026-12-22. Planning only; no runtime changed by this document. **Design:** [host-command-checker.md](host-command-checker.md).
 
 The design is authoritative for behavior. The tree is authoritative for current call sites and test names; recheck both before landing. Do not reopen `HCH-D1` through `HCH-D8`, invent a mechanism that contradicts them, or weaken an existing refusal to make a test pass.
 
@@ -33,7 +33,7 @@ For every task below, stop and report rather than inventing a replacement if any
 
 | Path | Task | Change |
 | :--- | :--- | :--- |
-| `docs/plans/roadmap.md` | plan landing | Link this companion plan from the v0.22 HCH entry. |
+| `docs/plans/roadmap.md` | plan landing | Link this companion plan from the v0.24 HCH entries. |
 | `internal/loopholedecl/loopholedecl.go`, `internal/loopholedecl/keys.go`, `internal/loopholedecl/hostcmdhints.go` (**new**), `internal/loopholedecl/hostcmdhints_test.go` (**new**), `internal/loopholedecl/fuzz_test.go`, `internal/loopholedecl/shippedtoml_test.go` | hch1 | Add the optional hint table to the decoded manifest, strict/tolerant key census, validation, fuzz invariants, and shipped-manifest equivalence deltas. |
 | `packs/journal/loopholes/journal/loophole.toml`, `packs/host-processes/loopholes/host-processes/loophole.toml`, `packs/macos-log/loopholes/macos-log/loophole.toml`, `packs/serial/loopholes/serial/loophole.toml`, `packs/git/loopholes/git-broker/loophole.toml`, `packs/aws-auth/loopholes/aws-auth/loophole.toml` | hch1 | Declare the six explicit hint entries from HCH-D3, including Git suppression and AWS-auth advisory-only behavior. |
 | `internal/paths/paths.go`, `internal/paths/paths_test.go`, `internal/cli/run/assemble.go`, `internal/cli/run/assemble_test.go`, `internal/cli/run/seal_test.go`, `internal/cli/run/unknownlaunchenv.go`, `internal/cli/run/unknownlaunchenv_test.go`, `internal/cli/run/unknownlaunchenv_census_test.go`, `internal/macosuser/runplan.go`, `internal/macosuser/serviceprobe_test.go` | hch1 | Propagate `runtime.GOOS` as `YOLO_HOST_OS` and pin both launch backends plus all launch-env censuses. |
