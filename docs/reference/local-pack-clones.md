@@ -379,7 +379,8 @@ the same code path, and nested-jail tests verify the Linux path end to end.
 ## Unverified on macOS
 
 These macOS claims have not been observed on a Mac and wait on the owner's Mac (tracked in
-[the roadmap](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account)):
+[the roadmap](../plans/roadmap.md#additional-source-packets-and-external-witnesses) and
+[`R123`](../plans/milestone-reset-audit-2026-12-19.md#r123)):
 
 - A `~` path and a `/var` to `/private/var` symlink compare equal in the identity match on darwin.
 - In the `seatbelt-yolo-account` setup, the launching account can read the owner's clone path.

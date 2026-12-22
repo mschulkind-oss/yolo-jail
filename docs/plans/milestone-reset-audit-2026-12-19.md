@@ -2238,7 +2238,7 @@ Assignment: **Later** · proposed rank `r-11030` · census ordinal 226.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/claude-login-without-interception-plan.md#task-t1-remove-the-temporary-switch-and-jail-bridge-make-jail-credential-views-unconditional-and-default-yolo-host----claude-to-the-managed-view-interception-removal-is-explicitly-deferred-to-tasks-t2-and-t3-cl-d2-cl-d10-cl-d22-oq-ci1).
+[Owning source](../design/claude-login-without-interception-plan.md#task-t1-remove-the-temporary-credential-view-switch-and-jail-bridge-make-jail-credential-views-unconditional-and-cut-over-yolo-host----claude-to-the-managed-view-by-default-t1-does-not-remove-interception-tasks-t2-and-t3-do-that-cl-d2-cl-d10-cl-d22-oq-ci1).
 
 ### item-claude-login-without-interception-t2
 
