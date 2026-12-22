@@ -511,8 +511,9 @@ removes the bridge with the directory.
 4. ✅ **Built.** Enrollment adoption ([CL-D4](#CL-D4), [CL-D17](#CL-D17)), the per-workspace
    `/logout` ([CL-D14](#CL-D14)), `yolo claude-auth logout` ([CL-D15](#CL-D15)) and the nested
    relay ([CL-D6](#CL-D6), [CL-D21](#CL-D21)).
-5. After the measures and a day on a real rootless host, the deletion ([CL-D7](#CL-D7)), with the
-   switch and every reader of it ([CL-D10](#CL-D10)), which also closes
+5. After the measures and a day on a real rootless host, the single atomic change ([CL-D7](#CL-D7))
+   deletes the interception, the switch, and every reader of it ([CL-D10](#CL-D10)), and makes the
+   managed host view the default; it also closes
    [OQ-NC2](../plans/notch-convergence.md#7-decision-ledger),
    [notch convergence item 4](../plans/notch-convergence.md#tier-1--the-loopback-services-p3),
    [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1) (making the managed host
