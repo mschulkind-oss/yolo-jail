@@ -108,7 +108,7 @@ func plainFamily(fam storegc.Family, fn func()) storegc.Authority {
 
 // capturesAuthority resumes any interrupted capture retirements and, once per day (debounced
 // via the "captures" stamp and honoring YOLO_NO_AUTO_IMAGE_REAP), reaps superseded capture
-// entries under the GC-D3 policy via capturegc.Execute (storegc.PlanPass with DefaultPolicy),
+// entries under the GC-D3 policy via capturegc.ExecuteWithFree (storegc.PlanPass with DefaultPolicy),
 // protected by every key a jail was handed (HandedForkKeys). Host-only: in-jail
 // the store is a read-only bind.
 func (o *Options) capturesAuthority() storegc.Authority {
@@ -122,7 +122,7 @@ func (o *Options) capturesAuthority() storegc.Authority {
 		if o.Getenv(autoReapOptOutEnv) == "" {
 			if due, done := o.classDebounce("captures"); due {
 				store := &capture.Store{Dir: paths.CapturesDir()}
-				rep, err := capturegc.Execute(store, storegc.DefaultPolicy(), o.Now(), HandedForkKeys)
+				rep, err := capturegc.ExecuteWithFree(store, storegc.DefaultPolicy(), o.Now(), HandedForkKeys, o.captureFreeSpace)
 				p.Spend(1, false)
 				if err != nil {
 					return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}

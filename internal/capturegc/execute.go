@@ -22,7 +22,7 @@ type Report struct {
 // Plan is the read-only half of Execute: the GC-D3 plan plus the keys it would skip because
 // they are protected. Nothing is removed.
 func Plan(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error)) (Report, error) {
-	rep, prot, err := plan(store, pol, now, protected)
+	rep, prot, err := plan(store, pol, now, protected, ObservedFreeSpace)
 	for _, a := range rep.Plan.Actions {
 		if retirable(a) && prot[a.Key] {
 			rep.Skipped++
@@ -35,9 +35,9 @@ func retirable(a storegc.Action) bool {
 	return a.Kind == storegc.ActionRetire && a.Key != "" && a.Reason != storegc.ReasonDeadStaging
 }
 
-func plan(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error)) (Report, map[string]bool, error) {
+func plan(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error), free func(string) storegc.FreeSpace) (Report, map[string]bool, error) {
 	var rep Report
-	snap, err := Measure(store)
+	snap, err := MeasureWithFree(store, free)
 	if err != nil {
 		return rep, nil, err
 	}
@@ -58,7 +58,17 @@ func plan(store *capture.Store, pol storegc.Policy, now time.Time, protected fun
 // from it retains every entry (P1). Staging is measured but never planned for retirement
 // here, because nothing proves it dead.
 func Execute(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error)) (Report, error) {
-	rep, prot, err := plan(store, pol, now, protected)
+	return ExecuteWithFree(store, pol, now, protected, ObservedFreeSpace)
+}
+
+// ExecuteWithFree is Execute with the free-space observation injected (see MeasureWithFree);
+// a nil free means ObservedFreeSpace. A test passes a fixed reading so the retention outcome
+// does not depend on the host's live headroom.
+func ExecuteWithFree(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error), free func(string) storegc.FreeSpace) (Report, error) {
+	if free == nil {
+		free = ObservedFreeSpace
+	}
+	rep, prot, err := plan(store, pol, now, protected, free)
 	if err != nil {
 		return rep, err
 	}

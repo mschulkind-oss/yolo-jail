@@ -753,6 +753,11 @@ func TestProducerEventsCoalesceIntoTheRegisteredPass(t *testing.T) {
 // debounces daily, and honors YOLO_NO_AUTO_IMAGE_REAP.
 func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
 	now := time.Now().UTC() // the use markers are stamped by the wall clock; the pass must share it
+	// ampleFreeSpace keeps the free-space pressure off, so the retention outcome never depends
+	// on the host's live /tmp headroom.
+	ampleFreeSpace := func(string) storegc.FreeSpace {
+		return storegc.FreeSpace{Known: true, Available: 100 * storegc.GiB, Capacity: 200 * storegc.GiB}
+	}
 
 	// seedEntry admits a managed capture (manifest plus a receipt), so the GC-D3 pass can plan it.
 	seedEntry := func(t *testing.T, store *capture.Store, content string) string {
@@ -813,9 +818,10 @@ func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
 		age(t, store, oldKey)
 
 		o := &Options{
-			Workspace: t.TempDir(),
-			Now:       func() time.Time { return now },
-			Getenv:    func(string) string { return "" },
+			Workspace:        t.TempDir(),
+			Now:              func() time.Time { return now },
+			Getenv:           func(string) string { return "" },
+			captureFreeSpace: ampleFreeSpace,
 		}
 		fillDefaults(o)
 		rep := o.maintainStores(func(prune.Guard) []storegc.Authority {
@@ -840,6 +846,29 @@ func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
 		})
 		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(lateKey))); err != nil {
 			t.Errorf("debounced pass should not reap lateKey yet, stat err = %v", err)
+		}
+	})
+
+	t.Run("free-space pressure reaps through the injected headroom", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		t.Setenv(autoReapOptOutEnv, "")
+		store := &capture.Store{Dir: paths.CapturesDir()}
+		newKey := seedEntry(t, store, "new-v2")
+		o := &Options{
+			Workspace: t.TempDir(),
+			Now:       func() time.Time { return now },
+			Getenv:    func(string) string { return "" },
+			captureFreeSpace: func(string) storegc.FreeSpace {
+				return storegc.FreeSpace{Known: true, Available: 512 * storegc.MiB, Capacity: 200 * storegc.GiB}
+			},
+		}
+		fillDefaults(o)
+		o.maintainStores(func(prune.Guard) []storegc.Authority {
+			return []storegc.Authority{o.capturesAuthority()}
+		})
+		// The entry is recent and current, so only free-space pressure can retire it.
+		if _, err := os.Stat(capture.TreeDir(store.AutoEntryDir(newKey))); !os.IsNotExist(err) {
+			t.Errorf("expected free-space pressure to reap the current newKey tree, stat err = %v", err)
 		}
 	})
 

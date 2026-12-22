@@ -27,9 +27,9 @@ func TestExecuteRetiresSupersededOldCapturesUnderDefaultPolicy(t *testing.T) {
 		}
 	}
 
-	rep, err := Execute(s, storegc.DefaultPolicy(), now, func() (map[string]bool, error) {
+	rep, err := ExecuteWithFree(s, storegc.DefaultPolicy(), now, func() (map[string]bool, error) {
 		return map[string]bool{handedKey: true}, nil
-	})
+	}, ampleFreeSpace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +46,12 @@ func TestExecuteRetiresSupersededOldCapturesUnderDefaultPolicy(t *testing.T) {
 	if rep.Skipped < 1 {
 		t.Fatalf("handed key was planned but not counted as skipped: %+v", rep)
 	}
+}
+
+// ampleFreeSpace is a fixed reading well above the free-space pressure threshold, so the
+// retention outcome never depends on the host's live /tmp headroom.
+func ampleFreeSpace(string) storegc.FreeSpace {
+	return storegc.FreeSpace{Known: true, Available: 100 * storegc.GiB, Capacity: 200 * storegc.GiB}
 }
 
 func TestExecuteUnknownProtectionRetainsEverything(t *testing.T) {

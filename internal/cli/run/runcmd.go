@@ -90,6 +90,10 @@ type Options struct {
 	DetectCompat func() (*compat.Detection, error)
 	// TapFetcher overrides the host-side Homebrew tap fetcher for unit tests (PT-D1..PT-D17).
 	TapFetcher *tapprograms.Fetcher
+	// captureFreeSpace overrides the free-space observation of the captures GC pass (nil means
+	// the live filesystem). A test seam only: the pass's retention outcome otherwise depends on
+	// the host's headroom.
+	captureFreeSpace func(string) storegc.FreeSpace
 	// --- CLI surface (typer options + ctx.args) ---
 	//
 	// Network is `--network <mode>` as typed on THIS launch, and it beats the config's
