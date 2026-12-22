@@ -8,7 +8,8 @@ summary: "Let an owner name several disks as storage tiers and place individual 
 
 # One workspace across several disks, seen as one tree
 
-**Status:** 2026-12-02 (audited at `1974d34e3`). Nothing built. [OQ-BS2](#OQ-BS2)–[OQ-BS5](#OQ-BS5)
+**Status:** 2026-12-02 (mechanism audited at `1974d34e3`; companion plan re-audited at
+`932f9963a`). Nothing built. [OQ-BS2](#OQ-BS2)–[OQ-BS5](#OQ-BS5)
 are settled 2026-12-02 as designer decisions [BS-D15](#BS-D15)–[BS-D18](#BS-D18) (reversible by the
 owner). Revised from the 2026-10-09 design around the owner's 2026-10-09 brief, which answered
 [OQ-BS1](#decision-ledger) and replaced the single bulk-scratch proposal of 2026-10-08. MEASURED in

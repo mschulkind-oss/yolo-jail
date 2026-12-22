@@ -15,7 +15,8 @@ vantage:
 
 # Implementation plan: one workspace across storage tiers
 
-**Written against:** `2306f8b76`, 2026-12-22.
+**Written against:** `932f9963a`, 2026-12-22. Source locations and companion-task wording were
+re-audited at that commit so the accepted plan remains the build hand-off for the current tree.
 **Design:** [One workspace across several disks, seen as one tree](storage-tiers.md), settled through
 [BS-D18](storage-tiers.md#BS-D18). The design wins on behavior; the current tree wins on source
 facts. This plan makes no new design decisions and leaves no owner question open.
