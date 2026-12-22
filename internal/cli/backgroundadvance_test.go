@@ -234,7 +234,7 @@ func TestABackgroundBuildSkipsAHeldBuildLock(t *testing.T) {
 		return
 	}
 	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `"launch"`)
+	pf.agentUpdates(t, `true`)
 	// BOTH foreground builds wait inside their build jails, so neither holds the repository's mirror
 	// lock for its replay when the background advance walks: the build lock is all that is held.
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -330,7 +330,7 @@ func TestAnUnknownRunningBuildJailKeepsItsStagingAndTheCandidatePending(t *testi
 	if rec.Good == nil || before.Good == nil || rec.Good.Entry != before.Good.Entry {
 		t.Errorf("the good build moved: %+v → %+v", before.Good, rec.Good)
 	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	_, launch := pf.launch(t, "podman", &run.ActInterrupt{})
 	if !strings.Contains(launch, "extension "+poolKeyA+": the background update at ") || !strings.Contains(launch, " pending — ") {

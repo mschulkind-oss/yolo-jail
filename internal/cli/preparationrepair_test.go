@@ -40,7 +40,7 @@ func TestPreparationRefreshRetainsFailureBackoff(t *testing.T) {
 		return
 	}
 	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	_, _ = pf.launch(t, "podman", nil)
 	records, err := preparationSubscriptions()
@@ -104,7 +104,7 @@ func TestPreparationBinaryMismatchDrainsOwnedChild(t *testing.T) {
 func preparationExitDrainsOwnedChild(t *testing.T, mutate func(*poolFixture)) {
 	t.Helper()
 	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	started, cancelled, cleaned := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -115,7 +115,6 @@ func preparationExitDrainsOwnedChild(t *testing.T, mutate func(*poolFixture)) {
 		<-cleaned
 		return 1
 	}
-	_, _ = pf.launch(t, "podman", nil)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	ticks := make(chan time.Time)

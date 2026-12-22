@@ -123,9 +123,9 @@ func TestValidateAgentUpdatesWorkspaceScopeErrors(t *testing.T) {
 	}
 }
 
-// TestValidateAgentUpdatesShape: every accepted shape passes — a boolean, one of the two TIMING
-// values (program-delivery.md OQ-PD30), or a per-pack map of either — and every way of writing a
-// setting that reads as "on" but is none of those is refused, naming what is accepted.
+// TestValidateAgentUpdatesShape: every accepted shape passes — a boolean, or a per-pack map of
+// booleans — and every way of writing a setting that reads as "on" but is none of those is refused,
+// naming what is accepted.
 func TestValidateAgentUpdatesShape(t *testing.T) {
 	ws := t.TempDir()
 	t.Setenv("YOLO_VERSION", "")
@@ -167,9 +167,8 @@ func TestValidateAgentUpdatesShape(t *testing.T) {
 	}
 }
 
-// TestHostFloorStaysBooleanOnly: the timing values are agent_updates' alone. host_floor shares its
-// two shapes and its reader, but a floor is a set of programs and has no timing, so a "next-launch"
-// there is refused rather than read as "on".
+// TestHostFloorStaysBooleanOnly: host_floor shares agent_updates' two shapes and its reader, and
+// takes booleans only, so a string there is refused rather than read as "on".
 func TestHostFloorStaysBooleanOnly(t *testing.T) {
 	hostFloorHome(t)
 	clean := t.TempDir()
@@ -178,16 +177,6 @@ func TestHostFloorStaysBooleanOnly(t *testing.T) {
 		if !strings.Contains(strings.Join(errs, "\n"), "config.host_floor:") {
 			t.Errorf("%s was accepted: %v", bad, errs)
 		}
-	}
-}
-
-// TestAgentUpdatesTimingSpellings pins the two values the validator accepts to the spellings
-// `yolo config-ref` documents. The jail reader (internal/entrypoint) uses these constants, so a
-// rename here moves both halves together, and this cell is what says the documented word moved.
-func TestAgentUpdatesTimingSpellings(t *testing.T) {
-	if AgentUpdatesAtLaunch != "launch" || AgentUpdatesNextLaunch != "next-launch" {
-		t.Errorf("the timing values are %q and %q; config-ref documents \"launch\" and \"next-launch\"",
-			AgentUpdatesAtLaunch, AgentUpdatesNextLaunch)
 	}
 }
 

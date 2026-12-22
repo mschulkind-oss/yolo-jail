@@ -23,10 +23,12 @@ func TestSharedBackgroundAdmissionWaitsOutTheSchedulersStateUpdate(t *testing.T)
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubSpawn(t)
 	pf.launch(t, "podman", &run.ActInterrupt{})
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	if err := withPreparationState(func(state *preparationState) error { state.Worker.Identity = "timer-fixture"; return nil }); err != nil {
 		t.Fatal(err)
 	}

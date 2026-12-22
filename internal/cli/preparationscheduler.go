@@ -64,7 +64,7 @@ type preparationPatchInspection struct {
 }
 
 func preparationEligible(f packload.Fork, req run.TreeBuildRequest) bool {
-	return req.Build && f.IsTree() && treeUpdateTiming(f) == timingNextLaunch && run.BackgroundChecksOn(req.Runtime, req.Platform)
+	return req.Build && f.IsTree() && treeUpdatesAllowed(f) && run.BackgroundChecksOn(req.Runtime, req.Platform)
 }
 
 // registerTreePreparation persists the selected tree set after pool registration, even when no
@@ -159,7 +159,7 @@ func registerTreePreparationScoped(trees []packload.Fork, req run.TreeBuildReque
 			if eligible {
 				r.Reason, r.Phase = "", "pending"
 				spawn = true
-			} else if treeUpdateTiming(f) != timingNextLaunch {
+			} else if !treeUpdatesAllowed(f) {
 				r.Reason, r.Phase = "held", "inactive"
 			} else {
 				r.Reason, r.Phase = runtimeName(req.Runtime)+" does not support background tree preparation — use a fresh launch to prepare it", "unsupported"
@@ -176,11 +176,6 @@ func registerTreePreparationScoped(trees []packload.Fork, req run.TreeBuildReque
 			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run yolo pack prepare start to try again.\n", err)
 			return err
 		}
-		target := "this jail"
-		if !replaceSelection {
-			target = "this host"
-		}
-		fmt.Fprintf(w, "The next-launch update is recorded. The background builder prepares it without changing %s. Run yolo pack prepare status to see progress (log %s).\n", target, backgroundAdvanceLog())
 	}
 	return nil
 }
@@ -841,9 +836,9 @@ func refreshPreparationSubscriptionsUnder(ctx context.Context, records []prepara
 			eligible := false
 			switch preparationKind(*r) {
 			case preparationTreeKind:
-				eligible = treeUpdateTiming(f) == timingNextLaunch
+				eligible = treeUpdatesAllowed(f)
 			case preparationPatchedProgramKind, preparationPlainProgramKind:
-				eligible = forkUpdateTiming(f) == timingNextLaunch
+				eligible = forkUpdatesAllowed(f)
 			}
 			if !eligible {
 				r.Active = false
@@ -896,9 +891,9 @@ func preparationAdmissionGuardUnder(ctx context.Context, key, rt, platform strin
 		eligible := false
 		switch kind {
 		case preparationTreeKind:
-			eligible = treeUpdateTiming(f) == timingNextLaunch
+			eligible = treeUpdatesAllowed(f)
 		case preparationPatchedProgramKind, preparationPlainProgramKind:
-			eligible = forkUpdateTiming(f) == timingNextLaunch
+			eligible = forkUpdatesAllowed(f)
 		}
 		if !eligible || !run.BackgroundChecksOn(rt, platform) || kind == preparationPlainProgramKind && !run.BackgroundBuildsOn(rt) {
 			return errPreparationAdmissionStale

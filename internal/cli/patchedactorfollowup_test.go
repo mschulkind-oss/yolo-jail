@@ -149,64 +149,14 @@ func TestPatchActorStaleSecondReplayReadFailureStopsSettlement(t *testing.T) {
 	}
 }
 
-func TestPatchActorNextLaunchConcreteFailureStaysOffline(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
-	fx := newTreeFixture(t, `"f.txt"`)
-	originalTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingAtLaunch }
-	t.Cleanup(func() { treeUpdateTiming = originalTiming })
-	initial, _ := fx.deliver(t, true)
-	if initial.Dir == "" {
-		t.Fatalf("initial tree was not built: %+v", initial)
-	}
-	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
-	fx.setNow(fx.now.Add(2 * time.Hour))
-	failed, _ := fx.deliver(t, true)
-	if failed.PatchFailure == nil || failed.Entry == "" {
-		t.Fatalf("fixture did not retain a concrete failure with intact Good: %+v", failed)
-	}
-	buildCount := len(fx.builds)
-	fx.setNow(fx.now.Add(2 * time.Hour))
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	calls := filepath.Join(t.TempDir(), "git-called")
-	patchedGitWrapper(t, "echo called > "+shellQuote(calls)+"; exit 99")
-	stubPreparationWorkerStart(t)
-	// Use the production pool path: BuildTrees' answer and next-launch registration are one act.
-	var output bytes.Buffer
-	req := run.TreeBuildRequest{Trees: []packload.Fork{fx.tree(t)}, Platform: patchedTestPlatform, Runtime: "podman",
-		Workspace: "/ws", Build: true, CopyRoot: filepath.Join(t.TempDir(), "tree.patched")}
-	_, trees := runBuildSlot(run.BuildSlotRequest{Trees: &req}, &output, false)
-	if delivered := trees[treeKeyCLI]; delivered.Dir == "" || delivered.PatchFailure == nil {
-		t.Errorf("the offline next-launch consumer lost its old Good or concrete failure: %+v\n%s", delivered, output.String())
-	}
-	if len(fx.builds) != buildCount {
-		t.Errorf("next-launch failure ran a foreground build: builds=%d/%d", len(fx.builds), buildCount)
-	}
-	state, err := preparationSubscriptions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, record := range state {
-		if record.Key == treeKeyCLI && (record.Active || record.Phase != "failed") {
-			t.Errorf("PF-D81 evidence did not hold its scheduler subscription: %+v", record)
-		}
-	}
-	if _, err := os.Stat(calls); err == nil {
-		t.Errorf("next-launch failure probed Git before its offline delivery")
-	}
-}
-
 func TestPatchActorNextLaunchStillBuildsFirstTreeWithoutFallback(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
-	previousTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = previousTiming })
+	previousTiming := treeUpdatesAllowed
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { treeUpdatesAllowed = previousTiming })
 	delivered, _ := fx.deliver(t, true)
 	if delivered.Dir == "" || len(fx.builds) != 1 {
 		t.Fatalf("first tree with no Good and no fallback stopped building in front: %+v builds=%d", delivered, len(fx.builds))
@@ -667,137 +617,6 @@ func TestPatchActorExactBypassRequiresAnIntactCompatibleGood(t *testing.T) {
 				result, oldKey, len(fx.builds), out)
 		}
 	})
-}
-
-func prepareOpaqueTreeActorRecord(t *testing.T, fx *treeFixture) (*packsrc.Store, *packsrc.Series) {
-	t.Helper()
-	store := patchedAdvanceStore(true)
-	f := fx.tree(t)
-	series, err := f.ReadSeries()
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := store.CheckPatched(f.CheckWant(series), packsrc.CheckOptions{Force: true, Now: fx.clock})
-	if checked.Err != nil || checked.Record == nil || checked.Record.Check == nil || checked.Record.Check.FetchErr != "" ||
-		checked.Record.Check.Problem != "" {
-		t.Fatalf("prepare the successful selected check for opaque replay: %+v", checked)
-	}
-	if err := store.WithCheckRecord(f.Key(), nil, func(r *packsrc.CheckRecord, readErr error, _ func() error) (bool, error) {
-		if readErr != nil {
-			return false, readErr
-		}
-		r.ApplyErr = &packsrc.ApplyError{Seq: r.Seq, Error: "opaque prior replay diagnosis"}
-		return true, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return store, series
-}
-
-func TestPatchActorOpaqueNextLaunchCleanProbeIsOfflineAndNonfatal(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
-	fx := newTreeFixture(t, `"f.txt"`)
-	old, _ := fx.deliver(t, true)
-	if old.Dir == "" {
-		t.Fatalf("initial tree was not delivered: %+v", old)
-	}
-	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
-	fx.setNow(fx.now.Add(2 * time.Hour))
-	store, _ := prepareOpaqueTreeActorRecord(t, fx)
-	previousTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = previousTiming })
-	fetchCalled := filepath.Join(t.TempDir(), "fetch-called")
-	patchedGitWrapper(t, "is_fetch=0; for a in \"$@\"; do [ \"$a\" = fetch ] && is_fetch=1; done; "+
-		"if [ \"$is_fetch\" -eq 1 ]; then echo called > "+shellQuote(fetchCalled)+"; exit 99; fi")
-	beforeBuilds := len(fx.builds)
-	var output bytes.Buffer
-	req := run.TreeBuildRequest{Trees: []packload.Fork{fx.tree(t)}, Platform: patchedTestPlatform, Runtime: "podman",
-		Workspace: "/ws", Build: true, CopyRoot: filepath.Join(t.TempDir(), "tree.patched")}
-	_, trees := runBuildSlot(run.BuildSlotRequest{Trees: &req}, &output, false)
-	delivered := trees[treeKeyCLI]
-	current, err := store.LoadCheckRecord(treeKeyCLI)
-	if delivered.Dir == "" || delivered.Entry != old.Entry || delivered.PatchFailure != nil || len(fx.builds) != beforeBuilds ||
-		err != nil || current.ApplyErrAtLastCheck() != nil || current.PatchFailure != nil {
-		t.Fatalf("clean local opaque classification became fatal, built, or lost the admitted tree: delivery=%+v record=%+v builds=%d/%d err=%v\n%s",
-			delivered, current, len(fx.builds), beforeBuilds, err, output.String())
-	}
-	if _, err := os.Stat(fetchCalled); err == nil {
-		t.Fatal("opaque local-only clean probe called fetch")
-	}
-}
-
-func TestPatchActorOpaqueUnavailableDeduplicatesAndLaterRetries(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
-	fx := newTreeFixture(t, `"f.txt"`)
-	old, _ := fx.deliver(t, true)
-	if old.Dir == "" {
-		t.Fatalf("initial tree was not delivered: %+v", old)
-	}
-	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 11: "eleven"})
-	fx.setNow(fx.now.Add(2 * time.Hour))
-	store, _ := prepareOpaqueTreeActorRecord(t, fx)
-	previousTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = previousTiming })
-	oldGitLog := patchedGitWrapper(t, "if [ \"$1\" = version ]; then echo 'git version 1.0'; exit 0; fi")
-	req := run.TreeBuildRequest{Trees: []packload.Fork{fx.tree(t)}, Platform: patchedTestPlatform, Runtime: "podman",
-		Workspace: "/ws", Build: true, CopyRoot: filepath.Join(t.TempDir(), "tree.patched")}
-	beforeBuilds := len(fx.builds)
-	for attempt := 0; attempt < 2; attempt++ {
-		var output bytes.Buffer
-		_, trees := runBuildSlot(run.BuildSlotRequest{Trees: &req}, &output, false)
-		delivered := trees[treeKeyCLI]
-		current, err := store.LoadCheckRecord(treeKeyCLI)
-		// AN UNCLASSIFIED APPLY ERROR STOPS THE LAUNCH (PD-NF1, superseding PF-D45's serving) beside the
-		// admitted tree a hatch would run, as a failed newer build does — never as a typed patch failure,
-		// which only the local replay's verdict writes.
-		pf := delivered.PatchFailure
-		if delivered.Dir == "" || delivered.Entry != old.Entry || pf == nil || pf.Kind != packsrc.PatchFailureBuild ||
-			pf.Cause != packsrc.BuildCauseReplay || pf.Target.Tag != "v1.2.0" || len(fx.builds) != beforeBuilds ||
-			err != nil || current.PatchFailure != nil || current.ApplyErrAtLastCheck() == nil || current.ApplyErr.Legacy == nil ||
-			current.ApplyErr.Legacy.State != "unavailable" || current.ApplyErr.Legacy.Target.Tag != "v1.2.0" {
-			t.Fatalf("unavailable opaque attempt %d did not stop on the apply error, or lost evidence: delivery=%+v record=%+v builds=%d/%d err=%v\n%s",
-				attempt+1, delivered, current, len(fx.builds), beforeBuilds, err, output.String())
-		}
-	}
-	log, err := os.ReadFile(oldGitLog)
-	if err != nil {
-		t.Fatal(err)
-	}
-	versions := 0
-	for _, line := range strings.Split(string(log), "\n") {
-		if line == "version" {
-			versions++
-		}
-		if strings.Contains(" "+line+" ", " merge-tree ") || strings.Contains(" "+line+" ", " fetch ") {
-			t.Fatalf("unavailable local classification replayed an entry or fetched: %s", line)
-		}
-	}
-	if versions != 1 {
-		t.Fatalf("unchanged unavailable identity called git version %d times, want one cached classification: %s", versions, log)
-	}
-	newGitLog := patchedGitWrapper(t, "is_fetch=0; for a in \"$@\"; do [ \"$a\" = fetch ] && is_fetch=1; done; "+
-		"if [ \"$is_fetch\" -eq 1 ]; then echo unexpected fetch >&2; exit 99; fi")
-	var output bytes.Buffer
-	_, trees := runBuildSlot(run.BuildSlotRequest{Trees: &req}, &output, false)
-	delivered := trees[treeKeyCLI]
-	current, err := store.LoadCheckRecord(treeKeyCLI)
-	if delivered.Dir == "" || delivered.Entry != old.Entry || delivered.PatchFailure == nil ||
-		delivered.PatchFailure.Kind != "conflict" || delivered.PatchFailure.Target.Tag != "v1.2.0" ||
-		len(fx.builds) != beforeBuilds || err != nil || current.PatchFailure == nil || current.ApplyErr != nil {
-		t.Fatalf("a changed Git identity did not retry the opaque target and persist its concrete conflict: delivery=%+v record=%+v builds=%d/%d err=%v\n%s",
-			delivered, current, len(fx.builds), beforeBuilds, err, output.String())
-	}
-	if log, err := os.ReadFile(newGitLog); err != nil || strings.Contains(string(log), " fetch ") {
-		t.Fatalf("later local-only retry fetched: err=%v log=%s", err, log)
-	}
 }
 
 func treeFailureWithAdmittedGood(t *testing.T) (*treeFixture, run.TreeDelivery) {

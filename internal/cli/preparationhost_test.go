@@ -9,72 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
-
-// Exercise the host exec/apply callers, not just an offline store helper.
-func TestPreparationHostConsumesGoodWithoutForegroundAdvance(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	for _, verb := range []string{"exec", "apply"} {
-		t.Run(verb, func(t *testing.T) {
-			fx := newTreeFixture(t, `"f.txt"`)
-			fx.listTreeForAgent(t)
-			fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true`)
-			if !advanceHostTrees(io.Discard, false, "tool", nil) {
-				t.Fatal("initial readiness failed")
-			}
-			fx.renderTrees(t, true)
-			first, _ := os.Readlink(fx.link())
-			fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
-			fx.setNow(fx.now.Add(2 * time.Hour))
-			fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":"next-launch"}`)
-			stubSpawn(t)
-			stubBins(t, "tool", "other")
-			got := captureHostExec(t)
-			var out bytes.Buffer
-			if verb == "exec" {
-				if rc := hostExec(nil, []string{"tool"}, io.Discard, &out, nil); rc != 0 || !got.execed {
-					t.Fatalf("exec rc=%d: %s", rc, out.String())
-				}
-			} else if rc := hostApply([]string{"--assert"}, io.Discard, &out, false, nil); rc != 0 {
-				t.Fatalf("apply rc=%d: %s", rc, out.String())
-			}
-			if len(fx.builds) != 1 {
-				t.Fatalf("warm next-launch ran a foreground build: %d\n%s", len(fx.builds), out.String())
-			}
-			if link, _ := os.Readlink(fx.link()); link != first {
-				t.Fatalf("launch consumed unadmitted candidate: %s != %s", link, first)
-			}
-		})
-	}
-}
-
-func TestPreparationHostFloorReadsAdmittedGood(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	fx := patchedFloorFixture(t)
-	if rc, _, out := fx.hostLaunch(t); rc != 0 {
-		t.Fatalf("cold rc=%d: %s", rc, out)
-	}
-	first := floorToolBody(t)
-	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
-	fx.later(2 * time.Hour)
-	cfg := filepath.Join(fx.home, ".config", "yolo-jail", "config.jsonc")
-	data, err := os.ReadFile(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, cfg, strings.TrimSuffix(strings.TrimSpace(string(data)), "}")+`,"agent_updates":{"forkpack":"next-launch"}}`)
-	if rc, _, out := fx.hostLaunch(t); rc != 0 {
-		t.Fatalf("warm rc=%d: %s", rc, out)
-	}
-	if len(fx.builds) != 1 || floorToolBody(t) != first {
-		t.Fatal("next-launch floor waited for advance instead of consuming Good")
-	}
-}
 
 func TestPreparationHostRejectsDiagnosticReadyWithoutGood(t *testing.T) {
 	if patchedTestInChild(t) {
@@ -82,7 +17,7 @@ func TestPreparationHostRejectsDiagnosticReadyWithoutGood(t *testing.T) {
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
-	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":"next-launch"}`)
+	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":true}`)
 	stubSpawn(t)
 	selected := preparationSubscription{Key: fx.tree(t).Key(), Runtime: captureRuntime(), Platform: capture.Platform()}
 	snapshot := preparationSnapshot{Key: selected.Key, Runtime: selected.Runtime, Platform: selected.Platform,
@@ -118,7 +53,7 @@ func TestPreparationHostRejectsStaleRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, manifest, strings.Replace(string(data), `"build":"true"`, `"build":"echo changed"`, 1))
-	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":"next-launch"}`)
+	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":true}`)
 	stubSpawn(t)
 	stubBins(t, "tool")
 	captureHostExec(t)
@@ -137,7 +72,7 @@ func TestPreparationHostUnownedLaunchRegistersNothing(t *testing.T) {
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
 	fx.listTreeForAgent(t)
-	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":"next-launch"}`)
+	fx.writeHostConfig(t, treeHostOwn+`,"host_apply_on_launch":true,"agent_updates":{"agentpack":true}`)
 	stubSpawn(t)
 	stubBins(t, "other")
 	got := captureHostExec(t)

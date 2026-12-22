@@ -44,7 +44,7 @@ func TestAppleContainerCheckOnlyDoesNotStartBuildChildAndStopsBesideTheAdmittedT
 		children.Add(1)
 		return 0
 	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	pf.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	pf.setNow(pf.now.Add(2 * time.Hour))
 	prev := appleContainerBuildCapability
@@ -132,7 +132,7 @@ func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *te
 	if before.Good == nil {
 		t.Fatal("fixture has no previous admitted good build")
 	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	pf.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	pf.setNow(pf.now.Add(2 * time.Hour))
 	var children atomic.Int32
@@ -571,7 +571,7 @@ func TestPreparationAppleSchedulerChecksLinuxWithoutBuildAfterClockRollback(t *t
 func checkAppleSchedulerWithoutBuild(t *testing.T, rollback bool) {
 	t.Helper()
 	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	before := patchedRecordOf(t, poolKeyA)
 	if rollback {

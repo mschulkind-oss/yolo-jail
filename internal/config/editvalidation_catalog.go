@@ -85,8 +85,7 @@ func offlineCatalogFacts(rawUser *jsonx.OrderedMap, packs []*packload.Pack) (map
 		Dir: paths.HostFloorDir(), GOOS: runtime.GOOS, GOARCH: runtime.GOARCH,
 		NodeFloor: hostfloor.HighestNodeFloor(programs),
 		Include: func(pack string) bool {
-			allowed, _ := PackPolicyDecision(wire, pack)
-			return allowed
+			return PackPolicyDecision(wire, pack)
 		},
 		Outranked: hostfloor.Outranker(func(bin string) []string {
 			return provisionerOrder(rawUser, ProvisionerEnvHost, bin)

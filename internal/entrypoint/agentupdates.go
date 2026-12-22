@@ -4,9 +4,8 @@ package entrypoint
 // (docs/reference/program-delivery/evergreen-and-updates.md, OQ-PD12). The HOST half — the user-scope config
 // key and the three sites that put it on the wire — is internal/config/agentupdates.go.
 //
-// The wire value is the config value verbatim: `true`, `false`, a TIMING ("launch" or
-// "next-launch", OQ-PD30), or a per-pack object of those keyed by PACK NAME with `"*"` as
-// the default key. The key is a pack name and not a bin name because one pack may declare
+// The wire value is the config value verbatim: `true` or `false`, or a per-pack object of those
+// keyed by PACK NAME with `"*"` as the default key. The key is a pack name and not a bin name because one pack may declare
 // more than one program, and the unit a user reasons about is the pack they selected.
 
 import (
@@ -54,6 +53,5 @@ func agentUpdatesValue(wire, pack string) bool {
 // agentUpdatesDecision is the ONE reading of the wire: whether pack may move. The pack's own
 // entry when it is a valid setting, else "*"'s, else the default (allowed).
 func agentUpdatesDecision(wire, pack string) (allowed bool) {
-	allowed, _ = config.PackPolicyDecision(wire, pack)
-	return allowed
+	return config.PackPolicyDecision(wire, pack)
 }

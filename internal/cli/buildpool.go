@@ -947,7 +947,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 	if tr := req.Trees; tr != nil {
 		for _, f := range tr.Trees {
 			pool.addFork(f, func(it *poolItem) {
-				d, _ := deliverTree(f, *tr, pool.report, it, color)
+				d := deliverTree(f, *tr, pool.report, it, color)
 				mu.Lock()
 				defer mu.Unlock()
 				trees[f.Key()] = d
@@ -956,7 +956,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 	}
 	pool.run()
 	if !act.Interrupted() {
-		// The persistent scheduler owns next-launch fork preparation; do not start a competing one-shot
+		// The persistent scheduler owns background fork pre-warming; do not start a competing one-shot
 		// advance from this launch. Registration follows the existing build slot so cold readiness still
 		// performs its ordinary foreground pin/build when no artifact exists.
 		if req.Forks != nil {

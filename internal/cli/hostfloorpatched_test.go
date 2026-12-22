@@ -40,7 +40,7 @@ import (
 func patchedFloorFixture(t *testing.T) *patchedAdvanceFixture {
 	t.Helper()
 	fx := newPatchedAdvanceFixture(t, "")
-	fx.writeUserConfig(t, `,"agent_updates":"launch"`)
+	fx.writeUserConfig(t, `,"agent_updates":true`)
 	fx.relocatable = true
 	real, err := filepath.EvalSymlinks(fx.home)
 	if err != nil {

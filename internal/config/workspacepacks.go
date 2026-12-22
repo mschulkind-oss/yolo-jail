@@ -57,8 +57,7 @@ func workspacePacksWire(cfg *jsonx.OrderedMap) string {
 // WorkspacePacksAllows reports whether the user-scope `workspace_packs` policy allows pack.
 // Absent or empty wire defaults to true (allow all admitted workspace packs).
 func WorkspacePacksAllows(wire, pack string) bool {
-	allowed, _ := PackPolicyDecision(wire, pack)
-	return allowed
+	return PackPolicyDecision(wire, pack)
 }
 
 // validateWorkspacePacksPolicy shape-checks `workspace_packs` (same boolean/map shape as

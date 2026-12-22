@@ -475,10 +475,12 @@ func TestSharedBackgroundDemandStateLockStaysBusyAndRetriesNextTick(t *testing.T
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubSpawn(t)
 	pf.launch(t, "podman", &run.ActInterrupt{})
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	if err := withPreparationState(func(state *preparationState) error { state.Worker.Identity = "timer-fixture"; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -554,9 +556,13 @@ func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testin
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
+	// The launch at the first upstream delivers synchronously, before the blocking child is installed.
+	_, _ = pf.launch(t, "podman", nil)
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	entered, release, cancelled := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
 	var calls atomic.Int32
 	pf.child = func(ctx context.Context, b forkBuild) int {
@@ -574,7 +580,6 @@ func TestSharedDemandSchedulerStopDetachesWhileFreshTreeRequestRemains(t *testin
 		}
 		return 0
 	}
-	_, _ = pf.launch(t, "podman", nil)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	ticks := make(chan time.Time)
@@ -629,9 +634,13 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) 
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
+	// The launch at the first upstream delivers synchronously, before the blocking child is installed.
+	_, _ = pf.launch(t, "podman", nil)
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	entered, release, cancelled := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
 	var calls atomic.Int32
 	pf.child = func(ctx context.Context, b forkBuild) int {
@@ -656,7 +665,6 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlock(t *testing.T) 
 			close(release)
 		}
 	}()
-	_, _ = pf.launch(t, "podman", nil)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	ticks := make(chan time.Time)
@@ -858,10 +866,12 @@ func TestSharedDemandSleepingSchedulerLeaseKeepsProducerAfterLastLaunchDetaches(
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	_, _ = pf.launch(t, "podman", nil)
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	startAuthenticatedPreparationOwner(t, preparationRoot())
 	entered, release, cancelled := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
 	pf.child = func(ctx context.Context, b forkBuild) int {

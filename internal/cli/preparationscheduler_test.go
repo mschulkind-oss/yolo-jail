@@ -34,20 +34,23 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	builds := pf.countBuilds()
+	// The launch at the first upstream delivers synchronously and registers both subscriptions.
+	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("the first launch delivered %+v\n%s", first, out)
+	}
+	launchBuilds := builds.Load()
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	buildFinished := make(chan struct{}, 32)
 	child := pf.child
 	pf.child = func(ctx context.Context, build forkBuild) int {
 		result := child(ctx, build)
 		buildFinished <- struct{}{}
 		return result
-	}
-	_, _ = pf.launch(t, "podman", &run.ActInterrupt{})
-	if builds.Load() != 0 {
-		t.Fatalf("next-launch registration built trees before the timer tick: %d", builds.Load())
 	}
 	for _, key := range []string{poolKeyA, poolKeyB} {
 		got, err := readPreparationSnapshot(key)
@@ -105,8 +108,8 @@ func TestPreparationTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 		logState()
 		t.Fatal("scheduler did not finish and publish its registered tree tasks within the test readiness budget")
 	}
-	if builds.Load() < 2 {
-		t.Fatalf("timer built %d registered trees, want both", builds.Load())
+	if timerBuilds := builds.Load() - launchBuilds; timerBuilds < 2 {
+		t.Fatalf("timer built %d registered trees, want both", timerBuilds)
 	}
 	for _, key := range []string{poolKeyA, poolKeyB} {
 		got, err := readBackgroundOutcome(backgroundOutcomePath(key))
@@ -146,7 +149,7 @@ func TestPreparationNoDueRegistrationCanBecomeDueOnLaterTick(t *testing.T) {
 	if got, out := pf.launch(t, "podman", &run.ActInterrupt{}); got[poolKeyA].Dir == "" || out == "" {
 		t.Fatalf("initial tree build failed: %+v\n%s", got, out)
 	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	builds := pf.countBuilds()
 	buildFinished := make(chan struct{}, 2)
@@ -215,7 +218,7 @@ func TestPreparationConcurrentRegistrationCoalesces(t *testing.T) {
 		return
 	}
 	pf := newPoolFixture(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	trees := packload.PatchedTrees(selectConfiguredHostPacks().packs)
 	req := run.TreeBuildRequest{Trees: trees, Build: true, Runtime: "podman", Platform: patchedTestPlatform}
@@ -384,9 +387,9 @@ func TestPreparationAdmissionGuardRechecksCurrentPackSelection(t *testing.T) {
 		return
 	}
 	pf := newPoolFixture(t)
-	previousTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = previousTiming })
+	previousTiming := treeUpdatesAllowed
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { treeUpdatesAllowed = previousTiming })
 	stubPreparationWorkerStart(t)
 	selected := packload.PatchedTrees(selectConfiguredHostPacks().packs)
 	if len(selected) == 0 {
@@ -449,7 +452,7 @@ func TestPreparationRevocationCancelsPausedChild(t *testing.T) {
 	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
 		t.Fatalf("initial tree build failed: %+v\\n%s", first, out)
 	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	pf.commit(t, "", map[int]string{5: "five"})
 	pf.setNow(pf.now.Add(2 * time.Hour))
 	stubPreparationWorkerStart(t)
@@ -462,7 +465,6 @@ func TestPreparationRevocationCancelsPausedChild(t *testing.T) {
 		close(cancelled)
 		return 1
 	}
-	_, _ = pf.launch(t, "podman", &run.ActInterrupt{})
 	ctx, stop := context.WithCancel(context.Background())
 	ticks := make(chan time.Time)
 	done := make(chan error, 1)
@@ -525,10 +527,15 @@ func TestPreparationBusyKeyRetriesWithoutSuccessStamp(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
-	_, _ = pf.launch(t, "podman", &run.ActInterrupt{})
+	// The launch at the first upstream delivers synchronously and registers both subscriptions.
+	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("the first launch delivered %+v\n%s", first, out)
+	}
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	// The observer runs on the scheduler's goroutine before its next dispatch pass, so the snapshot it
 	// reads is the record exactly as that task's result left it.
 	type settlement struct {
@@ -706,9 +713,9 @@ func TestRefreshPreparationSubscriptionsDoesNotReactivateInactiveTwins(t *testin
 		return
 	}
 	newPoolFixture(t)
-	previousTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = previousTiming })
+	previousTiming := treeUpdatesAllowed
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { treeUpdatesAllowed = previousTiming })
 	selected := packload.PatchedTrees(selectConfiguredHostPacks().packs)
 	if len(selected) == 0 {
 		t.Fatal("fixture has no selected trees")

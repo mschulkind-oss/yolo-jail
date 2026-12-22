@@ -25,11 +25,11 @@ func selectedPreparationTrees(ctx context.Context) ([]packload.Fork, func(), err
 	}
 	var trees []packload.Fork
 	for _, f := range append(packload.PatchedTrees(sel.packs), packload.PatchedForks(sel.packs)...) {
-		timing := treeUpdateTiming(f)
+		allowed := treeUpdatesAllowed(f)
 		if !f.IsTree() {
-			timing = forkUpdateTiming(f)
+			allowed = forkUpdatesAllowed(f)
 		}
-		if timing == timingNextLaunch && run.PatchedForkHold(f) == "" {
+		if allowed && run.PatchedForkHold(f) == "" {
 			trees = append(trees, f)
 		}
 	}

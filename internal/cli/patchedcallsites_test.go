@@ -130,8 +130,8 @@ func TestAGoodBuildOfAnotherSeriesDigestIsNotServed(t *testing.T) {
 	f, _ := callsiteBuiltFork(t)
 	serves := func() bool {
 		var o, e syncBuffer
-		_, a := servingPatchedFork(f, advanceOptions{platform: "linux/arm64", runtime: "podman", // the fake jail manifest's
-			workspace: "/ws", out: &o, errw: &e, launch: true})
+		_, a := servingTreeOf(f, advanceOptions{platform: "linux/arm64", runtime: "podman", // the fake jail manifest's
+			workspace: "/ws", out: &o, errw: &e, launch: true}, "", false)
 		return a != nil && a.serving != nil
 	}
 	if !serves() {

@@ -20,7 +20,7 @@ func TestProgramRegistrationTimingAtActualSlot(t *testing.T) {
 			fx := newPatchedAdvanceFixture(t, "")
 			fx.launch(t, "podman")
 			before := fx.child
-			fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+			fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 			if mode == "held" {
 				fx.writeUserConfig(t, `,"agent_updates":false`)
 			}

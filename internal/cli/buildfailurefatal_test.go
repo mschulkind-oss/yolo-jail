@@ -243,9 +243,9 @@ func TestAnExtensionsFailedNewerBuildIsHandedToTheLaunchsRefusal(t *testing.T) {
 		t.Fatalf("inside the back-off the arm handed %+v after %d builds\n%s", again, builds, out)
 	}
 
-	prevTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = prevTiming })
+	prevTiming := treeUpdatesAllowed
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { treeUpdatesAllowed = prevTiming })
 	stubSpawn(t)
 	next, out := fx.deliver(t, true)
 	if next.PatchFailure == nil || next.PatchFailure.Kind != packsrc.PatchFailureBuild || builds != 1 {
@@ -286,41 +286,6 @@ func failTreeBuilds(t *testing.T) *int {
 		return 2
 	})
 	return &n
-}
-
-// BACKGROUND PREPARATION RECORDS AND REPORTS, AND THE NEXT LAUNCH DOES NOT SERVE THE OLDER BUILD
-// SILENTLY: a background advance whose build failed leaves the failure on the record, and the next
-// fresh launch in the next-launch mode hands it beside the good build's copy, which refuses.
-func TestABackgroundBuildFailureStopsTheNextLaunch(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	for _, env := range patchrecovery.Scoped {
-		t.Setenv(env, "")
-	}
-	pf := readyForABackgroundAdvance(t)
-	builds := failTreeBuilds(t)
-	if rc := runBackgroundAdvance(backgroundAdvanceArgv([]string{poolKeyA}, "podman", patchedTestPlatform)[2:]); rc != 0 {
-		t.Fatalf("the background advance returned %d", rc)
-	}
-	if *builds != 1 {
-		t.Fatalf("the background advance ran %d builds, want its one failed build", *builds)
-	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
-	stubPreparationWorkerStart(t)
-	stubSpawn(t)
-	got, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	d := got[poolKeyA]
-	if d.PatchFailure == nil || d.PatchFailure.Kind != packsrc.PatchFailureBuild || *builds != 1 {
-		t.Fatalf("the next launch handed %+v after %d builds, want the background's failure\n%s", d, *builds, out)
-	}
-	// Its refusal lists the hatches this launch reads — cached-good recovery among them — and not the
-	// walk-back, which a read that builds nothing would not run.
-	if got := hatchEnvs(d.Recovery); !slices.Contains(got, "YOLO_USE_CACHED_GOOD="+poolKeyA) ||
-		!slices.Contains(got, "YOLO_ALLOW_PATCH_FAILURES="+poolKeyA) ||
-		slices.Contains(got, "YOLO_ALLOW_OLDER_UPSTREAM="+poolKeyA) {
-		t.Errorf("the next launch's hatch list = %v", got)
-	}
 }
 
 // AT THE HOST, AN EXTENSION'S FAILED NEWER BUILD STOPS `yolo host -- <bin>`: under

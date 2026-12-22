@@ -17,12 +17,19 @@ func TestPreparationRetainedNoticeTimerAdvancesWithoutAnotherLaunch(t *testing.T
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubSpawn(t)
-	if _, out := pf.launch(t, "podman", &run.ActInterrupt{}); out == "" {
+	// The launch at the first upstream delivers synchronously and registers both subscriptions.
+	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
+	if out == "" {
 		t.Fatal("no launch report")
 	}
+	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("the first launch delivered %+v\n%s", first, out)
+	}
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	// This in-process timer has no lifecycle owner; bind a diagnostic owner in
 	// its state fixture. Authenticated production ownership is tested separately.
 	if err := withPreparationState(func(state *preparationState) error { state.Worker.Identity = "timer-fixture"; return nil }); err != nil {
@@ -43,6 +50,13 @@ func TestPreparationRetainedNoticeTimerAdvancesWithoutAnotherLaunch(t *testing.T
 	deadline := time.NewTimer(testsupport.ReadinessBudget(t))
 	defer deadline.Stop()
 	for {
+		// The tick moves each subscription to the second upstream's generation, so the wait reads them afresh.
+		subs, err = readPreparationSubscriptions(preparationRoot())
+		if err != nil {
+			cancel()
+			<-done
+			t.Fatal(err)
+		}
 		complete := builds.Load() == 2
 		for _, sub := range subs {
 			got, err := readBackgroundOutcome(backgroundOutcomePath(sub.Key))
@@ -101,10 +115,15 @@ func TestPreparationTimerReauthorizesBeforeAdmission(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubSpawn(t)
-	pf.launch(t, "podman", &run.ActInterrupt{})
+	// The launch at the first upstream delivers synchronously and registers both subscriptions.
+	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("the first launch delivered %+v\n%s", first, out)
+	}
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	old := outcomeOfRecord(t, poolKeyA)
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -157,7 +176,7 @@ func TestPreparationNoDueRegistrationSurvivesUntilLaterTimer(t *testing.T) {
 	}
 	pf := newPoolFixture(t)
 	pf.launch(t, "podman", &run.ActInterrupt{})
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubSpawn(t)
 	builds := pf.countBuilds()
 	pf.launch(t, "podman", &run.ActInterrupt{})
@@ -194,10 +213,15 @@ func TestPreparationGenerationEditWhileChildPausedCannotAdmit(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubSpawn(t)
-	pf.launch(t, "podman", &run.ActInterrupt{})
+	// The launch at the first upstream delivers synchronously and registers both subscriptions.
+	if first, out := pf.launch(t, "podman", &run.ActInterrupt{}); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("the first launch delivered %+v\n%s", first, out)
+	}
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	old := outcomeOfRecord(t, poolKeyA)
 	subscriptions, err := readPreparationSubscriptions(preparationRoot())
 	if err != nil {

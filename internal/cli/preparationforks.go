@@ -22,7 +22,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
-	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
 const (
@@ -75,7 +74,7 @@ func preparationForkIdentity(f packload.Fork, commit, runtime, platform string) 
 }
 
 func preparationForkEligible(f packload.Fork, runtime, platform string) bool {
-	return !f.IsTree() && forkUpdateTiming(f) == timingNextLaunch && run.BackgroundChecksOn(runtime, platform) && (run.BackgroundBuildsOn(runtime) || f.Patched())
+	return !f.IsTree() && forkUpdatesAllowed(f) && run.BackgroundChecksOn(runtime, platform) && (run.BackgroundBuildsOn(runtime) || f.Patched())
 }
 
 // registerForkPreparation records only selected, already-pinned program forks. It never resolves a
@@ -166,7 +165,7 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 			if r.Active {
 				r.Phase, r.Reason = "pending", ""
 				spawn = true
-			} else if forkUpdateTiming(f) != timingNextLaunch {
+			} else if !forkUpdatesAllowed(f) {
 				r.Phase, r.Reason = "held", "the current `agent_updates` policy holds this fork at launch-time updates"
 			} else {
 				r.Phase, r.Reason = "unsupported", runtimeName(req.Runtime)+" cannot build programs in the background. Start a new jail with yolo to build it"
@@ -182,13 +181,6 @@ func registerForkPreparation(pins []packload.ForkPin, req run.ForkBuildRequest, 
 		if err := ensurePreparationScheduler(); err != nil {
 			fmt.Fprintf(w, "⚠ yolo recorded the next-launch update, but could not start the background builder (%v). Run `yolo pack prepare start` to try again\n", err)
 			return err
-		}
-		pr := richtext.Printer{W: w, Color: color}
-		for _, pin := range ordered {
-			if preparationForkEligible(pin.Fork, req.Runtime, req.Platform) {
-				pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the next-launch update is recorded. It is ready for later launches, not for this running jail. Run `yolo pack prepare status` to see progress (log %s)",
-					pin.Fork.Label(), backgroundAdvanceLog())))
-			}
 		}
 	}
 	return nil

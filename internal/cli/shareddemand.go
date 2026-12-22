@@ -540,7 +540,7 @@ func resolveDemandFork(ctx context.Context, d preparationDemand) (packload.Fork,
 					return f, release, errPreparationAdmissionStale
 				}
 			}
-			if !d.Fresh && d.Background && treeUpdateTiming(f) != timingNextLaunch {
+			if !d.Fresh && d.Background && !treeUpdatesAllowed(f) {
 				return f, release, errPreparationAdmissionStale
 			}
 			return f, release, nil

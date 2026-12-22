@@ -16,7 +16,7 @@ func TestPreparationIdleTicksPerformZeroSourceChecksAndBuilds(t *testing.T) {
 	if initial, out := pf.launch(t, "podman", nil); initial[poolKeyA].Dir == "" || initial[poolKeyB].Dir == "" {
 		t.Fatalf("initial build failed: %s", out)
 	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	builds := pf.countBuilds()
 	_, _ = pf.launch(t, "podman", nil)

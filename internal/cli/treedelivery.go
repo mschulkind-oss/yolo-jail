@@ -89,47 +89,31 @@ func deliverTreesForLaunch(req run.TreeBuildRequest, _, errw io.Writer, color bo
 	return trees
 }
 
-// updateTiming is when a key's advance runs (docs/reference/pi-extension-store-builds.md §7.6): AT THE
-// LAUNCH, which waits for it, bounded — the default — or FOR THE NEXT LAUNCH, in a background advance
-// that leaves this launch on the build it already has (XB-D19, XB-D28).
-type updateTiming int
-
-const (
-	timingAtLaunch updateTiming = iota
-	timingNextLaunch
-)
-
-// treeUpdateTiming is when f updates, from `agent_updates` (XB-D17, XB-D18): a tree it holds updates
-// at the launch, which checks nothing for it; otherwise its owning agent pack's own entry, then its
-// contributing pack's, then "*", then a top-level value (config.PackTimingDecision). A var so a test
-// can stand a timing in.
-var treeUpdateTiming = func(f packload.Fork) updateTiming {
+// treeUpdatesAllowed is whether f may update, from `agent_updates` (XB-D17, XB-D18, LUP-R1): a tree
+// its owning agent pack or its contributing pack holds (run.PatchedForkHold) never updates; otherwise
+// the owner's own entry, then the contributing pack's, then "*", then a top-level value decides
+// (config.PackPolicyDecision). A var so a test can stand a decision in.
+var treeUpdatesAllowed = func(f packload.Fork) bool {
 	if run.PatchedForkHold(f) != "" {
-		return timingAtLaunch
+		return false
 	}
 	packs := []string{f.Pack}
 	if f.Owner != "" {
 		packs = []string{f.Owner, f.Pack}
 	}
-	if config.PackTimingDecision(config.AgentUpdatesWire(), packs...) == config.AgentUpdatesNextLaunch {
-		return timingNextLaunch
-	}
-	return timingAtLaunch
+	return config.PackPolicyDecision(config.AgentUpdatesWire(), packs...)
 }
 
-// forkUpdateTiming is when a patched FORK f updates, from `agent_updates` (XB-D18): a fork its own
-// pack or its base holds (run.PatchedForkHold, HoldPacks = [f.Pack, f.Base]) updates AT THE LAUNCH;
+// forkUpdatesAllowed is whether a patched FORK f may update, from `agent_updates` (XB-D18): a fork its
+// own pack or its base holds (run.PatchedForkHold, HoldPacks = [f.Pack, f.Base]) never updates;
 // otherwise its OWN pack's entry decides, since a fork of a program has no owning agent pack, so
-// f.Base's `agent_updates` holds the fork but never picks its timing. A var so a test can stand a
-// timing in.
-var forkUpdateTiming = func(f packload.Fork) updateTiming {
+// f.Base's `agent_updates` holds the fork but never decides its update. A var so a test can stand a
+// decision in.
+var forkUpdatesAllowed = func(f packload.Fork) bool {
 	if run.PatchedForkHold(f) != "" {
-		return timingAtLaunch
+		return false
 	}
-	if config.PackTimingDecision(config.AgentUpdatesWire(), f.Pack) == config.AgentUpdatesNextLaunch {
-		return timingNextLaunch
-	}
-	return timingAtLaunch
+	return config.PackPolicyDecision(config.AgentUpdatesWire(), f.Pack)
 }
 
 // runtimeName is a runtime as a line names it.
@@ -144,14 +128,11 @@ func runtimeName(rt string) string {
 }
 
 // deliverTree is one built tree's delivery, the pool's key it: what serves, then its per-launch copy,
-// with the one re-read a reaped entry gets; and whether its advance waits for a background one
-// (later).
-//
-// FOR THE NEXT LAUNCH (treeUpdateTiming, XB-D19): a key with a good build is handed it with no check,
-// one with none but a fallback takes the fallback this once, and only a key with neither builds in
-// front, since there is nothing to hand; the first two are left to the background advance.
+// with the one re-read a reaped entry gets. An allowed tree (treeUpdatesAllowed) advances synchronously
+// at this launch (LUP-R1): it probes and builds in front, so launch #1 never serves stale code. A key
+// with no build here and no fallback builds in front; a key with a good build is still advanced here.
 func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport, it *poolItem,
-	color bool) (delivery run.TreeDelivery, later bool) {
+	color bool) (delivery run.TreeDelivery) {
 	var recovery []patchrecovery.Hatch // the advance's hatch list (advance.recoveryHatches)
 	defer func() {
 		if delivery.Dir == "" || delivery.PatchFailure != nil {
@@ -167,7 +148,7 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 		noteSkipPatchesFresh(errw, color, f)
 	}
 	if req.FreshUpdate && !req.Build {
-		return run.TreeDelivery{Reason: fmt.Sprintf("%s cannot be freshly built on this runtime because it has no way to build here. Start a new jail with yolo", f.Label())}, false
+		return run.TreeDelivery{Reason: fmt.Sprintf("%s cannot be freshly built on this runtime because it has no way to build here. Start a new jail with yolo", f.Label())}
 	}
 	// YOLO_SKIP_PATCHES (skippatches.go): adv is the upstream build, advanced at this launch whatever
 	// the timing, its copy made where the extension's own would be; nothing of the series is read or
@@ -176,11 +157,9 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 	if skip {
 		adv = f.UpstreamBuild()
 	}
-	again := false
 	if !skip {
-		// THE LAST BACKGROUND ADVANCE'S OUTCOME, said once at whichever launch reads it first (XB-D20),
-		// whatever this launch's timing.
-		again = noteBackgroundOutcome(f, pr)
+		// THE LAST BACKGROUND ADVANCE'S OUTCOME, said once at whichever launch reads it first (XB-D20).
+		noteBackgroundOutcome(f, pr)
 	}
 	after := req.FreshBoundary[f.Key()]
 	boundaryErr := req.FreshBoundaryErr[f.Key()]
@@ -188,13 +167,6 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 		errw: errw, color: color, launch: true, act: req.Interrupt, report: report, slot: it,
 		freshCheck: req.FreshUpdate && f.IsTree(), freshBoundary: after, freshBoundaryErr: boundaryErr,
 		freshIdentity: req.FreshIdentity[f.Key()]}
-	nextLaunch := false
-	if req.Build && !req.FreshUpdate && !skip && treeUpdateTiming(f) == timingNextLaunch {
-		nextLaunch = run.BackgroundChecksOn(req.Runtime, req.Platform)
-		if !nextLaunch {
-			pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: `agent_updates` asks for the next launch, and on %s this yolo runs no background advance — it updates at this launch", f.Label(), runtimeName(req.Runtime))))
-		}
-	}
 	var patchFailure *packsrc.PatchFailure
 	for attempt := 0; ; attempt++ {
 		var r advanceResult
@@ -202,37 +174,6 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 			r = servingTree(adv, o, req.BuildFloor)
 		} else {
 			switch {
-			case nextLaunch:
-				var a *advance
-				if r, a = servingTreeOf(f, o, "", true); r.delivery.Key != "" {
-					if r.delivery.PatchFailure == nil && req.Runtime == "container" && a.pendingBuild() {
-						r = treeAdvance(f, o)
-						later = true
-						break
-					}
-					if r.delivery.PatchFailure == nil {
-						// THE SPAWN CONDITION (XB-D19): its check due, a candidate pending, or the last
-						// background advance unfinished; a key with nothing to do starts none.
-						later = again || a.wantsBackground()
-					}
-					break
-				}
-				if r.delivery.PatchFailure != nil {
-					return run.TreeDelivery{Reason: r.delivery.Reason, PatchFailure: r.delivery.PatchFailure}, false
-				}
-				if f.Fallback != "" && req.Runtime == "container" {
-					if a != nil && a.pendingBuild() {
-						r = treeAdvance(f, o)
-						later = true
-						break
-					}
-					return run.TreeDelivery{Reason: f.Label() + " has no build yet; the check-only update leaves a candidate for the next launch to build"}, true
-				}
-				if f.Fallback != "" {
-					return run.TreeDelivery{Reason: f.Label() + " has no build on this machine yet, and updates for " +
-						"the next launch — a background advance builds it"}, true
-				}
-				r = treeAdvance(f, o)
 			case !skip && currentPatchFailure(f) != nil:
 				r = treeAdvance(f, o)
 			default:
@@ -241,7 +182,7 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 		}
 		recovery = r.delivery.Recovery
 		if req.FreshUpdate && r.failed {
-			return run.TreeDelivery{FreshFailure: r.freshFailure(), FreshError: r.freshError(), Reason: r.freshFailure(), PatchFailure: r.patchFailure}, false
+			return run.TreeDelivery{FreshFailure: r.freshFailure(), FreshError: r.freshError(), Reason: r.freshFailure(), PatchFailure: r.patchFailure}
 		}
 		if r.delivery.PatchFailure != nil {
 			patchFailure = r.delivery.PatchFailure
@@ -255,11 +196,11 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 		}
 		if r.delivery.Key == "" {
 			return run.TreeDelivery{Reason: r.delivery.Reason, Cause: r.delivery.Cause, Unsaid: r.delivery.Unsaid,
-				PatchFailure: patchFailure}, later
+				PatchFailure: patchFailure}
 		}
 		if req.CopyRoot == "" {
 			return run.TreeDelivery{Reason: f.Label() + " has a build on this machine, and this launch staged no pack " +
-				"tree to copy it beside — a fresh launch delivers it", PatchFailure: patchFailure}, later
+				"tree to copy it beside — a fresh launch delivers it", PatchFailure: patchFailure}
 		}
 		span := report.preparationSpanFor("preparation.copy_install", f.Key(),
 			perf.Attr{Key: "target", Value: packdecl.TreeReservedDir(f.Bin)},
@@ -281,7 +222,7 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 			if skip {
 				sayUpstreamBuild(errw, color, "", "running", f, r.good)
 			}
-			return d, later
+			return d
 		case errors.Is(err, errTreeEntryGone) && attempt == 0:
 			// THE ONE RE-READ (§8.1): another launch's move reaped the entry before or during the copy.
 			pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: the build %s was reaped while this launch "+
@@ -289,23 +230,21 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 			continue
 		case errors.Is(err, errTreeEntryGone):
 			return run.TreeDelivery{Reason: f.Label() + "'s build was reaped twice while this launch copied it. " +
-				"The next fresh launch delivers the good build", PatchFailure: patchFailure}, later
+				"The next fresh launch delivers the good build", PatchFailure: patchFailure}
 		default:
 			// THE COPY FAILED (a full disk, say): nothing for this launch, and the store is untouched.
 			pr.Printf("[yellow]%s[/yellow]", richtext.Escape(fmt.Sprintf("⚠ %s: could not copy its build %s for "+
 				"this jail: %v — the store is untouched; free the space and launch again", f.Label(),
 				r.delivery.Key, err)))
 			return run.TreeDelivery{Reason: fmt.Sprintf("%s's build could not be copied for this jail (%v)", f.Label(), err),
-				PatchFailure: patchFailure}, later
+				PatchFailure: patchFailure}
 		}
 	}
 }
 
-// deliverPatchedFork is the fork half of the next-launch mode (deliverTree's; XB-D28): this launch
-// hands f's existing good build without checking it, while runBuildSlot records the selected key for
-// the persistent preparation scheduler after the pool completes. It advances f in front when
-// `agent_updates` sets it to update at the launch, when the runtime runs no background advance
-// (macos-user or an unsupported platform: XB-D21, one dim line saying so), or when no good build serves.
+// deliverPatchedFork is the fork half of deliverTree (LUP-R1): a patched fork whose updates are allowed
+// (forkUpdatesAllowed) advances synchronously at this launch, probing and building in front, so launch #1
+// runs the fresh build. A skip-patches launch advances the upstream build instead.
 func deliverPatchedFork(f packload.Fork, req run.ForkBuildRequest, report *buildReport, it *poolItem,
 	color bool) entrypoint.ForkDelivery {
 	errw := it.stream()
@@ -313,44 +252,13 @@ func deliverPatchedFork(f packload.Fork, req run.ForkBuildRequest, report *build
 	o := advanceOptions{platform: req.Platform, runtime: req.Runtime, workspace: req.Workspace, out: errw,
 		errw: errw, color: color, launch: true, hand: req.Hand, act: req.Interrupt, report: report, slot: it}
 	if skipsPatches(f) {
-		// YOLO_SKIP_PATCHES (skippatches.go): the upstream build, advanced at this launch whatever the
-		// timing, and nothing of the series read or written — not even its background outcome's notice.
+		// YOLO_SKIP_PATCHES (skippatches.go): the upstream build, advanced at this launch, and nothing of
+		// the series read or written — not even its background outcome's notice.
 		return advanceUpstreamBuild(f, o).forkDelivery()
 	}
-	// THE LAST BACKGROUND ADVANCE'S OUTCOME, said once at whichever launch reads it first (XB-D20),
-	// whatever this launch's timing.
+	// THE LAST BACKGROUND ADVANCE'S OUTCOME, said once at whichever launch reads it first (XB-D20).
 	noteBackgroundOutcome(f, pr)
-	nextLaunch := false
-	if forkUpdateTiming(f) == timingNextLaunch {
-		nextLaunch = run.BackgroundChecksOn(req.Runtime, req.Platform)
-		if !nextLaunch {
-			pr.Printf("[dim]%s[/dim]", richtext.Escape(fmt.Sprintf("%s: `agent_updates` asks for the next launch, "+
-				"and on %s this yolo runs no background advance — it updates at this launch", f.Label(),
-				runtimeName(req.Runtime))))
-		}
-	}
-	if !nextLaunch {
-		return advancePatchedFork(f, o).forkDelivery()
-	}
-	r, a := servingPatchedFork(f, o)
-	if a != nil && a.rec != nil && a.rec.Read != a.in {
-		return advancePatchedFork(f, o).forkDelivery()
-	}
-	if r.delivery.PatchFailure == nil && r.delivery.Key != "" && req.Runtime == "container" && a.pendingBuild() {
-		return advancePatchedFork(f, o).forkDelivery()
-	}
-	if r.delivery.Key != "" || r.delivery.PatchFailure != nil {
-		return r.delivery
-	}
 	return advancePatchedFork(f, o).forkDelivery()
-}
-
-// servingPatchedFork is what serves a patched fork with no check and no build, for the next-launch
-// mode, and the advance it read. It is servingTreeOf's read, which is key-shared: the good build a
-// store key names serves a fork and a tree alike — a tree goes on to its per-launch copy, a fork
-// hands the key itself.
-func servingPatchedFork(f packload.Fork, o advanceOptions) (advanceResult, *advance) {
-	return servingTreeOf(f, o, "", true)
 }
 
 // servingTree is what serves f with no check and no build: the good build, when its series and

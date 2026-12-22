@@ -23,7 +23,7 @@ func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
 		return
 	}
 	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	started, cancelled := make(chan struct{}), make(chan struct{})
 	var once, cancelOnce sync.Once
@@ -33,7 +33,6 @@ func TestPreparationOutputRecipeEditCancelsPausedChild(t *testing.T) {
 		cancelOnce.Do(func() { close(cancelled) }) // a stale child may be started again before the tick records the edit
 		return 1
 	}
-	_, _ = pf.launch(t, "podman", nil)
 	before, _ := readPreparationSnapshot(poolKeyA)
 	ctx, stop := context.WithCancel(context.Background())
 	ticks := make(chan time.Time)

@@ -69,10 +69,12 @@ func TestPreparationSchedulerCommandAuthenticatedReplacementDrainsOriginalChild(
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
 	_, _ = pf.launch(t, "podman", &run.ActInterrupt{})
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	entered, release, cancelled := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
 	var once sync.Once
 	pf.child = func(ctx context.Context, b forkBuild) int {

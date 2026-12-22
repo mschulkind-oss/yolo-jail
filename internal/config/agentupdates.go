@@ -12,31 +12,15 @@ import (
 // agentUpdatesKey is the top-level opt-OUT of evergreen agent dependencies.
 const agentUpdatesKey = "agent_updates"
 
-// The two TIMING values `agent_updates` takes beside a boolean (docs/reference/program-delivery/rulings.md
-// OQ-PD30, ruled 2026-10-05). Both let the pack move. AgentUpdatesAtLaunch is `true` spelled out:
-// a program's pre-launch refresh (packdecl.Refresh) runs before the launch, bounded and throttled,
-// which is the default. AgentUpdatesNextLaunch runs that refresh in the background instead, so the
-// launch does not wait and what it installs is what the NEXT launch runs. Only the refresh moves:
-// the program's own update and its MCP servers' still complete before the exec (OQ-PD31).
-//
-// Spelled here, once, for both halves: the validator below, and the jail reader
-// (internal/entrypoint/agentupdates.go), which imports them.
-const (
-	AgentUpdatesAtLaunch   = "launch"
-	AgentUpdatesNextLaunch = "next-launch"
-)
-
 // AgentUpdatesWire renders the user's `agent_updates` value as the JSON the jail reads out
 // of YOLO_AGENT_UPDATES, or "" when the key is absent.
 //
 // # The value, and why it is a pack name
 //
-// A bool, a timing (AgentUpdatesAtLaunch, AgentUpdatesNextLaunch), or a per-pack map of
-// either with `"*"` as the default key:
+// A bool, or a per-pack map of bools with `"*"` as the default key:
 //
 //	"agent_updates": false                              // every agent frozen
 //	"agent_updates": { "*": true, "claude": false }     // all but claude
-//	"agent_updates": { "pi": "next-launch" }            // pi's refresh runs in the background
 //
 // THE KEY IS A PACK NAME, NOT A BIN NAME. One pack may declare more than one program, and
 // the unit a user reasons about is the pack they selected. A specific key beats `"*"`;

@@ -105,7 +105,7 @@ func resolvePreparationDemand(ctx context.Context, d preparationDemand) (resolve
 type ordinaryAutomaticOff struct{ Owner string }
 
 func (e *ordinaryAutomaticOff) Error() string {
-	return fmt.Sprintf("automatic preparation is off for pack %s by `agent_updates` — `yolo --update -- <command>` prepares it on request, and `yolo config set agent_updates '\"next-launch\"' --user` turns the timer back on", e.Owner)
+	return fmt.Sprintf("automatic preparation is off for pack %s by `agent_updates` — `yolo --update -- <command>` prepares it on request, and `yolo config set agent_updates true --user` turns the timer back on", e.Owner)
 }
 
 func (e *ordinaryAutomaticOff) Unwrap() error { return errPreparationAdmissionStale }

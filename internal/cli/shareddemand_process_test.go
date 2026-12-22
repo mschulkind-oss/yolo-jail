@@ -203,10 +203,20 @@ type sharedDemandProcessFixture struct {
 	alive         string // the helpers' liveness locks (passSharedDemandHelperAlive)
 }
 
+// newSharedDemandProcessFixture returns a fixture whose upstream is already ahead of its good build.
 func newSharedDemandProcessFixture(t *testing.T) *sharedDemandProcessFixture {
 	t.Helper()
+	f := newSharedDemandProcessFixtureBehindGood(t)
+	f.fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
+	return f
+}
+
+// newSharedDemandProcessFixtureBehindGood returns a fixture whose upstream has not yet moved past
+// its good build; the caller commits v1.2.0 when the scenario needs it, after its initial launch.
+func newSharedDemandProcessFixtureBehindGood(t *testing.T) *sharedDemandProcessFixture {
+	t.Helper()
 	fx := patchedFloorFixture(t)
-	fx.writeUserConfig(t, `,"agent_updates":"launch"`)
+	fx.writeUserConfig(t, `,"agent_updates":true`)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	seed, out, _ := fx.launch(t, "podman")
 	if seed.delivery.Key == "" {
@@ -215,7 +225,6 @@ func newSharedDemandProcessFixture(t *testing.T) *sharedDemandProcessFixture {
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
 		t.Fatalf("host-floor fixture seed rc=%d\n%s", rc, out)
 	}
-	fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
 	// A short owned temporary path keeps AF_UNIX usable on both hosts; resolve where minted.
 	dir, err := os.MkdirTemp("", "yolo-demand-")
 	if err != nil {
@@ -374,18 +383,19 @@ func TestSharedDemandSchedulerStopDetachesBeforeDemandStateUnlockWithProcessChil
 	if patchedTestInChild(t) {
 		return
 	}
-	f := newSharedDemandProcessFixture(t)
-	f.fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	f := newSharedDemandProcessFixtureBehindGood(t)
+	f.fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	fork := f.fx.fork(t)
 	request := forkRequest(t, f.fx, "podman")
 	var launchOutput syncBuffer
 	got, _ := runBuildSlot(run.BuildSlotRequest{Forks: &request, MaxBuilds: 1}, &launchOutput, false)
 	if got[fork.Bin].Key == "" {
-		t.Fatalf("next-launch registration did not serve its current build:\n%s", launchOutput.String())
+		t.Fatalf("launch did not serve its current build:\n%s", launchOutput.String())
 	}
 	if _, err := readPreparationSnapshot(fork.Key()); err != nil {
 		t.Fatalf("launch did not register scheduler demand: %v", err)
 	}
+	f.fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 20: "twenty"})
 	f.fx.later(2 * time.Hour)
 	before := f.fx.record(t).Good.Entry
 

@@ -32,13 +32,12 @@ func TestAgentUpdatesPrecedence(t *testing.T) {
 		{"unparseable", `{oh no`, "claude", true},
 		{"wrong shape", `["claude"]`, "claude", true},
 		{"non-bool entry falls through to the star", `{"*": false, "claude": "yes"}`, "claude", false},
-		// The TIMING values (OQ-PD30) both let the pack move: "next-launch" moves only WHEN its
-		// refresh runs. Read as absent, a pack entry of "next-launch" under a "*": false would
-		// freeze the very pack the user asked to update in the background.
+		// The retired timing strings are not booleans, so they read as absent: a global one is the
+		// default, and a pack entry under "*": false falls through to the star.
 		{"global next-launch", `"next-launch"`, "claude", true},
 		{"global launch", `"launch"`, "claude", true},
-		{"next-launch entry beats a frozen star", `{"*": false, "pi": "next-launch"}`, "pi", true},
-		{"launch entry beats a frozen star", `{"*": false, "pi": "launch"}`, "pi", true},
+		{"retired next-launch entry falls through to a frozen star", `{"*": false, "pi": "next-launch"}`, "pi", false},
+		{"retired launch entry falls through to a frozen star", `{"*": false, "pi": "launch"}`, "pi", false},
 		{"next-launch star", `{"*": "next-launch"}`, "claude", true},
 		{"an unknown string entry still falls through to the star", `{"*": false, "pi": "later"}`, "pi", false},
 	} {
@@ -51,13 +50,13 @@ func TestAgentUpdatesPrecedence(t *testing.T) {
 	}
 }
 
-// TestHostPolicyReadsATimingAsOn: the host floor asks PackPolicyAllows whether a pack may move, and
-// a timing value is a yes. The host notch runs no pre-launch refresh, so there "next-launch" means
-// exactly what `true` does.
-func TestHostPolicyReadsATimingAsOn(t *testing.T) {
-	if !PackPolicyAllows(`{"*": false, "pi": "next-launch"}`, "pi") {
-		t.Error(`PackPolicyAllows({"*": false, "pi": "next-launch"}, "pi") = false: the host floor ` +
-			`would freeze the pack the user asked to update in the background`)
+// TestHostPolicyFreezesARetiredTimingString: the host floor asks PackPolicyAllows whether a pack
+// may move. The retired "next-launch" timing is not a yes; it reads as a non-boolean, so the
+// frozen "*" decides.
+func TestHostPolicyFreezesARetiredTimingString(t *testing.T) {
+	if PackPolicyAllows(`{"*": false, "pi": "next-launch"}`, "pi") {
+		t.Error(`PackPolicyAllows({"*": false, "pi": "next-launch"}, "pi") = true: a retired timing ` +
+			`string must not move the pack`)
 	}
 }
 

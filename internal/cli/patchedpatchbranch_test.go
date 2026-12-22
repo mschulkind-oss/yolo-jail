@@ -369,9 +369,9 @@ func TestNextLaunchWithMovedSourcePinAdvancesInsteadOfReusingOldCapture(t *testi
 	if len(fx.builds) != 1 || first.delivery.Key == "" {
 		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)
 	}
-	prev := forkUpdateTiming
-	forkUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { forkUpdateTiming = prev })
+	prev := forkUpdatesAllowed
+	forkUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { forkUpdatesAllowed = prev })
 
 	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=v1.1.0", "?ref=v1.2.0", 1))
 	r, out, _ := fx.launch(t, "podman")

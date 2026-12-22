@@ -45,10 +45,16 @@ func freshPlainProgram(t *testing.T, f packload.Fork) packload.ForkPin {
 }
 
 func TestResolveFreshPlainProgramMovesOnlyRequestedBranchAndReusesArtifact(t *testing.T) {
-	stubAtLaunchTiming(t)
 	repo, commit := forkRepo(t)
 	first := strings.TrimSpace(gitOut(t, repo, "rev-parse", "HEAD"))
 	forkPinHome(t, "git+file://"+repo+"?ref=main")
+	// The plain fork is held by policy: a held fork is not timer demand, and the launch-time build is explicit.
+	cfgPath := filepath.Join(os.Getenv("HOME"), ".config", "yolo-jail", "config.jsonc")
+	cfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, cfgPath, strings.Replace(string(cfg), `"packs":`, `"agent_updates":{"forkpack":false},"packs":`, 1))
 	f := selectedPlainProgram(t)
 	pin := freshPlainProgram(t, f)
 	if pin.Commit != first {

@@ -145,7 +145,7 @@ func legacyPreparationFixture(t *testing.T) (*treeFixture, packload.Fork, *packs
 		t.Fatalf("fixture did not build its initial candidate: %+v\\n%s", first, out)
 	}
 	writeFile(t, filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[{"source":"file://`+
-		pf.treeDir+`","name":"treepack"}],"agent_updates":{"treepack":"next-launch"}}`)
+		pf.treeDir+`","name":"treepack"}],"agent_updates":{"treepack":true}}`)
 	stubPreparationWorkerStart(t)
 	trees := packload.PatchedTrees(selectConfiguredHostPacks().packs)
 	f := pf.tree(t)

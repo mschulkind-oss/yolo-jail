@@ -175,7 +175,7 @@ func advanceHostTrees(errw io.Writer, color bool, bin string, act *run.ActInterr
 	prepares := run.BackgroundChecksOn(hostTreeRegistrationRuntime(), hostTreePlatform()) && hostTreesBuild()
 	var queued []packload.Fork
 	for _, f := range trees {
-		if prepares && !f.Upstream && treeUpdateTiming(f) == timingNextLaunch {
+		if prepares && !f.Upstream && treeUpdatesAllowed(f) {
 			queued = append(queued, f)
 		}
 	}
@@ -222,21 +222,11 @@ func advanceHostTrees(errw io.Writer, color bool, bin string, act *run.ActInterr
 	}
 	// A PARALLEL ADVANCE, as a jail launch's tree arm runs one (treepool.go, XB-D10): a Linux host
 	// builds in podman's own capture jails, side by side; a Mac in its one sandbox account, one build
-	// at a time (run.SlotBuildJailsOn). An admitted next-launch build is read without a foreground
-	// upstream refresh where preparation runs; only a cold/mismatched build or strict patch failure
-	// advances here.
+	// at a time (run.SlotBuildJailsOn). Every host launch advances synchronously (LUP-R1); background
+	// pre-warming only shortens that advance.
 	results := make([]advanceResult, len(trees))
 	err := runTreesInParallelPrepared(trees, hostTreeRuntime(), act, errw, errw, prepare,
 		func(i int, f packload.Fork, lane treeLane) {
-			if prepares && !freshUpdate && !f.Upstream && treeUpdateTiming(f) == timingNextLaunch && currentPatchFailure(f) == nil {
-				if entry, _, _ := hostTreeServing(f, hostActPerf); entry != nil {
-					richtext.Printer{W: errw, Color: color}.Printf("[dim]%s[/dim]", richtext.Escape(
-						f.Label()+": using the last good build "+entry.Key+"; newer builds are prepared between host launches"))
-					return
-				}
-				richtext.Printer{W: errw, Color: color}.Printf("[dim]%s[/dim]", richtext.Escape(
-					f.Label()+": no good build is ready yet; preparing the cold host build now"))
-			}
 			opts := lane.options(advanceOptions{platform: hostTreePlatform(), runtime: hostTreeRuntime(), color: color,
 				launch: true, host: true, act: act, bypassCommand: command})
 			if freshUpdate {

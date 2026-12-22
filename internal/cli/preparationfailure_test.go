@@ -12,12 +12,17 @@ func TestPreparationActualFailureReasonAndBackoffSurviveIdleTicks(t *testing.T) 
 	if patchedTestInChild(t) {
 		return
 	}
-	pf := readyForABackgroundAdvance(t)
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
+	pf := newPoolFixture(t)
+	pf.agentUpdates(t, `{"treepool":true}`)
 	stubPreparationWorkerStart(t)
+	// The launch at the first upstream delivers synchronously and registers both subscriptions.
+	if first, out := pf.launch(t, "podman", nil); first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
+		t.Fatalf("the first launch delivered %+v\n%s", first, out)
+	}
+	pf.commit(t, "", map[int]string{5: "five"})
+	pf.setNow(pf.now.Add(2 * time.Hour))
 	var builds atomic.Int32
 	pf.child = func(context.Context, forkBuild) int { builds.Add(1); return 1 }
-	_, _ = pf.launch(t, "podman", nil)
 	ctx, stop := context.WithCancel(context.Background())
 	ticks := make(chan time.Time)
 	done := make(chan error, 1)

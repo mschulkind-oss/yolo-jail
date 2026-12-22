@@ -31,7 +31,7 @@ func TestPreparationProgramTimerAdvancesWithoutAnotherLaunch(t *testing.T) {
 	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
-	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	stubSpawn(t)
 	programPreparationSlot(t, fx)
 	old := fx.record(t).Good.Entry
@@ -146,7 +146,7 @@ func TestPreparationProgramRegistrationExcludesUnauthorizedAndUnsupportedInputs(
 		return
 	}
 	fx := newPatchedAdvanceFixture(t, "")
-	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	stubSpawn(t)
 	f := fx.fork(t)
 	for _, tc := range []struct {
@@ -196,7 +196,7 @@ func TestPreparationProgramRevocationAndRecipeEditRejectAdmission(t *testing.T) 
 		t.Run(edit, func(t *testing.T) {
 			fx := newPatchedAdvanceFixture(t, "")
 			fx.launch(t, "podman")
-			fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+			fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 			stubSpawn(t)
 			programPreparationSlot(t, fx)
 			old := fx.record(t).Good.Entry
@@ -233,7 +233,7 @@ func TestPreparationProgramFailureBackoffPreservesGood(t *testing.T) {
 	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
-	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	stubSpawn(t)
 	programPreparationSlot(t, fx)
 	old := fx.record(t).Good.Entry
@@ -306,7 +306,7 @@ func TestPreparationProgramPatchFailureDoesNotBuild(t *testing.T) {
 	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
-	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	stubSpawn(t)
 	programPreparationSlot(t, fx)
 	old := fx.record(t).Good.Entry
@@ -348,7 +348,7 @@ func TestPreparationProgramTickUsesControlFailureGuard(t *testing.T) {
 	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
-	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	stubSpawn(t)
 	programPreparationSlot(t, fx)
 	saved := preparationControlTimeout

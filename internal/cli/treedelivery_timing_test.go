@@ -126,9 +126,9 @@ func TestRegistrationTimingSurroundsActualSubscriptionWrite(t *testing.T) {
 	}
 	fx := newTreesFixture(t, 1)
 	stubSpawn(t)
-	previous := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = previous })
+	previous := treeUpdatesAllowed
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { treeUpdatesAllowed = previous })
 	var events []perf.Event
 	req := run.TreeBuildRequest{Trees: fx.trees, Platform: patchedTestPlatform, Runtime: "podman", Build: true}
 	var out bytes.Buffer
@@ -156,10 +156,10 @@ func TestRegistrationTimingReportsStartFailure(t *testing.T) {
 		return
 	}
 	fx := newTreesFixture(t, 1)
-	previousTiming, previousSpawn := treeUpdateTiming, preparationSpawn
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
+	previousTiming, previousSpawn := treeUpdatesAllowed, preparationSpawn
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
 	preparationSpawn = func() error { return errors.New("synthetic start failure") }
-	t.Cleanup(func() { treeUpdateTiming, preparationSpawn = previousTiming, previousSpawn })
+	t.Cleanup(func() { treeUpdatesAllowed, preparationSpawn = previousTiming, previousSpawn })
 	var events []perf.Event
 	var out bytes.Buffer
 	req := run.TreeBuildRequest{Trees: fx.trees, Platform: patchedTestPlatform, Runtime: "podman", Build: true}

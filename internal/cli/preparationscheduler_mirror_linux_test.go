@@ -43,7 +43,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 	}
 	packRef := "git+file://" + pf.repo + "?ref=main"
 	configPath := filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc")
-	writeFile(t, configPath, `{"packs":[{"source":"`+packRef+`","name":"treepool"}],"agent_updates":{"treepool":"next-launch"}}`)
+	writeFile(t, configPath, `{"packs":[{"source":"`+packRef+`","name":"treepool"}],"agent_updates":{"treepool":true}}`)
 	addr, err := packsrc.Parse(packRef)
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestPreparationSchedulerDefersLockedMirrorAndDrainsWithoutRevokingSelection
 		unlock()
 		t.Fatalf("seed the unique ref in the test mirror: %v\n%s", err, out)
 	}
-	writeFile(t, filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[{"source":"git+file://`+pf.repo+`?ref=fixture-cancel","name":"treepool"}],"agent_updates":{"treepool":"next-launch"}}`)
+	writeFile(t, filepath.Join(pf.home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[{"source":"git+file://`+pf.repo+`?ref=fixture-cancel","name":"treepool"}],"agent_updates":{"treepool":true}}`)
 	git, err := exec.LookPath("git")
 	if err != nil {
 		unlock()

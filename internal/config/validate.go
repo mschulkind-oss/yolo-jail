@@ -827,9 +827,8 @@ func validateHostManagement(config *jsonx.OrderedMap, workspace string, errs *[]
 // stylistic: `host_wrappers` and `host_apply_on_launch` each decide whether ONE mechanism
 // runs at all, while this one is per PACK — the user who wants their agents current but
 // one of them frozen has a case those keys do not have. So both shapes are accepted, and
-// the object's values must be booleans or the entry is a setting that reads as "on". Either
-// shape may also carry a TIMING string, "launch" or "next-launch" (program-delivery.md
-// OQ-PD30), and any other string is refused for the same reason.
+// the object's values must be booleans or the entry is a setting that reads as "on". A string
+// in either shape is refused for the same reason.
 //
 // The scope half is the same defense-in-depth, and the leak it guards is the sharpest of
 // the three: the value is read from user scope directly (AgentUpdatesWire), because

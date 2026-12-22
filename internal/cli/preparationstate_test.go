@@ -115,7 +115,7 @@ func TestPreparationPublicRegistrationRetainsOldGenerationWithoutAdmission(t *te
 	}
 	fx := newPatchedAdvanceFixture(t, "")
 	fx.launch(t, "podman")
-	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":"next-launch"}`)
+	fx.writeUserConfig(t, `,"agent_updates":{"forkpack":true}`)
 	stubPreparationWorkerStart(t)
 	f := fx.fork(t)
 	req := run.ForkBuildRequest{Runtime: "podman", Platform: patchedTestPlatform}

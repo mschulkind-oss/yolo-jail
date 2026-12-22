@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/patchrecovery"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
@@ -240,38 +239,6 @@ func TestAnUnreachableUpstreamRunsTheGoodBuildAtAJailLaunch(t *testing.T) {
 	if !strings.Contains(out, "could not check origin main") || !strings.Contains(out, "still running v1.1.0") ||
 		strings.Contains(out, "ERROR") {
 		t.Errorf("the launch does not say it could not check and runs the good build:\n%s", out)
-	}
-}
-
-// THE BACKGROUND ADVANCE'S BUILD JAIL THAT NEVER STARTED STOPS THE NEXT LAUNCH (#8): it is recorded
-// as the candidate's failed build, so the next fresh launch in the next-launch mode, which builds
-// nothing, hands it beside the good build's copy, which refuses — never the older copy silently.
-func TestABackgroundJailThatNeverStartedStopsTheNextLaunch(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	clearHatches(t)
-	pf := readyForABackgroundAdvance(t)
-	jails := 0
-	withFakeCaptureJail(t, func(o run.Options) int {
-		jails++
-		return 125 // no toolchain witness: the build line never ran
-	})
-	if rc := runBackgroundAdvance(backgroundAdvanceArgv([]string{poolKeyA}, "podman", patchedTestPlatform)[2:]); rc != 0 {
-		t.Fatalf("the background advance returned %d", rc)
-	}
-	if jails != 1 {
-		t.Fatalf("the background advance started %d build jails, want one", jails)
-	}
-	pf.agentUpdates(t, `{"treepool":"next-launch"}`)
-	stubPreparationWorkerStart(t)
-	stubSpawn(t)
-	got, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	d := got[poolKeyA]
-	if d.PatchFailure == nil || d.PatchFailure.Kind != packsrc.PatchFailureBuild || d.PatchFailure.Cause != packsrc.BuildCauseJail ||
-		d.Dir == "" || jails != 1 {
-		t.Fatalf("the next launch handed %+v after %d build jails, want the background's failure beside the copy\n%s",
-			d, jails, out)
 	}
 }
 

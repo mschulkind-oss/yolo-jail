@@ -195,9 +195,9 @@ func TestPatchActorOpaqueBeforeNextLaunchDelivery(t *testing.T) {
 	}
 	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
 	fx := newTreeFixture(t, `"f.txt"`)
-	prevTiming := treeUpdateTiming
-	treeUpdateTiming = func(packload.Fork) updateTiming { return timingNextLaunch }
-	t.Cleanup(func() { treeUpdateTiming = prevTiming })
+	prevTiming := treeUpdatesAllowed
+	treeUpdatesAllowed = func(packload.Fork) bool { return true }
+	t.Cleanup(func() { treeUpdatesAllowed = prevTiming })
 	first, _ := fx.deliver(t, true)
 	if first.Dir == "" {
 		t.Fatalf("initial tree was not built: %+v", first)

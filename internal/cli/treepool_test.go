@@ -203,7 +203,7 @@ func TestOneCtrlCEndsEveryExtensionsBuildInThePool(t *testing.T) {
 		return
 	}
 	pf := newPoolFixture(t)
-	pf.agentUpdates(t, `"launch"`)
+	pf.agentUpdates(t, `true`)
 	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
 	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
 		t.Fatalf("the first launch delivered %+v\n%s", first, out)
@@ -376,61 +376,6 @@ func TestOrderedOutputHoldsALaterKeyUntilTheEarlierEnd(t *testing.T) {
 	o.end(1)                         // and c, already ended, flushes behind it
 	if out.String() != "a1\nb1\nb3\nc1\n" {
 		t.Errorf("at the end: out %q", out.String())
-	}
-}
-
-// THE BACKGROUND MODE (XB-D28, XB-D19): a key that `agent_updates` sets to update for the next launch
-// is handed the good build it has with no check and no build, and recorded for periodic preparation.
-// Red if the tree arm stops reading the timing or recording either key for the preparation worker.
-func TestAKeyThatUpdatesForTheNextLaunchIsHandedWhatItHas(t *testing.T) {
-	if patchedTestInChild(t) {
-		return
-	}
-	pf := newPoolFixture(t)
-	first, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	if first[poolKeyA].Dir == "" || first[poolKeyB].Dir == "" {
-		t.Fatalf("the first launch delivered %+v\n%s", first, out)
-	}
-	pf.commit(t, "", map[int]string{5: "five"})
-	pf.setNow(pf.now.Add(2 * time.Hour))
-	var builds sync.Map
-	pf.child = func(_ context.Context, b forkBuild) int { builds.Store(b.Fork.Key(), true); return 0 }
-	prevBackground := backgroundTreeAdvance
-	t.Cleanup(func() { backgroundTreeAdvance = prevBackground })
-	pf.agentUpdates(t, `{"*":true,"treepool":"next-launch"}`)
-	stubPreparationWorkerStart(t)
-	var queued []string
-	backgroundTreeAdvance = func(trees []packload.Fork, _, _ string, _ io.Writer, _ bool) {
-		for _, f := range trees {
-			queued = append(queued, f.Key())
-		}
-	}
-	got, out := pf.launch(t, "podman", &run.ActInterrupt{})
-	n := 0
-	builds.Range(func(any, any) bool { n++; return true })
-	if n != 0 || strings.Contains(out, "checking extension") {
-		t.Errorf("a next-launch key was checked or built in front (%d builds):\n%s", n, out)
-	}
-	if got[poolKeyA].Entry != first[poolKeyA].Entry || got[poolKeyB].Entry != first[poolKeyB].Entry {
-		t.Errorf("the next-launch keys were not handed their good builds: %+v", got)
-	}
-	if len(queued) != 0 {
-		t.Errorf("tree keys reached the one-shot fork advance: %v", queued)
-	}
-	state, err := preparationSubscriptions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var registered []string
-	for _, record := range state {
-		registered = append(registered, record.Key)
-		if !record.Active || record.Generation == 0 {
-			t.Errorf("next-launch tree was not recorded for preparation: %+v", record)
-		}
-	}
-	slices.Sort(registered)
-	if !slices.Equal(registered, []string{poolKeyA, poolKeyB}) {
-		t.Errorf("preparation worker was handed %v, want both keys", registered)
 	}
 }
 

@@ -21,7 +21,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
 )
 
@@ -36,7 +35,7 @@ func setForkNextLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated := strings.TrimSuffix(strings.TrimSpace(string(data)), "}") + `,"agent_updates":{"forkpack":"next-launch"}}`
+	updated := strings.TrimSuffix(strings.TrimSpace(string(data)), "}") + `,"agent_updates":{"forkpack":true}}`
 	if err := os.WriteFile(paths.UserConfigPath(), []byte(updated), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +405,7 @@ func TestPreparationForkIdentityIncludesPinAndRecipe(t *testing.T) {
 	}
 }
 
-func TestForkPreparationRegistrationRendersRichTextAndEscapesValues(t *testing.T) {
+func TestForkPreparationRegistrationStaysSilentForTheRunningJail(t *testing.T) {
 	forkBuildHome(t)
 	setForkNextLaunch(t)
 	stubPreparationWorkerStart(t)
@@ -422,19 +421,8 @@ func TestForkPreparationRegistrationRendersRichTextAndEscapesValues(t *testing.T
 	if err := registerForkPreparation([]packload.ForkPin{pin}, req, &colored, true); err != nil {
 		t.Fatal(err)
 	}
-	for mode, out := range map[string]string{"plain": plain.String(), "colored": colored.String()} {
-		if strings.Contains(out, "[dim]") || strings.Contains(out, "[/dim]") {
-			t.Errorf("%s output leaked rich-text markup: %q", mode, out)
-		}
-		if strings.Contains(out, "\x1b[31mspoof") {
-			t.Errorf("%s output interpreted a manifest-controlled label as color: %q", mode, out)
-		}
-		if !strings.Contains(richtext.Strip(out), "next-launch update is recorded") {
-			t.Errorf("%s output lost the registration notice: %q", mode, out)
-		}
-	}
-	if !strings.Contains(colored.String(), "\x1b[2m") {
-		t.Errorf("color-enabled registration did not render its dim style: %q", colored.String())
+	if plain.Len() != 0 || colored.Len() != 0 {
+		t.Errorf("registration printed output for a running jail: plain=%q colored=%q", plain.String(), colored.String())
 	}
 }
 
