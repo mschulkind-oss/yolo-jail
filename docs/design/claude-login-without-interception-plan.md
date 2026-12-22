@@ -159,7 +159,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 > remove the interception. Keep the three commits separate for buildability, but do not cut a
 > release after `t1`: no task claims to ship that cutover alone.
 
-### Task t1: Remove the temporary switch and jail bridge, make jail credential views unconditional, and default `yolo host -- claude` to the managed view; defer interception removal to Tasks `t2` and `t3` ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
+### Task t1: Remove the temporary switch and jail bridge, make jail credential views unconditional, and default `yolo host -- claude` to the managed view (interception removal is explicitly deferred to Tasks `t2` and `t3`) ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
 
 - **After:** none
 - **Seat:** build
