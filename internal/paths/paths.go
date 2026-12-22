@@ -85,6 +85,11 @@ const (
 	// ScratchDirEnv is the environment variable exported inside a container jail
 	// when user config's `scratch_dir` is set, pointing at ContainerScratchDir.
 	ScratchDirEnv = "YOLO_SCRATCH_DIR"
+	// RemoteTTYEnv is "1" in a container jail whose launch ran from an ssh or tmux session
+	// (the launcher's SSH_CONNECTION, SSH_CLIENT, SSH_TTY or TMUX was set). It is a presence
+	// signal only: the host's socket paths, addresses and tty device names never cross.
+	// A TUI reads it to pace its render from frame 0, before any terminal query answers.
+	RemoteTTYEnv = "YOLO_REMOTE_TTY"
 	// ContainerScratchDir is the container mount point for user config's
 	// `scratch_dir` (a dedicated Tier-2 local scratch directory that survives
 	// jail restarts).

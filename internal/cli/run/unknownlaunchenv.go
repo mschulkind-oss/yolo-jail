@@ -68,6 +68,9 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		setup.EnvVar,
 		// The home the launch bound, told to the session (named-setups-plan.md SUP-D35).
 		paths.HomeStateEnv,
+		// Written into the container's environment by a launch from ssh or tmux, so a launch
+		// nested in that jail inherits it.
+		paths.RemoteTTYEnv,
 		// Contracts a launch writes into the container's environment, so a launch nested in
 		// that container inherits them.
 		paths.HoldExecEnv, paths.ReadOnlyContextMountsEnv, ioprio.EnvVar, config.BootBaselineDigestEnv, mcpsignin.WireEnv,

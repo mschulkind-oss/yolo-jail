@@ -1142,6 +1142,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		runCmd = append(runCmd, "-e", "COLORTERM="+ct)
 	}
 	runCmd = append(runCmd, o.noColorEnvArgs()...)
+	runCmd = append(runCmd, o.remoteTTYEnvArgs()...)
 	if o.timingReporting() {
 		// Renamed from YOLO_PROFILE (design D13). It was named for the flag that used
 		// to own this meaning (--profile, before docs/reference/providers.md OQ-PT5
