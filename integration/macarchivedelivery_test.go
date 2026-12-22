@@ -793,8 +793,10 @@ func TestMacArchiveDeliveryReusesLayers(t *testing.T) {
 // diff_ids, under a random digest (failClosedProbeArchive). That is what makes the missing blob
 // certain rather than likely. The research doc's version — the delta for B loaded into a store
 // "without A" — depends on what the content store kept from earlier runs, and on a persistent
-// Mac nobody here has verified that `container image rm` drops orphaned blobs. The image is
-// renamed to a throwaway ref so nothing real is touched, and removed afterwards however it came
+// Mac nobody here had verified that the store drops orphaned blobs. MEASURED 2026-12-19 on the
+// Mac: `container image prune --all` and `container volume prune` reclaimed 17.65 GB and 2.15 GB
+// (verified by `df`). Plain `container image rm` alone has not been checked separately. The image
+// is renamed to a throwaway ref so nothing real is touched, and removed afterwards however it came
 // out.
 func TestMacArchiveFailClosedOnAppleContainer(t *testing.T) {
 	rt := requireMacArchiveDelivery(t, "container")

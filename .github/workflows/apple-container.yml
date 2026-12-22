@@ -214,6 +214,37 @@ jobs:
       # no test coverage. What this buys is a correlation handle — the `container` version
       # is the variable that decides half of what this job measures (the `:ro` question
       # especially), and a future break wants to know which release it was on.
+      # THE DISK FLOOR, CHECKED BEFORE ANYTHING ELSE IS DONE ON THIS MAC.
+      #
+      # MEASURED 2026-12-19: the parity job grew ~/Library/Application Support/com.apple.container
+      # to 21 GiB and took this machine's disk to 98% used (11 GiB free). The runner is a person's
+      # laptop, not a VM that is thrown away, so nothing else reclaims that space. This step refuses
+      # to start the job below the floor. It first runs `container image prune` (best-effort, only
+      # when the container system answers), then re-checks; still under the floor is a loud failure
+      # naming the recovery command, not a job that fills the disk and fails somewhere less legible.
+      #
+      # `df -Pk /` is POSIX, so the number is the same on any Mac. Available is column 4, in KiB.
+      - name: Disk floor (pre-job guard)
+        run: |
+          set -uo pipefail
+          floor_gib=25
+          free_gib() { df -Pk / | awk 'NR==2 { printf "%.1f", $4 / 1048576 }'; }
+          below_floor() { awk -v f="$(free_gib)" -v t="$floor_gib" 'BEGIN { exit !(f < t) }'; }
+          echo "free on / before the job: $(free_gib) GiB (floor $floor_gib GiB)"
+          if below_floor; then
+            echo "::warning::free on / is $(free_gib) GiB, under the $floor_gib GiB floor; pruning Apple Container images"
+            if container system status >/dev/null 2>&1; then
+              container image prune || echo "container image prune failed; re-checking the disk anyway"
+            else
+              echo "Apple Container system is not running, so there is nothing to prune through it"
+            fi
+            echo "free on / after prune: $(free_gib) GiB"
+          fi
+          if below_floor; then
+            echo "::error::free on / is $(free_gib) GiB, under the $floor_gib GiB floor, after pruning. Reclaim space on this Mac and dispatch again: container image prune --all && container volume prune   (or: yolo prune --apply)"
+            exit 1
+          fi
+
       - name: Runner facts
         run: |
           sw_vers
@@ -466,6 +497,26 @@ jobs:
           # THE DECLARATION, as YOLO_TEST_APPLE_CONTAINER is for the parity step: set, a test that
           # cannot reach this backend fails instead of skipping.
           YOLO_TEST_MAC_ARCHIVE_DELIVERY: container
+
+      # THE THROWAWAY REFS, REMOVED WHATEVER THE TEST RESULT. TestMacArchiveFailClosedOnAppleContainer
+      # loads its probe under `yolo-jail:failclosed-<nonce>` and removes it in t.Cleanup, but a
+      # test killed before its cleanup runs leaves the image behind. Only that prefix is removed here;
+      # every other image is left for the Leftovers report below to show. `|| true` throughout, so a
+      # cleanup failure never turns the job's real result into a different one.
+      - name: Remove throwaway probe images and prune (always)
+        if: always()
+        run: |
+          echo "--- before ---"
+          df -h / || true
+          container system df || true
+          container image ls 2>/dev/null | awk 'NR > 1 && $1 ~ /^yolo-jail:failclosed-/ { print $1 }' | while read -r ref; do
+            echo "removing throwaway ref $ref"
+            container image rm "$ref" || true
+          done
+          container image prune || true
+          echo "--- after ---"
+          df -h / || true
+          container system df || true
 
       # THE RUNNER IS NOT EPHEMERAL, which is the one way this job differs from every other
       # macOS job in this repo — those run on a fresh VM that is thrown away. Here a leaked
