@@ -4,7 +4,7 @@ date: 2026-12-21
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build Tasks fbp1..fbp4 (value_format = \"pair\" valued-grant validation in core and post-build status reconciliation), then complete external Flapboard pack adoption and real rootless Linux and macOS witnesses"
+next: "Start fbp1 now; after landing, complete fbp2 then fbp3 without another design approval; run fbp4 afterward to record landed status, then complete external Flapboard pack adoption and real rootless Linux and macOS witnesses"
 depends-on:
   - flapboard-transparent-proxy-handoff.md
 tags: [plan, loopholes, http-proxy, identity, flapboard]
