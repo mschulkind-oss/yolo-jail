@@ -46,6 +46,10 @@ var gateGOARCH = []string{"amd64", "arm64"}
 var unanalyzedFiles = map[string]string{
 	"internal/cli/packtreeboot_other.go": "`!linux && !darwin` is the empty boot-identity fallback " +
 		"for unsupported hosts; yolo only ships and lints Linux and Darwin.",
+	"internal/approvalqueue/decider/proc_other.go": "`!unix` is the completeness arm of the " +
+		"decider's process-group primitives (proc_unix.go): the non-unix fallback, not a target. yolo " +
+		"only builds for linux and darwin, both of which select proc_unix.go, so a lint pass over it " +
+		"would report nothing about shipped code.",
 	"internal/approvalqueue/tty_other.go": "`!(linux || darwin || the BSDs)` is the completeness arm of " +
 		"the terminal probe's constraint set (it answers false, so the queue refuses to start), not " +
 		"a target: yolo does not build for those systems, so a lint pass over it would report " +
