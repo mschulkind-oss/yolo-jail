@@ -1,9 +1,9 @@
 ---
 title: "Claude login without interception: share the grant, not the file"
 date: 2026-09-28
-status: accepted
-stage: DECIDED
-next: "The owner runs the remaining Linux Parts A to C and M5, the unmeasured Part H host /logout, and the day on a real rootless host (docs/plans/runbooks/claude-credential-view-measures.md); then build step 5 from claude-login-without-interception-plan.md: delete the interception and switch (CL-D7) and make the managed credential view the default for `yolo host -- claude` (OQ-CI1)"
+status: draft
+stage: DESIGN
+next: "Rule OQ-CL3 — whether Step 5 (CL-D7 deletion and OQ-CI1's default `yolo host -- claude` cutover, Tasks t1–t4) waits on the remaining runbook measures (Linux Parts A to C and M5, the unmeasured H4 host-session `/logout` half, and Part D's day on a real rootless host in docs/plans/runbooks/claude-credential-view-measures.md), waives that gate, or flips Podman's default first"
 tags: [design, credentials, oauth, claude, broker, interception, notches, network, macos-user]
 summary: "Why yolo can stop intercepting platform.claude.com. The race exists only because each jail's Claude redeems the one single-use refresh token itself. If the host broker is the only holder of that token and writes each workspace a credential view with the current access token and no refresh token, Claude never refreshes, so there is nothing to intercept: no hosts entry, no CA, no listener on port 443, at every notch and on every backend. Claude Code has no supported endpoint override, and the options that keep a network hop (a proxy, the vendor's ssh tunnel mode, the wire bridge) each cost more. Two product questions remain: whether the view replaces interception everywhere, and what /login and /logout in a jail mean."
 vantage:
@@ -16,7 +16,7 @@ vantage:
 are built behind a switch, off by default on every backend, with `YOLO_CLAUDE_CREDENTIAL_VIEW=1` as the opt-in
 ([CL-D10](#CL-D10), [CL-D11](#CL-D11)); step 1's measures are written as a
 [runbook](../plans/runbooks/claude-credential-view-measures.md), whose Linux results table is
-still empty; step 5, the deletion, waits on them and on a day on a real rootless host, and its
+still empty; step 5, the deletion and host-view default cutover, waits on them, H4's unmeasured host-session `/logout` half, and Part D's day on a real rootless host unless waived under [OQ-CL3](#OQ-CL3) Option B, and its
 build hand-off is the [plan](claude-login-without-interception-plan.md). **Measured since on the
 maintainer's Mac** ([results](../plans/runbooks/mac-claude-login-session.md#results)): on 2026-10-24 M11 passed in account mode, and the view was
 adopted without a restart and recovered from a wrong token; `yolo host -- claude` with the switch
@@ -52,7 +52,9 @@ host networking."*
 **Start at [§3](#3-the-measured-facts)**, the facts that close most doors, then read
 [§4](#4-the-options-that-remove-the-hosts-entry)'s table.
 
-**Rulings:** [OQ-CL1](#11-decision-ledger) and [OQ-CL2](#11-decision-ledger), both ruled 2026-09-28 as leaned, and [CL-D22](#CL-D22) (2026-09-29: a bridge ships first, pointing Claude's credential store at the machine-scope directory). Nothing here awaits a ruling. The bridge is built ([CL-D23](#CL-D23) to [CL-D26](#CL-D26)); the measures and the deletion are the remaining work. [CL-D27](#CL-D27) (2026-10-04, under the maintainer's delegation) built the opt-in `yolo host -- claude` managed view; today a launch without the switch keeps its own login. [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1) settled the next state on 2026-10-05: [§10](#10-what-i-would-build-in-order)'s step 5 makes that view the default for `yolo host -- claude` while leaving host Claude that yolo did not start unchanged. [CL-D28](#CL-D28)'s old-broker warning was later retired by [HD-D23](../reference/host-daemon-ownership.md#HD-D23).
+**Rulings:** [OQ-CL1](#11-decision-ledger) and [OQ-CL2](#11-decision-ledger), both ruled 2026-09-28 as leaned, and [CL-D22](#CL-D22) (2026-09-29: a bridge ships first, pointing Claude's credential store at the machine-scope directory). The bridge is built ([CL-D23](#CL-D23) to [CL-D26](#CL-D26)); the remaining measures and the deletion are the remaining work. [CL-D27](#CL-D27) (2026-10-04, under the maintainer's delegation) built the opt-in `yolo host -- claude` managed view; today a launch without the switch keeps its own login. [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1) settled the next state on 2026-10-05: [§10](#10-what-i-would-build-in-order)'s step 5 makes that view the default for `yolo host -- claude` while leaving host Claude that yolo did not start unchanged. [CL-D28](#CL-D28)'s old-broker warning was later retired by [HD-D23](../reference/host-daemon-ownership.md#HD-D23).
+
+**Needs your ruling:** [OQ-CL3](#OQ-CL3).
 
 ---
 
@@ -511,7 +513,10 @@ removes the bridge with the directory.
 4. ✅ **Built.** Enrollment adoption ([CL-D4](#CL-D4), [CL-D17](#CL-D17)), the per-workspace
    `/logout` ([CL-D14](#CL-D14)), `yolo claude-auth logout` ([CL-D15](#CL-D15)) and the nested
    relay ([CL-D6](#CL-D6), [CL-D21](#CL-D21)).
-5. After the measures and a day on a real rootless host, the single atomic change ([CL-D7](#CL-D7))
+5. After the remaining measures (Linux Parts A to C and M5, the unmeasured H4 host-session
+   `/logout` half, and Part D's day on a real rootless host in the
+   [runbook](../plans/runbooks/claude-credential-view-measures.md)) — unless explicitly waived
+   under [OQ-CL3](#OQ-CL3) Option B — the single atomic change ([CL-D7](#CL-D7))
    deletes the interception, the switch, and every reader of it ([CL-D10](#CL-D10)), and makes the
    managed host view the default; it also closes
    [OQ-NC2](../plans/notch-convergence.md#7-decision-ledger),
@@ -521,6 +526,23 @@ removes the bridge with the directory.
    not start on its own `~/.claude` login), and
    [notch convergence item 31](../plans/notch-convergence.md#tier-6--render)
    ([NC-D78](../plans/notch-convergence.md#NC-D78)).
+
+### Open question gating Step 5
+
+1. 💬 **OQ-CL3: Should Step 5 wait on the remaining measures, waive that gate, or flip Podman's default first?**
+
+   Linux Podman jails default to interception while steps 2–4 sit behind `YOLO_CLAUDE_CREDENTIAL_VIEW=1`. Automated runs cannot execute [the runbook](../plans/runbooks/claude-credential-view-measures.md)'s remaining gate (Linux Parts A–C, M5, H4's host `/logout`, Part D's rootless-host day): tests cannot run Claude interactively, and nested jails cannot verify a real rootless host. [OQ-CL1](#11-decision-ledger) holds Step 5 on those results.
+
+   - **A — Keep the gate.** Hold `t1`–`t4` until those remaining measures pass.
+   - **B — Waive the gate.** Clear the gate and build `t1`–`t4` now.
+   - **C — Flip Podman's default first.** Enable `claudeview.DefaultOn` for `"podman"` (`YOLO_CLAUDE_CREDENTIAL_VIEW=0` fallback); hold `t1`–`t4` until those remaining measures pass.
+
+   <!-- vantage: question id=OQ-CL3 leaning="A (Keep the gate) — preserves the 2026-09-28 OQ-CL1 ruling and keeps the proven interception path until a real rootless Linux session confirms view rewrites." -->
+
+   _Leaning:_ A (Keep the gate) — preserves the 2026-09-28 [OQ-CL1](#11-decision-ledger) ruling and keeps the proven interception path until a real rootless Linux session confirms view rewrites.
+
+   **Answer:**
+   > _(empty — fill in when decided)_
 
 ## 11. Decision Ledger
 

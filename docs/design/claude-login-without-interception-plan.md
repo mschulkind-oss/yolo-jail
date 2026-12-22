@@ -4,17 +4,17 @@ date: 2026-12-08
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Owner runs Parts A to C, M5, the remaining host /logout measure, and the day on a real rootless host in docs/plans/runbooks/claude-credential-view-measures.md (OQ-CL1 gate); once passed, execute Tasks t1 to t4, including OQ-CI1's default `yolo host -- claude` cutover"
+next: "Rule OQ-CL3 in claude-login-without-interception.md; unless Option B waives the OQ-CL1 gate, also record passing remaining measures (Linux Parts A to C and M5, the unmeasured H4 host-session `/logout` half, and Part D's day on a real rootless host) in docs/plans/runbooks/claude-credential-view-measures.md (Option C flips Podman's default first without authorizing Step 5) before executing Tasks t1 to t4, including OQ-CI1's default `yolo host -- claude` cutover"
 depends-on:
-  - claude-login-without-interception.md
+  - claude-login-without-interception.md#OQ-CL3
 tags: [plan, credentials, oauth, claude, broker, interception, notches, network, macos-user]
-summary: "Tree-grounded hand-off for the remaining unbuilt work of claude-login-without-interception.md: step 5 (CL-D7 deletion of interception, the temporary switch, and CL-D22's jail bridge, plus OQ-CI1's default `yolo host -- claude` cutover), gated on the owner completing step 1's Linux measures, the remaining H4 host-session /logout, and rootless-host day. Steps 2 to 4, the bridge, the opt-in host-notch view, and the Mac lab follow-ups are already built at d4170e8d1."
+summary: "Tree-grounded hand-off for the remaining unbuilt work of claude-login-without-interception.md: step 5 (CL-D7 deletion of interception, the temporary switch, and CL-D22's jail bridge, plus OQ-CI1's default `yolo host -- claude` cutover), gated on OQ-CL3 and on the owner completing step 1's Linux measures, the remaining H4 host-session /logout, and Part D's rootless-host day (unless OQ-CL3 Option B waives that gate). Steps 2 to 4, the bridge, the opt-in host-notch view, and the Mac lab follow-ups are already built at d4170e8d1."
 ---
 
 # Plan: Claude login without interception ([CL-D7](claude-login-without-interception.md#CL-D7))
 
 **Design:** [`claude-login-without-interception.md`](claude-login-without-interception.md)
-([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger), [`OQ-CL2`](claude-login-without-interception.md#11-decision-ledger), and `CL-D1`–`CL-D29` settled; zero open design questions). Precedence: the
+([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger), [`OQ-CL2`](claude-login-without-interception.md#11-decision-ledger), and `CL-D1`–`CL-D29` settled; [`OQ-CL3`](claude-login-without-interception.md#OQ-CL3) open for the Step 5 runbook-measures gate). Precedence: the
 design wins on behavior; the current tree wins on facts; this plan is implementation advice and is
 the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 
@@ -53,12 +53,15 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 - **Blocking external prerequisite (Step 1 — owner-only, NOT an automated task):**
   [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md)
   Parts A to C (M1–M10 on Linux), M5 enrollment, the unmeasured host-session `/logout` half of
-  H4, and the day on a real rootless Linux host have not run yet (`Results` table is empty).
+  H4, and Part D's day on a real rootless Linux host have not run yet (`Results` table is empty).
   Because automated tests may never start Claude
   interactively or make API calls ([`AGENTS.md`](../../AGENTS.md#testing--workflow)), Step 1 is an
   owner-executed gate under [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger).
-  **Do not start Tasks `t1`–`t4` until the owner records passing Linux measures, the remaining
-  H4 host-session `/logout`, and the rootless-host day.**
+  **Do not start Tasks `t1`–`t4` until the owner rules
+  [`OQ-CL3`](claude-login-without-interception.md#OQ-CL3) and either records passing Linux
+  measures (Parts A to C and M5), the remaining H4 host-session `/logout`, and Part D's
+  rootless-host day (required under Option A and Option C) or explicitly waives that gate
+  (Option B).**
 
 ---
 
@@ -148,11 +151,18 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 
 ## Tasks
 
-> **Prerequisite gate:** Tasks `t1`–`t4` implement Step 5 (`CL-D7`). Do not dispatch them until
-> the owner has completed Step 1's Linux measures, the remaining H4 host-session `/logout`, and
-> the rootless-host day in
-> [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) and
-> confirmed pass ([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger)).
+> **Prerequisite gates (two distinct checks):** Tasks `t1`–`t4` implement Step 5 (`CL-D7`) and
+> require **both** (1) an owner ruling on
+> [`OQ-CL3`](claude-login-without-interception.md#OQ-CL3) and (2) the outside execution condition
+> required by [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) — passing
+> Step 1's Linux measures (Parts A to C and M5), the remaining H4 host-session `/logout`, and
+> Part D's day on a real rootless Linux host recorded in
+> [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) —
+> unless [`OQ-CL3`](claude-login-without-interception.md#OQ-CL3) Option B explicitly waives that
+> condition. Ruling Option A leaves the execution condition active; ruling Option C authorizes
+> only an interim `claudeview.DefaultOn` flip for `"podman"` behind
+> `YOLO_CLAUDE_CREDENTIAL_VIEW=0` and does **not** authorize running `t1`–`t4` before those
+> remaining measures pass.
 >
 > **Atomicity is at Step 5's release boundary, not Task `t1`'s scope:** `t1` removes the temporary
 > switch and jail bridge and makes the managed host view the default, but does not remove
@@ -165,7 +175,9 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 - **After:** none
 - **Seat:** build
 - **Waits on questions:**
-  - [`docs/design/claude-login-without-interception.md#7-what-must-be-measured-before-building`](claude-login-without-interception.md#7-what-must-be-measured-before-building) ("M1-M10 Linux measures, the remaining H4 host-session `/logout`, and a day on a real rootless host") — owner-only runbook gate ([`docs/plans/runbooks/claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md)) required by [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) before deleting the interception and cutting the host view over by default.
+  - [`docs/design/claude-login-without-interception.md#OQ-CL3`](claude-login-without-interception.md#OQ-CL3) — owner ruling on whether to keep the [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) remaining-measures gate (Option A), waive it (Option B), or ship an interim `"podman"` default flip first (Option C, which does not authorize Step 5).
+- **Conditions:**
+  - `claude-credential-view-linux-measures` — passing remaining runbook measures (Linux Parts A to C + M5 + H4 host-session `/logout` + Part D's day on a real rootless Linux host) recorded in [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) per [`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger) (stays active under [`OQ-CL3`](claude-login-without-interception.md#OQ-CL3) Option A or Option C and is cleared only by passing results or Option B waiver).
 - **Scope:** `internal/claudeview/`, `internal/cli/run/claudecredentialview.go`, `internal/cli/run/claudecredentialview_test.go`, `internal/cli/run/claudesecurestorage.go`, `internal/cli/run/claudesecurestorage_test.go`, `internal/cli/run/sharedclaudelogin.go`, `internal/cli/run/claudeviewretirement_test.go`, `internal/cli/run/assemble_parts.go`, `internal/cli/run/run.go`, `internal/cli/hostclaudeview.go`, `internal/cli/hostclaudeview_test.go`, `internal/cli/hostcredview.go`, `internal/entrypoint/packhooks.go`, `internal/entrypoint/darwinhomelayout.go`, `internal/entrypoint/claudesecurity.go`, `internal/entrypoint/credentialview_test.go`, `internal/macosuser/runplan.go`, `internal/macosuser/credentialview_test.go`, `internal/oauthbroker/viewretirement.go`, `internal/oauthbroker/viewretirement_test.go`, `packs/claude/pack.toml`; interception-owned files are reserved for Tasks `t2` and `t3`.
 - **Verify:** `go test -short -timeout 600s ./internal/claudeview ./internal/oauthbroker ./internal/entrypoint ./internal/macosuser ./internal/cli ./internal/cli/run -run 'Claude|CredentialView|SecureStorage|HostCredView|SharedCred|ViewRetirement'`; do not run or count interception-removal tests owned by Tasks `t2` and `t3`.
 - **Criteria:**
