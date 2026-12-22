@@ -1,0 +1,24 @@
+nested-volume	seq_write_1GiB+fsync	1084 ms
+nested-volume	seq_write_MBps	945
+nested-volume	seq_read_1GiB	504 ms
+nested-volume	seq_read_MBps	2032
+nested-volume	mkdir+create_20k_4KiB	164 ms
+nested-volume	stat_20k	29 ms
+nested-volume	stat_missing_20k	344 ms
+nested-volume	open+read_20k	100 ms
+nested-volume	readdir_200	3 ms
+nested-volume	unlink_20k	46 ms
+nested-volume	fdatasync_2000x8KiB	850 ms
+nested-volume	syncs_per_s	2354
+shared	seq_write_1GiB+fsync	1091 ms
+shared	seq_write_MBps	939
+shared	seq_read_1GiB	781 ms
+shared	seq_read_MBps	1312
+shared	mkdir+create_20k_4KiB	9284 ms
+shared	stat_20k	1851 ms
+shared	stat_missing_20k	1580 ms
+shared	open+read_20k	6126 ms
+shared	readdir_200	176 ms
+shared	unlink_20k	4175 ms
+shared	fdatasync_2000x8KiB	407 ms
+shared	syncs_per_s	4916

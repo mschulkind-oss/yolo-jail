@@ -1,31 +1,72 @@
 ---
-title: "Mac runner: the ac-volume-probe prerequisite isn't met (container 1.1.0, probe never dispatched)"
+title: "Mac runner: ac-volume-probe results for t3 (container 1.8.0)"
 date: 2026-12-21
 tags: [lab-report, macos, apple-container, vm-local-volumes, witnesses]
-summary: "Checked item-research-apple-container-file-cost-t3 on the owner's Mac for FORMS-MAC-5. The task's external prerequisite (c1) isn't met. The Mac runner has container CLI 1.1.0, the task needs 1.5.0 or later, and the current release is 1.8.0 (2026-12-15). .github/workflows/ac-volume-probe.yml has never run. OBSTACLE: access. There's no artifact to record, so §5 is unchanged."
+summary: "The ac-volume-probe artifact for item-research-apple-container-file-cost-t3, from run 50986068079 on container 1.8.0. A volume nested under a shared folder works, and the Mac can't see into it. One VM took 20 volumes. A volume can't attach to two running containers. VM-local volumes do small-file work 30 to 60 times as fast as the shared folder, and Postgres runs about 2.4 times as fast. git status in the container costs about 3.2 s against 0.17 s on the Mac."
 ---
 
-# Mac runner: the `ac-volume-probe` prerequisite (t3)
+# Mac runner: `ac-volume-probe` results (t3)
 
-**Checked 2026-12-21 on the owner's Mac**, the self-hosted arm64 runner: Apple M1 Max, macOS 26.5 (25F71). yolo-jail main was at `f082c29a6`.
+**Run on 2026-12-22 on the owner's Mac**, the self-hosted arm64 runner: Apple M1 Max, macOS 26.5 (25F71), Apple Container **1.8.0** (Homebrew). The run was `ac-volume-probe.yml` [run 50986068079](https://github.com/mschulkind-oss/yolo-jail/actions/runs/50986068079), at main `d1e07f3b7`.
 
-[Task t3](../research/apple-container-file-cost-plan.md#task-t3-record-the-mac-runners-ac-volume-probe-results-in-5-and-hand-off-to-vm-local-volumes) records the `ac-volume-probe` artifact in [§5](../research/apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner). Its c1 is a maintainer prerequisite: upgrade `container` to 1.5.0 or later on the runner, then dispatch the workflow.
+[Task t3](../research/apple-container-file-cost-plan.md#task-t3-record-the-mac-runners-ac-volume-probe-results-in-5-and-hand-off-to-vm-local-volumes) records this artifact in [§5](../research/apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner). The artifact's TSV files are checked in beside this report, in [`2026-12-21-mac-ac-volume-probe/`](2026-12-21-mac-ac-volume-probe/). This report fulfills c1, the prerequisite. c2 and c3 (folding the results into §5 and handing off to VM-local volumes) belong to the docs seat.
+
+## Getting it to run
+
+The first report (2026-12-21) recorded the blocker: the runner had container 1.1.0 and the probe needs 1.5.0 or later. The owner approved upgrading to 1.8.0. Four fixes then landed on main before a run completed:
+
+1. `container system status` falsely reports "not running" from Aqua (desktop) sessions on 1.8.0, and the runner is in one. Fixed in `ba33a21a6` (YOLO-JAIL-142-ac-180-status-gate-aqua): when that check fails, fall back to `container image ls`.
+2. Apple Container containers on this Mac have **no outbound network**, because host `net.inet.ip.forwarding` is 0 and stays 0 by owner ruling. This was already true on 1.1.0. The image build's `apt-get` couldn't reach a mirror. Fixed in `8c592af13`: fall back to `podman build`, then `container image load`.
+3. That fallback used Podman's default connection, which is stopped while forms uses `yolo-workloads` (one applehv VM at a time). Fixed in `b9cfe3f43`: build through a running machine's connection.
+4. Step 6 reused one container name across variants, and 1.8.0 removes `--rm` containers asynchronously. Fixed in `d1e07f3b7`: unique names.
+
+Every probe step passed. The job is still red, though, because the runner's after-job hook (`~/actions-runner/yolo-post-job-cleanup.sh`, from [`mac-actions-runner.md`](../reference/mac-actions-runner.md)) exits 1 after probe jobs. Its log stops after the header line. This is open below.
 
 ## Observed
 
-| Check | Result |
+### Volume behavior (`answers.tsv`)
+
+| Question | Answer |
 |---|---|
-| `container --version` on the runner | `container CLI version 1.1.0`, below the required 1.5.0 |
-| Latest `apple/container` release | `1.8.0`, published 2026-12-15; Homebrew's `container` is also 1.8.0 |
-| `gh run list --workflow ac-volume-probe.yml` | no runs |
-| t3 c2, c3 | **Can't run yet.** There's no artifact, so nothing was recorded or fabricated. |
+| A volume nested under a shared folder (`/workspace/.venv` on a volume, `/workspace` on virtiofs) | **Works**, in both mount orders (`nest_rc` and `nest_rev_rc` are 0). Inside the container, `/workspace` is `virtiofs` and `/workspace/.venv` is `ext4` on `/dev/vdc`. |
+| Does the Mac see files written to the nested volume? | **No.** The Mac does see files written to the shared folder beside it. |
+| How many volumes one VM takes | 20 attached. The next one failed with `VZErrorDomain Code=1 "The virtual machine failed to start."` |
+| One volume in two running containers | **Refused.** The second container fails with `VZErrorDomain Code=2 "The storage device attachment is invalid."` |
+| `git status` on 8,857 files | Mac 0.17 s (warm 0.17 s); container right after the Mac 3.25 s, and again 3.15 s; Mac after the container 0.92 s |
 
-**OBSTACLE: access.** There's no `ac-volume-probe` artifact. Producing one takes two owner steps.
+### File speed (`fsjs.tsv`)
 
-## Decision it needs
+| Operation | Nested volume | Shared folder | Shared ÷ volume |
+|---|---|---|---|
+| create 20k 4 KiB files | 164 ms | 9,284 ms | 57× |
+| stat 20k | 29 ms | 1,851 ms | 64× |
+| stat 20k missing | 344 ms | 1,580 ms | 4.6× |
+| open+read 20k | 100 ms | 6,126 ms | 61× |
+| unlink 20k | 46 ms | 4,175 ms | 91× |
+| 1 GiB sequential write + fsync | 945 MB/s | 939 MB/s | 1× |
+| 1 GiB sequential read | 2,032 MB/s | 1,312 MB/s | 1.5× |
+| fdatasync, 2,000 × 8 KiB | 2,354/s | 4,916/s | 0.5× (the shared folder is faster here) |
 
-Both steps belong to the owner:
-1. **Upgrade `container` on this Mac from 1.1.0 to 1.8.0.** It's a system change: it restarts Apple Container's services, so it stops the running `yolo-ac-builder` and any Apple Container jail. It may also change behavior yolo's Apple Container setup depends on.
-2. **Dispatch `ac-volume-probe.yml`.** The workflow creates volumes on this Mac, so check free disk first (YOLO-JAIL-132-ac-parity-disk-guard).
+### Python, Django and Postgres workload (`wl-*.tsv`)
 
-Once the artifact exists, the Mac agent or a docs seat can do c2 and c3 from it.
+The variants: **share** puts everything on the shared folder. **vol** puts everything on a volume. **mixed** keeps the shared folder and moves only the virtualenv and Postgres data to volumes. Where a step repeats, the times are the first run, then the later runs.
+
+| Step | share | vol | mixed |
+|---|---|---|---|
+| `venv` create | 3.17 s | 1.63 s | 1.71 s |
+| `pip install` | 7.25 s | 2.03 s | 2.02 s |
+| `rg` over the venv | 1.38 s | 0.03, then 0.02 s | 0.02 s |
+| Django setup | 0.28–0.32 s | 0.14–0.16 s | 0.14–0.15 s |
+| `manage.py check` | 0.34–0.35 s | 0.14–0.16 s | 0.16–0.17 s |
+| pytest, 2,000 tests | 2.25, then 1.2 s | 1.57, then 0.83–0.90 s | 2.01, then 0.95–0.97 s |
+| Postgres `initdb` | 1.98 s | 0.40 s | 0.44 s |
+| `pgbench -i -s 20` | 9.77 s | 1.61 s | 1.79 s |
+| pgbench read-write TPS | 4,277 | 10,478 | 10,500 |
+| pgbench read-only TPS | 68,106 | 103,575 | 94,450 |
+
+The **mixed** layout, with only the virtualenv and Postgres on volumes, gets nearly all of the all-volume speedup while the source tree stays shared with the Mac.
+
+## Open
+
+1. **The runner's after-job hook exits 1 after probe jobs** (runs 50930504417, 50979722750 and 50986068079). After parity jobs it runs normally. On probe jobs, `_diag/yolo-post-job-cleanup.log` gets only its `=== … job probe` header line, and the hook exits 1 about 60 s later. The script runs under `set -u`, always ends `exit 0`, and sends everything into the log, so an exit 1 with no output points to an abort before the first `echo`. That fits the `set -u` unbound-variable error or a signal, but this hasn't been checked. **Decision needed (runner runbook owner):** find out what aborts it, then make the hook survive probe jobs.
+2. **c2 and c3** (docs seat): fold these numbers into [§5](../research/apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner), and decide whether the mixed layout is the VM-local-volume design to hand off. Constraints the design has to respect: a volume can't be shared by two running containers, and one VM tops out near 20 volumes.

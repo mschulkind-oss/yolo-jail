@@ -1,0 +1,34 @@
+container-share	seq_write_1GiB+fsync	1250 ms
+container-share	seq_write_MBps	819
+container-share	seq_read_1GiB	1018 ms
+container-share	seq_read_MBps	1006
+container-share	mkdir+create_20k_4KiB	9386 ms
+container-share	stat_20k	1786 ms
+container-share	stat_missing_20k	1481 ms
+container-share	open+read_20k	6018 ms
+container-share	readdir_200	183 ms
+container-share	unlink_20k	4130 ms
+container-share	fdatasync_2000x8KiB	404 ms
+container-share	syncs_per_s	4945
+container-share	import_40_pkgs	first 678 ms	warm median 156 ms
+container-share	venv_create	3.167
+container-share	pip_install	7.252
+container-share	venv_files	7282
+container-share	rg_venv.1	1.382
+container-share	rg_venv.2	1.404
+container-share	rg_venv.3	1.371
+container-share	django_setup.1	0.283
+container-share	django_setup.2	0.277
+container-share	django_setup.3	0.324
+container-share	django_setup.4	0.289
+container-share	django_setup.5	0.295
+container-share	manage_check.1	0.348
+container-share	manage_check.2	0.342
+container-share	manage_check.3	0.347
+container-share	pytest_2000.1	2.251
+container-share	pytest_2000.2	1.272
+container-share	pytest_2000.3	1.193
+container-share	pg_initdb	1.981
+container-share	pgbench_init_s20	9.773
+container-share	pgbench_rw_tps	4277
+container-share	pgbench_ro_tps	68106

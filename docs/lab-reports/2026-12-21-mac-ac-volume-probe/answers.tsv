@@ -1,0 +1,18 @@
+nest_rc	0
+nest_init_ls	lost+found
+nest_fs_types	ext2/ext3 fuseblk
+nest_proc_mounts	virtiofs /workspace virtiofs rw,relatime 0 0;/dev/vdc /workspace/.venv ext4 rw,relatime 0 0
+nest_mac_sees_volume_file	no
+nest_mac_sees_shared_file	yes
+nest_rev_rc	0
+nest_rev_fs_types	ext2/ext3 fuseblk
+nest_rev_proc_mounts	virtiofs /workspace virtiofs rw,relatime 0 0;/dev/vdc /workspace/.venv ext4 rw,relatime 0 0
+volumes_one_vm_max_tried_ok	20
+volumes_one_vm_first_error	Error: failed to bootstrap container (cause: "internalError: "failed to bootstrap container acprobe-50986068079-count (cause: "unknown: "Error Domain=VZErrorDomain Code=1 "The virtual machine failed to start." UserInfo={NSLocalizedFailure=Internal Virtualization error., NSLocalizedFailureReason=The virtual machine failed to start.}"")"")
+one_volume_two_containers	second refused: Error: failed to bootstrap container (cause: "internalError: "failed to bootstrap container acprobe-50986068079-two-b (cause: "unknown: "Error Domain=VZErrorDomain Code=2 "The storage device attachment is invalid." UserInfo={NSLocalizedFailure=Invalid virtual machine configuration., NSLocalizedFailureReason=The storage device attachment is invalid.}"")"")
+git_status_mac_first_s	0.172
+git_status_mac_warm_s	0.167
+git_status_container_after_mac_s	3.251
+git_status_container_again_s	3.150
+git_status_mac_after_container_s	0.915
+git_status_files	8857
