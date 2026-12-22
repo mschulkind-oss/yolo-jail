@@ -108,7 +108,7 @@ func Init(name, rootInput, statePath string) (Record, error) {
 	// Host-only (BS-D16): refuse before the first write, so a jail never creates the tier root
 	// marker or the host state file.
 	if insideJail() {
-		return Record{}, fmt.Errorf("tier %q: tier init is host-only and refused inside a jail; run `yolo tiers init %s` on the host", name, name)
+		return Record{}, fmt.Errorf("tier %q: tier init is host-only and refused inside a jail; initialize this tier on the host", name)
 	}
 	if msg := ValidTierName(name); msg != "" {
 		return Record{}, fmt.Errorf("tier %q: %s", name, msg)
