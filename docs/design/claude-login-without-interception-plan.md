@@ -153,6 +153,10 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 > the rootless-host day in
 > [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) and
 > confirmed pass ([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger)).
+>
+> **Atomicity is at Step 5's release boundary, not Task `t1`'s scope:** `t1` removes the temporary
+> switch and jail bridge and makes the managed host view the default; Tasks `t2` and `t3` remove
+> the interception. No task claims to ship that cutover alone.
 
 ### Task t1: Make the credential view unconditional, remove the temporary switch and jail bridge, and make the managed host view the default ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
 
