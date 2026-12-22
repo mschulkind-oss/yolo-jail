@@ -222,12 +222,12 @@ jobs:
           R="$B/results/answers.tsv"
           git clone --quiet --no-hardlinks "$GITHUB_WORKSPACE" "$B/share/repo"
           mac() { bash -c 'TIMEFORMAT=%R; { time git -C "$1" status --porcelain >/dev/null; } 2>&1' _ "$B/share/repo"; }
-          jail() { container run --rm --name "$P-git" -v "$B/share:/workspace" "$IMG" \
+          jail() { local n=$1; container run --rm --name "$P-git-$n" -v "$B/share:/workspace" "$IMG" \
             bash -c 'TIMEFORMAT=%R; { time git -c safe.directory="*" -C /workspace/repo status --porcelain >/dev/null; } 2>&1'; }
           printf 'git_status_mac_first_s\t%s\n' "$(mac)" >> "$R"
           printf 'git_status_mac_warm_s\t%s\n' "$(mac)" >> "$R"
-          printf 'git_status_container_after_mac_s\t%s\n' "$(jail)" >> "$R"
-          printf 'git_status_container_again_s\t%s\n' "$(jail)" >> "$R"
+          printf 'git_status_container_after_mac_s\t%s\n' "$(jail 1)" >> "$R"
+          printf 'git_status_container_again_s\t%s\n' "$(jail 2)" >> "$R"
           printf 'git_status_mac_after_container_s\t%s\n' "$(mac)" >> "$R"
           printf 'git_status_files\t%s\n' "$(git -C "$B/share/repo" ls-files | wc -l | tr -d ' ')" >> "$R"
           tail -n 6 "$R"
@@ -237,13 +237,14 @@ jobs:
           set +e -uo pipefail
           for v in wl wlvenv wlpg; do container volume create "$P-$v" >/dev/null; done
           run() {
-            container run --rm --name "$P-wl" --cpus 5 --memory 8g -e WHEELS=/wheels -e PG_USER=postgres "$@"
+            local suffix=$1; shift
+            container run --rm --name "$P-wl-$suffix" --cpus 5 --memory 8g -e WHEELS=/wheels -e PG_USER=postgres "$@"
           }
-          run -v "$B:/b" -v "$B/share:/share" "$IMG" /b/wl.sh /share container-share \
+          run share -v "$B:/b" -v "$B/share:/share" "$IMG" /b/wl.sh /share container-share \
             | tee "$B/results/wl-share.tsv"
-          run -v "$B:/b" -v "$P-wl:/vol" "$IMG" /b/wl.sh /vol container-vol \
+          run vol -v "$B:/b" -v "$P-wl:/vol" "$IMG" /b/wl.sh /vol container-vol \
             | tee "$B/results/wl-vol.tsv"
-          run -v "$B:/b" -v "$B/share:/share" -v "$P-wlvenv:/vvenv" -v "$P-wlpg:/vpg" \
+          run mixed -v "$B:/b" -v "$B/share:/share" -v "$P-wlvenv:/vvenv" -v "$P-wlpg:/vpg" \
             -e VENV_ROOT=/vvenv -e PG_ROOT=/vpg "$IMG" \
             bash -c 'chown postgres /vvenv /vpg && exec /b/wl-mixed.sh /share container-mixed' \
             | tee "$B/results/wl-mixed.tsv"
