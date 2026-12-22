@@ -1,7 +1,7 @@
 ---
 status: accepted
 stage: DECIDED
-next: "Promote docs/design/storage-tiers-plan.md to status: accepted, stage: DECIDED with planning-actions: none, depends-on: [storage-tiers.md], and ## Tasks re-mapped against the current tree for BS-D1–BS-D18"
+next: "Build docs/design/storage-tiers-plan.md Task s1: trusted config, part validation, and tier enrollment"
 tags: [design, storage, tiers, placement, symlinks]
 summary: "Let an owner name several disks as storage tiers and place individual directories of one workspace on them. The host gets ordinary symbolic links, the jail mounts each tier's per-workspace directory at the same absolute path, and a jail-only copy is a bind of its own; the agent and the owner both see one normal tree. Designer decisions BS-D15–BS-D18 (2026-12-02) settle OQ-BS2–OQ-BS5 and are reversible by the owner."
 ---
@@ -39,8 +39,8 @@ rest follows from it.
 **Needs your ruling:** None. Every question is settled ([Decision Ledger](#decision-ledger));
 [BS-D15](#BS-D15)–[BS-D18](#BS-D18) are designer decisions that the owner may overturn.
 
-**Reads with:** [implementation sketch](storage-tiers-plan.md) (incomplete seed until a planner
-completes it against the tree), [shared tool store relocation](../reference/shared-tool-store-relocation.md)
+**Reads with:** [implementation plan](storage-tiers-plan.md) (accepted, `DECIDED`, mapped to the
+current tree), [shared tool store relocation](../reference/shared-tool-store-relocation.md)
 (graduated; [§8.3](#83-alignment-with-shared-tool-store-relocation) notes how
 [BS-D16](#BS-D16)/[STR-D2](../reference/shared-tool-store-relocation.md#STR-D2) align and why
 [BS-D17](#BS-D17)/[STR-D4](../reference/shared-tool-store-relocation.md#STR-D4) differ),
@@ -507,22 +507,12 @@ that point (owner ruling 2026-10-09, [BS-D12](#decision-ledger)).
 
 ### 8.4 Companion-plan hand-off
 
-Promoting [the companion plan sketch](storage-tiers-plan.md) from `stage: SKETCH` to an
-executable build plan requires YAML frontmatter carrying `status: accepted`, `stage: DECIDED`,
-`planning-actions: none`, and `depends-on` listing `storage-tiers.md`, plus a `## Tasks` section
-whose headings use `### Task <local_id>: <Title>` with:
-
-- `- **After:**` (`none` or comma-separated task IDs),
-- `- **Seat:**` (for example `build`),
-- `- **Waits on questions:** none` — literally `none` with no trailing prose, because every
-  question in this design is settled ([BS-D15](#BS-D15)–[BS-D18](#BS-D18)) and any non-`none`
-  text must carry a backticked `` `<doc>#<id>` `` question reference; keep scope boundaries such
-  as macOS Seatbelt being a second delivery in task prose or a criterion instead, and
-- `- **Criteria:**` followed by 1 to 8 indented bullets labeled `- **c1:** <text>`,
-  `- **c2:** <text>`, … (never unlabeled bullets).
-
-Verify the promoted plan passes `tillr-item sync --check-plan docs/design/storage-tiers-plan.md`
-with zero findings before committing.
+[The companion implementation plan](storage-tiers-plan.md) is promoted to `status: accepted` and
+`stage: DECIDED`, with `planning-actions: none`, `depends-on` listing `storage-tiers.md`, and
+executable tasks `s1`–`s5` mapped to [BS-D1](#decision-ledger)–[BS-D18](#BS-D18). Every task names
+literal `none` for its settled questions and uses labeled `c1`–`cN` acceptance criteria. The plan
+passes `tillr-item sync --check-plan docs/design/storage-tiers-plan.md` with zero findings. Design
+work for this item is complete; the remaining work is implementation on the `build` seat.
 
 ## 9. Open questions
 
