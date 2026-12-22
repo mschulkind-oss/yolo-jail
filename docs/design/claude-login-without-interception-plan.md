@@ -175,7 +175,8 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
   - **c6:** Targeted unit tests pin the unconditional view registration across backends, the absence of `CLAUDE_SECURESTORAGE_CONFIG_DIR` on jail launches, the default `yolo host -- claude` view cutover, the retained opt-in behavior for other host views, and Darwin `claudesecurity` adapter generation.
 - **Change:** Collapse the view switch to unconditional whenever `brokerLoopholeActive(cfg)` is true, delete the jail bridge files and `packs/claude/pack.toml`'s shared-credentials hook/state, update the three hook-dependent readers (`hostClaudeView`, `prepareHostCredViews`, `claudeCredentialViewAgent`), make the existing host Claude managed view the post-gate default without changing the opt-in gate for other agents, and remove `RetireViewRegistration` only if no non-switch caller needs it (keep it if superseding `claude-oauth-broker` retires an existing registration).
 - **Fence:** Do not delete `internal/oauthterminator/`, `internal/oauthbroker/cert.go`, or loophole schema keys yet (Tasks `t2` and `t3`); do not touch `shared_credentials` in `packs/pi`, `packs/muse-code`, or `packs/agy`.
-- **Commit:** `feat(claude): make credential view unconditional and remove jail bridge`
+- **Commit:** `feat(claude): remove view switch and jail bridge, make host view default`
+- **Release boundary:** This commit is one piece of Step 5. It must land with Tasks `t2` and `t3`'s interception removal; it must not be released as a host-view-only cutover.
 
 ### Task t2: Delete `oauth-terminator`, CA minting, and interception-only broker code ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D7](claude-login-without-interception.md#CL-D7))
 
