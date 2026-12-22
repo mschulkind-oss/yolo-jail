@@ -8,7 +8,7 @@ next: "Start fbp1 now; after landing, complete fbp2 then fbp3 without another de
 depends-on:
   - flapboard-transparent-proxy-handoff.md
 tags: [plan, loopholes, http-proxy, identity, flapboard]
-summary: "Accepted build hand-off for the settled OQ-FBP1–OQ-FBP3 project/role binding design: service-agnostic value_format = \"pair\" valued-grant validation in core (fbp1–fbp3), post-build status reconciliation (fbp4), and external-pack/real-host witness tracking."
+summary: "Accepted build hand-off for the settled OQ-FBP1–OQ-FBP3 project/role binding design: start pair validation with fbp1, then land fbp2 and fbp3 in order without further design approval, record the landed status in fbp4, and track external-pack/real-host witnesses."
 ---
 
 # Transparent Flapboard proxy: paired-grant validation and adoption plan
