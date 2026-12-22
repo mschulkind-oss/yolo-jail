@@ -365,6 +365,58 @@ async function installMerge() {
 	return true;
 }
 
+// ENFORCING A LIST SPANNING TWO APIS (docs/design/model-lists-and-pickers.md ML-D18). A registration
+// names one `api` and pi hands its streamSimple only models of that api, so a multi-API list cannot
+// be refused by a registration. pi's ModelRuntime.composeProvider builds the provider pi streams
+// every model through, for every api, so yolo wraps it once per process: for a provider a load
+// enforces with no single api, the composed provider's streams refuse an id outside the list with
+// refusal(), and hand a listed model to pi's own stream, untouched. The map is the per-provider
+// rule, refreshed by each load; where pi does not export composeProvider, the list is menu-only.
+const ENFORCEMENT = Symbol.for("yolo-jail.pi.model-lists.enforcement");
+
+// installEnforcement wraps composeProvider and returns the rule map, or undefined when pi does
+// not export ModelRuntime with composeProvider.
+async function installEnforcement() {
+	let proto;
+	try {
+		proto = (await import("@earendil-works/pi-coding-agent")).ModelRuntime?.prototype;
+	} catch {
+		return undefined;
+	}
+	if (!proto || typeof proto.composeProvider !== "function") return undefined;
+	if (proto[ENFORCEMENT]) return proto[ENFORCEMENT];
+	const rules = new Map();
+	const original = proto.composeProvider;
+	Object.defineProperty(proto, "composeProvider", {
+		configurable: true,
+		writable: true,
+		value: function composeProvider(providerId, ...rest) {
+			const provider = original.call(this, providerId, ...rest);
+			const rule = rules.get(providerId);
+			if (!provider || !rule) return provider;
+			return gatedProvider(provider, providerId, rule);
+		},
+	});
+	Object.defineProperty(proto, ENFORCEMENT, { value: rules });
+	return rules;
+}
+
+// gatedProvider is the composed provider with its streams refusing an id the list does not hold.
+function gatedProvider(provider, providerId, { allowed, listed }) {
+	const gate = (model) => {
+		if (!allowed.has(model?.id)) throw new Error(refusal(providerId, model?.id, listed));
+	};
+	return {
+		...provider,
+		...(typeof provider.streamSimple === "function"
+			? { streamSimple: (model, context, options) => (gate(model), provider.streamSimple(model, context, options)) }
+			: {}),
+		...(typeof provider.stream === "function"
+			? { stream: (model, context, options) => (gate(model), provider.stream(model, context, options)) }
+			: {}),
+	};
+}
+
 // pi awaits an extension's factory (core/extensions/loader.js), so the catalog import finishes
 // before any registration is read.
 export default async function registerYoloModelLists(pi) {
@@ -373,6 +425,8 @@ export default async function registerYoloModelLists(pi) {
 	if (providers.length === 0) return;
 	const lib = await piAI();
 	const merging = await installMerge();
+	const enforcement = await installEnforcement();
+	enforcement?.clear();
 	const unenforced = [];
 	const replaced = [];
 	for (const provider of providers) {
@@ -417,23 +471,30 @@ export default async function registerYoloModelLists(pi) {
 				return { ...config, models: markTheirs([...config.models], undefined) };
 			},
 		});
-		const api = listApi(provider, list, lib);
-		const delegate = api && delegateFor(provider, api, lib);
-		if (!delegate) {
-			pi.registerProvider(provider, keeping());
-			unenforced.push(provider);
-			continue;
-		}
 		const listed = list.models.map((entry) => entry.id);
 		const allowed = new Set(listed);
-		pi.registerProvider(provider, replacing({
-			api,
-			models,
-			streamSimple: (model, context, options) => {
-				if (!allowed.has(model?.id)) throw new Error(refusal(provider, model?.id, listed));
-				return delegate(model, context, options);
-			},
-		}));
+		const api = listApi(provider, list, lib);
+		const delegate = api && delegateFor(provider, api, lib);
+		if (delegate) {
+			pi.registerProvider(provider, replacing({
+				api,
+				models,
+				streamSimple: (model, context, options) => {
+					if (!allowed.has(model?.id)) throw new Error(refusal(provider, model?.id, listed));
+					return delegate(model, context, options);
+				},
+			}));
+			continue;
+		}
+		// A list with no single-api delegate (a multi-api list, or one whose stream cannot be found) is
+		// refused by the composed provider instead (ML-D18).
+		if (enforcement) {
+			enforcement.set(provider, { allowed, listed });
+			pi.registerProvider(provider, replacing({ models }));
+			continue;
+		}
+		pi.registerProvider(provider, keeping());
+		unenforced.push(provider);
 	}
 
 	// ONCE PER LOAD, where the user can see it, as yolo-openai-auth.js reports its degradation: a
