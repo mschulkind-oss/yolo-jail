@@ -790,6 +790,15 @@ type Contribution struct {
 
 	// --- reads-host / mount ---
 	Host string `json:"host,omitempty"` // reads-host: the host-home-relative file; mount: the host-home-relative dir/file
+	// Optional (`mount` only) makes a missing host source a silent skip rather than a warning:
+	// the mount is delivered when the host path exists and is absent otherwise. A declaration
+	// names what it may skip, so a seed that is usually not there costs the launch nothing.
+	Optional bool `json:"optional,omitempty"`
+	// SamePlatform (`mount` only) delivers the mount only where the jail runs the host's own OS
+	// and architecture (hostcas.HostPlatform() == hostcas.JailPlatform() on a container
+	// backend). It is skipped silently elsewhere: on cross-OS container VMs and on macos-user,
+	// where the mount's contents are not measured to mean the same thing.
+	SamePlatform bool `json:"same_platform,omitempty"`
 
 	// --- env ---
 	// JailOnly withholds this contribution from unconfined `yolo host` launches.
@@ -800,6 +809,10 @@ type Contribution struct {
 	// contributions, and is refused on a private program env (`bin`), which only a jail
 	// launch delivers anyway.
 	JailOnly bool `json:"jail_only,omitempty"`
+	// WhenMount (`env` only) exports Vars only when this launch delivered a pack `mount` whose
+	// `into` equals this value exactly. It is a relative path in the mount's `into` namespace,
+	// never a host path, and it is withheld on unconfined `yolo host` like `jail_only`.
+	WhenMount string `json:"when_mount,omitempty"`
 	// HostOnly withholds this contribution from confined notches (container jails and
 	// macos-user), rendering it only on the host (`yolo host apply` / host render).
 	// Allowed on `files`, `config-list`, and `config-overlay` (G6,
@@ -2941,7 +2954,7 @@ func (m *Manifest) HostMountContributions() []HostFile {
 	var out []HostFile
 	for _, c := range m.Contributions() {
 		if c.Kind == KindMount {
-			out = append(out, HostFile{From: c.Host, To: c.Into})
+			out = append(out, HostFile{From: c.Host, To: c.Into, Optional: c.Optional, SamePlatform: c.SamePlatform})
 		}
 	}
 	return out
@@ -2951,6 +2964,12 @@ func (m *Manifest) HostMountContributions() []HostFile {
 // vars it sets and, when it is gated, the one gate — a profile name or a provider platform.
 type EnvContribution struct {
 	Vars map[string]string
+	// WhenMount is the contribution's `when_mount`, "" when it names no delivered mount. It
+	// is kept beside the gates so a fold and a static disclosure see the same declaration.
+	WhenMount string
+	// JailOnly is the contribution's `jail_only` fact, kept so a fold can withhold it on
+	// unconfined `yolo host` exactly as the declaration says.
+	JailOnly bool
 	// Bin marks a private client-specific projection, excluded from ordinary env folds.
 	Bin string
 	// Profile is the NAME gate, "" when the contribution carries none. MANDATORY to be
@@ -3033,7 +3052,7 @@ func (m *Manifest) EnvContributions() map[string]string {
 		if c.Kind != KindEnv || c.Profile != "" || c.Platform != "" {
 			continue
 		}
-		if c.Bin != "" {
+		if c.Bin != "" || c.WhenMount != "" {
 			continue
 		}
 		if out == nil {
@@ -3050,14 +3069,34 @@ func (m *Manifest) EnvContributions() map[string]string {
 // provider `platform` — in declaration order, the later-wins order the unconditional map
 // above folds in. Each entry carries its own gate; whether it holds is the caller's question,
 // because the answer depends on the launch's selection, which the manifest does not see.
+//
+// A `when_mount` contribution is NOT in here, whether or not it is gated: its variables are
+// set only when the named mount crossed, which only WhenMountEnvContributions carries. Folding
+// it from this view would export the variable with no delivery fact behind it.
 func (m *Manifest) GatedEnvContributions() []EnvContribution {
 	var out []EnvContribution
 	for _, c := range m.Contributions() {
-		if c.Kind != KindEnv || c.Bin != "" || (c.Profile == "" && c.Platform == "") {
+		if c.Kind != KindEnv || c.Bin != "" || c.WhenMount != "" || (c.Profile == "" && c.Platform == "") {
 			continue
 		}
 		out = append(out, EnvContribution{Vars: c.Vars, Profile: c.Profile, Platform: c.Platform,
-			ServedBy: c.ServedBy, RegionProfileSetting: c.RegionProfileSetting})
+			JailOnly: c.JailOnly, ServedBy: c.ServedBy, RegionProfileSetting: c.RegionProfileSetting})
+	}
+	return out
+}
+
+// WhenMountEnvContributions returns every env contribution that names a mount (`when_mount`),
+// gated or ungated, in declaration order, each carrying its facts as declared: the mount it
+// waits on, jail_only, the profile/platform gate, served_by. Whether the named mount crossed
+// this launch is the caller's question; the manifest cannot answer it.
+func (m *Manifest) WhenMountEnvContributions() []EnvContribution {
+	var out []EnvContribution
+	for _, c := range m.Contributions() {
+		if c.Kind != KindEnv || c.Bin != "" || c.WhenMount == "" {
+			continue
+		}
+		out = append(out, EnvContribution{Vars: c.Vars, WhenMount: c.WhenMount, JailOnly: c.JailOnly,
+			Profile: c.Profile, Platform: c.Platform, ServedBy: c.ServedBy, RegionProfileSetting: c.RegionProfileSetting})
 	}
 	return out
 }
@@ -4868,6 +4907,19 @@ func binProblem(problems []string, field, bin string) []string {
 		"\":\" or absolute path ("+bin+")")
 }
 
+// appendWhenMountProblems checks an env's `when_mount`: a relative path in the namespace its
+// mount's `into` names, the same rules as any path (appendPathProblems), and spelled cleanly so
+// that the exact-match comparison against a mount's `into` is a comparison of one spelling.
+func appendWhenMountProblems(problems []string, field, p string) []string {
+	before := len(problems)
+	problems = appendPathProblems(problems, field, p)
+	if len(problems) == before && (path.Clean(p) != p || p == ".") {
+		problems = append(problems, fmt.Sprintf(
+			"%s: must be a clean relative path with no \".\", empty, or doubled \"/\" segments (%q)", field, p))
+	}
+	return problems
+}
+
 // validateContribution checks one entry's required fields for its kind, and
 // runs the path guards on every path-bearing field.
 func validateContribution(label string, c Contribution) []string {
@@ -4906,6 +4958,35 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 		problems = append(problems, fmt.Sprintf(
 			"%s: kind %q does not take \"jail_only\" — declare it on an \"env\", \"directory\", or \"config-list\" entry instead",
 			label, c.Kind))
+	}
+	// `optional` and `same_platform` are mount's delivery gates, refused everywhere else: on any
+	// other kind no consumer reads them, so the declaration would silently do nothing.
+	if c.Optional && c.Kind != KindMount {
+		problems = append(problems, fmt.Sprintf(
+			"%s: kind %q does not take \"optional\" — declare it on a \"mount\" entry instead; "+
+				"no consumer reads it on this kind", label, c.Kind))
+	}
+	if c.SamePlatform && c.Kind != KindMount {
+		problems = append(problems, fmt.Sprintf(
+			"%s: kind %q does not take \"same_platform\" — declare it on a \"mount\" entry instead; "+
+				"no consumer reads it on this kind", label, c.Kind))
+	}
+	// `when_mount` names the delivered pack mount (its `into`) an env declaration waits on. Only
+	// an ordinary env reads it: a private program env is delivered by its client alone, and no
+	// other kind has variables to withhold.
+	if c.WhenMount != "" {
+		switch {
+		case c.Kind != KindEnv:
+			problems = append(problems, fmt.Sprintf(
+				"%s: kind %q does not take \"when_mount\" — declare it on an \"env\" entry instead; "+
+					"only env has variables to withhold until a mount is delivered", label, c.Kind))
+		case c.Bin != "":
+			problems = append(problems, fmt.Sprintf(
+				"%s: private program env does not take \"when_mount\" — only a jail launch delivers it "+
+					"already; remove the field", label))
+		default:
+			problems = appendWhenMountProblems(problems, label+".when_mount", c.WhenMount)
+		}
 	}
 	if c.HostOnly {
 		switch {

@@ -765,6 +765,11 @@ type Mount struct {
 type HostFile struct {
 	// From is the host-home-relative source (e.g. ".claude/settings.json").
 	From string `json:"from"`
+	// Optional and SamePlatform are a `mount` contribution's modifiers (Contribution.Optional,
+	// Contribution.SamePlatform), carried so the delivery decider and the footprint see them.
+	// Zero on a reads-host file, which has no delivery gate.
+	Optional     bool `json:"optional,omitempty"`
+	SamePlatform bool `json:"same_platform,omitempty"`
 	// To is the jail destination under /ctx. Empty means
 	// /ctx/host-<the pack's STAGED DIRECTORY>/<basename> — the directory, not the pack's
 	// name: the two differ for a name yolo's staging escaping alters, and only the

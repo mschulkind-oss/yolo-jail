@@ -383,6 +383,30 @@ func overrideClaimDetail(d packdecl.EnvOverrideDecl, o packdecl.EnvOverride) str
 	return detail
 }
 
+// mountClaimDetail is a `mount` claim's Detail: the destination and mode, then every modifier the
+// declaration carries, so the static footprint says what may not cross. The claim is still made
+// (a footprint lists every declaration); the annotation says the mount crosses only on a launch
+// that meets its condition, and the launch banner (notePackHostAccess) reports what did cross.
+func mountClaimDetail(c packdecl.Contribution) string {
+	d := "read-only → /ctx/" + c.Into
+	if c.Optional {
+		d += ", optional (skipped silently when the host path is absent)"
+	}
+	if c.SamePlatform {
+		d += ", same_platform (only where the jail runs the host's OS and architecture)"
+	}
+	return d
+}
+
+// whenMountClause is the annotation an env claim carries for `when_mount`: the variable is set
+// only when the named mount was delivered to this launch. "" when the declaration names none.
+func whenMountClause(whenMount string) string {
+	if whenMount == "" {
+		return ""
+	}
+	return " (only when the mount into " + strconv.Quote(whenMount) + " is delivered)"
+}
+
 // envGateClause says when a gated env contribution is delivered, for a footprint line: `when
 // profile "bedrock" is active` for a name gate, and for a platform gate (OQ-BR8) `when the
 // selected provider's platform is "aws-bedrock"`.
@@ -691,7 +715,7 @@ func FootprintOf(p *Pack) Footprint {
 		case packdecl.KindReadsHost:
 			add(packdecl.KindReadsHost, c.Host, readOnlyHostFileDetail, true)
 		case packdecl.KindMount:
-			add(packdecl.KindMount, c.Host, "read-only → /ctx/"+c.Into, true)
+			add(packdecl.KindMount, c.Host, mountClaimDetail(c), true)
 		case packdecl.KindEnv:
 			// UNGATED ONLY. A `profile`-gated contribution is claimed by its own loop below,
 			// with the gate in the Detail; claiming it here as well printed every gated
@@ -702,7 +726,7 @@ func FootprintOf(p *Pack) Footprint {
 				continue
 			}
 			for _, k := range sortedMapKeys(c.Vars) {
-				add(packdecl.KindEnv, k, "="+c.Vars[k], false)
+				add(packdecl.KindEnv, k, "="+c.Vars[k]+whenMountClause(c.WhenMount), false)
 			}
 		case packdecl.KindHook:
 			add(packdecl.KindHook, c.Hook, "", false)
@@ -991,6 +1015,18 @@ func FootprintOf(p *Pack) Footprint {
 	for _, gated := range p.Decl.GatedEnvContributions() {
 		for _, k := range sortedMapKeys(gated.Vars) {
 			add(packdecl.KindEnv, k, "="+gated.Vars[k]+" "+envGateClause(gated.Profile, gated.Platform), false)
+		}
+	}
+
+	// A gated `when_mount` env is claimed here too, with both the gate and the mount condition:
+	// GatedEnvContributions withholds it (its delivery fact is not in the manifest), so it is the
+	// complement of that loop. Ungated `when_mount` env is claimed by the ungated KindEnv case above.
+	for _, wm := range p.Decl.WhenMountEnvContributions() {
+		if wm.Profile == "" && wm.Platform == "" {
+			continue
+		}
+		for _, k := range sortedMapKeys(wm.Vars) {
+			add(packdecl.KindEnv, k, "="+wm.Vars[k]+" "+envGateClause(wm.Profile, wm.Platform)+whenMountClause(wm.WhenMount), false)
 		}
 	}
 
