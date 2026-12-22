@@ -4,20 +4,20 @@ date: 2026-12-11
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute Tasks t1, t2, and t3 in order"
+next: "None. Tasks t1, t2, and t3 are implemented and the completion evidence is recorded below."
 depends-on:
   - bounded-pack-and-snapshot-gc.md
 tags: [plan, storage, gc, prune, packs, host-floor, host-trees, skill-imports]
-summary: "Three-task build hand-off implementing bounded keep-N and age GC for packs/trees and skill-imports, lease-gated keep-3 retention for host-floor/programs and host-trees plus intra-container agents/ sweeps, and unified wiring into yolo prune, quiet post-launch housekeeping, and cli.storeGCPass."
+summary: "Completed three-task build of bounded keep-N and age GC for packs/trees and skill-imports, lease-gated keep-3 retention for host-floor/programs and host-trees plus intra-container agents/ sweeps, and unified wiring into yolo prune, quiet post-launch housekeeping, and cli.storeGCPass."
 vantage:
   status-chip: true
 ---
 
 # Implementation plan: bounded keep-N and age-based GC for pack trees, host snapshots, and global store state
 
-**Written against:** `4ba03ac1a91ae9dd595351141a3bf07b1a9a34a7`, 2026-12-11. Planning only; no runtime code changed by this document. **Design:** [`bounded-pack-and-snapshot-gc.md`](bounded-pack-and-snapshot-gc.md) (`BGC-D1`–`BGC-D7`, designer decisions from the storage-retention request, reversible by the owner).
+**Written against:** `4ba03ac1a91ae9dd595351141a3bf07b1a9a34a7`, 2026-12-11. **Implemented and re-audited at:** `37738f6d57ea6ed7d2fe12bd19fd6e7f5a9019c0`. The tasks below are retained as the execution receipt; they are complete. **Design:** [`bounded-pack-and-snapshot-gc.md`](bounded-pack-and-snapshot-gc.md) (`BGC-D1`–`BGC-D7`, designer decisions from the storage-retention request, reversible by the owner).
 
-Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is the first thing to be wrong. Stop and report without committing if a test does not fail as predicted, a named file is dirty with someone else's work, a named symbol is gone, a fix needs a file outside the task fence, or a gate fails outside scope.
+Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan records the implementation that was verified against the tree. All three tasks are complete, so no further execution follows from this plan.
 
 ## Map
 
@@ -42,17 +42,19 @@ Precedence: the design wins on behavior; the tree wins on cosmetic facts; this p
 - **Existing adoption-archive boundary:** `PruneHostArchiveBuckets` ([`hostarchive.go`](../../internal/prune/hostarchive.go)) only sweeps timestamped `YYYYMMDD-HHMMSS` directories; never alter `looksLikeArchiveStamp` so unstamped `archive/config/` remains permanently exempt ([`OQ-CO7`](../reference/config-ownership.md#the-adoption-archive)).
 - **Trap — `TestEveryNamedReclaimerExists`:** `internal/cli/stores/inventory.go`'s `stateReclaimers` table is mechanically verified against real exported Go symbols. Keep every `Func` name exact.
 - **Trap — lock ordering (`P5`):** Always acquire `housekeepingPassLock` (non-blocking) → `deletionGuard` (`housekeeping.lock`) → family lock (innermost). Never reverse this order.
-- **Trap — TMPDIR leak gate:** Run every `go test` under `umask 022 && python3 scripts/tmp-leak-gate.py`.
+- **Trap — TMPDIR hygiene:** The former `scripts/tmp-leak-gate.py` wrapper is not present at the verified HEAD; affected tests use the repository's `internal/testtmp` isolation helpers.
 
 ## Tasks
 
 ### Task t1: Add bounded keep-N and age GC for `packs/trees` and `skill-imports`
 
+- **Completed:** `854db3af9` implements pack-tree GC; `cb5a57df5` implements skill-import compaction and orphan cleanup.
+
 - **Seat:** build
 - **After:** none
 - **Waits on questions:** none
 - **Scope:** `internal/packsrc/store.go`, `internal/prune/packtrees.go`, `internal/prune/packtrees_test.go`, `internal/skillimports/store.go`, `internal/prune/skillimports.go`, `internal/prune/skillimports_test.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`
-- **Verify:** `umask 022 && python3 scripts/tmp-leak-gate.py go test -short -timeout 120s ./internal/packsrc ./internal/skillimports ./internal/prune ./internal/cli/stores -run 'TestPackTree|TestPrunePackTrees|TestSkillImport|TestPruneSkillImports|TestEveryNamedReclaimerExists'`
+- **Verify:** `umask 022 && go test -short -timeout 120s ./internal/packsrc ./internal/skillimports ./internal/prune ./internal/cli/stores -run 'TestPackTree|TestPrunePackTrees|TestSkillImport|TestPruneSkillImports|TestEveryNamedReclaimerExists'`
 - **Criteria:**
   - **c1:** `packsrc.Store` writes and coalesces (1h window) `.yolo-tree-meta.json` (`repo_slug`, `subdir_key`, `last_used`) on materialize and resolve hits; `prune.PrunePackTrees` keeps active/1h-grace/pinned trees plus `PackTreeKeep = 3` per `(repo_slug, subdir_key)`, evicting older trees past 14 days unused (or above hard ceiling 10 per group) and legacy trees past 14 days, fail-closed under mirror locks (`BGC-D1`).
   - **c2:** `skillimports.Store` atomically writes `workspace.json` on store writes; `prune.PruneSkillImports` runs lossless `git gc --auto --quiet --prune=14.days.ago` on `objects.git` preserving all commits named in `records/*.json`, and reaps orphan partitions only when `workspace.json` proves `ENOENT` with an accessible parent and no matching live/tracked container (`BGC-D4`).
@@ -61,11 +63,12 @@ Precedence: the design wins on behavior; the tree wins on cosmetic facts; this p
 
 ### Task t2: Add lease-gated keep-3 GC for host snapshots and intra-`<cname>` agent staging
 
+- **Completed:** `8e495fb55` implements version leases, host-snapshot retention, and stale active-staging sweeps.
 - **Seat:** build
 - **After:** none
 - **Waits on questions:** none
 - **Scope:** `internal/hostfloor/ensure.go`, `internal/hostfloor/reconcile.go`, `internal/cli/hosttrees.go`, `internal/cli/host.go`, `internal/prune/hostfloor.go`, `internal/prune/hosttrees.go`, `internal/prune/agentstaging.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`
-- **Verify:** `umask 022 && python3 scripts/tmp-leak-gate.py go test -short -timeout 120s ./internal/hostfloor ./internal/prune ./internal/cli ./internal/cli/stores -run 'TestHostFloor|TestPruneHostFloor|TestPruneHostTrees|TestPruneStaleAgentSubdirs|TestEveryNamedReclaimerExists'`
+- **Verify:** `umask 022 && go test -short -timeout 120s ./internal/hostfloor ./internal/prune ./internal/cli ./internal/cli/stores -run 'TestHostFloor|TestPruneHostFloor|TestPruneHostTrees|TestPruneStaleAgentSubdirs|TestEveryNamedReclaimerExists'`
 - **Criteria:**
   - **c1:** Newly materialized `host-floor/programs/<bin>/<version>/` and `host-trees/<slug>/<version>/` directories contain `.lease`, and `yolo host -- <cmd>` holds inherited shared `flock` descriptors (`LOCK_SH`, non-`O_CLOEXEC`) across `exec` (`BGC-D2`).
   - **c2:** Lease-gated reclaimers (`PruneHostFloorLeased`, `PruneHostTreesLeased`) keep the active version, any `EWOULDBLOCK`-leased version, and 2 prior revisions (`HostSnapshotKeep = 3`), retaining legacy pre-lease directories automatically (`P1`) while keeping explicit `yolo prune --apply` legacy cleanup (`BGC-D2`).
@@ -74,11 +77,12 @@ Precedence: the design wins on behavior; the tree wins on cosmetic facts; this p
 
 ### Task t3: Wire bounded store reclaimers into `yolo prune`, housekeeping, and `cli.storeGCPass`
 
+- **Completed:** `859ca43a9` wires the reclaimers into manual pruning, housekeeping, inventory, and the unified `store-gc` coordinator; `37738f6d5` pins the flake-bundle prune call site.
 - **Seat:** build
 - **After:** t1, t2
 - **Waits on questions:** none
 - **Scope:** `internal/flakebundle/flakebundle.go`, `internal/storegc/families.go`, `internal/cli/storegc.go`, `internal/cli/run/housekeeping.go`, `internal/cli/run/storefamilies.go`, `internal/prune/prunecmd.go`, `internal/cli/stores/inventory.go`
-- **Verify:** `umask 022 && python3 scripts/tmp-leak-gate.py go test -short -timeout 120s ./internal/flakebundle ./internal/storegc ./internal/prune ./internal/cli ./internal/cli/run ./internal/cli/stores -run 'TestFlakeBundle|TestStoreGC|TestHousekeeping|TestPrune|TestEveryNamedReclaimerExists'`
+- **Verify:** `umask 022 && go test -short -timeout 120s ./internal/flakebundle ./internal/storegc ./internal/prune ./internal/cli ./internal/cli/run ./internal/cli/stores -run 'TestFlakeBundle|TestStoreGC|TestHousekeeping|TestPrune|TestEveryNamedReclaimerExists'`
 - **Criteria:**
   - **c1:** `flakebundle.ReapGuarded` preserves `FlakeBundleKeep = 3` (current + 2 newest + live mounts/`procExes` + 1h grace), is wired into `yolo prune` (text + JSON), and `"flake-bundles"` is registered in `stateReclaimers` (`BGC-D5`).
   - **c2:** Quiet post-launch housekeeping (`housekeeping.go` / `storefamilies.go`) runs `PruneHostArchiveBuckets` (`keep = 3`, `archive/config/` exempt), `PurgeSealedBuildCache` (30d), `PrunePackTrees`, `PruneSkillImports`, `PruneStaleAgentSubdirsGuarded`, and lease-gated `host-floor`/`host-trees` passes under 24h per-family debounces (`BGC-D5`, `BGC-D7`).
