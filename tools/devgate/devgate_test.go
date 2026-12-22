@@ -77,11 +77,11 @@ func TestSelectAffected(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "pkg", "pkg.go"), []byte("package pkg\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mode, _, _ := selectAffected(root, []string{"docs/readme.md"})
+	mode, _, _ := selectAffected(root, "", "", []string{"docs/readme.md"})
 	if mode != "skip" {
 		t.Errorf("docs-only change mode = %q, want skip", mode)
 	}
-	mode, _, _ = selectAffected(root, []string{"go.mod"})
+	mode, _, _ = selectAffected(root, "", "", []string{"go.mod"})
 	if mode != "all" {
 		t.Errorf("go.mod change mode = %q, want all", mode)
 	}
@@ -124,7 +124,7 @@ func TestSelectAffectedTestOnlyAndProduction(t *testing.T) {
 		{"mixed-reversed", []string{"pkg/pkg_test.go", "pkg/pkg.go"}, []string{"./app", "./pkg", "./top"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			mode, pkgs, note := selectAffected(root, tc.paths)
+			mode, pkgs, note := selectAffected(root, "", "", tc.paths)
 			if mode != "some" || !reflect.DeepEqual(pkgs, tc.want) || note != "" {
 				t.Fatalf("selectAffected = (%q, %v, %q), want (some, %v, empty)", mode, pkgs, note, tc.want)
 			}
@@ -272,11 +272,71 @@ func TestSelectAffectedHubFanoutFromGoGraph(t *testing.T) {
 		files[fmt.Sprintf("indirect%02d/pkg.go", i)] = "package indirect\nimport _ \"example.com/fixture/direct\"\n"
 	}
 	root := writeDevgateFixture(t, files)
-	mode, pkgs, note := selectAffected(root, []string{"hub/hub.go"})
+	mode, pkgs, note := selectAffected(root, "", "", []string{"hub/hub.go"})
 	want := []string{"./direct", "./hub", "./testimport", "./xtestimport"}
 	wantNote := "go-affected: hub fanout capped (34 transitive -> 4 direct+1-hop; full suite runs in heavy test-fast)"
 	if mode != "some" || !reflect.DeepEqual(pkgs, want) || note != wantNote {
 		t.Fatalf("selectAffected = (%q, %v, %q), want (some, %v, %q)", mode, pkgs, note, want, wantNote)
+	}
+}
+
+func devgateGitCommit(t *testing.T, root, msg string) {
+	t.Helper()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.name=devgate", "-c", "user.email=devgate@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-q", "-m", msg)
+}
+
+func writeDevgateFile(t *testing.T, root, name, contents string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSelectAffectedSkipsCommentOnlyGoEdits(t *testing.T) {
+	root := writeDevgateFixture(t, map[string]string{
+		"go.mod":     "module example.com/fixture\n\ngo 1.22\n",
+		"pkg/pkg.go": "package pkg\n\nfunc Value() int { return 1 }\n",
+		"app/app.go": "package app\n\nimport _ \"example.com/fixture/pkg\"\n",
+	})
+	devgateGitCommit(t, root, "base")
+	writeDevgateFile(t, root, "pkg/pkg.go", "// Package pkg has one value.\npackage pkg\n\n// Value returns one.\nfunc Value() int { return 1 }\n")
+	devgateGitCommit(t, root, "comment only")
+	mode, pkgs, note := selectAffected(root, "HEAD~1", "HEAD", []string{"pkg/pkg.go"})
+	if mode != "skip" || pkgs != nil || note != "" {
+		t.Fatalf("comment-only edit selectAffected = (%q, %v, %q), want (skip, nil, empty)", mode, pkgs, note)
+	}
+
+	writeDevgateFile(t, root, "pkg/pkg.go", "// Package pkg has one value.\npackage pkg\n\n// Value returns one.\nfunc Value() int { return 2 }\n")
+	devgateGitCommit(t, root, "code edit")
+	mode, pkgs, note = selectAffected(root, "HEAD~1", "HEAD", []string{"pkg/pkg.go"})
+	want := []string{"./app", "./pkg"}
+	if mode != "some" || !reflect.DeepEqual(pkgs, want) || note != "" {
+		t.Fatalf("code edit selectAffected = (%q, %v, %q), want (some, %v, empty)", mode, pkgs, note, want)
+	}
+}
+
+func TestSelectAffectedKeepsDirectiveEdits(t *testing.T) {
+	root := writeDevgateFixture(t, map[string]string{
+		"go.mod":     "module example.com/fixture\n\ngo 1.22\n",
+		"pkg/pkg.go": "package pkg\n",
+		"app/app.go": "package app\n\nimport _ \"example.com/fixture/pkg\"\n",
+	})
+	devgateGitCommit(t, root, "base")
+	writeDevgateFile(t, root, "pkg/pkg.go", "//go:build linux\n\npackage pkg\n")
+	devgateGitCommit(t, root, "build constraint")
+	mode, pkgs, _ := selectAffected(root, "HEAD~1", "HEAD", []string{"pkg/pkg.go"})
+	want := []string{"./app", "./pkg"}
+	if mode != "some" || !reflect.DeepEqual(pkgs, want) {
+		t.Fatalf("build-constraint edit selectAffected = (%q, %v), want (some, %v)", mode, pkgs, want)
 	}
 }
 

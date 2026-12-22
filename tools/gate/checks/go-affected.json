@@ -5,6 +5,7 @@
   "scope": "change",
   "tier": "fast",
   "budget_ms": 600000,
+  "timeout_ms": 1200000,
   "reads": [
     "cmd/",
     "internal/",

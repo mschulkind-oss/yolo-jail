@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"go/parser"
+	"go/printer"
+	"go/token"
 	"io"
 	"os"
 	"os/exec"
@@ -13,6 +16,9 @@ import (
 
 const affectedBatchSize = 40
 const affectedMaxPackages = 25
+
+// affectedTestTimeout bounds one go-affected batch; the full-suite shortTestTimeout stays in packages.go.
+const affectedTestTimeout = "20m"
 
 var affectedGlobalFiles = map[string]bool{
 	"go.mod": true,
@@ -44,6 +50,57 @@ func defaultAffectedBase(root, head string) string {
 	return head + "~1"
 }
 
+// commentOnlyGoEdit reports whether a Go file changed between base and head only in comments.
+// A file that is added or deleted (no blob on one side) is never comment-only.
+func commentOnlyGoEdit(root, base, head, path string) bool {
+	oldSrc, err := gitShowBlob(root, base, path)
+	if err != nil {
+		return false
+	}
+	newSrc, err := gitShowBlob(root, head, path)
+	if err != nil {
+		return false
+	}
+	oldCanon, ok := commentFreeGo(path, oldSrc)
+	if !ok {
+		return false
+	}
+	newCanon, ok := commentFreeGo(path, newSrc)
+	return ok && bytes.Equal(oldCanon, newCanon)
+}
+
+func gitShowBlob(root, rev, path string) ([]byte, error) {
+	return exec.Command("git", "--no-optional-locks", "-C", root, "show", rev+":"+path).Output()
+}
+
+// commentFreeGo prints the AST of src with comments dropped. It reports false when src does not
+// parse, imports "C" (the preamble is code), or has a directive comment (//go:, // +build), because
+// directives change compilation even though the Go parser treats them as comments.
+func commentFreeGo(path string, src []byte) ([]byte, bool) {
+	for _, line := range strings.Split(string(src), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "//go:") || strings.HasPrefix(trimmed, "// +build") {
+			return nil, false
+		}
+	}
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, path, src, 0)
+	if err != nil {
+		return nil, false
+	}
+	for _, imp := range f.Imports {
+		if imp.Path.Value == `"C"` {
+			return nil, false
+		}
+	}
+	var buf bytes.Buffer
+	cfg := printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}
+	if err := cfg.Fprint(&buf, fset, f); err != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
+
 func changedPathNames(root, base, head string) ([]string, error) {
 	out, err := exec.Command("git", "-C", root, "diff", "--name-only", "--no-renames", "-z", base, head).Output()
 	if err != nil {
@@ -58,7 +115,7 @@ func changedPathNames(root, base, head string) ([]string, error) {
 	return paths, nil
 }
 
-func selectAffected(root string, paths []string) (string, []string, string) {
+func selectAffected(root, base, head string, paths []string) (string, []string, string) {
 	for _, p := range paths {
 		if isAffectedGlobal(p) {
 			return "all", nil, ""
@@ -66,7 +123,11 @@ func selectAffected(root string, paths []string) (string, []string, string) {
 	}
 	var relevant []string
 	for _, p := range paths {
-		if strings.HasSuffix(p, ".go") || underGoDir(root, p) {
+		if strings.HasSuffix(p, ".go") {
+			if !commentOnlyGoEdit(root, base, head, p) {
+				relevant = append(relevant, p)
+			}
+		} else if underGoDir(root, p) {
 			relevant = append(relevant, p)
 		}
 	}
@@ -186,7 +247,7 @@ func runAffectedCmd(args []string, outw, errw io.Writer) int {
 		fmt.Fprintf(errw, "go-affected: %v\n", err)
 		return 1
 	}
-	mode, pkgs, note := selectAffected(root, paths)
+	mode, pkgs, note := selectAffected(root, base, head, paths)
 	if note != "" {
 		fmt.Fprintln(outw, note)
 	}
@@ -212,7 +273,7 @@ func runAffectedCmd(args []string, outw, errw io.Writer) int {
 		if end > len(pkgs) {
 			end = len(pkgs)
 		}
-		argv := append([]string{"go", "test", "-mod=vendor", "-short", "-trimpath", "-timeout=" + shortTestTimeout}, pkgs[i:end]...)
+		argv := append([]string{"go", "test", "-mod=vendor", "-short", "-trimpath", "-timeout=" + affectedTestTimeout}, pkgs[i:end]...)
 		if code := runLeakGateCmd(argv, outw, errw); code != 0 && rc == 0 {
 			rc = code
 		}

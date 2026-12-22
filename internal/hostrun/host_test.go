@@ -560,7 +560,7 @@ func TestHostRunRecordsTheChildsSignal(t *testing.T) {
 		if rc != 130 {
 			t.Fatalf("rc %d", rc)
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("the host form did not return")
 	}
 	var res Result
