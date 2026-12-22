@@ -212,8 +212,8 @@ macOS claims have not been observed on a Mac and wait on the owner's Mac:
 - **Apple Container shared host directories:** the `O_EXCL` install-prefix lock holds across shared
   host directories under Apple Container.
 
-The Mac-waiting group of
-[the roadmap](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account) tracks
+The external-witnesses section of
+[the roadmap](../plans/roadmap.md#additional-source-packets-and-external-witnesses) tracks
 these witnesses.
 
 ## Current values

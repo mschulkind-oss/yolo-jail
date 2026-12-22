@@ -239,7 +239,7 @@ it as a fetch failure.
 ### Delivery per backend
 
 The jail reaches a tap program by its bare name. The agent's PATH is unchanged
-([`AGENTS.md`](../../AGENTS.md#invariants--gotchas)): `~/.yolo/bin/launch/<bin>` is a generated
+([`AGENTS.md`](../../AGENTS.md#architecture--silent-failure-traps)): `~/.yolo/bin/launch/<bin>` is a generated
 launcher ([`brewlauncher.go`](../../internal/entrypoint/brewlauncher.go)) that checks and execs
 `${YOLO_TAP_PROGRAMS_DIR:-/run/yolo/tap-programs}/<bin>` and installs nothing. In install-only mode
 (`YOLO_INSTALL_ONLY=1`, the bootstrap readiness check), it verifies the delivered binary exists and
@@ -293,7 +293,7 @@ At `yolo host`, a tap program runs **Homebrew's own copy** ([PT-D14](#PT-D14)):
 - **Retention ([PT-D6](#PT-D6)).** The tap store retains the current and previous build for each
   `(formula, platform)` plus every digest recorded in `tap-programs.live` beside a pack tree's
   `.live` marker (or a `macos-user` session record) for any jail not known gone. Reaping obeys the
-  tri-state liveness rule ([`AGENTS.md`](../../AGENTS.md#architecture)): a reaper that cannot ask
+  tri-state liveness rule ([`AGENTS.md`](../../AGENTS.md#architecture--silent-failure-traps)): a reaper that cannot ask
   the runtime declines rather than sweeping. `yolo stores` lists `~/.local/share/yolo-jail/tap-programs`
   as yolo's.
 
@@ -353,7 +353,7 @@ container bind assembly, `macos-user` run-plan staging and static deny emission,
 launchers, and host-notch `brew install` readiness (`d6e0b8df6`).
 
 The following have **not** been measured on a real Mac or against a real private tap, and are
-tracked in [the roadmap's Mac group](../plans/roadmap.md#waiting-on-a-mac-ci-a-rootless-host-or-an-outside-account):
+tracked in [the roadmap's external-witnesses section](../plans/roadmap.md#additional-source-packets-and-external-witnesses):
 
 - **Native Mac `brew fetch --os/--arch` vocabulary and cache behavior** against public
   `mschulkind-oss/homebrew-tap` (`swarf` for cross-OS/arch fetch, `polyclav` for missing-pair

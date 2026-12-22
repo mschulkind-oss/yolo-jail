@@ -1198,7 +1198,7 @@ Assignment: **Later** · proposed rank `r-10210` · census ordinal 64.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/copier-cache-and-housekeeping-handoff.md#add-flake-hashed-store-path-cache-for-the-image-copier).
+[Owning source](../design/copier-cache-and-housekeeping-handoff.md#5-queue-hand-off).
 
 ### item-build-housekeeping-post-ready-handoff
 
@@ -1208,7 +1208,7 @@ Assignment: **Later** · proposed rank `r-10220` · census ordinal 65.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/copier-cache-and-housekeeping-handoff.md#move-container-housekeeping-slot-after-jail-readiness).
+[Owning source](../design/copier-cache-and-housekeeping-handoff.md#5-queue-hand-off).
 
 ### item-design-design-concurrent-startup-dag
 
@@ -2238,7 +2238,7 @@ Assignment: **Later** · proposed rank `r-11030` · census ordinal 226.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/claude-login-without-interception-plan.md#task-t1-make-the-credential-view-unconditional-and-remove-the-switch-and-jail-bridge-cl-d2-cl-d10-cl-d22).
+[Owning source](../design/claude-login-without-interception-plan.md#task-t1-remove-the-temporary-switch-and-jail-bridge-make-jail-credential-views-unconditional-and-default-yolo-host----claude-to-the-managed-view-interception-removal-is-explicitly-deferred-to-tasks-t2-and-t3-cl-d2-cl-d10-cl-d22-oq-ci1).
 
 ### item-claude-login-without-interception-t2
 
