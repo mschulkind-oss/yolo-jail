@@ -103,7 +103,21 @@ jobs:
           # Question 6: the same wl.sh, with the virtualenv and the Postgres data directory movable.
           sed -e 's#\$W/venv#${VENV_ROOT:-$W}/venv#g' -e 's#\$W/pg#${PG_ROOT:-$W}/pg#g' "$B/wl.sh" > "$B/wl-mixed.sh"
           chmod +x "$B/wl.sh" "$B/wl-mixed.sh"
-          container build -t "$IMG" -f "$B/Containerfile" "$B"
+          # Apple Container's build VM has no outbound TCP on a Mac with net.inet.ip.forwarding=0, so
+          # its apt-get fails there. Podman's user-space network does reach out, so the same Containerfile
+          # is built by Podman and its OCI archive is loaded into Apple Container's store.
+          if ! container build -t "$IMG" -f "$B/Containerfile" "$B"; then
+            if ! podman info >/dev/null 2>&1; then
+              echo "::error::container build failed and podman is not available to fall back to; check the build VM's egress (net.inet.ip.forwarding)"
+              exit 1
+            fi
+            echo "container build failed (likely no Apple Container VM egress with net.inet.ip.forwarding=0); building the same Containerfile with podman and loading it into Apple Container"
+            podman build --platform linux/arm64 -t "$IMG" -f "$B/Containerfile" "$B"
+            podman save --format oci-archive -o "$B/probe.tar" "$IMG"
+            container image load -i "$B/probe.tar"
+            rm -f "$B/probe.tar"
+            container image inspect "$IMG" >/dev/null || { echo "::error::$IMG is not in Apple Container's store after container image load"; container image ls; exit 1; }
+          fi
 
       - name: "1. A volume nested under a shared folder"
         run: |
@@ -257,6 +271,7 @@ jobs:
             for c in $(container ls --all --quiet 2>/dev/null | grep "^$P-" || true); do container rm -f "$c" || true; done
             for v in $(container volume ls --quiet 2>/dev/null | grep "^$P-" || true); do container volume rm "$v" || true; done
             container image rm "$IMG" 2>/dev/null || true
+            podman rmi -f "$IMG" 2>/dev/null || true
             rm -rf "$B"
             echo "left over (should be empty):"
             container ls --all --quiet 2>/dev/null | grep "^$P-" || true
