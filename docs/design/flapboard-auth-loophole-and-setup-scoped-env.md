@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Build paired <project>:<role> valued-grant validation (flapboard-transparent-proxy-handoff-plan.md), run fetched-pack acceptance (BACKLOG.md#fetched-pack-acceptance), and capture real rootless Linux and macOS witnesses"
 tags: [design, loopholes, http-proxy, env, setups, config]
-summary: "Record why core's shipped declarative [http_proxy] loophole and pack-free [http_proxy] design already cover Flapboard bearer-token injection without a core Flapboard pack, and design setup-scoped [env] blocks so container-only transport variables never leak into host-self."
+summary: "Record the settled service-agnostic HTTP-proxy boundary for Flapboard and the landed setup-scoped [env] contract that keeps container-only transport variables out of host-self."
 vantage:
   status-chip: true
 
@@ -23,7 +23,7 @@ vantage:
 
 **The shape.** Part 1 stays deliberately outside yolo-jail core by reusing declarative `[http_proxy]` ([`SSE-D1`](#SSE-D1)); setup-aware `[env]` hydration is backed by `internal/setup` ([`SSE-D2`](#SSE-D2), [`SSE-D3`](#SSE-D3)), preserves [`SE-D16`](../reference/providers.md#SE-D16) nested-jail secret isolation ([`SSE-D4`](#SSE-D4)), and uses the settled scoped tables ([`OQ-SSE1`](#OQ-SSE1)) with the unchanged pack gate ([`OQ-SSE2`](#OQ-SSE2)).
 
-**Cost.** Adds setup-scoped tables to `[env]` schema validation, hydration, nested-config projection, private-env redaction, and `yolo config why` / `yolo check` diagnostics.
+**Cost.** The shipped implementation extends `[env]` schema validation, hydration, nested-config projection, private-env redaction, and `yolo config why` / `yolo check` diagnostics with setup-scoped tables.
 
 **Start at [§3](#3-settled-contract-for-setup-scoped-env)** for the resolution rules and TOML shape. Delegated implementation choices and designer decisions are recorded in the [Decision Ledger](#5-decision-ledger).
 
