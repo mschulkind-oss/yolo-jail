@@ -154,6 +154,7 @@ func TestYoloGoldfishLevel2Conformance(t *testing.T) {
 			{"docs", "--reference"},
 			{"__schema"},
 			{"config", "check"},
+			{"host-run", "check", "--json", "--", "echo", "hi"},
 		},
 	}
 	cliconform.Check(t, spec)

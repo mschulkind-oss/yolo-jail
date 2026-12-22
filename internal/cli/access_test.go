@@ -746,3 +746,26 @@ func TestAccessHelpStatesTheDiagnosticPath(t *testing.T) {
 		}
 	}
 }
+
+// A command no selected broker handles names the catalog's matching loopholes read-only, points
+// at `yolo host-run check`, and exits 69 without forwarding anything.
+func TestAccessNoSelectedBrokerPointsAtHostRunCheck(t *testing.T) {
+	out, errOut := accessFiles(t)
+	called := false
+	code := runAccessWith([]string{"--", "gh", "pr", "merge", "40"}, func(string, []string, io.Reader) ([]byte, int) { called = true; return nil, 0 }, func(key string) string {
+		if key == "YOLO_HOST_DIR" {
+			return "/synthetic-workspace"
+		}
+		return ""
+	}, strings.NewReader(""), out, errOut)
+	if code != ghbroker.ExitUnavailable || called {
+		t.Fatalf("exit=%d called=%v", code, called)
+	}
+	if _, err := errOut.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(errOut)
+	if !strings.Contains(string(body), "yolo host-run check -- gh pr merge 40") {
+		t.Fatalf("missing host-run check pointer: %q", body)
+	}
+}

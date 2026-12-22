@@ -117,7 +117,7 @@ var subcommandUsage = map[string]subUsage{
 	"access":      {text: accessUsage},
 	"gh":          {text: ghUsage},
 	"git-remote":  {text: gitRemoteUsage},
-	"host-run":    {text: hostRunUsage, valueFlags: []string{"-C", "--name", "--timeout"}},
+	"host-run":    {text: hostRunUsage, valueFlags: []string{"-C", "--name", "--timeout", "--format"}},
 	"wait":        {text: waitUsage, valueFlags: []string{"-C", "--timeout"}},
 	"paste":       {text: pasteUsage, valueFlags: []string{"--setup"}},
 	"history":     {text: historyUsage, valueFlags: []string{"-C", "--since"}},

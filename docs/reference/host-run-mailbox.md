@@ -22,6 +22,12 @@ the result. UNMEASURED: the jail reading host-written files on Apple Container a
 an agent waking from `wait` run as a background task, the quoting analysis in fish and zsh, and
 whether a long line copied out of an agent's terminal UI arrives as one line.
 
+`yolo host-run check [--json|--format json] -- COMMAND` says, before anyone runs the line, whether
+the command is answered by an in-jail tool (allow), needs a human to run the line on the host or
+enable a tool (ask), or is refused (deny). It runs nothing and writes nothing: exit 0 allow, 4
+ask or deny, 2 usage. The bare form refuses `--json` and `--format` with exit 64; only `check`
+takes them.
+
 `yolo host-run` removes the copy-back from "the agent needs something only the host can do".
 The agent, or the human, writes one ordinary shell line. The human runs it in a host terminal,
 and running it is the whole approval: there is no prompt, no token and no grant. The host works

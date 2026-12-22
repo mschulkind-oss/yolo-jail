@@ -20,6 +20,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/ghbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/gitremote"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostcmdcheck"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -389,7 +390,8 @@ func runAccessCommand(sources []accessSource, source string, ask, jsonMode bool,
 		} else if source != "" {
 			fmt.Fprintf(stderr, "yolo access: %s is not a selected broker in this jail; use `yolo check` on the host to inspect selected broker packs\n", termsafe.Visible(source))
 		} else {
-			fmt.Fprintf(stderr, "yolo access: no selected broker handles %q; use `yolo check` on the host to inspect selected broker packs\n", termsafe.Visible(command[0]))
+			fmt.Fprintf(stderr, "yolo access: no selected broker handles %q; %s; run `yolo host-run check -- %s` to see how it is routed\n",
+				termsafe.Visible(command[0]), accessCatalogNote(command, getenv), shquote.Join(command))
 		}
 		return ghbroker.ExitUnavailable
 	}
@@ -959,4 +961,21 @@ func renderLoopholeSnapshotSection(out *os.File, section accessLoopholeSection) 
 			fmt.Fprintln(out, line)
 		}
 	}
+}
+
+// accessCatalogNote names the loopholes the shipped and selected catalog matches for command,
+// read-only: no broker is contacted and no pack is staged. A catalog miss says so.
+func accessCatalogNote(command []string, getenv func(string) string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), hostRunCheckTimeout)
+	defer cancel()
+	snap, _ := hostcmdcheck.CollectSnapshot(ctx, hostcmdcheck.CollectInput{Argv: command, Getenv: getenv})
+	hits := hostcmdcheck.MatchCatalog(snap.Catalog, snap.HostOS, command)
+	if len(hits) == 0 {
+		return "no catalog loophole matches it either"
+	}
+	names := make([]string, 0, len(hits))
+	for _, h := range hits {
+		names = append(names, termsafe.Visible(h.Loophole))
+	}
+	return "the catalog loophole(s) that match it are " + strings.Join(names, ", ") + ", which this jail does not select"
 }

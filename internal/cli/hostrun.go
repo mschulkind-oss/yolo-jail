@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostcmdcheck"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostrun"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
@@ -29,6 +30,7 @@ import (
 // flags would each put yolo's words into it or take one of its flags.
 
 const hostRunUsage = `Usage: yolo host-run [-C DIR] [--name LABEL] -- COMMAND [ARG...]
+       yolo host-run check [--json|--format json] [-C DIR] [--name LABEL] -- COMMAND [ARG...]
        yolo host-run wait [-C DIR] [--name LABEL] [--timeout DURATION]
        yolo host-run show [-C DIR] [RUN-ID | --name LABEL]
 
@@ -53,17 +55,25 @@ the command's own exit; 69 means the host refused or stopped, 75 that nothing
 arrived within --timeout (default 100m): run it again. ` + "`show`" + ` prints the newest
 run, RUN-ID, or the newest carrying --name, without waiting.
 
+` + "`check`" + ` says what COMMAND would do before anyone runs it: allow (in-jail tool ready),
+ask (a human runs the line on the host, or enables a tool), or deny. It runs
+nothing and writes nothing; exit 0 allow, 4 ask or deny, 2 usage. ` + "`--json`" + ` (or
+` + "`--format json`" + `) prints the decision envelope; only ` + "`check`" + ` takes it, so the bare
+form refuses those flags with exit 64.
+
 Flags:
   -C DIR              The command's directory; the workspace is found from it.
   --name LABEL        A label for the run (a-z, 0-9, '.', '_', '-'), so a
                       wait can pick out its own: use a fresh one each time.
   --timeout DURATION  wait only: how long to wait (default 100m).
+  --json, --format json  check only: print the decision envelope as JSON.
   --help, -h          Show this help (before any ` + "`--`" + `).
 
 Examples:
   yolo host-run -- brew upgrade                        # from a terminal inside the workspace
   yolo host-run -C /home/you/code/widgets --name merge-42 -- gh pr merge 42
   yolo host-run wait --name merge-42                   # in the jail, as a background task
+  yolo host-run check -- gh pr merge 42                # before you ask: what would happen
   yolo host-run show                                   # in the jail: the newest result`
 
 // runHostRunVerb is the registry handler, which receives the verb itself first. Main calls
@@ -81,6 +91,8 @@ func hostRunMain(args []string) int {
 			return hostRunWait(args[1:])
 		case "show":
 			return hostRunShow(args[1:])
+		case "check":
+			return hostRunCheck(args[1:])
 		}
 	}
 	return hostRunHost(args)
@@ -92,6 +104,9 @@ func hostRunSay(format string, a ...any) {
 
 // hostRunHost is the host form's steps 1 to 6, then hostrun.RunHost.
 func hostRunHost(args []string) int {
+	if hostRunRefuseJSONFlags(args) {
+		return hostrun.ExitRefused
+	}
 	if config.InJail() {
 		return hostRunReadyLine(args)
 	}
@@ -162,6 +177,8 @@ func hostRunReadyLine(args []string) int {
 		hostRunSay("%v", err)
 		return hostrun.ExitRefused
 	}
+	// The same engine as `yolo host-run check`: its verdict leads the legacy framing below.
+	fmt.Fprint(os.Stderr, hostcmdcheck.RenderHuman(hostRunVerdict(l), hostcmdcheck.StyleHostRunRefusal))
 	wait := "yolo host-run wait"
 	if l.Label != "" {
 		wait = "yolo wait " + l.Label

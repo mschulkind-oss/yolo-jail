@@ -149,3 +149,56 @@ func TestResolveWorkspaceRootFrom(t *testing.T) {
 		t.Fatalf("the walk passed the home: %q", got)
 	}
 }
+
+// `yolo host-run check` answers allow on a host terminal with exit 0 and the JSON envelope on
+// stdout, and nothing is created in the start directory (zero side effects).
+func TestHostRunCheckHostAllowsWithJSON(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("YOLO_HOST_DIR", "")
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	rc, out, errOut := runMainCaptured(t, "host-run", "check", "--format", "json", "--", "echo", "hi")
+	if rc != 0 || errOut != "" || !strings.Contains(out, `"decision": "allow"`) {
+		t.Fatalf("rc %d out %q err %q", rc, out, errOut)
+	}
+	if ents, _ := os.ReadDir(cwd); len(ents) != 0 {
+		t.Fatalf("check created %v", ents)
+	}
+}
+
+// A check needs the `--` before its command; without it, and for a flag it does not take, the
+// verdict is a usage error with exit 2 and nothing on stdout.
+func TestHostRunCheckUsageExitsTwo(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	for _, args := range [][]string{{"check", "echo", "hi"}, {"check", "--format", "yaml", "--", "echo"}, {"check", "--", "echo", "--json"}} {
+		rc, out, errOut := runMainCaptured(t, append([]string{"host-run"}, args...)...)
+		if args[len(args)-1] == "--json" {
+			if rc != 0 || out == "" {
+				t.Fatalf("%v: argv after -- is not a flag: rc %d out %q err %q", args, rc, out, errOut)
+			}
+			continue
+		}
+		if rc != 2 || out != "" || errOut == "" {
+			t.Fatalf("%v: rc %d out %q err %q", args, rc, out, errOut)
+		}
+	}
+}
+
+// The bare host form refuses --json and --format before the TTY check, and only check takes them.
+func TestHostRunBareFormRefusesJSONFlags(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	rc, out, errOut := runMainCaptured(t, "host-run", "--json", "--", "echo", "hi")
+	if rc != 64 || out != "" || !strings.Contains(errOut, "host-run check") {
+		t.Fatalf("rc %d out %q err %q", rc, out, errOut)
+	}
+}
+
+// In the jail the bare form still exits 64 with the ready line, and its verdict leads the framing.
+func TestHostRunInJailBareLeadsWithVerdict(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "test")
+	t.Setenv("YOLO_HOST_DIR", "/home/you/code/widgets")
+	rc, _, errOut := runMainCaptured(t, "host-run", "--", "brew", "upgrade")
+	if rc != 64 || !strings.HasPrefix(errOut, "yolo host-run:") || !strings.Contains(errOut, "nothing ran here") {
+		t.Fatalf("rc %d err %q", rc, errOut)
+	}
+}
