@@ -169,6 +169,10 @@ type Options struct {
 	// consumer references (such as lazy handed fork keys), checked under the retirement
 	// fence. nil => no extra external keys.
 	ProtectedCaptureKeys func() (map[string]bool, error)
+	// CaptureFreeSpace observes the filesystem under the capture store for the GC-D3 pass's
+	// free-space pressure. nil => capturegc.ObservedFreeSpace (the host's real Statfs). Injected
+	// so a test pins the pass's answer rather than inheriting whatever the host's disk holds.
+	CaptureFreeSpace func(dir string) storegc.FreeSpace
 	// CaptureHostSessionHome runs the CLI's ordinary owned-host capture for an ended session home
 	// before removal. nil leaves that section unable to capture, so an applying sweep retains the
 	// source and reports the per-entry error rather than silently losing user edits. A non-empty
@@ -1137,10 +1141,14 @@ func Run(opts Options) int {
 				store := &capture.Store{Dir: joinPath(gs, capturesLeaf)}
 				var gcRep capturegc.Report
 				var gcErr error
+				freeSpace := opts.CaptureFreeSpace
+				if freeSpace == nil {
+					freeSpace = capturegc.ObservedFreeSpace
+				}
 				if apply {
-					gcRep, gcErr = capturegc.Execute(store, storegc.DefaultPolicy(), opts.Now(), opts.ProtectedCaptureKeys)
+					gcRep, gcErr = capturegc.ExecuteWithFree(store, storegc.DefaultPolicy(), opts.Now(), opts.ProtectedCaptureKeys, freeSpace)
 				} else {
-					gcRep, gcErr = capturegc.Plan(store, storegc.DefaultPolicy(), opts.Now(), opts.ProtectedCaptureKeys)
+					gcRep, gcErr = capturegc.PlanWithFree(store, storegc.DefaultPolicy(), opts.Now(), opts.ProtectedCaptureKeys, freeSpace)
 				}
 				if gcErr != nil {
 					p.line(fmt.Sprintf("  [dim]GC-D3 pass skipped — %v[/dim]", gcErr))

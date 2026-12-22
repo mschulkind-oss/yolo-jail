@@ -22,7 +22,15 @@ type Report struct {
 // Plan is the read-only half of Execute: the GC-D3 plan plus the keys it would skip because
 // they are protected. Nothing is removed.
 func Plan(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error)) (Report, error) {
-	rep, prot, err := plan(store, pol, now, protected, ObservedFreeSpace)
+	return PlanWithFree(store, pol, now, protected, ObservedFreeSpace)
+}
+
+// PlanWithFree is Plan with the free-space observation injected (see ExecuteWithFree).
+func PlanWithFree(store *capture.Store, pol storegc.Policy, now time.Time, protected func() (map[string]bool, error), free func(string) storegc.FreeSpace) (Report, error) {
+	if free == nil {
+		free = ObservedFreeSpace
+	}
+	rep, prot, err := plan(store, pol, now, protected, free)
 	for _, a := range rep.Plan.Actions {
 		if retirable(a) && prot[a.Key] {
 			rep.Skipped++

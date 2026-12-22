@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
+	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 )
 
 // prunecaptures_test.go joins the three halves of the superseded-capture sweep that each own
@@ -305,6 +306,12 @@ func pruneRunOnTemp(t *testing.T, opts prune.Options, gs string, out *bytes.Buff
 		return prune.ProbeResult{Ran: true}
 	}
 	opts.Now = func() time.Time { return time.Date(2026, 9, 4, 12, 0, 0, 0, time.UTC) }
+	// The GC-D3 pass judges free-space pressure on the store's filesystem. Left to the host's
+	// Statfs, a host with little free space retires the newest entry here and the test fails
+	// on the machine, not on the code; pin a roomy filesystem so only the sweep decides.
+	opts.CaptureFreeSpace = func(string) storegc.FreeSpace {
+		return storegc.FreeSpace{Known: true, Available: 100 << 30, Capacity: 200 << 30}
+	}
 	opts.GlobalStorage = func() string { return gs }
 	opts.GlobalHome = func() string { return filepath.Join(gs, "home") }
 	opts.GlobalCache = func() string { return filepath.Join(gs, "cache") }
