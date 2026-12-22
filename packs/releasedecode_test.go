@@ -60,6 +60,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport/releasebaseline"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
@@ -71,6 +72,10 @@ var releaseReaderProbes = struct {
 }{binaries: make(map[string]string)}
 
 func TestMain(m *testing.M) {
+	// The probe directories are made under TMPDIR, so a helper child of this binary that
+	// leaves one behind would leak into the machine's /tmp. Isolate gives the binary a private
+	// TMPDIR that its children inherit and that is removed on exit.
+	releaseTmp := testtmp.Isolate()
 	code := func() (code int) {
 		// A per-test cleanup would remove a probe before later tests can reuse it.
 		// Remove every process-wide directory before os.Exit, including failed builds.
@@ -84,8 +89,12 @@ func TestMain(m *testing.M) {
 		}()
 		return m.Run()
 	}()
-	os.Exit(code)
+	os.Exit(releaseTmp(code))
 }
+
+// TestThisPackageIsolatesTMPDIR fails if TestMain stops calling testtmp.Isolate, which would
+// put the release reader probes of a helper child back in the machine's TMPDIR.
+func TestThisPackageIsolatesTMPDIR(t *testing.T) { testtmp.RequireIsolated(t) }
 
 // knownReleaseBreak is one problem the last release's reader reports for a pack this tree
 // ships, and why shipping it is safe anyway.
