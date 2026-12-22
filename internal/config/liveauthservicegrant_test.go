@@ -110,3 +110,56 @@ func TestLiveAuthServiceGrantFailsClosed(t *testing.T) {
 		t.Fatal("unreadable user config granted")
 	}
 }
+
+// TestAuthServiceApprovalRecordVersionFailsClosed pins c5-c7: an approval record with a missing,
+// zero, negative, or unsupported version is refused by ReadApprovedAuthServices, LiveAuthServiceGrant,
+// and CheckAuthServiceGrant, so an on_request service the record lists is never granted from it.
+// A valid version 1 record still grants, and a missing file stays default-off.
+func TestAuthServiceApprovalRecordVersionFailsClosed(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	ws := filepath.Join(home, "ws")
+	writeLiveUserConfig(t, `{"allow":{"auth_services":{"on_request":["svc-a"]}}}`)
+	writeLiveWorkspaceConfig(t, ws, "svc-a")
+	userCfg := decode(t, `{"allow":{"auth_services":{"on_request":["svc-a"]}}}`)
+	wsCfg := decode(t, `{"requests":{"auth_services":["svc-a"]}}`)
+
+	// A missing file is default-off, not an error.
+	if approved, err := ReadApprovedAuthServices(ws); err != nil || approved != nil {
+		t.Fatalf("missing record: approved=%v err=%v, want nil, nil", approved, err)
+	}
+
+	for name, body := range map[string]string{
+		"omitted version": `{"approved":["svc-a"]}`,
+		"version 0":       `{"version":0,"approved":["svc-a"]}`,
+		"version -1":      `{"version":-1,"approved":["svc-a"]}`,
+		"version 2":       `{"version":2,"approved":["svc-a"]}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(ApprovalAuthServicesPath(ws)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ApprovalAuthServicesPath(ws), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if approved, err := ReadApprovedAuthServices(ws); err == nil {
+			t.Fatalf("%s: ReadApprovedAuthServices accepted record, approved=%v", name, approved)
+		}
+		if err := LiveAuthServiceGrant(ws, "svc-a"); err == nil {
+			t.Fatalf("%s: LiveAuthServiceGrant granted on_request svc-a from unsupported record", name)
+		}
+		if err := CheckAuthServiceGrant(ws, userCfg, wsCfg, "svc-a"); err == nil {
+			t.Fatalf("%s: CheckAuthServiceGrant granted on_request svc-a from unsupported record", name)
+		}
+	}
+
+	// A valid version 1 record still grants.
+	if err := WriteApprovedAuthServices(ws, []string{"svc-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := LiveAuthServiceGrant(ws, "svc-a"); err != nil {
+		t.Fatalf("valid version 1 record refused live: %v", err)
+	}
+	if err := CheckAuthServiceGrant(ws, userCfg, wsCfg, "svc-a"); err != nil {
+		t.Fatalf("valid version 1 record refused by CheckAuthServiceGrant: %v", err)
+	}
+}

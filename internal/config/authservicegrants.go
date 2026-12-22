@@ -213,13 +213,18 @@ func toStringSet(items []string) map[string]bool {
 	return out
 }
 
+// authServiceApprovalSchemaVersion is the only approval record schema this reader accepts. A
+// missing, zero, negative, or other version fails closed rather than granting from an unknown layout.
+const authServiceApprovalSchemaVersion = 1
+
 type authServiceApprovalRecord struct {
 	Version  int      `json:"version"`
 	Approved []string `json:"approved"`
 }
 
 // ReadApprovedAuthServices reads the host-only per-workspace approval record for
-// auth_services. Missing file returns nil, nil (default-off).
+// auth_services. Missing file returns nil, nil (default-off). A record whose version is missing
+// or not authServiceApprovalSchemaVersion is an error, so nothing is granted from it.
 func ReadApprovedAuthServices(workspace string) ([]string, error) {
 	path := ApprovalAuthServicesPath(workspace)
 	data, err := os.ReadFile(path)
@@ -232,6 +237,9 @@ func ReadApprovedAuthServices(workspace string) ([]string, error) {
 	var rec authServiceApprovalRecord
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return nil, fmt.Errorf("parse auth_services approval record: %w", err)
+	}
+	if rec.Version != authServiceApprovalSchemaVersion {
+		return nil, fmt.Errorf("auth_services approval record %s has missing or unsupported version %d (supported: %d); refusing to grant from it, so re-approve the services with `yolo request auth_services` and `yolo config apply`", path, rec.Version, authServiceApprovalSchemaVersion)
 	}
 	out := make([]string, 0, len(rec.Approved))
 	for _, svc := range rec.Approved {
