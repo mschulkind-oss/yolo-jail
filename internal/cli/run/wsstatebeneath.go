@@ -232,10 +232,52 @@ func copyFileBeneath(src, root, rel string) error {
 		return err
 	}
 	defer r.Close()
+	if sameInodeBeneath(r, rel, info) {
+		// rel is a hard link to src: rewriting it would truncate the source too, and its
+		// bytes are already the ones to copy.
+		return nil
+	}
 	return writeBeneath(r, rel, info.Mode().Perm(), 0, func(w io.Writer) error {
-		_, err := io.Copy(w, in)
-		return err
+		return cloneOrCopyInto(in, w)
 	})
+}
+
+// sameInodeBeneath reports whether rel below r is a regular file that is the same inode as fi.
+// writeBeneath truncates before it writes, so a copy onto a hard link of its own source would
+// erase the source first; callers check this before writing.
+func sameInodeBeneath(r *os.Root, rel string, fi os.FileInfo) bool {
+	dst, err := r.Lstat(rel)
+	return err == nil && dst.Mode().IsRegular() && os.SameFile(fi, dst)
+}
+
+// chmodBeneathInPlace sets mode (when not zero) on the regular file at rel below r without
+// truncating or rewriting it.
+func chmodBeneathInPlace(r *os.Root, rel string, mode os.FileMode) error {
+	if mode == 0 {
+		return nil
+	}
+	f, err := r.OpenFile(rel, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Chmod(mode)
+}
+
+// cloneOrCopy is the file-to-file copy the state and pack-tree staging helpers make: Linux
+// FICLONE with a transparent regular-copy fallback (internal/reflink). It is a package variable
+// so a test can pin that each helper reaches it, on a filesystem that cannot clone too.
+var cloneOrCopy = reflink.CloneOrCopyFile
+
+// cloneOrCopyInto fills w from in through cloneOrCopy. w is the *os.File writeBeneath opened, so
+// a clone replaces its contents in place, keeping its inode; any other writer is copied.
+func cloneOrCopyInto(in *os.File, w io.Writer) error {
+	if out, ok := w.(*os.File); ok {
+		_, err := cloneOrCopy(in, out, nil)
+		return err
+	}
+	_, err := io.Copy(w, in)
+	return err
 }
 
 // writeFileBeneath is os.WriteFile below root, on copyFileBeneath's terms: perm applies to a
@@ -558,7 +600,12 @@ func copyTreeBeneathExcept(src string, r *os.Root, rel, skip string) error {
 		if d.IsDir() {
 			return r.MkdirAll(target, 0o755)
 		}
-		data, err := os.ReadFile(p)
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		info, err := in.Stat()
 		if err != nil {
 			return err
 		}
@@ -566,6 +613,13 @@ func copyTreeBeneathExcept(src string, r *os.Root, rel, skip string) error {
 		if fi, statErr := d.Info(); statErr == nil && fi.Mode().Perm()&0o111 != 0 {
 			mode = 0o755
 		}
-		return writeBeneath(r, target, mode, mode, writeBytes(data))
+		if sameInodeBeneath(r, target, info) {
+			// target is a hard link to p: its bytes are already right, and truncating it would
+			// erase the source.
+			return chmodBeneathInPlace(r, target, mode)
+		}
+		return writeBeneath(r, target, mode, mode, func(w io.Writer) error {
+			return cloneOrCopyInto(in, w)
+		})
 	})
 }

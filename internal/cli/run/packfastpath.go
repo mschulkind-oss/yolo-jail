@@ -215,6 +215,10 @@ func copyRegular(from, to string) error {
 	if st.Mode().Perm()&0o111 != 0 {
 		mode = 0o755
 	}
+	if dst, err := os.Stat(to); err == nil && os.SameFile(st, dst) {
+		// to is a hard link to from: truncating it would erase the source too.
+		return os.Chmod(to, mode)
+	}
 	in, err := os.Open(from)
 	if err != nil {
 		return err
@@ -224,7 +228,7 @@ func copyRegular(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := cloneOrCopy(in, out, nil); err != nil {
 		out.Close()
 		return err
 	}
