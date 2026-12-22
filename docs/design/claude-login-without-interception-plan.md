@@ -154,7 +154,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 > [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) and
 > confirmed pass ([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger)).
 
-### Task t1: Make the credential view unconditional and remove the switch and jail bridge ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
+### Task t1: Make the credential view unconditional, remove the temporary switch and jail bridge, and make the managed host view the default ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
 
 - **After:** none
 - **Seat:** build
