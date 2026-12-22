@@ -220,7 +220,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
   - **c2:** `docs/plans/notch-convergence.md` closes [`OQ-NC2`](../plans/notch-convergence.md#7-decision-ledger) and Tier 1 item 4, pointing to the credential view.
   - **c3:** `docs/reference/claude-oauth-interposition.md`, `docs/reference/agent-credentials.md`, `packs/claude-auth/loopholes/claude-oauth-broker/README.md`, and any `userguide/` references no longer describe `platform.claude.com` TLS interception, `oauth-terminator`, or `YOLO_CLAUDE_CREDENTIAL_VIEW` as active behavior.
   - **c4:** `scripts/vantage-check.sh` passes on every modified document with zero broken links or frontmatter errors.
-  - **c5:** The design and companion plan consistently preserve the distinction between the opt-in host view built by `CL-D27` and [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger)'s pending default cutover in Step 5; neither claims the cutover shipped before `CL-D7`.
+  - **c5:** The design and companion plan consistently preserve the distinction between the opt-in host view built by `CL-D27` and [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger)'s pending default cutover in Step 5; neither claims the cutover shipped before `CL-D7`, and the ledger's `CL-D7` Built cell stays pending until the interception deletion and host cutover land atomically.
 - **Change:** Prose, status metadata, and cross-links only.
 - **Fence:** No Go or pack manifest edits; no design-ID or `docs/design/` paths in `userguide/` prose.
 - **Commit:** `docs(claude): mark interception retired and credential view shipped`
