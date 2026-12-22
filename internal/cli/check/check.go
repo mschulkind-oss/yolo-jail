@@ -472,6 +472,10 @@ func (o *Options) sectionContainerRuntime(r *reporter) string {
 			continue
 		}
 		pingRes := o.Exec(p.livenessCmd, "", nil, 10*time.Second)
+		if p.name == "container" && !(pingRes.Ran && !pingRes.Timeout && pingRes.RC == 0 && strings.Contains(strings.ToLower(pingRes.Stdout), "running")) && o.appleContainerImageLsAnswers() {
+			// Apple Container 1.8.0+ in an Aqua session: status fails while the API answers.
+			pingRes = ExecResult{Ran: true, RC: 0, Stdout: "running"}
+		}
 		if !pingRes.Ran || pingRes.Timeout {
 			r.fail(p.name+" is installed, but it did not answer a test command", p.livenessHint+"\n"+recheckLine)
 			broken = append(broken, p.name)

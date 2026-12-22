@@ -70,7 +70,7 @@ jobs:
             echo "::error::container $v is older than 1.5.0, and §5's answers are meant to hold there. Upgrade the runner's container (brew upgrade container, then container system stop and start), then dispatch again."
             exit 1
           fi
-          container system status >/dev/null || { echo "::error::container's services are not running; run container system start on the runner"; exit 1; }
+          container system status >/dev/null 2>&1 || container image ls >/dev/null 2>&1 || { echo "::error::container's services are not running; run container system start on the runner"; exit 1; }
 
       - name: Stop the nix builder VM for the probe
         run: |

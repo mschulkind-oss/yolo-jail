@@ -133,7 +133,11 @@ func requireMacArchiveDelivery(t *testing.T, only string) string {
 		why = "these are the Mac half of the delta archive and this is " + goruntime.GOOS
 	case declared == "container":
 		if out, err := exec.Command("container", "system", "status").CombinedOutput(); err != nil {
-			why = "`container system status` failed: " + err.Error() + ": " + strings.TrimSpace(string(out))
+			// Apple Container 1.8.0+ in an Aqua session: status fails while the API answers,
+			// so image ls is the second opinion.
+			if _, lsErr := exec.Command("container", "image", "ls").CombinedOutput(); lsErr != nil {
+				why = "`container system status` failed: " + err.Error() + ": " + strings.TrimSpace(string(out))
+			}
 		}
 	default:
 		if out, err := exec.Command("podman", "info").CombinedOutput(); err != nil {

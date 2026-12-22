@@ -219,7 +219,7 @@ jobs:
           sw_vers
           uname -m
           container --version || echo "container: NOT ON PATH"
-          container system status || echo "container system: NOT RUNNING"
+          container system status || (container image ls >/dev/null 2>&1 && echo "container system: running (apiserver reachable via container image ls)") || echo "container system: NOT RUNNING"
 
       # THE IMAGE. This step was the first thing to fail on the first real run, and the
       # answer was not the one the file predicted.

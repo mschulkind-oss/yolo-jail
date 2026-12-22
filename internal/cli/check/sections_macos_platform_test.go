@@ -189,3 +189,81 @@ func TestPodmanWorkloadsRowReportsConflictingMachine(t *testing.T) {
 		})
 	}
 }
+
+// TestAppleContainerStatusFailureFallsBackToImageLs pins the Apple Container 1.8.0 Aqua
+// fallback: `container system status` fails in a gui-domain session while the apiserver answers
+// `container image ls`, so the section reports the system running. Both failing is still a
+// warning, never a healthy system.
+func TestAppleContainerStatusFailureFallsBackToImageLs(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		lsRC        int
+		wantRunning bool
+	}{
+		{"image ls answers", 0, true},
+		{"image ls fails too", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			o := &Options{IsMacOS: true, Stdout: &out, IsTTYStdout: func() bool { return false }}
+			fillDefaults(o)
+			o.Machine = "arm64"
+			o.LookPath = func(name string) (string, bool) {
+				return "/usr/local/bin/" + name, name == "container"
+			}
+			o.PathExists = func(p string) bool { return p == "/nix" }
+			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+				switch strings.Join(argv, " ") {
+				case "container system status":
+					return ExecResult{Ran: true, RC: 1, Stderr: "apiserver is not running and not registered with launchd"}
+				case "container image ls":
+					return ExecResult{Ran: true, RC: tc.lsRC}
+				case "sw_vers -productVersion":
+					return ExecResult{Ran: true, RC: 0, Stdout: "26.0\n"}
+				case "mount":
+					return ExecResult{Ran: true, RC: 0, Stdout: "/dev/disk3s7 on /nix (apfs, local, journaled)\n"}
+				}
+				return ExecResult{Ran: false}
+			}
+			r := newReporter(&out, false)
+			o.sectionMacOSPlatform(r, nil)
+			got := out.String()
+			if running := strings.Contains(got, "Apple Container system: running"); running != tc.wantRunning {
+				t.Fatalf("running reported = %v, want %v:\n%s", running, tc.wantRunning, got)
+			}
+			if !tc.wantRunning && !strings.Contains(got, "[WARN] Apple Container") {
+				t.Errorf("both probes failed but the section named no Apple Container problem:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestAppleContainerConnectableFallsBackToImageLs pins the same fallback where check decides
+// whether the runtime is connectable, and that both failing is not connectable.
+func TestAppleContainerConnectableFallsBackToImageLs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lsRC int
+		want bool
+	}{
+		{"image ls answers", 0, true},
+		{"image ls fails too", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := &Options{}
+			fillDefaults(o)
+			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+				switch strings.Join(argv, " ") {
+				case "container system status":
+					return ExecResult{Ran: true, RC: 1, Stderr: "apiserver is not running and not registered with launchd"}
+				case "container image ls":
+					return ExecResult{Ran: true, RC: tc.lsRC}
+				}
+				return ExecResult{Ran: false}
+			}
+			if got := o.runtimeIsConnectable("container"); got != tc.want {
+				t.Errorf("runtimeIsConnectable(container) = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

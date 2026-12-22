@@ -142,10 +142,19 @@ func (o *Options) runtimeIsConnectable(rt string) bool {
 		return o.podmanGate().Outcome == runtime.PodmanReady
 	}
 	res := o.Exec([]string{"container", "system", "status"}, "", nil, 5*time.Second)
-	if !res.Ran || res.Timeout {
-		return false
+	if res.Ran && !res.Timeout && res.RC == 0 && strings.Contains(strings.ToLower(res.Stdout), "running") {
+		return true
 	}
-	return res.RC == 0 && strings.Contains(strings.ToLower(res.Stdout), "running")
+	return o.appleContainerImageLsAnswers()
+}
+
+// appleContainerImageLsAnswers is the fallback when `container system status` does not report
+// running. On Apple Container 1.8.0+ in an Aqua session, status looks up the apiserver in the
+// caller's gui domain while the apiserver lives in user/<uid>, so status fails while the API
+// answers; `container image ls` proves it does.
+func (o *Options) appleContainerImageLsAnswers() bool {
+	res := o.Exec([]string{"container", "image", "ls"}, "", nil, 5*time.Second)
+	return res.Ran && res.RC == 0
 }
 
 // detectRuntimeForListing returns the first SUPPORTED

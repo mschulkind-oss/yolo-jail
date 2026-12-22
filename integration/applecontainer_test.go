@@ -112,7 +112,11 @@ func requireAppleContainer(t *testing.T) {
 		if _, err := exec.LookPath("container"); err != nil {
 			why = "no `container` binary on PATH"
 		} else if out, err := exec.Command("container", "system", "status").CombinedOutput(); err != nil {
-			why = "`container system status` failed: " + err.Error() + ": " + strings.TrimSpace(string(out))
+			// Apple Container 1.8.0+ in an Aqua session: status looks up the apiserver in the
+			// gui domain and fails while the API answers, so image ls is the second opinion.
+			if _, lsErr := exec.Command("container", "image", "ls").CombinedOutput(); lsErr != nil {
+				why = "`container system status` failed: " + err.Error() + ": " + strings.TrimSpace(string(out))
+			}
 		}
 	}
 	if why == "" {

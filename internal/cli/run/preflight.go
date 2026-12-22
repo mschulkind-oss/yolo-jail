@@ -457,11 +457,21 @@ func (o *Options) runtimeIsConnectable(rt string) (ok bool, down runtimeDown) {
 
 // probeAppleContainer is Apple Container's one-shot probe: `container system status`, bounded
 // at 5 s, answering "running". Podman never comes here: waitForPodman is its probe on both
-// hosts.
+// hosts. On Apple Container 1.8.0+ in an Aqua session, `container system status` looks up the
+// apiserver in the caller's gui domain while the apiserver lives in user/<uid>, so it can fail
+// while the API answers; `container image ls` then proves the apiserver is reachable. Both
+// failing is refused.
 func (o *Options) probeAppleContainer() (bool, string) {
 	res := o.Exec([]string{"container", "system", "status"}, "", nil, 5*time.Second)
-	return res.Ran && !res.Timeout && res.RC == 0 &&
-		strings.Contains(strings.ToLower(res.Stdout), "running"), runtimeProbeFailure("container system status", res)
+	if res.Ran && !res.Timeout && res.RC == 0 &&
+		strings.Contains(strings.ToLower(res.Stdout), "running") {
+		return true, ""
+	}
+	lsRes := o.Exec([]string{"container", "image", "ls"}, "", nil, 5*time.Second)
+	if lsRes.Ran && lsRes.RC == 0 {
+		return true, ""
+	}
+	return false, runtimeProbeFailure("container system status", res)
 }
 
 func runtimeProbeFailure(command string, res ExecResult) string {

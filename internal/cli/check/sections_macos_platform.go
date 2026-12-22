@@ -43,14 +43,14 @@ func (o *Options) sectionMacOSPlatform(r *reporter, _ *jsonx.OrderedMap) {
 	_, hasContainer := o.LookPath("container")
 	if hasContainer {
 		res := o.Exec([]string{"container", "system", "status"}, "", nil, 5*time.Second)
-		if res.Ran && !res.Timeout && res.RC == 0 {
+		statusRan := res.Ran && !res.Timeout && res.RC == 0
+		if (statusRan && strings.Contains(strings.ToLower(res.Stdout), "running")) || o.appleContainerImageLsAnswers() {
 			r.ok("Apple Container CLI: available")
-			if strings.Contains(strings.ToLower(res.Stdout), "running") {
-				r.ok("Apple Container system: running")
-				o.checkAppleContainerNetwork(r)
-			} else {
-				r.warn("Apple Container system not running", "Start with: container system start")
-			}
+			r.ok("Apple Container system: running")
+			o.checkAppleContainerNetwork(r)
+		} else if statusRan {
+			r.ok("Apple Container CLI: available")
+			r.warn("Apple Container system not running", "Start with: container system start")
 		} else if !res.Ran || res.Timeout {
 			r.warn("Apple Container CLI: probe failed", probeNote("container", "system", "status"))
 		} else {
