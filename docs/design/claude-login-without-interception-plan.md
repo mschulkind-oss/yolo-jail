@@ -152,7 +152,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
 > [`claude-credential-view-measures.md`](../plans/runbooks/claude-credential-view-measures.md) and
 > confirmed pass ([`OQ-CL1`](claude-login-without-interception.md#11-decision-ledger)).
 
-### Task t1: Make the credential view unconditional and remove the switch and jail bridge ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22))
+### Task t1: Make the credential view unconditional and remove the switch and jail bridge ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D10](claude-login-without-interception.md#CL-D10), [CL-D22](claude-login-without-interception.md#CL-D22), [`OQ-CI1`](../reference/claude-oauth-interposition.md#OQ-CI1))
 
 - **After:** none
 - **Seat:** build
@@ -167,7 +167,7 @@ the first thing to be wrong. Audited against `d4170e8d1` on 2026-12-08.
   - **c4:** `hostClaudeView` (`internal/cli/hostclaudeview.go`), `prepareHostCredViews` (`internal/cli/hostcredview.go`), and `claudeCredentialViewAgent` (`internal/entrypoint/claudesecurity.go`) recognize Claude's brokered view without relying on Claude's removed `shared_credentials` hook and without hardcoding an agent name in core; `hostClaudeView` keeps `claudeview.SecureStorageEnv` and becomes the default for `yolo host -- claude` as [`OQ-CI1`](claude-login-without-interception.md#11-decision-ledger) rules. `host_shared_credentials` keeps its existing opt-in behavior for other agents; a host Claude yolo did not start remains on its own login.
   - **c5:** Upgrading workspaces that still hold a legacy `.claude/.credentials.json -> ../.claude-shared-credentials/.credentials.json` symlink have that exact symlink replaced by a regular view file at registration, while any other symlink is still refused (`ErrViewIsLink`).
   - **c6:** Targeted unit tests pin the unconditional view registration across backends, the absence of `CLAUDE_SECURESTORAGE_CONFIG_DIR` on jail launches, the default `yolo host -- claude` view cutover, the retained opt-in behavior for other host views, and Darwin `claudesecurity` adapter generation.
-- **Change:** Collapse the view switch to unconditional whenever `brokerLoopholeActive(cfg)` is true, delete the jail bridge files and `packs/claude/pack.toml`'s shared-credentials hook/state, update the three hook-dependent readers (`hostClaudeView`, `prepareHostCredViews`, `claudeCredentialViewAgent`), and remove `RetireViewRegistration` only if no non-switch caller needs it (keep it if superseding `claude-oauth-broker` retires an existing registration).
+- **Change:** Collapse the view switch to unconditional whenever `brokerLoopholeActive(cfg)` is true, delete the jail bridge files and `packs/claude/pack.toml`'s shared-credentials hook/state, update the three hook-dependent readers (`hostClaudeView`, `prepareHostCredViews`, `claudeCredentialViewAgent`), make the existing host Claude managed view the post-gate default without changing the opt-in gate for other agents, and remove `RetireViewRegistration` only if no non-switch caller needs it (keep it if superseding `claude-oauth-broker` retires an existing registration).
 - **Fence:** Do not delete `internal/oauthterminator/`, `internal/oauthbroker/cert.go`, or loophole schema keys yet (Tasks `t2` and `t3`); do not touch `shared_credentials` in `packs/pi`, `packs/muse-code`, or `packs/agy`.
 - **Commit:** `feat(claude): make credential view unconditional and remove jail bridge`
 
