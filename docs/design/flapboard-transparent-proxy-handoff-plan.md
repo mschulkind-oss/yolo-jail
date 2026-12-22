@@ -4,18 +4,18 @@ date: 2026-12-21
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build Tasks fbp1..fbp4 (value_format = \"pair\" valued-grant validation in core and companion-plan reconciliation), then complete external Flapboard pack adoption and real rootless Linux and macOS witnesses"
+next: "Build Tasks fbp1..fbp4 (value_format = \"pair\" valued-grant validation in core and post-build status reconciliation), then complete external Flapboard pack adoption and real rootless Linux and macOS witnesses"
 depends-on:
   - flapboard-transparent-proxy-handoff.md
 tags: [plan, loopholes, http-proxy, identity, flapboard]
-summary: "Accepted build hand-off for the settled OQ-FBP1–OQ-FBP3 project/role binding design: service-agnostic value_format = \"pair\" valued-grant validation in core (fbp1–fbp3), stale companion-plan Task 7 reconciliation (fbp4), and external-pack/real-host witness tracking."
+summary: "Accepted build hand-off for the settled OQ-FBP1–OQ-FBP3 project/role binding design: service-agnostic value_format = \"pair\" valued-grant validation in core (fbp1–fbp3), post-build status reconciliation (fbp4), and external-pack/real-host witness tracking."
 ---
 
 # Transparent Flapboard proxy: paired-grant validation and adoption plan
 
 **Status:** 2026-12-21. Accepted implementation plan for [`flapboard-transparent-proxy-handoff.md`](flapboard-transparent-proxy-handoff.md) (`status: accepted`, `stage: DECIDED`, zero open questions). Local authenticated client delivery (`[http_proxy.client_env]`, `composeHTTPProxyClientEnv`, `TestHTTPProxyClientEnvReachesOrdinaryShellAndAttach`) and offline Flapboard ordinary-bearer transport verification (`TestFlapboardOrdinaryBearerThroughAuthenticatedAdapter`) are landed on `main`. Service-neutral project/role binding rulings ([`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3)) are settled (`559487d01`). Core `value_format = "pair"` valued-grant validation ([`FBP-D5`](flapboard-transparent-proxy-handoff.md#FBP-D5)), external pack adoption, upstream Flapboard receiver support, fetched-pack acceptance, and real rootless Linux / native macOS witnesses remain unbuilt.
 
-The [design handoff](flapboard-transparent-proxy-handoff.md) owns behavior ([`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) settled in `559487d01`; `FBP-D1`–`FBP-D5` delegated/designer's decisions reversible by the owner). See [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md) for the already-landed setup-scoped `[env]` implementation map and witness tracking (note: that plan's front matter, `**Status:**`, and Task 7 still carry stale pre-`559487d01` blocked / *"Do not start"* wording for [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3), which this plan supersedes; Task `fbp4` reconciles that stale text).
+The [design handoff](flapboard-transparent-proxy-handoff.md) owns behavior ([`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) settled in `559487d01`; `FBP-D1`–`FBP-D5` delegated/designer's decisions reversible by the owner). See [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md) for the already-landed setup-scoped `[env]` implementation map and witness tracking. Its Task 7 is reconciled as ready and delegates the core build to Tasks `fbp1`–`fbp4` here; Task `fbp4` records only the post-build landed status, not a new design gate.
 
 ## Map
 
@@ -83,7 +83,7 @@ The [design handoff](flapboard-transparent-proxy-handoff.md) owns behavior ([`OQ
   - **c3:** Ungranted or pending pair grants expand to `""` and omit the assertion header, while zero granted kinds return `403` via `hasAnyGrant`.
   - **c4:** Unrelated Git / broker grants neither leak into nor widen the HTTP proxy's injected header.
 
-### Task fbp4: Reconcile stale Task 7 hold in the setup-scoped env companion plan
+### Task fbp4: Record landed pair-validation status across the design handoff
 
 - **After:** fbp3
 - **Seat:** design
@@ -91,9 +91,9 @@ The [design handoff](flapboard-transparent-proxy-handoff.md) owns behavior ([`OQ
 - **Scope:** `docs/design/flapboard-auth-loophole-and-setup-scoped-env-plan.md`, `docs/design/flapboard-transparent-proxy-handoff.md`, `docs/design/flapboard-auth-loophole-and-setup-scoped-env.md`
 - **Verify:** `./scripts/vantage-check.sh check --strict docs/design/flapboard-auth-loophole-and-setup-scoped-env-plan.md docs/design/flapboard-auth-loophole-and-setup-scoped-env.md docs/design/flapboard-transparent-proxy-handoff.md docs/design/flapboard-transparent-proxy-handoff-plan.md`
 - **Criteria:**
-  - **c1:** Remove the stale pre-`559487d01` blocked / *"Do not start"* wording for [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) from front matter `next:`, `**Status:**`, and Task 7 of [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md), pointing to the landed `fbp1`–`fbp3` core build and external handoff below.
-  - **c2:** Update [`FBP-D5`](flapboard-transparent-proxy-handoff.md#FBP-D5) and [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) `Built` rows in [`flapboard-transparent-proxy-handoff.md`](flapboard-transparent-proxy-handoff.md#decision-ledger) truthfully to record the landed core validation (`fbp1`–`fbp3`) while keeping external pack adoption, upstream receiver, and real-host witnesses honestly marked open.
-  - **c3:** Remove the temporary supersession note in [`flapboard-auth-loophole-and-setup-scoped-env.md` §6](flapboard-auth-loophole-and-setup-scoped-env.md#6-implementation-hand-off) once [`flapboard-auth-loophole-and-setup-scoped-env-plan.md`](flapboard-auth-loophole-and-setup-scoped-env-plan.md) is reconciled, and pass strict Vantage checks on all four documents.
+  - **c1:** Keep the design record free of pre-`559487d01` blocked / *"Do not start"* wording: the settled [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) rulings require no further owner decision, while the companion Task 7 points to the core build and external handoff.
+  - **c2:** Update [`FBP-D5`](flapboard-transparent-proxy-handoff.md#FBP-D5) and the [`OQ-FBP1`](flapboard-transparent-proxy-handoff.md#OQ-FBP1)–[`OQ-FBP3`](flapboard-transparent-proxy-handoff.md#OQ-FBP3) `Built` rows in [`flapboard-transparent-proxy-handoff.md`](flapboard-transparent-proxy-handoff.md#decision-ledger) truthfully to record the landed core validation (`fbp1`–`fbp3`) while keeping external pack adoption, upstream receiver, and real-host witnesses honestly marked open.
+  - **c3:** Keep [`flapboard-auth-loophole-and-setup-scoped-env.md` §6](flapboard-auth-loophole-and-setup-scoped-env.md#6-implementation-hand-off) focused on remaining build, acceptance, and witness work, and pass strict Vantage checks on all four documents.
 
 ## External handoff and real-host witnesses (outside yolo-jail core)
 
