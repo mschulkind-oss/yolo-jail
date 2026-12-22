@@ -202,9 +202,6 @@ const (
 	DefaultPollTimeout = 60 * time.Second
 	// FloorCheckDeadline bounds one host start's concurrent check phase (HF-D4).
 	FloorCheckDeadline = 8 * time.Second
-	// DefaultUpdateInterval is kept temporarily until hf4 removes the remaining callers in
-	// prelaunch.go, cli tests, and integration tests; Floor.refresh no longer reads it.
-	DefaultUpdateInterval = time.Hour
 	// DefaultCaptureRefreshAge is how old the machine's newest capture of an installer program
 	// may be before the evergreen refresh runs the capture act again to look for a newer release
 	// (HP-D16). An npm poll is one registry request; a capture boots a jail and runs the vendor's
@@ -425,9 +422,9 @@ type Floor struct {
 	// HP-D15). "" => "/". A test hands in a directory of its own, which also makes the check run
 	// where it otherwise would not: a Linux floor tested on a Mac.
 	Root string
-	// InstallTimeout, PollTimeout and UpdateInterval override the defaults above, and
+	// InstallTimeout and PollTimeout override the defaults above, and
 	// CaptureRefreshAge DefaultCaptureRefreshAge.
-	InstallTimeout, PollTimeout, UpdateInterval, CaptureRefreshAge time.Duration
+	InstallTimeout, PollTimeout, CaptureRefreshAge time.Duration
 }
 
 func (f *Floor) now() time.Time {

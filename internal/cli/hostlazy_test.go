@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -155,7 +154,7 @@ func installsOf(dist *floortest.Dist, pkg string) int {
 // the launch's PATH, which installs the program (once) and runs the installed copy.
 func TestHostLaunchFirstUseLauncherInstallsItsProgramOnce(t *testing.T) {
 	dist, _ := twoProgramFixture(t, "")
-	fixture := writeTestFloorFixture(t, dist, 0)
+	fixture := writeTestFloorFixture(t, dist)
 	childPath := hostLazyLaunchPath(t)
 	if floorHolds("othercli") {
 		t.Fatalf("premise: othercli installed before its first use")
@@ -179,11 +178,11 @@ func TestHostLaunchFirstUseLauncherInstallsItsProgramOnce(t *testing.T) {
 func TestHostLaunchStaleProvisionedCommandIsUpdatedOnItsUse(t *testing.T) {
 	dist, _ := twoProgramFixture(t, "")
 	childPath := hostLazyLaunchPath(t)
-	if _, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist, 0), "othercli"); err != nil || !floorHolds("othercli") {
+	if _, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist), "othercli"); err != nil || !floorHolds("othercli") {
 		t.Fatalf("setup: first use of othercli: err=%v", err)
 	}
 	dist.Publish("othercli-pkg", "2.0.0", "bin=othercli")
-	stale := writeTestFloorFixture(t, dist, time.Nanosecond)
+	stale := writeTestFloorFixture(t, dist)
 	if out, err := hostLazyChild(t, childPath, stale, "othercli"); err != nil || !strings.HasPrefix(out, "node:") {
 		t.Fatalf("use of stale othercli: err=%v out=%q", err, out)
 	}
@@ -209,7 +208,7 @@ func TestHostChildPathAmbientCopyOfAFirstUseCommandRunsDirectly(t *testing.T) {
 	dist, _ := twoProgramFixture(t, "")
 	t.Setenv("PATH", userStub(t, "othercli")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	childPath := hostLazyLaunchPath(t)
-	out, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist, 0), "othercli")
+	out, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist), "othercli")
 	if err != nil || out != "user othercli\n" {
 		t.Errorf("child ran othercli: err=%v out=%q, want the user's own copy", err, out)
 	}
@@ -223,7 +222,7 @@ func TestHostChildPathHostPathCopyOfAFirstUseCommandRunsDirectly(t *testing.T) {
 	hostDir := userStub(t, "othercli")
 	dist, _ := twoProgramFixture(t, `,"host_path":["`+hostDir+`"]`)
 	childPath := hostLazyLaunchPath(t)
-	out, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist, 0), "othercli")
+	out, err := hostLazyChild(t, childPath, writeTestFloorFixture(t, dist), "othercli")
 	if err != nil || out != "user othercli\n" {
 		t.Errorf("child ran othercli: err=%v out=%q, want the host_path copy", err, out)
 	}

@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor"
@@ -456,16 +455,14 @@ type testFloorFixture struct {
 	Environ                             []string
 	LoaderRoot                          string
 	StandInYolo                         string
-	UpdateInterval                      time.Duration
 }
 
-// writeTestFloorFixture saves dist's wiring (and updateInterval, when non-zero) for a child to load
-// and returns the file's path.
-func writeTestFloorFixture(t *testing.T, dist *floortest.Dist, updateInterval time.Duration) string {
+// writeTestFloorFixture saves dist's wiring for a child to load and returns the file's path.
+func writeTestFloorFixture(t *testing.T, dist *floortest.Dist) string {
 	t.Helper()
 	data, err := json.Marshal(testFloorFixture{URL: dist.URL, SHA256: dist.SHA256, Platform: dist.Platform,
 		GOOS: dist.GOOS, GOARCH: dist.GOARCH, Environ: dist.Environ(), LoaderRoot: floorLoaderRoot(t),
-		StandInYolo: testStandInYolo(), UpdateInterval: updateInterval})
+		StandInYolo: testStandInYolo()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,9 +500,6 @@ func loadTestFloorFixture(path string) {
 			return hostfloor.PatchedState{Reason: "test guard: refusing to advance " + p.Bin()}
 		}
 		f.Root = fx.LoaderRoot
-		if fx.UpdateInterval > 0 {
-			f.UpdateInterval = fx.UpdateInterval
-		}
 		return f
 	}
 }
