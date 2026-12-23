@@ -10,16 +10,14 @@ covers:
   - .github/workflows/nightly-macos.yml
   - .github/linux-integration-durations.txt
   - .github/nightly-macos-durations.txt
-  - scripts/go_packages.py
-  - scripts/nightly-shard.py
-  - scripts/run-integration-shards.py
-  - scripts/test_run_integration_shards.py
-  - scripts/test-go-build-check.py
+  - tools/devgate/packages.go
+  - tools/devgate/shard.go
+  - tools/devgate/leakgate.go
+  - tools/devgate/done.go
   - tools/gate/checks/go-build.json
   - tools/gate/checks/go-affected.json
-  - scripts/go-affected-test.py
-  - scripts/test-go-affected-test.py
-  - scripts/completion-check.py
+  - tools/devgate/affected.go
+  - tools/devgate/devgate_test.go
   - integration/machinelock_test.go
   - internal/packsrc/gitbin.go
   - internal/packsrc/scratchread.go
@@ -50,10 +48,16 @@ and decisions [`GBT-D1`](#GBT-D1)–[`GBT-D2`](#GBT-D2) (designer decisions from
 `go-build-trimpath` design (built in `796665556`, pinned by `scripts/test-go-build-check.py` in
 `Justfile` `lint-ci`).
 
+> [!NOTE]
+> The Python gate tools this page once named were rewritten as the Go command `tools/devgate`
+> (`f221c4213`, 2026-12-19). The `go-affected` section below was checked against that code on
+> 2026-12-23; the rest of the page keeps its 2026-12-07 verification. A `scripts/*.py` name that is
+> not a link, in the text or the ledger, is the retired tool as it was when that entry was written.
+
 **Reads with:** [`change-aware-completion.md`](change-aware-completion.md) (change-aware `just done`
 selection), [`macos-user-suite-on-a-developer-mac.md`](macos-user-suite-on-a-developer-mac.md)
 (developer-Mac timings and witnesses), [`anti-slop-and-test-overhaul.md`](../design/anti-slop-and-test-overhaul.md#AS-D5)
-(`AS-D5` idle-host measurement deferral), and [`AGENTS.md`](../../AGENTS.md#testing) (the
+(`AS-D5` idle-host measurement deferral), and [`AGENTS.md`](../../AGENTS.md#testing--workflow) (the
 once-per-landing rule and event-driven test discipline).
 
 ---
@@ -68,8 +72,8 @@ once-per-landing rule and event-driven test discipline).
   isolated lane worktrees share `GOCACHE`; `just lint` intentionally omits `-trimpath` on
   `go vet`/`staticcheck` (`21eb4dbba`) because a cached analyzer finding can otherwise replay a
   sibling worktree's file path.
-- **Short-suite timeout (`SHORT_TEST_TIMEOUT`).** [`scripts/go_packages.py`](../../scripts/go_packages.py)
-  defines `SHORT_TEST_TIMEOUT = "3h"` (raised from `45m` on 2026-11-24 after `internal/cli` reached
+- **Short-suite timeout (`shortTestTimeout`).** [`tools/devgate/packages.go`](../../tools/devgate/packages.go)
+  defines `shortTestTimeout = "3h"` (raised from `45m` on 2026-11-24 after `internal/cli` reached
   15 min idle on Linux and >45 min under host load). Both `just test-fast` and `just done`'s
   changed-package `go test` inherit this bound as a hang guard, never a tight timing budget.
 - **CI concurrency cancellation.** [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) sets
@@ -121,32 +125,38 @@ Built in `796665556` ([`GBT-D1`](#GBT-D1)–[`GBT-D2`](#GBT-D2)).
 
 ### Fast-tier `go-affected` gate check (change-scoped Go tests)
 
-Built in `4690c505b` and `1655553dd` ([`GAT-D1`](#GAT-D1)–[`GAT-D4`](#GAT-D4)). Graduated from the
-retired `go-affected-test.md` and its plan on 2026-12-17 (GAT-D5, the graduation decision).
+First built in `4690c505b` and `1655553dd` ([`GAT-D1`](#GAT-D1)–[`GAT-D4`](#GAT-D4)); rewritten in Go
+in `f221c4213`; its present cost limits are [`GAT-D6`](#GAT-D6). GAT-D5 was the 2026-12-17 decision
+to fold the retired `go-affected-test.md` design into this page.
 
-- **Declaration (`tools/gate/checks/go-affected.json`).** `id: "go-affected"`, `command:
-  ["python3", "scripts/go-affected-test.py"]`, `scope: "change"` (the gate appends `base` and `head`),
-  `tier: "fast"`, `budget_ms: 120000`. `reads` covers `cmd/`, `internal/`, `packs/`, `go.mod`, `go.sum`,
-  `vendor/`, and the three runner scripts. `scripts/test-go-affected-test.py` pins the schema and runs
-  the declared command against synthetic Git repositories; it is wired into `Justfile`'s `lint-ci`.
-- **Diff and non-Go fast path.** Accepts optional `[base] [head]`. Changed paths come from
-  `git diff --name-only --no-renames -z`, so deleted and moved `.go` files still count. Standalone, the
-  base is the merge-base with `origin/main` or `main`, else `<head>~1`, and a failed `git diff` fails
-  closed. When no `.go` file, package-owned asset or global Go build input changed, it prints
-  `go-affected: no Go source or Go build input changed between <base> and <head>; skipping` and exits `0`
-  without invoking `go list` or `go test`.
-- **Selection.** A change to a global build input (`go.mod`, `go.sum`, `vendor/`,
-  `scripts/go_packages.py`, `scripts/tmp-leak-gate.py`, `scripts/go-affected-test.py`) selects every
-  package `package_patterns` returns. Otherwise the module graph comes from `go list -json` (reusing
-  `go_graph`, `owner` and `affected` from [`scripts/completion-check.py`](../../scripts/completion-check.py)),
-  changed paths map to their owning package by ancestor lookup (so `//go:embed` assets and `testdata/`
-  count), and the affected set is those packages plus every package whose `Deps`, `TestImports` or
-  `XTestImports` reach one. A graph that cannot be built falls back to all packages, never to a skip.
-- **Execution.** `python3 scripts/tmp-leak-gate.py go test -short -trimpath -timeout=<SHORT_TEST_TIMEOUT>
-  <packages...>`, with the exit code propagated to `tillr-gate`. `SHORT_TEST_TIMEOUT` is a hang guard,
-  not a budget (see [Short-suite timeout](#architecture-and-gates)).
-- **UNMEASURED.** Live pre-merge latency across candidate diffs under `tillr-gate` has not been
-  benchmarked since the build.
+- **Declaration ([`tools/gate/checks/go-affected.json`](../../tools/gate/checks/go-affected.json)).**
+  Runs `go run -mod=vendor ./tools/devgate affected`, with `scope: "change"` (the gate appends `base`
+  and `head`), `tier: "fast"` and `budget_ms: 600000`. The gate runner enforces the budget; the
+  command does not.
+- **Diff and non-Go fast path.** Changed paths come from `git diff --name-only --no-renames -z`, so
+  deleted and moved `.go` files still count. Standalone, the base is the merge-base with
+  `origin/main` or `main`, else `<head>~1`, and a failed `git diff` fails closed. When nothing
+  relevant changed, it prints a `skipping` line and exits `0` without running a test. A Go file whose
+  only change is in comments is not relevant, unless it holds a compiler directive.
+- **Ordinary selection, capped.** A production change selects its package and every package that
+  reaches it through `Deps`, `TestImports` or `XTestImports`. A `_test.go` change selects only its own
+  package. If that comes to more than 25 packages (`affectedMaxPackages`), the selection becomes every
+  directly changed package, then packages that import a changed production package directly, in name
+  order, until there are 25. Directly changed packages are never dropped. The run prints
+  `hub fanout capped`; the heavy-tier `test-fast` check covers the rest.
+- **Whole-module selection, not capped.** A change to `go.mod`, `go.sum`, `vendor/` or
+  `tools/devgate/`, or a module graph that cannot be built, selects every package. A 230-package run
+  took 785 s with the retired runner, so this path can exceed the budget. It is
+  [a separate filed request](../plans/milestone-reset-audit-2026-12-19.md#item-request-28e3199e26).
+- **Execution.** Packages run in batches of 40 (`affectedBatchSize`), one after another. Each batch is
+  a `go test -mod=vendor -short -trimpath -timeout=20m` under the leak gate
+  ([`tools/devgate/leakgate.go`](../../tools/devgate/leakgate.go)) with its own private `TMPDIR`,
+  removed before the next batch starts. The timeout is a hang guard, not a budget.
+- **Tests.** [`tools/devgate/devgate_test.go`](../../tools/devgate/devgate_test.go) covers selection,
+  the cap and comment-only edits. No test pins the JSON declaration since
+  `scripts/test-go-affected-test.py` was retired.
+- **UNMEASURED.** No timing of a capped selection under `tillr-gate` is recorded here. The recorded
+  overruns of 861–951 s came from the retired runner, whose selection had no cap.
 
 ## Integration sharding: separate processes, not `t.Parallel`
 
@@ -170,7 +180,7 @@ retired `go-affected-test.md` and its plan on 2026-12-17 (GAT-D5, the graduation
 
 ### Local and CI sharding mechanics
 
-- **Partitioner (`scripts/nightly-shard.py`).** [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py)
+- **Partitioner (`devgate shard`).** [`tools/devgate/shard.go`](../../tools/devgate/shard.go)
   `select` partitions `go test -list '.*' ./integration` across `N` shards balanced by recorded
   per-test durations (assigning unlisted tests the table's mean duration). Every test runs in
   exactly one shard even when a duration table is stale: staleness affects balance, never coverage.
@@ -182,11 +192,10 @@ retired `go-affected-test.md` and its plan on 2026-12-17 (GAT-D5, the graduation
     integration across jobs using
     [`.github/nightly-macos-durations.txt`](../../.github/nightly-macos-durations.txt).
 - **Opt-in local recipe (`just test-integration-sharded`).** Built in `d488b1501` ([TS-D3](#TS-D3)):
-  `just test-integration-sharded shards="4" *args:` invokes
-  [`scripts/run-integration-shards.py`](../../scripts/run-integration-shards.py) (tested offline by
-  [`scripts/test_run_integration_shards.py`](../../scripts/test_run_integration_shards.py), wired
-  into `lint-ci`). It lists tests via `go test -list '.*' ./integration`, partitions via
-  `scripts/nightly-shard.py` against `.github/linux-integration-durations.txt` on Linux or
+  `just test-integration-sharded shards="4" *args:` invokes `devgate integration-shards`
+  ([`tools/devgate/shard.go`](../../tools/devgate/shard.go)). It lists tests via
+  `go test -list '.*' ./integration`, partitions them with the same partitioner against
+  `.github/linux-integration-durations.txt` on Linux or
   `.github/nightly-macos-durations.txt` on darwin (overridable via `--durations`), refuses
   `--shards < 1`, caps effective shards to `len(tests)`, runs separate `go test -count=1 -timeout 0`
   processes concurrently with per-shard logs and `YOLO_TEST_REAL_PACK_INSTALLS=1` by default, and
@@ -238,7 +247,7 @@ Rejected by [TS-D3](#TS-D3) in favor of separate shard processes. Running `t.Par
 | Unit `-short` wall time | ≤ 25 s | Recipe 1, second (warm) run on an idle host |
 | `just check-ci`, warm | ≤ 30 s | Recipe 2, second of two runs on a warm cache |
 | Integration suite, local | ≤ 450 s | Recipe 3, median of three serial runs on an idle host |
-| Full integration runs | One per landing | Enforced by [`AGENTS.md`](../../AGENTS.md#workflow) step 4 |
+| Full integration runs | One per landing | Enforced by [`AGENTS.md`](../../AGENTS.md#testing--workflow) step 4 |
 
 A target check is valid only when reproduced on a clean checkout with host-wide idleness verified.
 Unattended lane workers on shared hosts must not run whole-suite `go test` retakes; recipes 1, 3,
@@ -291,7 +300,7 @@ $ fd -e jsonl . ~/.claude/projects/-workspace | xargs -d '\n' jq -r '
 ## Orchestration rules
 
 1. **Run the full integration suite once per landing**, on the combined tree — never once per
-   builder or reviewer ([`AGENTS.md`](../../AGENTS.md#workflow) step 4).
+   builder or reviewer ([`AGENTS.md`](../../AGENTS.md#testing--workflow) step 4).
 2. **Land from one long-lived landing worktree that stays warm** (~10 s warm gate vs. ~65 s cold).
 3. **Do not poll.** Wait on the process or use a completion-waking background task.
 4. **Give each agent its own scratch log.** Concurrent agents never tee into the same file.
@@ -420,13 +429,14 @@ ruling" or "Maintainer ruling" record the owner's own calls.*
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="TS-D1"></a>**TS-D1** | **Maintainer ruling, a standing preference.** Slow agent work is answered by cutting duplicated work and slow tests, never by limiting how much runs at once. Given when a workflow that took hours drew the offer to run one workflow at a time: *"I don't want you to limit parallelism, I just want you to optimize things."* | 2026-09-27 | [Architecture and gates](#architecture-and-gates) | standing |
 | <a id="OQ-TS1"></a>**[OQ-TS1](#OQ-TS1)** | **Answered by [TS-D1](#TS-D1), as leaned.** No machine-wide lock lets only one full integration suite run at a time: a lock that makes every other landing wait limits how much runs at once. Isolating the two tests that share state is the fix instead (`bef9fc90`, `2a50babc`). | 2026-09-29 | [Architecture and gates](#architecture-and-gates) | yes |
-| <a id="OQ-TS3"></a>**[OQ-TS3](#OQ-TS3)** | **Answered by the once-per-landing rule ([`AGENTS.md` Testing](../../AGENTS.md#testing)), as leaned: moot.** No variable skips the store-changing integration tests. A run that is not a landing already runs only the tests its change reaches, so the switch's one new effect would be a way to land with those tests skipped. | 2026-09-29 | [Orchestration rules](#orchestration-rules) | n/a |
+| <a id="OQ-TS3"></a>**[OQ-TS3](#OQ-TS3)** | **Answered by the once-per-landing rule ([`AGENTS.md` Testing](../../AGENTS.md#testing--workflow)), as leaned: moot.** No variable skips the store-changing integration tests. A run that is not a landing already runs only the tests its change reaches, so the switch's one new effect would be a way to land with those tests skipped. | 2026-09-29 | [Orchestration rules](#orchestration-rules) | n/a |
 | <a id="OQ-TS2"></a>**[OQ-TS2](#OQ-TS2)** | **Owner ruling (2026-11-03), not as leaned.** `ci.yml` sets `concurrency: cancel-in-progress: true` keyed on `${{ github.workflow }}-${{ github.ref }}` for every ref, `main` included, so a newer push cancels an older queued or running workflow. Built in `101f766b8`; the comment above `ci.yml`'s `concurrency` block records the ruling. | 2026-11-03 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | yes |
 | <a id="TS-D2"></a><a id="OQ-TS4"></a>**TS-D2 ([OQ-TS4](#OQ-TS4))** | *Designer decision (2026-12-03, reversible by the owner).* **Keep the `GOOS=darwin` lint pass (`go vet` + `staticcheck`) in local `just lint` / `just check-ci`.** `just check-ci` is the single landing gate shared by local contributors and CI's `check-go` job; dropping darwin lint locally would reopen the CI-vs-local drift that caused issue #42 (darwin-only build-tag files going unchecked until push). On a warm cache the darwin pass is near-free, and `just check-ci` already runs `lint-ci` in parallel with `test-fast`; parallelizing the four `lint` passes themselves remains the clean optimization lever if cold lint ever becomes the long pole ([TS-D1](#TS-D1)). Rejected alternative: running darwin lint in CI only (saves cold local lint time only by blinding the local landing gate). | 2026-12-03 | [Architecture and gates](#architecture-and-gates), [`Justfile`](../../Justfile) | yes |
-| <a id="TS-D3"></a><a id="OQ-TS5"></a>**TS-D3 ([OQ-TS5](#OQ-TS5))** | *Designer decision (2026-12-03, reversible by the owner).* **Add an opt-in local integration-sharding `Justfile` recipe** (`just test-integration-sharded shards="4" *args:`) that runs separate `go test` shard processes partitioned by [`scripts/nightly-shard.py`](../../scripts/nightly-shard.py) `select` against [`.github/linux-integration-durations.txt`](../../.github/linux-integration-durations.txt) on Linux or [`.github/nightly-macos-durations.txt`](../../.github/nightly-macos-durations.txt) on darwin, keeping `integration/` strictly serial (`no t.Parallel()`) and keeping `just test` serial as the conservative default. Separate shard processes already overlap safely via [`integration/machinelock_test.go`](../../integration/machinelock_test.go) and halved Linux wall time (498.0 s → 240.0 s on 2026-10-01), aligning with [TS-D1](#TS-D1); reusing `nightly-shard.py` avoids round-robin imbalance without a second partitioner and still runs every test in `go test -list` regardless of table staleness. Built in `d488b1501`. Rejected alternatives: no local sharding recipe (leaves a proven 2× speedup ad-hoc), in-process bounded `t.Parallel()` (requires dismantling `t.Setenv` in `isolateHome`, surgical sentinel/build-root isolation, and rewriting `heldMachineLock` for no gain over separate processes), and sharding `just test` by default (risks memory pressure on macOS Apple Container VMs or shared hosts). | 2026-12-03 | [Integration sharding](#integration-sharding-separate-processes-not-tparallel) | yes |
+| <a id="TS-D3"></a><a id="OQ-TS5"></a>**TS-D3 ([OQ-TS5](#OQ-TS5))** | *Designer decision (2026-12-03, reversible by the owner).* **Add an opt-in local integration-sharding `Justfile` recipe** (`just test-integration-sharded shards="4" *args:`) that runs separate `go test` shard processes partitioned by `scripts/nightly-shard.py` `select` against [`.github/linux-integration-durations.txt`](../../.github/linux-integration-durations.txt) on Linux or [`.github/nightly-macos-durations.txt`](../../.github/nightly-macos-durations.txt) on darwin, keeping `integration/` strictly serial (`no t.Parallel()`) and keeping `just test` serial as the conservative default. Separate shard processes already overlap safely via [`integration/machinelock_test.go`](../../integration/machinelock_test.go) and halved Linux wall time (498.0 s → 240.0 s on 2026-10-01), aligning with [TS-D1](#TS-D1); reusing `nightly-shard.py` avoids round-robin imbalance without a second partitioner and still runs every test in `go test -list` regardless of table staleness. Built in `d488b1501`. Rejected alternatives: no local sharding recipe (leaves a proven 2× speedup ad-hoc), in-process bounded `t.Parallel()` (requires dismantling `t.Setenv` in `isolateHome`, surgical sentinel/build-root isolation, and rewriting `heldMachineLock` for no gain over separate processes), and sharding `just test` by default (risks memory pressure on macOS Apple Container VMs or shared hosts). | 2026-12-03 | [Integration sharding](#integration-sharding-separate-processes-not-tparallel) | yes |
 | <a id="GBT-D1"></a>**GBT-D1** | *Designer decision from operator request (2026-12-11, reversible by the owner).* **Pass `-trimpath` in [`tools/gate/checks/go-build.json`](../../tools/gate/checks/go-build.json)** (`["go", "build", "-trimpath", "./cmd/..."]`), keeping `id`, `label`, `scope` (`"tree"`), `tier` (`"fast"`), `budget_ms` (`80000`), and `reads` unchanged so isolated lane worktrees share `GOCACHE` entries, matching `Justfile` `test-fast` and `scripts/go-affected-test.py` while leaving `just lint` untouched. Built in `796665556`. Rejected alternatives: keeping un-trimmed `go-build` (cross-worktree cache misses exceeded the 80 s budget), adding a wrapper script or `"scope": "change"` (unnecessary indirection), and adding `-trimpath` to `just lint` (cached analyzer diagnostics would replay sibling worktree paths). | 2026-12-11 | [Fast-tier `go-build` gate check (`-trimpath`)](#fast-tier-go-build-gate-check--trimpath) | yes (`796665556`) |
-| <a id="GBT-D2"></a>**GBT-D2** | *Designer decision (2026-12-11, reversible by the owner).* **Pin [`tools/gate/checks/go-build.json`](../../tools/gate/checks/go-build.json) with [`scripts/test-go-build-check.py`](../../scripts/test-go-build-check.py) wired into `Justfile`'s `lint-ci` recipe** beside `scripts/test-gofmt-check.py` and `scripts/test-go-affected-test.py`, asserting both the JSON declaration and cross-worktree `GOCACHE` reuse across two isolated temporary worktrees (`slot-a`, `slot-b`) with zero `TMPDIR` leaks. Built in `796665556`. | 2026-12-11 | [Fast-tier `go-build` gate check (`-trimpath`)](#fast-tier-go-build-gate-check--trimpath) | yes (`796665556`) |
-| <a id="GAT-D1"></a>GAT-D1 | Register [`tools/gate/checks/go-affected.json`](../../tools/gate/checks/go-affected.json) with `"scope": "change"`, `"tier": "fast"`, `"budget_ms": 120000`, `"command": ["python3", "scripts/go-affected-test.py"]`, and `reads` covering `cmd/`, `internal/`, `packs/`, [`go.mod`](../../go.mod), [`go.sum`](../../go.sum), `vendor/`, [`scripts/go-affected-test.py`](../../scripts/go-affected-test.py), [`scripts/go_packages.py`](../../scripts/go_packages.py), and [`scripts/tmp-leak-gate.py`](../../scripts/tmp-leak-gate.py); rejected running full `test-fast` in `"fast"` (too slow per candidate), leaving all Go unit tests in `"heavy"` (regressions land before detection), `"scope": "tree"` (lacks diff bounds and re-runs on non-Go diffs), and tighter `2000`–`3000` ms or heavy `1800000` ms budgets. *Origin:* Designer decision from operator request (reversible by the owner). | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
-| <a id="GAT-D2"></a>GAT-D2 | Implement [`scripts/go-affected-test.py`](../../scripts/go-affected-test.py) in Python accepting optional `[base] [head]` arguments from `tillr-gate` (using `--no-renames -z` so deletions and renames are preserved) with `merge-base` / `<head>~1` fallback (failing closed if `git diff` fails), and exit `0` immediately without invoking `go list` when no `.go` file, package-owned asset, or global Go build input changed; rejected a shell script (cannot directly reuse [`scripts/go_packages.py`](../../scripts/go_packages.py)), `--diff-filter=ACMR` (drops deleted `.go` files), and unconditional `go list` on non-Go diffs. *Origin:* Designer decision from operator request (reversible by the owner); reconciled with shipped fail-closed `default_base` on 2026-12-16. | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
-| <a id="GAT-D3"></a>GAT-D3 | Compute affected packages as directly changed packages (including embedded assets and `testdata/` mapped via ancestor package-directory lookup) plus all in-module packages whose `Deps`, `TestImports`, or `XTestImports` reach a changed package via `go list -json` over `package_patterns` in [`scripts/go_packages.py`](../../scripts/go_packages.py), falling back to all local packages when global Go build inputs ([`go.mod`](../../go.mod), [`go.sum`](../../go.sum), `vendor/`, or the runner scripts) change; rejected direct-package-only testing (misses broken importers), `.go`-only path filtering (misses embedded/testdata edits), and raw `./...` (walks ignored files and nested modules). *Origin:* Designer decision aligning with [`scripts/completion-check.py`](../../scripts/completion-check.py) and [`scripts/go_packages.py`](../../scripts/go_packages.py) (reversible by the owner). | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
-| <a id="GAT-D4"></a>GAT-D4 | Execute affected package tests through [`scripts/tmp-leak-gate.py`](../../scripts/tmp-leak-gate.py) with `go test -short -trimpath -timeout=<go_packages.SHORT_TEST_TIMEOUT>`, pin both the helper and [`tools/gate/checks/go-affected.json`](../../tools/gate/checks/go-affected.json) in [`scripts/test-go-affected-test.py`](../../scripts/test-go-affected-test.py), and wire [`scripts/test-go-affected-test.py`](../../scripts/test-go-affected-test.py) into [`Justfile`](../../Justfile)'s `lint-ci` recipe; rejected bare `go test` without `tmp-leak-gate.py` (violates `TMPDIR` hygiene), hardcoded `-timeout=10m` (breaks `internal/cli` on loaded hosts), and unpinned JSON check declarations. *Origin:* Designer decision enforcing repository TMPDIR hygiene, hang-guard timeout, and call-site testing invariants (reversible by the owner). | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
+| <a id="GBT-D2"></a>**GBT-D2** | *Designer decision (2026-12-11, reversible by the owner).* **Pin [`tools/gate/checks/go-build.json`](../../tools/gate/checks/go-build.json) with `scripts/test-go-build-check.py` wired into `Justfile`'s `lint-ci` recipe** beside `scripts/test-gofmt-check.py` and `scripts/test-go-affected-test.py`, asserting both the JSON declaration and cross-worktree `GOCACHE` reuse across two isolated temporary worktrees (`slot-a`, `slot-b`) with zero `TMPDIR` leaks. Built in `796665556`. | 2026-12-11 | [Fast-tier `go-build` gate check (`-trimpath`)](#fast-tier-go-build-gate-check--trimpath) | yes (`796665556`) |
+| <a id="GAT-D1"></a>GAT-D1 | Register [`tools/gate/checks/go-affected.json`](../../tools/gate/checks/go-affected.json) with `"scope": "change"`, `"tier": "fast"`, `"budget_ms": 120000`, `"command": ["python3", "scripts/go-affected-test.py"]`, and `reads` covering `cmd/`, `internal/`, `packs/`, [`go.mod`](../../go.mod), [`go.sum`](../../go.sum), `vendor/`, `scripts/go-affected-test.py`, `scripts/go_packages.py`, and `scripts/tmp-leak-gate.py`; rejected running full `test-fast` in `"fast"` (too slow per candidate), leaving all Go unit tests in `"heavy"` (regressions land before detection), `"scope": "tree"` (lacks diff bounds and re-runs on non-Go diffs), and tighter `2000`–`3000` ms or heavy `1800000` ms budgets. *Origin:* Designer decision from operator request (reversible by the owner). | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
+| <a id="GAT-D2"></a>GAT-D2 | Implement `scripts/go-affected-test.py` in Python accepting optional `[base] [head]` arguments from `tillr-gate` (using `--no-renames -z` so deletions and renames are preserved) with `merge-base` / `<head>~1` fallback (failing closed if `git diff` fails), and exit `0` immediately without invoking `go list` when no `.go` file, package-owned asset, or global Go build input changed; rejected a shell script (cannot directly reuse `scripts/go_packages.py`), `--diff-filter=ACMR` (drops deleted `.go` files), and unconditional `go list` on non-Go diffs. *Origin:* Designer decision from operator request (reversible by the owner); reconciled with shipped fail-closed `default_base` on 2026-12-16. | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
+| <a id="GAT-D3"></a>GAT-D3 | Compute affected packages as directly changed packages (including embedded assets and `testdata/` mapped via ancestor package-directory lookup) plus all in-module packages whose `Deps`, `TestImports`, or `XTestImports` reach a changed package via `go list -json` over `package_patterns` in `scripts/go_packages.py`, falling back to all local packages when global Go build inputs ([`go.mod`](../../go.mod), [`go.sum`](../../go.sum), `vendor/`, or the runner scripts) change; rejected direct-package-only testing (misses broken importers), `.go`-only path filtering (misses embedded/testdata edits), and raw `./...` (walks ignored files and nested modules). *Origin:* Designer decision aligning with `scripts/completion-check.py` and `scripts/go_packages.py` (reversible by the owner). | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
+| <a id="GAT-D4"></a>GAT-D4 | Execute affected package tests through `scripts/tmp-leak-gate.py` with `go test -short -trimpath -timeout=<go_packages.SHORT_TEST_TIMEOUT>`, pin both the helper and [`tools/gate/checks/go-affected.json`](../../tools/gate/checks/go-affected.json) in `scripts/test-go-affected-test.py`, and wire `scripts/test-go-affected-test.py` into [`Justfile`](../../Justfile)'s `lint-ci` recipe; rejected bare `go test` without `tmp-leak-gate.py` (violates `TMPDIR` hygiene), hardcoded `-timeout=10m` (breaks `internal/cli` on loaded hosts), and unpinned JSON check declarations. *Origin:* Designer decision enforcing repository TMPDIR hygiene, hang-guard timeout, and call-site testing invariants (reversible by the owner). | 2026-12-11 | Graduated from `go-affected-test.md` (retired 2026-12-17) | Built `4690c505b`, `1655553dd` |
+| <a id="GAT-D6"></a>GAT-D6 | *Designer's record of choices already shipped (reversible by the owner; no owner ruling is recorded for them).* **Limit `go-affected` by what it selects and keep `budget_ms` at `600000`.** `3122bc10c` raised the budget from `120000`, replacing [GAT-D1](#GAT-D1)'s value. `4c08d8a68` capped an ordinary selection at 25 packages and scoped a `_test.go` change to its own package, narrowing [GAT-D3](#GAT-D3)'s full importer closure. `c6d48a0ea` skipped comment-only Go edits and set a 20-minute batch timeout, replacing [GAT-D4](#GAT-D4)'s `3h`. What the cap leaves out still runs in heavy `test-fast`. This follows [TS-D1](#TS-D1): cut the work, not the parallelism. Rejected: raising the budget again because of the 861–951 s runs (they measured the uncapped selection); lowering the cap further with no timing of a capped run; and lowering `affectedBatchSize` to save time (batches run one after another, and it changes how much each leaves in `TMPDIR`, not what is selected). Reopen it when a gate run that printed `testing <N> package(s) (some)` exceeds the budget with every test passing. | 2026-12-23 | [Fast-tier `go-affected`](#fast-tier-go-affected-gate-check-change-scoped-go-tests) | Built `3122bc10c`, `4c08d8a68`, `c6d48a0ea` |
