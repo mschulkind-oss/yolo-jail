@@ -146,13 +146,7 @@ func autopruneOrphans(e *Env, orphans []Orphan) {
 	if !autopruneEnabled(e) || len(orphans) == 0 {
 		return
 	}
-	prunable := make([]Orphan, 0, len(orphans))
-	for _, o := range orphans {
-		if o.Class == OrphanGoBin {
-			continue
-		}
-		prunable = append(prunable, o)
-	}
+	prunable := prunableOrphans(orphans)
 	if len(prunable) == 0 {
 		return
 	}
@@ -169,6 +163,20 @@ func autopruneOrphans(e *Env, orphans []Orphan) {
 				r.Err.Error())
 		}
 	}
+}
+
+// prunableOrphans is orphans minus OrphanGoBin (OQ-PD20): the set the boot's autoprune may
+// remove. Both autopruneOrphans and the catalog's tip read it, so the tip never offers an act
+// that would remove nothing.
+func prunableOrphans(orphans []Orphan) []Orphan {
+	out := make([]Orphan, 0, len(orphans))
+	for _, o := range orphans {
+		if o.Class == OrphanGoBin {
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // autopruneEnabled reads the option.

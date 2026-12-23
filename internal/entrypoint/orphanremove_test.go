@@ -484,4 +484,92 @@ func TestAutopruneExcludesGoBinOrphansWhileExplicitRemoveStillRemovesThem(t *tes
 	})
 }
 
+// A user's own symlink in ~/.local/bin (a dev checkout's binary, a wrapper into /workspace) is
+// not a program yolo installed, so autoprune must neither remove it nor count it. A managed link
+// into ~/.local/lib/yolo-programs is still a pack orphan and still goes.
+//
+// MUTATION: drop userSymlinkInLocalBin from catalogLocalBinOrphans and the user link is
+// removed, which this turns red.
+func TestAutopruneKeepsUserSymlinksInLocalBinAndRemovesManagedOnes(t *testing.T) {
+	home, packRoot := catalogHome(t)
+	ws := t.TempDir()
+	devBin := filepath.Join(ws, "pi-dev")
+	if err := os.WriteFile(devBin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	localBin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(localBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	userLink := filepath.Join(localBin, "pi-dev")
+	if err := os.Symlink(devBin, userLink); err != nil {
+		t.Fatal(err)
+	}
+	managedDir := filepath.Join(home, ".local", "lib", "yolo-programs", "retired")
+	if err := os.MkdirAll(managedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	managedTarget := filepath.Join(managedDir, "retired")
+	if err := os.WriteFile(managedTarget, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	managedLink := filepath.Join(localBin, "retired")
+	if err := os.Symlink("../lib/yolo-programs/retired/retired", managedLink); err != nil {
+		t.Fatal(err)
+	}
+
+	var out strings.Builder
+	e := NewEnv(map[string]string{
+		"JAIL_HOME": home, "YOLO_PACK_ROOT": packRoot, orphanAutopruneEnv: "1",
+	})
+	e.Stderr = &out
+	CatalogInstalledOrphans(e)
+
+	if !exists(t, userLink) {
+		t.Error("autoprune removed a user-made symlink in ~/.local/bin whose target is outside ~/.local")
+	}
+	if strings.Contains(out.String(), "pi-dev") {
+		t.Errorf("autoprune announced the user-made symlink:\n%s", out.String())
+	}
+	if exists(t, managedLink) {
+		t.Error("autoprune spared a pack-installed link into ~/.local/lib/yolo-programs")
+	}
+}
+
+// The notice must not contradict itself. With programs.autoprune already on, the terminal must
+// not offer the option again; with it off and a prunable orphan, it must offer it; and a set that
+// is only OrphanGoBin (OQ-PD20) must not be offered the option at all, since turning it on would
+// remove none of it.
+//
+// MUTATION: restore the unconditional tip in catalogSummary and the ON case goes red.
+func TestCatalogTipOffersAutopruneOnlyWhenItWouldRemoveSomething(t *testing.T) {
+	const tip = "programs.autoprune true --user"
+	run := func(t *testing.T, seed func(home string), env map[string]string) string {
+		t.Helper()
+		home, packRoot := catalogHome(t)
+		seed(home)
+		var out strings.Builder
+		base := map[string]string{"JAIL_HOME": home, "YOLO_PACK_ROOT": packRoot}
+		for k, v := range env {
+			base[k] = v
+		}
+		e := NewEnv(base)
+		e.Stderr = &out
+		CatalogInstalledOrphans(e)
+		return out.String()
+	}
+	npm := func(home string) { seedNpmPackage(t, home, "leftover", 64, "leftover") }
+	goOnly := func(home string) { seedGoBin(t, home, 64, "only-go-tool") }
+
+	if got := run(t, npm, map[string]string{orphanAutopruneEnv: "1"}); strings.Contains(got, tip) {
+		t.Errorf("autoprune is ON, yet the terminal still offers it:\n%s", got)
+	}
+	if got := run(t, npm, nil); !strings.Contains(got, tip) {
+		t.Errorf("autoprune is OFF with a prunable orphan, yet the terminal does not offer it:\n%s", got)
+	}
+	if got := run(t, goOnly, nil); strings.Contains(got, tip) {
+		t.Errorf("only OrphanGoBin entries exist, which autoprune never removes, yet the terminal offers it:\n%s", got)
+	}
+}
+
 var _ io.Writer = (*bytesWatcher)(nil)

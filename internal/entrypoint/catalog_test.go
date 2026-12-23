@@ -522,7 +522,7 @@ func TestTheDarwinBootstrapCatalogsOrphansIntoItsBootLog(t *testing.T) {
 
 	_ = RunDarwinBootstrap(e, DarwinBootstrapOptions{})
 
-	if !strings.Contains(term.String(), catalogSummary(1)) {
+	if !strings.Contains(term.String(), catalogSummary(1, true)) {
 		t.Errorf("the macos-user bootstrap did not catalog the orphan on the terminal:\n%s",
 			term.String())
 	}

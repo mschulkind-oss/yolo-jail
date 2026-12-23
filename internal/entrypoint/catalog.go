@@ -195,7 +195,7 @@ func reportOrphans(e *Env, orphans []Orphan) {
 	if len(orphans) == 0 {
 		return
 	}
-	e.warn(catalogSummary(len(orphans)))
+	e.warn(catalogSummary(len(orphans), autopruneOffered(e, orphans)))
 	for _, o := range orphans {
 		e.note(catalogPrefix + catalogLine(o))
 	}
@@ -205,11 +205,26 @@ func reportOrphans(e *Env, orphans []Orphan) {
 // and where the names are — never a recommendation, because nothing removes these by ruling
 // (OQ-PD4) — and it names the two verbs that act, so a reader who wants the list is one
 // command away rather than one file away.
-func catalogSummary(n int) string {
-	return fmt.Sprintf("Note: %d installed %s %s to no pack you use. `yolo programs ls` "+
-		"lists them with their sizes. To remove such programs at every start, run "+
-		"`yolo config set programs.autoprune true --user`.",
+//
+// The programs.autoprune tip is offered only when offerAutoprune says turning the option on
+// would remove something: once it is on, the act announces its own removals, and a tip to turn
+// on an option that is already on contradicts the next line.
+func catalogSummary(n int, offerAutoprune bool) string {
+	line := fmt.Sprintf("Note: %d installed %s %s to no pack you use. `yolo programs ls` "+
+		"lists them with their sizes.",
 		n, catalogPlural(n, "program", "programs"), catalogPlural(n, "belongs", "belong"))
+	if !offerAutoprune {
+		return line
+	}
+	return line + " To remove such programs at every start, run " +
+		"`yolo config set programs.autoprune true --user`."
+}
+
+// autopruneOffered reports whether the summary should name programs.autoprune: the option is
+// off AND at least one orphan is prunable. A set of only OrphanGoBin (OQ-PD20) is not offered
+// the option, since turning it on would remove none of them.
+func autopruneOffered(e *Env, orphans []Orphan) bool {
+	return !autopruneEnabled(e) && len(prunableOrphans(orphans)) > 0
 }
 
 // catalogPlural picks a word for n. Local to this file: the entrypoint is the boot's
@@ -367,8 +382,9 @@ func catalogPath(e *Env, abs string) string {
 }
 
 // catalogLocalBinOrphans compares ~/.local/bin against everything that has an owner: a
-// pack's native installer, the mcp-wrappers directory, the retired macOS log wrapper, and the
-// stale in-jail clients RemoveStaleGeneratedClients is already unlinking this boot.
+// pack's native installer, the mcp-wrappers directory, the retired macOS log wrapper, the stale
+// in-jail clients RemoveStaleGeneratedClients is already unlinking this boot, and a symlink the
+// user made by hand (userSymlinkInLocalBin).
 func catalogLocalBinOrphans(e *Env, packs []*packload.Pack) []pathOrphan {
 	declared := map[string]struct{}{
 		"mcp-wrappers": {}, // GenerateMCPWrappers
@@ -393,7 +409,37 @@ func catalogLocalBinOrphans(e *Env, packs []*packload.Pack) []pathOrphan {
 		}
 	}
 
-	return catalogDirOrphans(e, e.LocalBin(), declared)
+	return catalogDirOrphans(e, e.LocalBin(), declared, func(abs string) bool {
+		return !userSymlinkInLocalBin(e, abs)
+	})
+}
+
+// userSymlinkInLocalBin reports whether the ~/.local/bin entry at abs is a SYMLINK whose target
+// lies outside $HOME/.local: a link a person made by hand (a dev checkout's binary, a wrapper
+// into /workspace) rather than one yolo's installers made.
+//
+// The rule is a boundary on the target, not a record of what yolo installed (OQ-PD4: the
+// candidate set is bytes minus declarations, never a record). Every yolo-placed link in this
+// directory resolves into the managed store under ~/.local — a pack-tree program's
+// ~/.local/lib/yolo-programs/<bin>/<bin>, and a native or fork install's ~/.local/share/… —
+// so a link resolving anywhere else is not the program store's to remove. A regular file is
+// not decided here: a hand-written script there is still a candidate, as before.
+func userSymlinkInLocalBin(e *Env, abs string) bool {
+	fsys := e.orphanFiles()
+	fi, err := fsys.Lstat(abs)
+	if err != nil || fi.Mode()&fs.ModeSymlink == 0 {
+		return false
+	}
+	target, err := fsys.Readlink(abs)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(e.LocalBin(), target)
+	}
+	target = filepath.Clean(target)
+	local := filepath.Join(e.Home, ".local")
+	return target != local && !strings.HasPrefix(target, local+string(filepath.Separator))
 }
 
 // forkOutputsUnder lists the entries directly under dir (home-relative) that a FORK's build
@@ -442,13 +488,13 @@ func catalogGoBinOrphans(e *Env, packs []*packload.Pack) []pathOrphan {
 			}
 		}
 	}
-	return catalogDirOrphans(e, e.GoBin(), declared)
+	return catalogDirOrphans(e, e.GoBin(), declared, nil)
 }
 
-// catalogDirOrphans lists every entry of dir whose name is not in declared, rendered as a
-// finding. A dir that does not exist reads as empty — a jail that installed nothing there
-// has nothing to report, which is not the same as a finding.
-func catalogDirOrphans(e *Env, dir string, declared map[string]struct{}) []pathOrphan {
+// catalogDirOrphans lists every entry of dir whose name is not in declared, and that keep accepts,
+// rendered as a finding. A dir that does not exist reads as empty — a jail that installed nothing
+// there has nothing to report, which is not the same as a finding.
+func catalogDirOrphans(e *Env, dir string, declared map[string]struct{}, keep func(abs string) bool) []pathOrphan {
 	fsys := e.orphanFiles()
 	entries, err := fsys.ReadDir(dir)
 	if err != nil {
@@ -460,6 +506,9 @@ func catalogDirOrphans(e *Env, dir string, declared map[string]struct{}) []pathO
 			continue
 		}
 		full := filepath.Join(dir, ent.Name())
+		if keep != nil && !keep(full) {
+			continue
+		}
 		out = append(out, pathOrphan{
 			path: catalogPath(e, full),
 			size: catalogSize(fsys, full),
