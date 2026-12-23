@@ -73,11 +73,12 @@ best-effort timing path into a launch gate.
   `final_cmd_bash.txt`; macos-user's generated argv is pinned separately. A writer task is not done
   if either golden drifts unnoticed.
 - **Use the current package-scoped leak gate.** `Justfile`'s `test-fast` recipe runs
-  `go run -mod=vendor ./tools/devgate packages run --leak-gate`. To scope it to the four affected
-  packages, put the `go test` command before `--` and the exact package list after `--`; devgate
-  validates that each requested package is selected by the tree's Git-visible Go files. Run the
-  event-driven/call-site tests with `t.TempDir` and the existing temp helpers; no sleeps or
-  elapsed-time pass bounds are needed.
+  `go run -mod=vendor ./tools/devgate packages run --leak-gate --batch-size 40 ...`. To scope it to
+  these four affected packages, put the runner options first, the `go test` command before `--`,
+  and the exact package list after `--`. Set `--batch-size 4` for that handoff run: devgate then
+  executes one batch while still validating each requested package against the tree's Git-visible
+  Go files. Run the event-driven/call-site tests with `t.TempDir` and the existing temp helpers;
+  no sleeps or elapsed-time pass bounds are needed.
 
 ## Task map
 
@@ -150,10 +151,10 @@ best-effort timing path into a launch gate.
 - **Seat:** verify
 - **Waits on questions:** none
 - **Criteria:**
-  - **c1:** The four affected package suites pass together under the `Justfile`-current temp-dir leak gate. Scope the devgate run by placing its `go test` command before `--` and the exact `internal` package list after `--` so every requested package is checked against Git-visible Go-file selection.
+  - **c1:** The four affected package suites pass together under the `Justfile`-current temp-dir leak gate. Put devgate's `--leak-gate` and `--batch-size 4` options before the `go test` command, then place the exact `internal` package list after `--`, so one scoped batch is checked against Git-visible Go-file selection.
   - **c2:** Run the companion-doc check separately because it may require network; do not treat a network/tooling failure as a reason to change unrelated code.
   - **c3:** A passing combined run covers the shared parser and writers, the macos-user consumer, and the container caller/read path; a failure is attributed to the smallest named task rather than weakening its criteria.
-- **Verify:** `umask 022 && go run -mod=vendor ./tools/devgate packages run --leak-gate go test -mod=vendor -short -trimpath -timeout=3h -- ./internal/provision ./internal/entrypoint ./internal/macosuser ./internal/cli/run`
+- **Verify:** `umask 022 && go run -mod=vendor ./tools/devgate packages run --leak-gate --batch-size 4 go test -mod=vendor -short -trimpath -timeout=3h -- ./internal/provision ./internal/entrypoint ./internal/macosuser ./internal/cli/run`
 - **Doc check:** `scripts/vantage-check.sh docs/design/container-provision-subspans.md docs/design/container-provision-subspans-plan.md docs/reference/perf-logging.md`
 - **Fence:** Do not replace the scoped devgate command with `scripts/tmp-leak-gate.py`; that script is not present in this tree.
 
