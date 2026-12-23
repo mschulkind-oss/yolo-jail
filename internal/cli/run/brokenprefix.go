@@ -53,15 +53,25 @@ import (
 // generous: it is a filter on when to LOOK, not the diagnosis itself.
 var prefixExecFailureCodes = map[int]bool{125: true, 126: true, 127: true}
 
+// prefixEntrypointProbeTimeout bounds the in-container check below. It is one
+// `test` in a running container, so a probe that takes longer is not telling us
+// anything about the mount.
+const prefixEntrypointProbeTimeout = 5 * time.Second
+
 // diagnoseBrokenPrefix explains an attach that died at exec, or returns "" when
 // this is not that failure.
 //
 // It says nothing unless it can prove the shape: the exec failed with an
 // invoke-failure code, the container really does mount its prefix bin/ from the
 // host (a jail older than the mounted prefix does not, and answers ("", false)),
-// and that host directory does not currently hold a yolo-entrypoint the container
-// could be running. The last clause is what separates the two sentences it can
-// produce — see brokenPrefixMessage.
+// and the container itself cannot run JailEntrypointPath. The last clause is the
+// one that matters: a 127 is also what the user's own command exits with when the
+// command does not exist (`yolo -- pi-dev`), and in that case the entrypoint ran
+// fine. Only a container whose mounted entrypoint is missing or not executable
+// gets the diagnosis. The host's view of that directory is not asked, because a
+// `just install` restage leaves a good host file at the same path while the
+// container still sees the old, empty inode. The last part is also what separates
+// the two sentences it can produce — see brokenPrefixMessage.
 func (o *Options) diagnoseBrokenPrefix(rt, cname string, rc int) string {
 	if !prefixExecFailureCodes[rc] || o.Exec == nil {
 		return ""
@@ -71,6 +81,13 @@ func (o *Options) diagnoseBrokenPrefix(rt, cname string, rc int) string {
 		// Either the container is gone (it may have died with the exec) or this
 		// jail predates the mounted prefix. Neither is this failure, and guessing
 		// at one would put a confident explanation on top of an unrelated error.
+		return ""
+	}
+	// `test -x` exits 0 when the entrypoint is runnable and 1 when it is missing or
+	// not executable. Any other answer (the probe did not run, timed out, or `test`
+	// itself is missing from the image) proves nothing, so it stays silent.
+	probe := o.pruneRunFunc()([]string{rt, "exec", cname, "test", "-x", JailEntrypointPath}, prefixEntrypointProbeTimeout)
+	if !probe.Ran || probe.RC != 1 {
 		return ""
 	}
 	return strings.ReplaceAll(brokenPrefixMessage(src, o.pathExists(filepath.Join(src, "yolo-entrypoint"))), "<rerun the same yolo command>", o.retryInvocation())

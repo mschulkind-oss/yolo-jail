@@ -44,12 +44,17 @@ func mountsJSON(t *testing.T, pairs map[string]string) string {
 }
 
 // brokenPrefixOptions builds an Options whose runtime answers one inspect with
-// `mounts`, or fails the inspect entirely when mounts is "".
-func brokenPrefixOptions(mounts string) *Options {
+// `mounts`, or fails the inspect entirely when mounts is "". The in-container
+// `test -x JailEntrypointPath` probe answers with entrypointRC, and any probe at
+// some other path fails to run, so a test cannot pass by probing the wrong file.
+func brokenPrefixOptions(mounts string, entrypointRC int) *Options {
 	return &Options{
 		Exec: func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 			if len(argv) > 1 && argv[1] == "inspect" && mounts != "" {
 				return ExecResult{Ran: true, RC: 0, Stdout: mounts}
+			}
+			if len(argv) > 1 && argv[1] == "exec" && argv[len(argv)-1] == JailEntrypointPath {
+				return ExecResult{Ran: true, RC: entrypointRC}
 			}
 			return ExecResult{Ran: false}
 		},
@@ -69,7 +74,7 @@ func TestDiagnoseBrokenPrefixExplainsAReplacedBundle(t *testing.T) {
 		"/workspace":       "/home/matt/code/yolo-jail",
 		JailPrefixBinDir:   src,
 		JailPrefixShareDir: filepath.Dir(src),
-	}))
+	}), 1)
 
 	msg := o.diagnoseBrokenPrefix("podman", "yolo-ws-abcd1234", 127)
 	if msg == "" {
@@ -96,7 +101,7 @@ func TestDiagnoseBrokenPrefixExplainsAReplacedBundle(t *testing.T) {
 // store GC of an unrooted install prefix, not a restage.
 func TestDiagnoseBrokenPrefixExplainsARemovedPrefix(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "nix-store-path-gone", "bin")
-	o := brokenPrefixOptions(mountsJSON(t, map[string]string{JailPrefixBinDir: src}))
+	o := brokenPrefixOptions(mountsJSON(t, map[string]string{JailPrefixBinDir: src}), 1)
 
 	msg := o.diagnoseBrokenPrefix("podman", "yolo-ws-abcd1234", 127)
 	if !strings.Contains(msg, "store GC") {
@@ -104,6 +109,47 @@ func TestDiagnoseBrokenPrefixExplainsARemovedPrefix(t *testing.T) {
 	}
 	if strings.Contains(msg, "REPLACED") {
 		t.Errorf("nothing is at the path — it cannot have been replaced:\n%s", msg)
+	}
+}
+
+// TestDiagnoseBrokenPrefixStaysSilentWhenTheEntrypointRuns is the false positive
+// that was reported. `yolo -- pi-dev` where pi-dev does not exist exits 127 from
+// the user's own command, yet the mounted yolo-entrypoint is intact: the container
+// can run it, so the mount is not the failure and nothing may be blamed on it.
+func TestDiagnoseBrokenPrefixStaysSilentWhenTheEntrypointRuns(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "yolo-entrypoint"), []byte("elf"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o := brokenPrefixOptions(mountsJSON(t, map[string]string{JailPrefixBinDir: src}), 0)
+
+	if msg := o.diagnoseBrokenPrefix("podman", "yolo-ws-abcd1234", 127); msg != "" {
+		t.Errorf("a 127 with an executable in-container yolo-entrypoint is the user's command, not the mount:\n%s", msg)
+	}
+}
+
+// TestDiagnoseBrokenPrefixStaysSilentWhenTheProbeCannotAnswer keeps the
+// diagnosis honest when the in-container check itself did not produce an answer:
+// a probe that did not run, or a `test` that is absent from the image, proves
+// nothing about the mount.
+func TestDiagnoseBrokenPrefixStaysSilentWhenTheProbeCannotAnswer(t *testing.T) {
+	src := t.TempDir()
+	good := mountsJSON(t, map[string]string{JailPrefixBinDir: src})
+
+	cases := []struct {
+		name string
+		rc   int
+	}{
+		{"the probe exited 127 because test is missing", 127},
+		{"the probe was killed or failed to run", -1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := brokenPrefixOptions(good, tc.rc)
+			if msg := o.diagnoseBrokenPrefix("podman", "yolo-ws-abcd1234", 127); msg != "" {
+				t.Errorf("an unanswered probe must not produce the deleted-binaries diagnosis:\n%s", msg)
+			}
+		})
 	}
 }
 
@@ -133,7 +179,7 @@ func TestDiagnoseBrokenPrefixStaysSilent(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			o := brokenPrefixOptions(tc.mounts)
+			o := brokenPrefixOptions(tc.mounts, 1)
 			if msg := o.diagnoseBrokenPrefix("podman", "yolo-ws-abcd1234", tc.rc); msg != "" {
 				t.Errorf("must stay silent (%s), got:\n%s", tc.why, msg)
 			}
