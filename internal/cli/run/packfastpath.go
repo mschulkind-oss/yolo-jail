@@ -294,7 +294,7 @@ func storeSnapshot(base, key, dest string, res *packstage.Result) {
 	if err != nil {
 		return
 	}
-	digest, err := packContentDigest(tree)
+	digest, err := packload.ContentDigest(tree)
 	if err != nil {
 		return
 	}

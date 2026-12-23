@@ -304,7 +304,17 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 				LocalDirty: entry.LocalDirty, Dir: wtDir,
 			})
 			if wtTempRoot != "" {
+				// Declaration mode removes the snapshot on return, so the digest the attach diff
+				// compares is taken here, from the same staged-copy algorithm a running jail's tree
+				// digests with (packload.StagedContentDigest). Skipped only when the snapshot is absent.
 				defer os.RemoveAll(wtTempRoot)
+				defer func() {
+					if out.Pack != nil && wt != nil {
+						if d, err := packload.StagedContentDigest(wt.Root, packload.DigestFilter{Only: entry.Only, Exclude: entry.Exclude, FollowSymlinks: followsSymlinks(entry)}); err == nil {
+							out.Pack.WorkingTreeDigest = d
+						}
+					}
+				}()
 			}
 		}
 		var res *packsrc.Resolved

@@ -427,7 +427,7 @@ func packIdentity(p *packload.Pack) string {
 	if p.Official {
 		d, err = memoizedPackContentDigest(p.Root)
 	} else {
-		d, err = stagedPackContentDigest(p.Root, packStageMeta{})
+		d, err = packload.StagedContentDigest(p.Root, packload.DigestFilter{})
 	}
 	if err != nil {
 		return origin + " (content unreadable)"

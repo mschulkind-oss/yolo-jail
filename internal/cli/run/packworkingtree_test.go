@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -85,5 +86,45 @@ func TestStagePackEntryDefaultsToCommittedBranchTip(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dest, "note.md")); err == nil {
 		t.Fatalf("uncommitted note.md reached the staged tree when dirty = false")
+	}
+}
+
+// TestDiffPackSetsWorkingTreeSurvivesSnapshotRemoval pins the attach notice for a `local` pack: declaration-mode
+// resolution removes its working-tree snapshot on return, so the attach diff must compare the digest taken
+// before that removal. Hashing the removed root reported "could not compare ... no such file" on every attach.
+func TestDiffPackSetsWorkingTreeSurvivesSnapshotRemoval(t *testing.T) {
+	entry, _ := localPackEntry(t, true)
+	res, err := config.ResolvePack(entry, config.ResolvePackSpec{ReadOnlyStore: true})
+	if err != nil || res.Pack == nil || res.WorkingTree == nil {
+		t.Fatalf("ResolvePack = %+v, %v: want the local clone's working tree", res, err)
+	}
+	if _, err := os.Stat(res.Pack.Root); !os.IsNotExist(err) {
+		t.Fatalf("declaration-mode snapshot %s still exists (%v): the test no longer exercises the removal", res.Pack.Root, err)
+	}
+	if res.Pack.WorkingTreeDigest == "" {
+		t.Fatal("ResolvePack did not record the working-tree digest before the snapshot was removed")
+	}
+
+	booted := t.TempDir()
+	for name, body := range map[string]string{"pack.json": `{"name":"loc"}`, "note.md": "uncommitted"} {
+		if err := os.WriteFile(filepath.Join(booted, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bootedPack := &packload.Pack{Name: "loc", Root: booted}
+	key := packDiffKey(res.Pack)
+	fresh := stagedPacks{packs: []*packload.Pack{res.Pack}, meta: map[string]packStageMeta{key: {WorkingTree: true, Local: true}}}
+
+	d := diffPackSetsWithMeta(fresh, "", []*packload.Pack{bootedPack})
+	if len(d.Unreadable) != 0 || len(d.Changed) != 0 {
+		t.Fatalf("unchanged working tree diff = %+v: want no unreadable and no changed packs", d)
+	}
+
+	if err := os.WriteFile(filepath.Join(booted, "note.md"), []byte("older"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d = diffPackSetsWithMeta(fresh, "", []*packload.Pack{bootedPack})
+	if len(d.Unreadable) != 0 || len(d.Changed) != 1 {
+		t.Fatalf("edited booted copy diff = %+v: want one changed pack and no unreadable", d)
 	}
 }

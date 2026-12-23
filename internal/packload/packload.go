@@ -176,6 +176,10 @@ type Pack struct {
 	// `yolo host` and on macos-user as an official pack's do, and a fetched pack's do not
 	// (docs/reference/host-notch-services.md HS-D27, OQ-HS4).
 	Local bool
+	// WorkingTreeDigest is the ContentDigest of the `local` clone's working-tree snapshot this pack was
+	// resolved from, taken before the snapshot was removed (config.ResolvePack). "" for every other pack.
+	// The attach diff compares it to the running jail's digest, because the snapshot path no longer exists.
+	WorkingTreeDigest string
 
 	// origDecl is the declaration this pack was CLONED FROM by ResolveDestinations, or nil for a
 	// pack that is not a clone. The clone's Decl appends a synthesized `{into, from}` copy of each

@@ -83,7 +83,7 @@ func TestSnapshotMissThenHitHardlinksAndReusesTheDigest(t *testing.T) {
 	if !os.SameFile(a1, a2) {
 		t.Errorf("hit copied instead of hardlinking")
 	}
-	want, err := packContentDigest(d2)
+	want, err := packload.ContentDigest(d2)
 	if err != nil {
 		t.Fatal(err)
 	}

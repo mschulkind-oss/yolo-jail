@@ -810,7 +810,7 @@ func TestDiffPackSetsWithMetaAvoidsFullTreeRehashAndMatchesStagedDigest(t *testi
 		t.Errorf("diffPackSetsWithMeta = %+v, want empty without re-hashing booted files", d)
 	}
 
-	// Verify stagedPackContentDigest on an unstaged local pack with .git, node_modules, and
+	// Verify packload.StagedContentDigest on an unstaged local pack with .git, node_modules, and
 	// only/exclude matches packContentDigest on a staged copy of the same pack.
 	srcDir := t.TempDir()
 	for rel, body := range map[string]string{
@@ -839,16 +839,16 @@ func TestDiffPackSetsWithMetaAvoidsFullTreeRehashAndMatchesStagedDigest(t *testi
 	if err != nil {
 		t.Fatalf("stagePackEntryWithMeta: %v", err)
 	}
-	wantDigest, err := packContentDigest(p.Root)
+	wantDigest, err := packload.ContentDigest(p.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotDigest, err := stagedPackContentDigest(srcDir, meta)
+	gotDigest, err := packload.StagedContentDigest(srcDir, meta.digestFilter())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if gotDigest != wantDigest {
-		t.Errorf("stagedPackContentDigest = %s, want %s (matching staged packContentDigest)", gotDigest, wantDigest)
+		t.Errorf("packload.StagedContentDigest = %s, want %s (matching staged packContentDigest)", gotDigest, wantDigest)
 	}
 }
 

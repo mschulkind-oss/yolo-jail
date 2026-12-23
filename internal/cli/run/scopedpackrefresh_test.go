@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/testconfig"
@@ -67,7 +68,7 @@ func TestDirectScopedRefreshFailureKeepsAdvancedPinWithoutPublication(t *testing
 	if err := writeLivePackTree(liveName, liveRoot); err != nil {
 		t.Fatal(err)
 	}
-	before, err := packContentDigest(liveRoot)
+	before, err := packload.ContentDigest(liveRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestDirectScopedRefreshFailureKeepsAdvancedPinWithoutPublication(t *testing
 	if _, err := os.Lstat(store.SkillPayloadPath("file://"+filepath.ToSlash(repo), second)); !os.IsNotExist(err) {
 		t.Fatalf("invalid advanced scope published payload: %v", err)
 	}
-	after, err := packContentDigest(liveRoot)
+	after, err := packload.ContentDigest(liveRoot)
 	if err != nil || before != after {
 		t.Fatalf("refusal mutated running tree: %s %s %v", before, after, err)
 	}
