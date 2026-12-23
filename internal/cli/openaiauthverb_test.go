@@ -78,7 +78,7 @@ func TestOpenAIAuthIsAPublicVerb(t *testing.T) {
 	// into the hidden namespace. Both halves are asserted — the right header present
 	// and the wrong one absent — because either one alone passes for the wrong reason.
 	// (stderr also carries the startup banner dispatchNative writes first.)
-	if !strings.Contains(stderr, "Usage: yolo openai-auth <status|import|logout>") {
+	if !strings.Contains(stderr, "Usage: yolo openai-auth <status|import|logout|usage>") {
 		t.Errorf("`yolo openai-auth` does not answer in its own spelling:\n%s", stderr)
 	}
 	if strings.Contains(stderr, "usage: yolo internal openai-auth") {
