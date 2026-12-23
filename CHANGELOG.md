@@ -10,6 +10,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-23
+
+Approval-queue requests can now be decided directly in the browser, compatible Go fork builds batch into a single confined build jail, `yolo host-run check` previews loophole and pack coverage before asking the host, `yolo auth logout` completes generalized `auth_service` credential management, and automatic store/capture garbage collection lands alongside Linux reflink copies and attach/autoprune reliability fixes.
+
+### Added
+
+**Decide approval-queue requests in the browser.** The approval-queue web UI supports signed, nonce-protected approve and deny decisions directly from the page (`POST /api/decision`), backed by view digests.
+
+**Check host commands before requesting `yolo host-run`.** Run `yolo host-run check` (and inspect `host_command_hints` in `yolo access`) to see whether a command is already served by an active loophole or pack before asking the host.
+
+**Complete generalized `auth_service` sign-in and add `yolo auth logout`.** Bind `auth_service` credentials to HTTP pack brokers, grant and revoke them live with `yolo allow` and `yolo request`, default `sign_in = "once"` MCP servers to per-workspace grants, and clear saved credentials atomically with `yolo auth logout`.
+
+**Batch compatible Go builds across launches and `yolo pack build`.** Compatible Go fork builds run together in one confined build jail instead of spawning a separate jail per tool.
+
+**Check Codex and AGY subscription usage.** Added `codex-usage` and `agy-usage` host endpoints alongside `yolo claude-auth usage`.
+
+**Automatic store and capture garbage collection with shared-cache size caps.** `yolo internal store-gc` and capture retention enforce GC policies automatically, `yolo prune` caps the allowlisted shared cache by size, and storage-tier declarations (`storagetiers`) add host-only tier initialization and disk admission state.
+
+**Pack modifiers, pair-formatted grants, and host environment signals.** Packs support `optional`, `same_platform`, and `when_mount` modifiers; `loophole.toml` gains `value_format = "pair"` grants; launches propagate `YOLO_HOST_OS` and `YOLO_REMOTE_TTY=1` over SSH/tmux; and deploy/install output reports the running `yolo` version.
+
+### Changed
+
+- **Multi-API Pi providers enforce narrowed model lists.** Configured model-list narrowing is enforced across multi-API Pi providers.
+- **Linux state and pack-tree copies use reflinks.** Staging file copies use CoW reflinks where supported on Linux.
+- **Host launches check unsettled programs just in time and drop the hourly refresh stamp.** Unsettled launch programs are checked against upstream before expensive pre-launch work, build progress panels show quiet-output duration and post-output phase status, and `agent_updates` refuses legacy string modes (`"launch"` and `"next-launch"`).
+
+### Fixed
+
+- Attach exit 127 probes `/opt/yolo-jail/bin/yolo-entrypoint` inside the container (passing `DetachKeysArgs`) before blaming a broken mount.
+- Entrypoint autoprune spares user-owned `~/.local/bin` symlinks pointing outside yolo-managed stores while continuing to prune managed-store orphans, and omits the `programs.autoprune` tip when already enabled or nothing is prunable.
+- Declaration-mode `ResolvePack` precomputes `Pack.WorkingTreeDigest` before deferred `yolo-pack-workingtree-*` cleanup, preventing `lstat` failures on deleted temp directories during attach pack diffs.
+- Signalled keepers skip the client-exit runtime probe during `systemctl --user` shutdown, eliminating a shutdown race with `podman ps`.
+- Apple Container launches fall back to `container image ls` when Apple Container 1.8.0 `status` fails in Aqua and warn on pack-free HTTP proxies; build jails terminate process groups cleanly on exit; and the read-only home skeleton pre-creates `.yolo-launch-invocation`.
+
 ## [0.23.0] - 2026-12-21
 
 `seatbelt-self` jails on macOS can now run container workloads through a shared Podman machine, host launches install commands just in time and converge per surface, and AWS brokers gain explicit EC2 fence selection alongside serialized parallel launch quotas.
