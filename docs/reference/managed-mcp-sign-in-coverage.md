@@ -41,7 +41,8 @@ summary: "A1–A32 executable caller inventory for the landed synthetic implemen
 # Managed MCP sign-in: synthetic acceptance coverage
 
 **Status:** Verified 2026-12-03 against `d6e0b8df6`. All 44 cited A1–A32 synthetic unit and
-integration test drivers exist in the tree. UNMEASURED: native plugin loading, OAuth
+integration test drivers exist in the tree. The text still needs the
+[rewrite listed below](#graduation-work-still-to-do). UNMEASURED: native plugin loading, OAuth
 sign-in/paste, reconnect/401 helper rerun, rootless Linux bridge callback, Mac file/Keychain
 storage, and provider acceptance remain unverified; an independent review of the landed code also
 remains owed.
@@ -58,6 +59,43 @@ source-at-probe stamp and retained failures belong to the Task 9 continuation re
 candidate evidence directory `.yolo/durable/managed-mcp-evidence`. Compile/short skips are not
 container acceptance; later greens do not erase earlier failures. An independent review of
 the landed code and the native witnesses below remain owed.
+
+## Graduation work still to do
+
+**The move is done; the rewrite is not.** `8c5a6f643` moved this inventory out of `docs/design/`, and
+`327be7327` retired the sibling design and plan, repointed links and updated the
+[roadmap](../plans/roadmap.md). Do not repeat any of that. The text below is still the report of a
+build in progress: it relies on records a reader cannot open, and one of its claims is false. The
+remaining work is one documentation commit to this file. This scope is the designer's decision, not
+an owner ruling, and the owner may overturn it.
+
+1. **Correct the qualified-name claim.** The last bullet of
+   [Task 9 caller repairs](#task-9-caller-repairs-and-controls) says pack names containing `/` fail
+   the source identity validator and leave a compatibility gap. They do not: `Source.Validate` in
+   `internal/mcpauth` checks each `/`-separated part of `Source.Pack`, and only the adapter name must
+   be a single path element. `TestManagedMCPQualifiedSourceThroughTOMLShareAdoptionAndHostHeader`
+   covers such a name. Describe the short names in the integration fixture as that fixture's choice.
+2. **Name a test in every row.** The table says each row names its drivers, but A18, A19, A22, A25,
+   A28, A31 and A32 name no test. Name the existing test functions for each, or say in the row that none
+   was found. A19 points at a deleted plan for its five integration tests, which are
+   `TestMCPAuthBrokerSeedsButDoesNotAdoptUnprovedCodexSignIn`,
+   `TestMCPAuthUserOffNeverStartsProducerOrDaemon`,
+   `TestMCPAuthFinalHarvestLockFailureFailsSelectedLaunch`,
+   `TestMCPAuthAttachRefusesMissingKeeperRecordWithoutLog` and `TestARootModReachesARealJail`. Add
+   any newly cited test file to `covers`.
+3. **Remove references a reader cannot follow.** These are the pre-squash commit in the Boundary
+   paragraph, build task and control numbers, task reports, numbered receipts, the ignored
+   `.yolo/durable` evidence directory, and "this checkpoint" or "parent-owned" wording. Keep the
+   behavior and the limitation each passage describes. Where an untracked record was the only
+   evidence that a test had been seen to fail, say that no tracked evidence remains.
+4. **Keep the limits.** The unmeasured native, rootless, Mac and provider behavior and the owed
+   independent review stay stated as they are. This work neither performs nor closes them.
+5. **Finish.** Drop the fixed test count from the Status line, set `verified` and `verified_commit`
+   to the date and commit the rewrite was checked against, and delete this section.
+
+**Done when** this section is gone, every test named here exists under `internal/` or `integration/`,
+every row satisfies item 2, and `scripts/vantage-check.sh` reports no error for this file. No Go code
+or test changes belong to this work.
 
 ## A1–A32 caller inventory
 
