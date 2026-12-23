@@ -150,6 +150,15 @@ package.
 - Continues past a failing target, exits nonzero, and names every failed target plus the
   deterministic replay command.
 
+The runner deliberately keeps `-run=^$`, which runs no unit tests and only the fuzz loop. Inside a
+tillr lane worker, the tillr `go` shim (which lives in the tillr project, not in this repository)
+refuses that form for any package over its test-count ceiling, reporting it as an unnarrowed
+`go test`. Observed on 2026-12-23; the behavior can change when tillr changes. To run one target by
+hand in such a worker, use the accepted form
+`go test -short -run '^FuzzX$' -fuzz='^FuzzX$' -fuzztime=2s ./internal/<pkg>`. Naming the target in
+`-run` also runs that target's checked-in seeds as a unit test before fuzzing. This form does not
+replace `-run=^$` in `scripts/run-fuzz.py`.
+
 `Justfile` exposes `just fuzz [fuzztime]` (default `10s`; both `just fuzz 2s` and
 `just fuzz fuzztime=2s` work), deliberately separate from `just check-ci` and `just test-fast`.
 `just lint-ci` runs `python3 scripts/test-run-fuzz.py`, which pins multi-target splitting,
