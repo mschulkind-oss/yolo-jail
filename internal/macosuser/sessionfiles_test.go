@@ -757,7 +757,7 @@ func TestRemoveEnvFileUsesInProcessRemovePathAndPreservesFailureRecord(t *testin
 		d.SandboxUserExists = func() bool { return false }
 		d.RunAsGrant = func() bool { return false }
 		d.RemovePath = func(p string, recursive bool) error {
-			mapped := strings.ReplaceAll(p, stateDir, state)
+			mapped := mapFixturePath(p, state)
 			return removePathReal(mapped, recursive)
 		}
 		o := newOpts(ws)

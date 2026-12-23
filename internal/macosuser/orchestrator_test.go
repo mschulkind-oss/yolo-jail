@@ -120,6 +120,17 @@ func newOpts(ws string) Options {
 // production state dir inside argv. Bootstrap is a fake boundary: it returns successfully but
 // does not start a guest. Darwin ACL commands are skipped on Linux; all mkdir/copy/chmod/remove
 // commands retain their real filesystem effects.
+// mapFixturePath translates macOS virtual fixture paths to host paths. On non-Darwin hosts,
+// physicalVarPath's /var -> /private/var rewrite has no /private/var mount when TMPDIR is
+// under /var/tmp, so strip the synthetic /private prefix before running real host commands.
+func mapFixturePath(p, state string) string {
+	mapped := strings.ReplaceAll(p, stateDir, state)
+	if runtime.GOOS != "darwin" && strings.HasPrefix(mapped, "/private/var/") {
+		mapped = strings.TrimPrefix(mapped, "/private")
+	}
+	return mapped
+}
+
 func fixtureStateDeps(t *testing.T, state string, rec *[]string, fail func([]string) bool) Deps {
 	t.Helper()
 	d := mockDeps(rec)
@@ -129,7 +140,7 @@ func fixtureStateDeps(t *testing.T, state string, rec *[]string, fail func([]str
 	}
 	d.SelfExe = func() string { return exe }
 	d.CopyTree = func(src, dst string) error {
-		mapped := strings.ReplaceAll(dst, stateDir, state)
+		mapped := mapFixturePath(dst, state)
 		if rec != nil {
 			*rec = append(*rec, "copytree:"+src+"->"+mapped)
 		}
@@ -156,7 +167,7 @@ func fixtureStateDeps(t *testing.T, state string, rec *[]string, fail func([]str
 		}
 		mapped := make([]string, len(argv))
 		for i, arg := range argv {
-			mapped[i] = strings.ReplaceAll(arg, stateDir, state)
+			mapped[i] = mapFixturePath(arg, state)
 		}
 		mapped = unclonedForHost(mapped)
 		cmd := exec.Command(mapped[0], mapped[1:]...)

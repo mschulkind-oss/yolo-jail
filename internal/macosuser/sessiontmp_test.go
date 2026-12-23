@@ -155,14 +155,15 @@ func TestASelfModeLaunchMakesAndRemovesItsTmpdir(t *testing.T) {
 			return agent(argv)
 		}
 	})
+	wantTmp := physicalVarPath(userTmp)
 	mk, ag, rm := -1, -1, -1
 	for i, r := range runs {
 		switch {
-		case strings.HasPrefix(r, mkdirBin+" -m 0700 "+userTmp+"/yolo-"):
+		case strings.HasPrefix(r, mkdirBin+" -m 0700 "+wantTmp+"/yolo-"):
 			mk = i
 		case r == "AGENT":
 			ag = i
-		case strings.HasPrefix(r, rmBin+" -rf "+userTmp+"/yolo-"):
+		case strings.HasPrefix(r, rmBin+" -rf "+wantTmp+"/yolo-"):
 			rm = i
 		}
 	}
