@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
 // brokenprefix.go turns ONE runtime error into a diagnosis: a jail whose yolo
@@ -86,7 +87,9 @@ func (o *Options) diagnoseBrokenPrefix(rt, cname string, rc int) string {
 	// `test -x` exits 0 when the entrypoint is runnable and 1 when it is missing or
 	// not executable. Any other answer (the probe did not run, timed out, or `test`
 	// itself is missing from the image) proves nothing, so it stays silent.
-	probe := o.pruneRunFunc()([]string{rt, "exec", cname, "test", "-x", JailEntrypointPath}, prefixEntrypointProbeTimeout)
+	probeArgv := append([]string{rt, "exec"}, runtime.DetachKeysArgs(rt)...)
+	probeArgv = append(probeArgv, cname, "test", "-x", JailEntrypointPath)
+	probe := o.pruneRunFunc()(probeArgv, prefixEntrypointProbeTimeout)
 	if !probe.Ran || probe.RC != 1 {
 		return ""
 	}
