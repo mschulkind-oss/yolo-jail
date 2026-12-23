@@ -519,3 +519,73 @@ func FuzzEC2FenceSelector(f *testing.F) {
 		}
 	})
 }
+
+func TestClassifyEC2RunInstancesClientToken(t *testing.T) {
+	roots := []string{"ec2://bench"}
+	base := []string{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--count", "1"}
+	withToken := func(extra ...string) []string {
+		return append(append([]string(nil), base...), extra...)
+	}
+	sixtyFour := strings.Repeat("a", 64)
+
+	t.Run("accepts a bounded ASCII token in both forms and keeps it in the argv", func(t *testing.T) {
+		for _, extra := range [][]string{
+			{"--client-token", "abc-DEF_123"},
+			{"--client-token=abc-DEF_123"},
+			{"--client-token", sixtyFour},
+			{"--client-token=" + sixtyFour},
+			{"--client-token", "x"},
+		} {
+			argv := withToken(extra...)
+			ans := Classify(ec2Input(roots, argv...))
+			if ans.Refused != nil || ans.Classification == nil {
+				t.Fatalf("expected %v accepted, got %+v", extra, ans)
+			}
+			if len(ans.Classification.Writes) != 1 || ans.Classification.Writes[0].Cell != "ec2_mutate" {
+				t.Fatalf("expected ec2_mutate write for %v, got %+v", extra, ans.Classification)
+			}
+			if !reflect.DeepEqual(ans.Classification.Argv, argv) {
+				t.Fatalf("expected canonical argv %v to carry the token unchanged, got %v", argv, ans.Classification.Argv)
+			}
+		}
+	})
+
+	t.Run("refuses malformed, overlong, empty and duplicate tokens", func(t *testing.T) {
+		for _, extra := range [][]string{
+			{"--client-token=" + strings.Repeat("a", 65)},
+			{"--client-token", strings.Repeat("a", 65)},
+			{"--client-token="},
+			{"--client-token", ""},
+			{"--client-token"},
+			{"--client-token", "--image-id"},
+			{"--client-token", "has space"},
+			{"--client-token=tab\tinside"},
+			{"--client-token=new\nline"},
+			{"--client-token=naïve"},
+			{"--client-token=a.b"},
+			{"--client-token=a+b"},
+			{"--client-token=a/b"},
+			{"--client-token=a=b"},
+			{"--client-token", "a", "--client-token", "b"},
+			{"--client-token=a", "--client-token=a"},
+			{"--client-token=a", "--client-token", "b"},
+		} {
+			ans := Classify(ec2Input(roots, withToken(extra...)...))
+			if ans.Refused == nil || ans.Classification != nil {
+				t.Fatalf("expected %v refused with no classification, got %+v", extra, ans)
+			}
+		}
+	})
+
+	t.Run("client-token is refused on other EC2 subcommands", func(t *testing.T) {
+		for _, argv := range [][]string{
+			{"ec2", "describe-instances", "--client-token", "abc"},
+			{"ec2", "stop-instances", "--instance-ids", "i-0123456789abcdef0", "--client-token", "abc"},
+		} {
+			ans := Classify(ec2Input(roots, argv...))
+			if ans.Refused == nil || ans.Classification != nil {
+				t.Fatalf("expected %v refused with no classification, got %+v", argv, ans)
+			}
+		}
+	})
+}

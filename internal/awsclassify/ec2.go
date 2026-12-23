@@ -21,6 +21,9 @@ var (
 	ec2SubnetIDRE     = regexp.MustCompile(`^subnet-[0-9a-f]{8,17}$`)
 	ec2InstanceTypeRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,15}\.[a-z0-9]{1,16}$`)
 	ssmDocumentNameRE = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,128}$`)
+	// ec2ClientTokenRE bounds the EC2 idempotency token on run-instances: 1 to 64 ASCII
+	// letters, digits, underscores or hyphens. Anything else is refused.
+	ec2ClientTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // ec2Flags are the `--` flags permitted on brokered `aws ec2` commands.
@@ -71,6 +74,7 @@ var ec2Flags = map[string]bool{
 	"sriov-net-support":                    true,
 	"boot-mode":                            true,
 	"imds-support":                         true,
+	"client-token":                         true,
 }
 
 var ebsUploadFlags = map[string]bool{
@@ -619,9 +623,11 @@ func validateEC2RunInstancesArgs(args []string) error {
 		"no-ebs-optimized":                     true,
 		"output":                               true,
 		"query":                                true,
+		"client-token":                         true,
 	}
 	hasImageID := false
 	hasInstanceType := false
+	hasClientToken := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if err := rejectControlOrFileURI(arg); err != nil {
@@ -685,6 +691,22 @@ func validateEC2RunInstancesArgs(args []string) error {
 			}
 			if !ec2SubnetIDRE.MatchString(val) {
 				return fmt.Errorf("--subnet-id must be a subnet ID (`subnet-...`)")
+			}
+		case "client-token":
+			if hasClientToken {
+				return fmt.Errorf("duplicate flag --client-token")
+			}
+			hasClientToken = true
+			if !hasEq {
+				// A separated value that looks like a flag is a missing value, never a token.
+				if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+					return fmt.Errorf("--client-token requires a value")
+				}
+				i++
+				val = args[i]
+			}
+			if !ec2ClientTokenRE.MatchString(val) {
+				return fmt.Errorf("--client-token must be 1 to 64 characters from A-Z, a-z, 0-9, '_' or '-'")
 			}
 		}
 	}

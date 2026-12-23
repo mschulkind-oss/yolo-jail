@@ -769,3 +769,66 @@ func TestAccessNoSelectedBrokerPointsAtHostRunCheck(t *testing.T) {
 		t.Fatalf("missing host-run check pointer: %q", body)
 	}
 }
+
+// `yolo access --json -- aws ec2 run-instances ... --client-token` reaches the broker's
+// classifier: a bounded token runs, a malformed, overlong or duplicate token is refused.
+func TestAccessAWSRunInstancesClientToken(t *testing.T) {
+	setAccessTestUserPacks(t, "aws")
+	base := []string{"--", "aws", "ec2", "run-instances", "--image-id", "ami-12345678", "--instance-type", "c7i.4xlarge", "--count", "1"}
+	for _, tc := range []struct {
+		name, verdict string
+		extra         []string
+	}{
+		{"bounded", "runs", []string{"--client-token", "wharf-launch_0001"}},
+		{"bounded-equals", "runs", []string{"--client-token=wharf-launch_0001"}},
+		{"overlong", "refused", []string{"--client-token=" + strings.Repeat("a", 65)}},
+		{"whitespace", "refused", []string{"--client-token", "has space"}},
+		{"non-ascii", "refused", []string{"--client-token=naïve"}},
+		{"duplicate", "refused", []string{"--client-token", "a", "--client-token", "b"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, errOut := accessFiles(t)
+			getenv := func(key string) string {
+				if key == "YOLO_AWS_FENCE" {
+					return "bench"
+				}
+				if key == paths.ServiceEnvVarPrefix+paths.ServiceEnvSlug("aws-broker")+paths.ServiceEnvVarSuffix {
+					return "/endpoint"
+				}
+				return ""
+			}
+			called := false
+			deps := defaultAccessDeps(nil, errOut)
+			deps.callBroker = func(_ context.Context, loophole, op string, argv []string, _ io.Reader, env func(string) string) ([]byte, int) {
+				called = true
+				answer := awsclassify.Classify(callbroker.CLIInput{Version: "yolo.call-broker-classifier/1", Front: "cli", Argv: argv[1:], Roots: []string{"ec2://bench"}, AWSFence: env("YOLO_AWS_FENCE")})
+				v := callbroker.Verdict{Verdict: "runs"}
+				if answer.Refused != nil {
+					v.Verdict, v.Rule, v.Next = "refused", answer.Refused.Reason, answer.Refused.NextStep
+				}
+				body, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return body, 0
+			}
+			args := append([]string{"--json"}, base...)
+			args = append(args, tc.extra...)
+			runAccessWithDeps(args, deps, getenv, strings.NewReader(""), out, errOut)
+			if !called {
+				t.Fatalf("broker was not consulted for %v", args)
+			}
+			if _, err := out.Seek(0, 0); err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var v callbroker.Verdict
+			if err := json.Unmarshal(body, &v); err != nil || v.Verdict != tc.verdict {
+				t.Fatalf("want verdict %q, decode=%v output=%s", tc.verdict, err, body)
+			}
+		})
+	}
+}

@@ -604,3 +604,87 @@ echo '{"Instances":[{"InstanceId":"i-new"}]}'
 		t.Fatalf("parallel launches past max_instances=1: launched=%d refused=%d arrivals=%q", launched, refused, arrived)
 	}
 }
+
+// TestRunProgramWithFencesKeepsClientTokenUnderFenceGuardrails pins the call site: an
+// idempotency token on a fenced run-instances reaches the host AWS CLI unchanged, and the
+// fence still injects its mandatory tags, TTL, subnet, security group and shutdown pin.
+func TestRunProgramWithFencesKeepsClientTokenUnderFenceGuardrails(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "aws.log")
+	awsBin := filepath.Join(dir, "aws")
+	script := `#!/bin/sh
+echo "ARGV=$*" >> "` + logPath + `"
+if [ "$1" = "ec2" ] && [ "$2" = "describe-instances" ]; then
+  echo '{"Reservations":[]}'
+  exit 0
+fi
+echo '{"Instances":[{"InstanceId":"i-new12345"}]}'
+`
+	if err := os.WriteFile(awsBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prog, err := pinCLI(awsBin, []string{"PATH"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &CLIHandler{
+		input:   callbrokerinput.Launch{Source: "aws"},
+		program: prog,
+		now:     func() time.Time { return time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC) },
+		loadAWSEC2Fences: func() (map[string]config.AWSEC2Fence, error) {
+			return map[string]config.AWSEC2Fence{
+				"bench": {
+					Name:             "bench",
+					Tags:             map[string]string{"ManagedBy": "yolo-jail", "Workspace": "bench"},
+					InstanceTypes:    []string{"c7i.4xlarge"},
+					MaxInstances:     2,
+					MaxVolumeGB:      100,
+					MaxTTL:           4 * time.Hour,
+					Subnets:          []string{"subnet-11111111"},
+					SecurityGroups:   []string{"sg-22222222"},
+					ShutdownBehavior: "terminate",
+				},
+			}, nil
+		},
+	}
+	const token = "wharf-launch_0001"
+	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	runCall := Classification{
+		Argv:        []string{"ec2", "run-instances", "--image-id", "ami-01234567", "--instance-type", "c7i.4xlarge", "--client-token", token},
+		StdinSHA256: emptySHA256,
+		Writes: []Write{{
+			Cell:  "ec2_mutate",
+			Chain: []Resource{{Type: "ec2_resource", ID: "ec2://bench/run-instances"}, {Type: "location", ID: "ec2://bench"}},
+		}},
+	}
+	res, err := h.runProgramWithFences(context.Background(), runCall, nil)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("expected fenced run-instances with client token to succeed, got res=%+v err=%v", res, err)
+	}
+	logBytes, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logText := string(logBytes)
+	var launch string
+	for _, line := range strings.Split(logText, "\n") {
+		if strings.Contains(line, "ARGV=ec2 run-instances") {
+			launch = line
+		}
+	}
+	if launch == "" {
+		t.Fatalf("no run-instances invocation in aws log:\n%s", logText)
+	}
+	for _, want := range []string{
+		"--client-token " + token,
+		"--subnet-id subnet-11111111",
+		"--security-group-ids sg-22222222",
+		"--instance-initiated-shutdown-behavior terminate",
+		"Key=ManagedBy,Value=yolo-jail",
+		"Key=ExpiresAt,Value=2026-12-18T02:00:00Z",
+	} {
+		if !strings.Contains(launch, want) {
+			t.Fatalf("expected %q in run-instances invocation %q", want, launch)
+		}
+	}
+}
