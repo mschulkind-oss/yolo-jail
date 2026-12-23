@@ -49,6 +49,7 @@ func TestASignalledKeeperSkipsPodmanDuringSystemdSessionShutdown(t *testing.T) {
 		var mu sync.Mutex
 		var callsAfterTerm []string
 		var termSent atomic.Bool
+		var shutdownChecked atomic.Bool
 		f := startKeeperFixtureWith(t, true, func(p *keeperPlan) {
 			lock, _, err := takeSessionLock(p.Cname)
 			if err != nil {
@@ -65,9 +66,12 @@ func TestASignalledKeeperSkipsPodmanDuringSystemdSessionShutdown(t *testing.T) {
 			baseExec := o.Exec
 			o.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
 				if len(argv) >= 3 && argv[0] == "/usr/bin/systemctl" && argv[1] == "--user" && argv[2] == "is-system-running" {
+					shutdownChecked.Store(true)
 					return ExecResult{Ran: true, RC: 1, Stdout: "stopping\n"}
 				}
-				if termSent.Load() && !(len(argv) > 1 && argv[1] == "wait") {
+				// Exempt the pre-signal container watcher (`podman wait`) and `awaitRunning`
+				// liveness probe (`podman ps`) that may still be in flight when SIGTERM arrives.
+				if termSent.Load() && !(len(argv) > 1 && (argv[1] == "wait" || argv[1] == "ps")) {
 					mu.Lock()
 					callsAfterTerm = append(callsAfterTerm, strings.Join(argv, " "))
 					mu.Unlock()
@@ -84,6 +88,9 @@ func TestASignalledKeeperSkipsPodmanDuringSystemdSessionShutdown(t *testing.T) {
 		// Must exit promptly even while session still holds its lock (no 30s keeperSessionsWait).
 		if rc := f.wait(); rc != 128+int(syscall.SIGTERM) {
 			t.Errorf("the keeper exited %d, want %d", rc, 128+int(syscall.SIGTERM))
+		}
+		if !shutdownChecked.Load() {
+			t.Error("keeper never checked systemctl --user is-system-running on SIGTERM")
 		}
 		mu.Lock()
 		gotCalls := append([]string(nil), callsAfterTerm...)
