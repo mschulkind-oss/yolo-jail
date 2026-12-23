@@ -8,6 +8,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // sharedCredFixture puts `body` at <root>/<sharedDir>/creds.json with mode 0600 and
@@ -94,5 +95,40 @@ func TestRescueNeverClobbersAnExistingSharedCredential(t *testing.T) {
 		t.Fatalf("the machine-wide credential was overwritten by a stranded per-workspace copy: %q\n"+
 			"The rescue must copy only into a missing file — losing a live token is strictly "+
 			"worse than leaving a stale duplicate on disk.", got)
+	}
+}
+
+// A launch that cannot move the project's legacy home yet (a jail of the project runs, so the
+// move is deferred) binds the setup's own, EMPTY home, and the legacy home stays where it is.
+// The stranded credential is still in that legacy home, so the rescue must read it from there
+// too: otherwise the copy into GlobalHome never happens, the machine-wide mount shadows the only
+// copy, and the upgrade reads as a forced re-login. Found by reproduction 2026-12-23 (the
+// AC-PARITY #2 integration hold); the copy is copy-if-missing and never moves the legacy home.
+func TestStrandedSharedCredentialIsRescuedWhileTheLegacyHomeStaysPut(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	ws := t.TempDir()
+	shared := packload.SharedDirs(claudePackFixture(t))[0]
+
+	// The legacy home holds the stranded copy (the pre-2026-08-24 Apple Container layout).
+	sharedCredFixture(t, paths.LegacyHomeState(ws), shared, `{"token":"stranded"}`)
+
+	// The deferred shape: the launch binds the setup's home, which has no copy of its own.
+	o := goldenOptions(ws, home)
+	o.Setup = setup.MustBuiltIn("apple-container-self")
+	o.homeState = paths.SetupHomeState(ws, o.Setup.Name)
+	o.prepareWsState(jsonx.NewOrderedMap(), claudePackFixture(t), "container")
+
+	rescued := filepath.Join(paths.GlobalHome(), shared, "creds.json")
+	got, err := os.ReadFile(rescued)
+	if err != nil {
+		t.Fatalf("the stranded credential in the legacy home was not rescued into GlobalHome (%s) "+
+			"while the legacy home stayed in place: %v", rescued, err)
+	}
+	if string(got) != `{"token":"stranded"}` {
+		t.Errorf("rescued content = %q, want the stranded credential", got)
+	}
+	if _, err := os.Stat(filepath.Join(paths.LegacyHomeState(ws), shared, "creds.json")); err != nil {
+		t.Errorf("the rescue must COPY, never move: the legacy copy is gone: %v", err)
 	}
 }

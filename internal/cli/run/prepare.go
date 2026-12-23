@@ -868,8 +868,28 @@ func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.
 	// the source is this workspace's overlay, and the machine-wide dir is bound read-write
 	// into every jail with the pack — following a link at the source would publish a host
 	// tree to all of them.
+	//
+	// The stranded copy lives in the PROJECT's legacy home, which is not always the home this
+	// launch binds: while a jail of the project runs the move is deferred (selectHome), and the
+	// launch binds the setup's own, empty home meanwhile. The legacy home is still where the copy
+	// sits, so it is a source too, read after the bound home and only when it is a different
+	// directory. Nothing is moved out of it.
+	legacy := paths.LegacyHomeState(o.Workspace)
+	var legacyRoot *os.Root
+	if filepath.Clean(legacy) != filepath.Clean(wsState) {
+		// OpenStateDirRoot never creates the directory and refuses a link, so an absent or
+		// linked legacy home is simply not a source.
+		if r, err := paths.OpenStateDirRoot(legacy); err == nil {
+			legacyRoot = r
+			defer legacyRoot.Close()
+		}
+	}
 	for _, dir := range packload.SharedDirs(loadedPacks) {
-		rescueSharedDir(ws, filepath.FromSlash(dir), filepath.Join(paths.GlobalHome(), dir))
+		dest := filepath.Join(paths.GlobalHome(), dir)
+		rescueSharedDir(ws, filepath.FromSlash(dir), dest)
+		if legacyRoot != nil {
+			rescueSharedDir(legacyRoot, filepath.FromSlash(dir), dest)
+		}
 	}
 	return wsState
 }
