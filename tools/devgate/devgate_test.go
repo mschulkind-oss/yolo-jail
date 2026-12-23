@@ -331,7 +331,7 @@ func TestSelectAffectedKeepsDirectiveEdits(t *testing.T) {
 		"app/app.go": "package app\n\nimport _ \"example.com/fixture/pkg\"\n",
 	})
 	devgateGitCommit(t, root, "base")
-	writeDevgateFile(t, root, "pkg/pkg.go", "//go:build linux\n\npackage pkg\n")
+	writeDevgateFile(t, root, "pkg/pkg.go", "//go:build unix\n\npackage pkg\n")
 	devgateGitCommit(t, root, "build constraint")
 	mode, pkgs, _ := selectAffected(root, "HEAD~1", "HEAD", []string{"pkg/pkg.go"})
 	want := []string{"./app", "./pkg"}
