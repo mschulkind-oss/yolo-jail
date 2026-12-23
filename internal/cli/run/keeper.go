@@ -278,6 +278,9 @@ type keeper struct {
 	record   keeperRecord
 	recorded bool
 	stopping bool
+	// systemdDown is set when a SIGTERM ended the keeper during systemd session shutdown: no
+	// runtime CLI call may follow it, the client-exit watch included (endJailOnSystemdShutdown).
+	systemdDown bool
 }
 
 // newKeeper builds a keeper and its Options from a plan.
@@ -1135,6 +1138,14 @@ func (k *keeper) awaitNotRunning(done func()) {
 	o, p := k.o, k.plan
 	said := false
 	for {
+		// During systemd session shutdown the keeper makes no runtime CLI call after its SIGTERM
+		// (endJailOnSystemdShutdown), so the client's exit confirms nothing here.
+		k.recMu.Lock()
+		down := k.systemdDown
+		k.recMu.Unlock()
+		if down {
+			return
+		}
 		id, known := o.probeRunningContainer(p.Cname, p.Runtime, trackingProbeTimeout)
 		if known && id == "" {
 			done()
@@ -1167,6 +1178,9 @@ func (k *keeper) awaitNotRunning(done func()) {
 // the keeper's dying .scope and contend on the podman DB across N concurrent keepers.
 func (k *keeper) endJailOnSystemdShutdown() {
 	o, p := k.o, k.plan
+	k.recMu.Lock()
+	k.systemdDown = true
+	k.recMu.Unlock()
 	k.beginStopping()
 	early := o.startEarlyProcessStop(k.socat, p.ForwardDir, k.handles)
 	k.releaseLaunchLock()
