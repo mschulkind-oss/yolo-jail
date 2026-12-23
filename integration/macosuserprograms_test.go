@@ -216,6 +216,9 @@ func TestMacosUserPackTreeProgramOverrideBuildsTheCheckout(t *testing.T) {
 	}
 }
 
+// sessionRanLine matches the SESSION-RAN marker only as a whole output line.
+var sessionRanLine = regexp.MustCompile(`(?m)^SESSION-RAN$`)
+
 // Done step 6: a build that fails refuses that program alone, naming its log, the retry and the
 // hatch; with YOLO_ALLOW_MISSING_PROGRAMS=1 the sandbox starts. The readiness act is on.
 func TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt(t *testing.T) {
@@ -227,7 +230,9 @@ func TestMacosUserPackTreeProgramBuildFailureRefusesOnlyIt(t *testing.T) {
 			r := runMacosUserAs(t, mode, ws, "echo SESSION-RAN", withHostSemantics(), withReadiness())
 			out := r.combined()
 			t.Logf("%s, the broken build:\n%s", mode, out)
-			if r.rc == 0 || strings.Contains(out, "SESSION-RAN") {
+			// An exact line: the refusal's own suggested command (`... -- bash -lc 'echo SESSION-RAN'`)
+			// names the string and must not count as the session having run.
+			if r.rc == 0 || sessionRanLine.MatchString(out) {
 				t.Fatalf("rc %d: the launch did not stop for the broken build", r.rc)
 			}
 			for what, want := range map[string]string{

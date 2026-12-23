@@ -6,16 +6,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
 // TestMacosUserANormalExitLeavesNoStagedPackTree is the guest pack tree's cleanup measured on a
-// Mac (docs/reference/macos-user-provisioning.md, "The guest pack tree"): a launch that stages a
-// pack tree and whose agent exits normally removes the tree on its way out, as the host user,
-// and says nothing about it. Before the holder proof every launch kept its tree under
-// <staging root>/packs and printed a paragraph about it.
+// Mac (docs/reference/macos-user-provisioning.md, "The guest pack tree"). A launch whose pack tree is
+// content-keyed (JD-14) keeps it cached across the exit, silently, for `yolo prune --apply` to reclaim;
+// a launch that stages anything else removes its tree on the way out, as the host user. Either way
+// the exit says nothing about it, and leaves no unkeyed tree behind.
 func TestMacosUserANormalExitLeavesNoStagedPackTree(t *testing.T) {
 	requireMacosUser(t)
 	packHome(t, `{"packs": ["claude"]}`)
@@ -32,14 +32,11 @@ func TestMacosUserANormalExitLeavesNoStagedPackTree(t *testing.T) {
 			t.Errorf("a normal exit said %q:\n%s", said, r.combined())
 		}
 	}
-	// Removed by the launch, or by the reaper it handed the tree to (JD-13).
-	if left := awaitNewTreesGone(packs, before, 30*time.Second); len(left) > 0 {
-		t.Errorf("the launch left its staged pack tree behind: %v", left)
-	}
+	assertContentKeyedTreeKept(t, ws, packs, before)
 }
 
 // TestMacosUserATrueSessionKeepsNoPackTree is `yolo -- true`, the shortest session there is: it
-// keeps no guest pack tree, and leaves none behind.
+// says nothing about its guest pack tree, and keeps only the content-keyed (JD-14) cache entry.
 func TestMacosUserATrueSessionKeepsNoPackTree(t *testing.T) {
 	requireMacosUser(t)
 	packHome(t, `{"packs": ["claude"]}`)
@@ -56,17 +53,13 @@ func TestMacosUserATrueSessionKeepsNoPackTree(t *testing.T) {
 			t.Errorf("`yolo -- true` said %q:\n%s", said, r.combined())
 		}
 	}
-	// Removed by the launch, or by the reaper it handed the tree to if something the session
-	// started was still exiting: either way gone shortly after.
-	if left := awaitNewTreesGone(packs, before, 30*time.Second); len(left) > 0 {
-		t.Errorf("`yolo -- true` left its staged pack tree behind: %v\n%s", left, r.combined())
-	}
+	assertContentKeyedTreeKept(t, ws, packs, before)
 }
 
 // TestMacosUserASessionsLingeringProcessDoesNotKeepItsPackTree is the maintainer's report on
 // `yolo -- pi --version`: a session that leaves a sandbox-account process running past the
-// launch's few-second wait used to keep its guest pack tree for `yolo prune --apply`. The launch
-// now hands the tree to the pack-tree reaper, which removes it once that process exits.
+// launch's few-second wait. A content-keyed tree (JD-14) is cached rather than handed to the
+// pack-tree reaper, so the lingering process neither blocks the exit nor triggers a background removal.
 func TestMacosUserASessionsLingeringProcessDoesNotKeepItsPackTree(t *testing.T) {
 	requireMacosUser(t)
 	packHome(t, `{"packs": ["claude"]}`)
@@ -83,32 +76,54 @@ func TestMacosUserASessionsLingeringProcessDoesNotKeepItsPackTree(t *testing.T) 
 	if strings.Contains(r.combined(), "Kept guest pack tree") {
 		t.Errorf("a lingering process kept the session's pack tree:\n%s", r.combined())
 	}
-	if !strings.Contains(r.combined(), "removed in the background") {
-		t.Errorf("the launch did not say it handed its tree to the reaper:\n%s", r.combined())
+	if strings.Contains(r.combined(), "removed in the background") {
+		t.Errorf("the launch handed a content-keyed (JD-14) tree to the reaper:\n%s", r.combined())
 	}
-	if left := awaitNewTreesGone(packs, before, 60*time.Second); len(left) > 0 {
-		log, _ := os.ReadFile(macosuser.PackTreeReapLog())
-		t.Errorf("the reaper left the pack tree behind after the process exited: %v\nreaper log:\n%s\n%s",
-			left, log, r.combined())
-	}
+	assertContentKeyedTreeKept(t, ws, packs, before)
 }
 
-// awaitNewTreesGone waits up to bound for every entry of packs not in before to be gone, and
-// returns those still there.
-func awaitNewTreesGone(packs string, before []string, bound time.Duration) []string {
-	deadline := time.Now().Add(bound)
-	for {
-		var left []string
-		entries, _ := os.ReadDir(packs)
-		for _, e := range entries {
-			if !slices.Contains(before, e.Name()) {
-				left = append(left, filepath.Join(packs, e.Name()))
-			}
+// assertContentKeyedTreeKept checks what a launch in workspace leaves in packs: its own
+// content-keyed (JD-14) tree, kept for `yolo prune --apply`; no other tree it staged; and no cached
+// tree it did not own removed.
+//
+// The launch's tree is found by name, since its content key is not computed here. StagedPackTreeRoot
+// names it <cname>.sha256-<key>, where cname is runtime.FromWorkspace(workspace) with an optional
+// "-<setup>" suffix (macosuser's cnameFor). The workspace is minted fresh per test, so nothing an
+// earlier launch staged carries this prefix: a tree under it after the launch is the launch's own,
+// and a launch that created and then deleted its tree leaves none, however many unrelated entries survive.
+func assertContentKeyedTreeKept(t *testing.T, workspace, packs string, before []string) {
+	t.Helper()
+	prefix := runtime.FromWorkspace(workspace)
+	if prefix == "" {
+		t.Fatalf("no jail name for workspace %s, so its pack tree cannot be found", workspace)
+	}
+	entries, _ := os.ReadDir(packs)
+	own := 0
+	var cachedBefore []string
+	for _, name := range before {
+		if strings.Contains(name, "sha256-") {
+			cachedBefore = append(cachedBefore, name)
 		}
-		if len(left) == 0 || time.Now().After(deadline) {
-			return left
+	}
+	present := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		name := e.Name()
+		present[name] = true
+		if !strings.Contains(name, "sha256-") && !slices.Contains(before, name) {
+			t.Errorf("the launch left a non-content-keyed pack tree behind: %s", filepath.Join(packs, name))
 		}
-		time.Sleep(500 * time.Millisecond)
+		if strings.HasPrefix(name, prefix) && strings.Contains(name, "sha256-") {
+			own++
+		}
+	}
+	for _, name := range cachedBefore {
+		if !present[name] {
+			t.Errorf("the launch removed a content-keyed (JD-14) pack tree it did not own: %s", filepath.Join(packs, name))
+		}
+	}
+	if own == 0 {
+		t.Errorf("the launch's own content-keyed (JD-14) pack tree (%s*.sha256-*) is not kept in %s for `yolo prune --apply`",
+			prefix, packs)
 	}
 }
 

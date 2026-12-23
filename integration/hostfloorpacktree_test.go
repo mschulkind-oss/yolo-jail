@@ -3,7 +3,6 @@ package integration
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -29,9 +28,6 @@ const hostPackTreeBin = "hostpacktreefx-x"
 
 func TestHostFloorBuildsAPackTreeProgramFromItsTree(t *testing.T) {
 	requireJail(t)
-	if runtime.GOOS != "linux" {
-		t.Skip("a Mac's `yolo host` does not build a pack's own tree yet (the plan's Task 10)")
-	}
 	pack := t.TempDir()
 	src := filepath.Join(pack, "tools", "x")
 	if err := os.MkdirAll(src, 0o755); err != nil {

@@ -136,7 +136,7 @@ func TestPackTreeProgramBuildFailureRefusesOnlyIt(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(pack, "pack.json"), []byte(`{"name":"`+failPack+`","contributes":[`+
 		`{"kind":"program","bin":"`+brokenBin+`","via":"pack","from":"tools/broken","build":"echo building; exit 3","run":"x"},`+
-		`{"kind":"program","bin":"`+otherBin+`","via":"installer","url":"file:///ctx/packs/`+failPack+`/install.sh"}]}`),
+		`{"kind":"program","bin":"`+otherBin+`","via":"installer","url":"file://`+packRootInJail(t)+`/`+failPack+`/install.sh"}]}`),
 		0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -186,6 +186,17 @@ func TestPackTreeProgramBuildFailureRefusesOnlyIt(t *testing.T) {
 	if !strings.Contains(all, "program "+brokenBin+" (pack "+failPack+")") {
 		t.Errorf("the hatch's launch does not list the program it starts without")
 	}
+}
+
+// packRootInJail is the pack root a launch stages on this backend, as the jail sees it: Podman
+// binds the tree at /ctx/packs (paths.ContextPacksDir), and Apple Container copies it into the
+// jail's home at /home/agent/.yolo-packs (run.acPackRootInJail).
+func packRootInJail(t *testing.T) string {
+	t.Helper()
+	if detectRuntime() == "container" {
+		return "/home/agent/.yolo-packs"
+	}
+	return paths.ContextPacksDir
 }
 
 // TestPackTreeProgramUsesThePrebuiltWithoutSources is the design's done step 5 ("Remove the pack's
