@@ -1,30 +1,29 @@
 ---
 title: "Host-wrapped launches and unrelated host-floor installs and rebuilds"
 date: 2026-12-18
-status: draft
-stage: DESIGN
-next: "Owner ruling on OQ-FW1 (superseding or narrowing HNR-D1; overlaps OQ-JHL1)"
+status: deprecated
+stage: SUPERSEDED
+next: "Follow OQ-JHL1 in jit-host-launches.md and the shipped host-agent-environment reference; this proposal has no remaining work"
 tags: [host, host-floor, readiness, jit, wrappers, design]
-summary: "Evaluates stopping unrelated `yolo host -- <cmd>` (and host-wrapped) launches from waiting on other selected packs' host-floor installs, rebuilds, or advances against standing owner ruling `HNR-D1` and open question `OQ-JHL1`."
+summary: "Historical proposal superseded by OQ-JHL1's owner ruling: host launches ensure cmd0's own needs while unrelated selected commands install or update lazily on first use."
 design-audit:
   content-sha256: "aca4adbe4e9c549a3c7e4e16930a047ebe920249cb992d5e5cc83d4df9260d2f"
-  open-oqs:
-    - OQ-FW1
+  open-oqs: []
 ---
 
 # Host-wrapped launches and unrelated host-floor installs and rebuilds
 
-**Status:** 2026-12-18. Draft proposal prompted by a consumer bug report; nothing built beyond the existing patched-fork no-advance path. Verified against `757bd6765`.
+**Status:** 2026-12-23. Superseded. [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1) ruled Option A (full JIT, lazy first use) on 2026-12-18; the behavior shipped in `97b93e570`, `a50a62557`, and `76e68fbe7`, and is documented in [`host-agent-environment.md`](../reference/host-agent-environment.md#the-host-readiness-act). This document remains only as the historical problem statement and options analysis.
 
-> **In short.** Today a host-wrapped call to an unrelated tool still runs `hostReadinessAct` across every other selected pack's non-fork floor programs before exec, waiting on their installs, captures, or refreshes. Stopping that wait collides directly with standing owner ruling [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1) (*"host should act just like a jail"*) and overlaps the open question [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1).
+> **In short.** This proposal's full-JIT Option A is now the shipped rule. A host launch ensures `cmd0`, its own patched resources, and its projected MCP programs; unrelated selected commands route through lazy launchers and install or update on first use. [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1) supersedes the eager portion of [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1).
 
 **Why it matters.** Invoking a fast host-wrapped utility (such as `flapboard`) should not stall behind a slow install, capture, or rebuild of an unrelated agent (such as `pi`) that this launch is not running.
 
 **Cost.** Narrowing `hostReadinessAct` supersedes [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1) and means another pack's CLI is not pre-installed into `host-floor/bin` until that program (or an agent whose MCP server needs it) is launched.
 
-**Needs your ruling:** [OQ-FW1](#OQ-FW1) (overlaps [OQ-JHL1](jit-host-launches.md#OQ-JHL1)).
+**Ruling:** None remains. [OQ-FW1](#OQ-FW1) is answered by [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1): Option A, full JIT.
 
-**Reads with:** [`host-agent-environment.md`](../reference/host-agent-environment.md) (standing rulings [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)–[`HNR-D7`](../reference/host-agent-environment.md#HNR-D7) and [`HE-D14`](../reference/host-agent-environment.md#he-d14)), [`jit-host-launches.md`](jit-host-launches.md) (open question [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1)), [`host-floor-update-cadence.md`](../reference/host-floor-update-cadence.md) (per-start floor checks), [`private-tap-programs.md`](../reference/private-tap-programs.md) (host-notch Homebrew tap programs, `PT-D14`).
+**Reads with:** [`host-agent-environment.md`](../reference/host-agent-environment.md) (standing rulings [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)–[`HNR-D7`](../reference/host-agent-environment.md#HNR-D7) and [`HE-D14`](../reference/host-agent-environment.md#he-d14)), [`jit-host-launches.md`](jit-host-launches.md) (settled ruling [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1)), [`host-floor-update-cadence.md`](../reference/host-floor-update-cadence.md) (per-start floor checks), [`private-tap-programs.md`](../reference/private-tap-programs.md) (host-notch Homebrew tap programs, `PT-D14`).
 
 ---
 
@@ -75,9 +74,9 @@ The designer outlines three self-contained behaviors for owner selection (each r
 - Leave `hostReadinessAct` ensuring all non-fork `todo` and `brewTap` programs as [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1) specifies, retaining only the existing patched-fork `Floor.NoAdvance` path for unrelated launches.
 - **Trade-off:** Preserves strict jail/host parity under `HNR-D1`, at the cost of unrelated wrapped tool calls continuing to wait on non-fork installs, captures, and refreshes.
 
-## 3. Open questions
+## 3. Superseded question
 
-1. 💬 **OQ-FW1: How should an unrelated `yolo host -- <cmd>` (or host-wrapped) launch treat other selected packs' host-floor programs?**
+1. <a id="OQ-FW1"></a>**OQ-FW1: How should an unrelated `yolo host -- <cmd>` (or host-wrapped) launch treat other selected packs' host-floor programs?**
 
    Running `flapboard` through its host wrapper today runs `hostReadinessAct` for every other selected pack's `npm`, `native`, and `brew` programs, stalling behind unrelated installs or rebuilds because [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1) mandates jail-like eager readiness (contested in [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1)).
 
@@ -85,9 +84,4 @@ The designer outlines three self-contained behaviors for owner selection (each r
    - **Option B — Install missing only:** Keep `HNR-D1` for missing programs, but skip refreshes, rebuilds, and lock waits for unrelated programs that already have a floor copy.
    - **Option C — Keep `HNR-D1` eager readiness:** Decline expanding beyond the patched-fork `NoAdvance` exception.
 
-   <!-- vantage: question id=OQ-FW1 leaning="Option A — full JIT (ensure only cmd0, its own fork/extensions, and its projected MCP server programs, superseding HNR-D1 and aligning with OQ-JHL1 Option A)." -->
-
-   _Leaning:_ Option A — full JIT (ensure only `cmd0`, its own fork/extensions, and its projected MCP server programs, superseding `HNR-D1` and aligning with [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1) Option A).
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+   **Answer (2026-12-18):** Option A — full JIT. [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1) superseded the eager portion of `HNR-D1`: `hostReadinessAct` ensures only `cmd0`, its own fork/extensions, and its projected MCP programs; unrelated selected commands install or update through the lazy launcher on first use. Built by `97b93e570`, `a50a62557`, and `76e68fbe7`.

@@ -2,10 +2,10 @@
 title: "Host launches behave as if yolo host apply does not exist"
 date: 2026-12-09
 status: accepted
-stage: DECIDED
+stage: BUILT
 tags: [host, apply, jit, host-floor, host-trees, gc, design]
 summary: "Under host_management = \"own\", yolo host -- <cmd> converges non-blocked host surfaces inline, retires dropped-pack outputs directly, decouples deselected host_floor pruning and old host-build GC into lease-gated prune and automatic store-GC passes, and keeps hostReadinessAct lazy on first invocation (OQ-JHL1)."
-next: "Build the four items in §7 (Tasks t1-t4 in docs/design/jit-host-launches-plan.md)"
+next: "Use the evergreen host launch references for the shipped behavior; no JIT host-launch design or build work remains"
 design-audit:
   content-sha256: "904ee8d884b0924bc4e8fc4245511a33132371dd162b38ab9ac215ceeb0137d5"
   open-oqs: []
@@ -13,7 +13,7 @@ design-audit:
 
 # Host launches behave as if yolo host apply does not exist
 
-**Status:** 2026-12-19. Decided (owner ruled [`OQ-JHL1`](#OQ-JHL1)); `JHL-D4` core (`.lease` `flock`, `acquireHostLeases`, `PruneHostFloorLeased`, `PruneHostTreesLeased`, store-GC/housekeeping family wiring, and removal of the `--revert --assert` hint) landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`; `JHL-D1`, `JHL-D2`, `JHL-D3`, `JHL-D4` inventory/hint polish, `JHL-D5`, and [`OQ-JHL1`](#OQ-JHL1) are planned in [`jit-host-launches-plan.md`](jit-host-launches-plan.md) and routed as the build items in [§7](#7-next-step--settle-and-cut-into-build-items). Audited against `ba3c367ed`.
+**Status:** 2026-12-23. Built. The owner ruling on [`OQ-JHL1`](#OQ-JHL1) and all `JHL-D1`–`JHL-D5` implementation landed in `9103fa1fd`, `8e495fb55`, `859ca43a9`, `6338e166e`, `32d9ce4d2`, `aa1cab1f8`, `885913a65`, `97b93e570`, `a50a62557`, and `76e68fbe7`; the evergreen references were updated in `6450cd6a5`. The duplicate sibling design [`host-floor-unrelated-launch-wait.md`](host-floor-unrelated-launch-wait.md) is superseded by this ruling. Audited against `8d35bea9a`.
 
 > **In short.** Under `host_management = "own"`, every `yolo host -- <cmd>` launch converges host configuration just-in-time without skipping the whole render on an unrelated prompt, retires dropped-pack outputs directly, and leaves old-build and deselected-floor cleanup to lease-gated `yolo prune` and automatic store GC rather than `yolo host apply --assert`.
 
@@ -129,18 +129,18 @@ Under `JHL-D5`:
 
 | ID | Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="JHL-D1"></a>**JHL-D1** | *Designer decision (reversible by the owner):* Replace `hostApplyGate`'s all-or-nothing `BlockingDecisions()` skip with per-kind handling: skip `gateHostDeps` (disclose via `reportGateMisses`), prompt inline on TTY for one-way doors (first-apply MCP loss, briefing/skills adoption), and isolate only the blocked kind off-TTY (or on adoption decline) while rendering every other kind. | 2026-12-09 | [§3](#3-convergent-host-launches-without-all-or-nothing-skips) | No |
-| <a id="JHL-D2"></a>**JHL-D2** | *Designer decision (reversible by the owner):* Retire dropped-pack outputs (skills and managed config keys) directly on `yolo host -- <cmd>` under `host_management = "own"`, archiving paths non-destructively to `archive/retired` with non-suppressible disclosure, matching convergent pack `files` retirement ([`OQ-R25`](../reference/pack-system.md#OQ-R25)). | 2026-12-09 | [§3](#3-convergent-host-launches-without-all-or-nothing-skips) | No |
-| <a id="JHL-D3"></a>**JHL-D3** | *Designer decision (reversible by the owner):* Decouple `hostfloor.Floor.Reconcile` from `yolo host apply --assert` (`floorStage: true`) and run it in `yolo prune`, automatic store GC, and quiet host-launch housekeeping whenever user-scope packs resolve completely, under both `own` and `none`. | 2026-12-09 | [§4](#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds) | No |
-| <a id="JHL-D4"></a>**JHL-D4** | *Designer decision (reversible by the owner):* Add per-version `.lease` `flock` leases inherited across `exec` for `host-floor` and `host-trees` version directories; reap unreferenced unleased versions in `PruneHostFloorLeased` / `PruneHostFloorRetained`, `PruneHostTreesLeased` / `PruneHostTrees`, automatic store GC, and quiet housekeeping under a retirement fence (retaining legacy pre-lease directories conservatively in auto-GC); replace the broken `--revert --assert` and `stop all host agent sessions` hints under `own`. | 2026-12-09 | [§4](#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds) | Partial (`9103fa1fd`, `8e495fb55`, `859ca43a9`) |
-| <a id="JHL-D5"></a>**JHL-D5** | *Owner principle:* Keep `yolo host apply` as an explicit optional/power-user verb (and `--revert` under `host_management = "none"`), never a mandatory chore for host launches or garbage collection. | 2026-12-09 | [§5](#5-role-of-yolo-host-apply) | No |
-| <a id="OQ-JHL1"></a>[`OQ-JHL1`](#OQ-JHL1) | **Owner ruling (Lazy vs. eager JIT):** Keep `hostReadinessAct` lazy (JIT for `cmd0`, its patched extensions, and its MCP/pack dependencies) rather than eagerly pre-installing all selected packs on every launch (superseding eager pre-install in [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)). Selected commands remain available on demand via their launchers/wrappers: if a launched agent (e.g. `pi`) invokes another (e.g. `claude`), that first invocation installs/updates itself on demand and keeps moving. | 2026-12-18 | [§1](#1-principle-and-boundaries) | No |
+| <a id="JHL-D1"></a>**JHL-D1** | *Designer decision (reversible by the owner):* Replace `hostApplyGate`'s all-or-nothing `BlockingDecisions()` skip with per-kind handling: skip `gateHostDeps` (disclose via `reportGateMisses`), prompt inline on TTY for one-way doors (first-apply MCP loss, briefing/skills adoption), and isolate only the blocked kind off-TTY (or on adoption decline) while rendering every other kind. | 2026-12-09 | [§3](#3-convergent-host-launches-without-all-or-nothing-skips) | `6338e166e`, `32d9ce4d2`, `aa1cab1f8` |
+| <a id="JHL-D2"></a>**JHL-D2** | *Designer decision (reversible by the owner):* Retire dropped-pack outputs (skills and managed config keys) directly on `yolo host -- <cmd>` under `host_management = "own"`, archiving paths non-destructively to `archive/retired` with non-suppressible disclosure, matching convergent pack `files` retirement ([`OQ-R25`](../reference/pack-system.md#OQ-R25)). | 2026-12-09 | [§3](#3-convergent-host-launches-without-all-or-nothing-skips) | `6338e166e`, `32d9ce4d2`, `aa1cab1f8` |
+| <a id="JHL-D3"></a>**JHL-D3** | *Designer decision (reversible by the owner):* Decouple `hostfloor.Floor.Reconcile` from `yolo host apply --assert` (`floorStage: true`) and run it in `yolo prune`, automatic store GC, and quiet host-launch housekeeping whenever user-scope packs resolve completely, under both `own` and `none`. | 2026-12-09 | [§4](#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds) | `885913a65` |
+| <a id="JHL-D4"></a>**JHL-D4** | *Designer decision (reversible by the owner):* Add per-version `.lease` `flock` leases inherited across `exec` for `host-floor` and `host-trees` version directories; reap unreferenced unleased versions in `PruneHostFloorLeased` / `PruneHostFloorRetained`, `PruneHostTreesLeased` / `PruneHostTrees`, automatic store GC, and quiet housekeeping under a retirement fence (retaining legacy pre-lease directories conservatively in auto-GC); replace the broken `--revert --assert` and `stop all host agent sessions` hints under `own`. | 2026-12-09 | [§4](#4-independent-gc-for-deselected-host_floor-entries-and-old-host-builds) | `9103fa1fd`, `8e495fb55`, `859ca43a9`, `885913a65` |
+| <a id="JHL-D5"></a>**JHL-D5** | *Owner principle:* Keep `yolo host apply` as an explicit optional/power-user verb (and `--revert` under `host_management = "none"`), never a mandatory chore for host launches or garbage collection. | 2026-12-09 | [§5](#5-role-of-yolo-host-apply) | `6338e166e`, `885913a65`, `97b93e570` |
+| <a id="OQ-JHL1"></a>[`OQ-JHL1`](#OQ-JHL1) | **Owner ruling (Lazy vs. eager JIT):** Keep `hostReadinessAct` lazy (JIT for `cmd0`, its patched extensions, and its MCP/pack dependencies) rather than eagerly pre-installing all selected packs on every launch (superseding eager pre-install in [`HNR-D1`](../reference/host-agent-environment.md#HNR-D1)). Selected commands remain available on demand via their launchers/wrappers: if a launched agent (e.g. `pi`) invokes another (e.g. `claude`), that first invocation installs/updates itself on demand and keeps moving. | 2026-12-18 | [§1](#1-principle-and-boundaries) | `97b93e570`, `a50a62557`, `76e68fbe7` |
 
-## 7. Next step — settle and cut into build items
+## 7. Build record and hand-off
 
-### Route JIT host launches into build items
+### Routed JIT host launch work
 
-Host launches under owned host management currently depend on `yolo host apply --assert` whenever a pending decision blocks rendering, a dropped pack leaves files behind, or old host-floor and patched-extension builds accumulate. This design settles the per-kind render gate, direct dropped-pack retirement, and lease-gated garbage collection, but one contradiction with an earlier standing ruling remains open for the owner to decide: whether host launches should also narrow program installation to only the launched command and its dependencies. Once the owner answers that question, this design item folds the ruling into the document, marks the design decided, and cuts the concrete build items so implementation can begin.
+The design is fully built. Host launches no longer depend on `yolo host apply --assert` to render unblocked kinds, retire dropped-pack output, reconcile deselected floor entries, or reclaim old host builds. [`OQ-JHL1`](#OQ-JHL1) settled the remaining eager-readiness question in favor of lazy launch readiness; the four tasks in [`jit-host-launches-plan.md`](jit-host-launches-plan.md) landed, and the implementation is documented in [`host-apply-staleness.md`](../reference/host-apply-staleness.md) and [`host-agent-environment.md`](../reference/host-agent-environment.md). The item blocks below retain the build criteria and verification record as historical hand-off detail.
 
 
 
@@ -202,7 +202,7 @@ Every `yolo host -- <cmd>` still installs and checks every selected pack's floor
 
 ### Record the shipped JIT host launch behavior in the reference docs
 
-Once the three build items land, the evergreen references still describe the all-or-nothing render skip, deferred dropped-pack retirement, and eager floor readiness, and a sibling design still carries an open question this design already answered. Updating them keeps the reference shelf truthful and closes the duplicate question.
+The three build items landed, and the evergreen references now describe per-kind convergence, direct retirement, and lazy readiness. The sibling design is superseded by [`OQ-JHL1`](#OQ-JHL1), closing its duplicate question.
 
 - **Outcomes:**
   - The host-apply and host-environment references describe per-kind convergence, direct retirement, lazy readiness, and the new reclaim paths.
