@@ -70,7 +70,7 @@ report, do not commit,** when:
 - `just format`, then the task's targeted `go test` lines.
 - Before landing a commit that touches `cmd/` or `internal/`: `just check-ci`, plus the
   integration tests the task names. For a launch-path change, also run the nested-jail check
-  from [AGENTS.md workflow step 2](../../AGENTS.md#workflow): `just build-dev-bundle`, then run
+  from [AGENTS.md workflow step 2](../../AGENTS.md#testing--workflow): `just build-dev-bundle`, then run
   the emitted launcher by absolute path from a throwaway workspace.
 - In this jail, run each integration test with `YOLO_NO_AUTO_IMAGE_REAP=1` set and
   `YOLO_ALLOW_MISSING_PROGRAMS` unset.

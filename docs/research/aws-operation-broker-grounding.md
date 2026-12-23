@@ -165,7 +165,7 @@ Tracked literal search at the verified commit found these consumers:
 | Caller, classifier, warning tests | [Successor dispatch tests](../../internal/cli/aws_internal_test.go), [classifier tests](../../internal/awsclassify/classifier_test.go), [warning](../../internal/cli/check/awsbypass.go), [warning tests](../../internal/cli/check/awsbypass_test.go) |
 | Production-path proofs | [E2E](../../internal/callbroker/s3_e2e_test.go), [conformance](../../internal/callbroker/conformance_s3_test.go), [successor nested](../../integration/aws_broker_test.go) |
 | Current docs | [S3 design](../design/approval-experience/aws-s3.md), [S3 plan](../design/approval-experience/aws-s3-plan.md), [approval index](../design/approval-experience/README.md), [recipe](../design/approval-experience/service-mediation.md), [conformance](../reference/service-conformance.md), [broker design](../reference/pack-brokers.md), [broker plan](../design/pack-brokers-plan.md) |
-| Generated census | [Completion readers](../../scripts/completion-readers.json): regenerate at combined landing after source-reader test edits; never hand-edit |
+| Generated census | `scripts/completion-readers.json` (removed in `b4187d6aa`): regenerate at combined landing after source-reader test edits; never hand-edit |
 | Historical release evidence | [Changelog](../../CHANGELOG.md): untouched |
 
 Generic config readers are source-parameterized. Root syntax is workspace-only and unique;

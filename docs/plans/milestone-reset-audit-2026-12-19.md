@@ -4847,7 +4847,7 @@ v0.24.0: JIT launch convergence/readiness/deselection and reference (#92-95). GC
 1. [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../design/jit-host-launches.md) — `DECIDED` (owner priority pull-up; [OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1) ruled 2026-12-18; `JHL-D4` core `.lease` `flock`, `PruneHostFloorLeased`/`PruneHostTreesLeased`, and store-GC/housekeeping family wiring landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`). Under `host_management = "own"`, replace `hostApplyGate`'s all-or-nothing `BlockingDecisions()` skip with per-kind convergence so `yolo host -- <cmd>` refreshes non-blocked host surfaces and patched extensions (including `~/.pi/agent/yolo-patched/...`) inline without `yolo host apply --assert`, retires dropped-pack outputs directly, decouples deselected `host_floor` reconciliation (`Floor.Reconcile`) into `yolo prune`/auto-GC/housekeeping, and narrows `hostReadinessAct` to lazy JIT while keeping all selected commands available on demand for first-use install or update via wrappers/launchers. Ready to execute as the four build items in [§7 of the design](../design/jit-host-launches.md#7-next-step--settle-and-cut-into-build-items) (Tasks `t1`–`t4` in [the companion implementation plan](../design/jit-host-launches-plan.md)).
 ````
 
-Sources: [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../design/jit-host-launches.md); [OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1); [§7 of the design](../design/jit-host-launches.md#7-next-step--settle-and-cut-into-build-items); [the companion implementation plan](../design/jit-host-launches-plan.md).
+Sources: [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../design/jit-host-launches.md); [OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1); [§7 of the design](../design/jit-host-launches.md#7-build-record-and-hand-off); [the companion implementation plan](../design/jit-host-launches-plan.md).
 
 ### R002
 
@@ -6171,11 +6171,11 @@ Sources: [resource groups' binding `io.max` cap on the agent child](../design/re
 
 ### R117
 
-Later/reconcile: provisioning Ctrl-C logging wording with the current reference/source. [OQ-PLW1](../reference/provisioning-interrupt.md#OQ-PLW1) is already ruled; preserve any actual code delta and do not reask it. Symlink-workspace native witness stays R123.
+Later/reconcile (done): provisioning Ctrl-C logging wording now matches the current reference and source. [OQ-PLW1](../reference/provisioning-interrupt.md#OQ-PLW1) is already ruled and built (Option B: a successful log append reports `StageInterruptedStatus` 83; only a failed append reports `StageLogFailedStatus`); do not reask it. Symlink-workspace native witness stays R123.
 
 ````text
 49. **Launch defect measured 2026-10-19 (ruled 2026-12-07):** a `Ctrl-C` during provisioning is reported as an
-    unwritable log ([OQ-PLW1](../reference/provisioning-interrupt.md#OQ-PLW1), ruled Option B, not yet built).
+    unwritable log ([OQ-PLW1](../reference/provisioning-interrupt.md#OQ-PLW1), ruled Option B, built: `StageInterruptedStatus` 83).
     (Symlinked workspace bind sources, [OQ-SWB1](../reference/jail-home.md#OQ-SWB1), are built and graduated; their
     live Mac Podman VM launch check is in item 55.)
 ````

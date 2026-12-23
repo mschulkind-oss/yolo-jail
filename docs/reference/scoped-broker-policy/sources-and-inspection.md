@@ -3,7 +3,7 @@ title: "Scoped broker policy: per-source adapters and inspection"
 status: accepted
 stage: CURRENT
 verified: 2026-12-20
-verified_commit: 81367a706
+verified_commit: f36b8371c
 covers:
   - internal/gitbroker/fetchpolicy.go
   - internal/gitbroker/https.go
@@ -71,6 +71,36 @@ GitHub mediates reads through one repository-level read cell covering supported 
 ## Evidence boundary
 
 Unit suites across `internal/brokerpolicy`, `internal/loopholedecl`, `internal/config`, `internal/brokerstore`, `internal/brokerscope`, `internal/callbroker`, `internal/gitbroker`, `internal/ghbroker`, `internal/skillimports`, and `internal/cli` prove pure matching, precedence, digests, timed caps, snapshot/consumer verification, Git fetch/import fences, and GitHub fact caps. Four-source conformance tests exercise the unified lifecycle across `git`, `github`, `aws`, and `circleci`. `integration/scoped_broker_policy_test.go` proves an AWS `never = ["all.put_objects"]` refusal through the real front with a fake host `aws` binary against a loopback S3 fixture on Linux Podman. Native macOS execution, rootless-only paths, and live AWS/GitHub/Git/CircleCI accounts remain **UNMEASURED**.
+
+### U12 conformance disposition
+
+Dispositions below were checked on HEAD `f36b8371c` against the U12 rows of `81367a706:docs/design/scoped-broker-policy-plan.md`. **PASS** means the named test or subtest ran and passed. **NO TEST** means the function the plan names is absent on HEAD, so the row is not claimed. **SKIP** means the test skips in short mode and is not claimed. Rows marked *adapter-boundary* use injected GitHub candidates and do not prove a reachable GitHub producer.
+
+| Family | Rows | Disposition | Witness on HEAD |
+| :--- | :--- | :--- | :--- |
+| Rules table | B12 | NO TEST | `TestScopedBrokerRules` absent |
+| Withheld candidates (generic daemon) | C6, C7, C7a, C7b, C7d–C7h, C7n, H18 | PASS (generic front; GitHub is adapter-boundary only) | `TestGenericWithheldFactCandidates` subtests |
+| GitHub bound facts | C7c, C7i, C7j | PASS (built-rights producer) | `TestBoundFactPolicy/C7c`, `/C7i`, `/C7j` |
+| GitHub bound facts, public serve | C7k | NO TEST | no `C7k` subtest on HEAD |
+| GitHub built rights | C7l, C7m | PASS | `TestGitHubBuiltRights/C7l/*`, `/C7m-*` |
+| Built timed roles | H18a, H18b | PASS | `TestGitHubBuiltTimedRoles/H18a`, `/H18b` |
+| AWS auth unchanged | F9 | PASS | `TestScopedPolicyLeavesAWSAuthUnchanged/F9` |
+| Snapshot apply, old broker | G6c, G6d | SKIP (not claimed) | `TestSnapshotApplyRealOldBroker` skips in `-short`; fast pins are in `liveapplypins_test.go` |
+| Snapshot and exclusive ask | G6, G6a, G6b | NO TEST | `TestScopedPolicyFailure`, `TestExclusiveSnapshotAsk` absent |
+| Public approve of live root | G6e | NO TEST | `TestApproveCurrentLiveRoot` absent; the nearest test, `TestSnapshotStandalonePublicApproveFindsCurrentRootAndCurrentAsk`, passes but is not claimed as the G6e witness |
+| Timed fetch / import | G15a | PASS | `TestTimedFetchImport/G15a` |
+| Scoped matching | H1, H2, H3, H4, H5, H7, H8, H12, H14 | PASS | `TestScopedBrokerMatching` subtests (brokerpolicy, callbroker, gitbroker) |
+| Declaration metadata | H10, H31 | PASS | `TestScopedDeclarationMetadata/H10-*`, `/H31-*` |
+| AWS declared-scope parity | H9 | PASS under a different name | `TestAWSRunAndShippedScopeMatcherAgreeWithoutWideningAdmission`; plan's `TestAWSDeclaredScopeCoverParity` absent |
+| Matching, not ID-tagged | H6, H11, H13 | NOT CLAIMED | no ID-tagged subtest on HEAD |
+| Timed caps | H15, H17, H19, H21 | NO TEST | `TestScopedBrokerTimedCaps` absent; not claimed |
+| Timed roles, not ID-tagged | H16, H20 | NOT CLAIMED | nearest `internal/brokerstore` timed-role tests pass but are not ID-tagged |
+| Native read compatibility | H22, H23 | PASS | `TestNativeReadCompatibility/H22-*`, `/H23-*` |
+| Native read cap / validation | H24, H25 | PASS (package-level) | `TestScopedBrokerPolicyValidation` (`internal/config`), `TestNativeReadMetadataCompatibility` (`internal/loopholedecl`) |
+| Read-cell cardinality | H26, H27, H28 | PASS | `TestReadCellCardinality/H26`, `/H27`, `/H28` |
+| Read-cell cardinality, not ID-tagged | H29, H30, H32 | NOT CLAIMED | no ID-tagged test on HEAD |
+
+**Reading the table:** GitHub producer coverage is limited to built rights (C7c, C7i, C7j, C7l, C7m, H18a, H18b). Differing-candidate cases for C6, C7-family, and H18 are generic-daemon witnesses. C7k, B12, D1–D11, G6, G6a, G6b, and G6e have no witness on HEAD and are not claimed. The D-series is represented only by bare ID mentions in unrelated tests.
 
 ## Current values
 
