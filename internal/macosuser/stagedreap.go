@@ -81,7 +81,7 @@ func reapStagedDir(sd, leaf, sessionDir string, procs func() ([]GuestProc, error
 			r.Kept = append(r.Kept, e)
 			continue
 		}
-		if h := packTreeHolders(table, 0, nil, c.info.ModTime().Add(-packTreeAnchorSlack)); len(h) > 0 {
+		if h := packTreeHolders(table, 0, nil, c.info.ModTime().Add(-packTreeAnchorSlack), c.path); len(h) > 0 {
 			e.Reason, e.Detail = "a sandbox process may still read it", describeHolders(h)
 			r.Kept = append(r.Kept, e)
 			continue

@@ -619,6 +619,26 @@ for that proof:
   since any process can carry that name. Staging puts `.metadata_never_index` in the staging root to ask
   Spotlight not to index it; whether Spotlight honors it below a volume's root is unmeasured.
 
+**`seatbelt-self` has no sandbox account, so a uid and a start time prove nothing there.** The
+sandbox runs as you, beside your shells, CI jobs and Spotlight workers. The two bullets above
+about guest processes describe `seatbelt-yolo-account`. In `seatbelt-self` the same start-time and
+claim rules apply only to a process of yours that is tied to the sandbox:
+
+- it carries a **sandbox marker** (a term coined here: a variable the launch's argv sets on every
+  process it starts inside the Seatbelt profile, naming the session's env file or the machine
+  home);
+- or a marked process is among its ancestors;
+- or its environment cannot be read (macOS hides a platform binary's) and the launch reading the
+  table is among its ancestors.
+
+A process of yours whose working directory, executable or an open file is inside the tree is a
+holder of that tree, whatever its ancestry, marker or start time, unless it is a claim holder.
+The reaper and `yolo prune` launched nothing, so for them the third rule matches nothing. So one
+process escapes: a detached one with no marked ancestor, no readable marker and nothing in the
+tree open. It could reach the tree again only by naming its path, and the tree may be gone by then.
+Native behavior of the open-path reader is checked by darwin tests only; a real `seatbelt-self`
+launch has not been measured with it.
+
 Before deciding, the launch waits up to a few seconds for its guest to exit, which covers a
 jail-daemon supervisor that was just told to stop.
 

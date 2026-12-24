@@ -27,6 +27,9 @@ package macosuser
 // tree. Any process the table could not be read for, and every escaped process started since A,
 // keeps the tree. A table that cannot be read at all keeps it too: unknown keeps the bytes.
 //
+// In the run-as-you mode the guest runs as you, so no uid picks it out: guestprocs.go says which
+// of your processes are the sandbox's, and any with something in the tree open holds it.
+//
 // # Claims
 //
 // A launch or capture holds a CLAIM on its tree from before the tree exists until it has decided
@@ -47,6 +50,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +71,9 @@ type GuestProc struct {
 	Sandbox   bool
 	Start     time.Time
 	Name      string
+	// Open is the process's cwd, executable and open files in the staging root, where they
+	// were read (the run-as-you mode; guestprocs.go).
+	Open []string
 }
 
 // packTreeClaimLeaf is the claims' directory under locks/.
@@ -89,19 +96,28 @@ var (
 	packTreeSettlePoll  = 50 * time.Millisecond
 )
 
-// packTreeHolders returns every sandbox-account process that may hold a tree reserved at anchor:
-// one whose ancestors include self (this launch, still running), or one that no running launch
-// in others is an ancestor of and that started at or after anchor. self is 0 when the caller
-// launched nothing (prune). A process that is itself a claim holder (its pid in others, or self)
-// is never a holder: a launch or reaper reads only its own tree (PTR-D1).
-func packTreeHolders(procs []GuestProc, self int, others map[int]bool, anchor time.Time) []GuestProc {
+// packTreeHolders returns every process that may hold the tree at root, reserved at anchor. One
+// whose cwd, executable or an open file is inside root holds it, whatever its ancestry and start.
+// Otherwise it is a sandbox process (GuestProc.Sandbox) whose ancestors include self (this
+// launch, still running), or one that no running launch in others is an ancestor of and that
+// started at or after anchor. self is 0 when the caller launched nothing (prune). A process that
+// is itself a claim holder (its pid in others, or self) is never a holder: a launch or reaper
+// reads only its own tree (PTR-D1).
+func packTreeHolders(procs []GuestProc, self int, others map[int]bool, anchor time.Time, root string) []GuestProc {
 	byPID := make(map[int]GuestProc, len(procs))
 	for _, p := range procs {
 		byPID[p.PID] = p
 	}
 	var holders []GuestProc
 	for _, p := range procs {
-		if !p.Sandbox || others[p.PID] || (self > 0 && p.PID == self) {
+		if others[p.PID] || (self > 0 && p.PID == self) {
+			continue
+		}
+		if slices.ContainsFunc(p.Open, func(path string) bool { return inTree(root, path) }) {
+			holders = append(holders, p)
+			continue
+		}
+		if !p.Sandbox {
 			continue
 		}
 		ours, elsewhere := false, false
@@ -254,7 +270,7 @@ func printPackTreeReservationFailure(deps Deps, out printer, u *packTreeUse) {
 		others, self := packTreeOtherClaimPIDs(deps)
 		delete(others, u.priorClaimPID)
 		others[self] = true
-		if h := packTreeHolders(procs, 0, others, anchor); len(h) > 0 {
+		if h := packTreeHolders(procs, 0, others, anchor, u.root); len(h) > 0 {
 			held = append(held, describeHolders(h))
 		}
 	}
@@ -393,7 +409,7 @@ func checkPackTreeHolders(deps Deps, u *packTreeUse) ([]GuestProc, error) {
 	if err != nil {
 		return nil, err
 	}
-	return packTreeHolders(procs, self, others, u.anchor), nil
+	return packTreeHolders(procs, self, others, u.anchor, u.root), nil
 }
 
 func packTreeOtherClaimPIDs(deps Deps) (others map[int]bool, self int) {
@@ -422,7 +438,7 @@ func awaitNoPackTreeHolders(deps Deps, u *packTreeUse) ([]GuestProc, error) {
 		if err != nil {
 			return nil, err
 		}
-		holders := packTreeHolders(procs, self, others, u.anchor)
+		holders := packTreeHolders(procs, self, others, u.anchor, u.root)
 		if len(holders) == 0 || !time.Now().Before(deadline) {
 			return holders, nil
 		}
@@ -630,7 +646,7 @@ func reapPackTrees(sd, claimDir, sessionDir string, procs func() ([]GuestProc, e
 			r.Kept = append(r.Kept, e)
 			continue
 		}
-		if h := packTreeHolders(table, 0, claims.pids, t.mtime.Add(-packTreeAnchorSlack)); len(h) > 0 {
+		if h := packTreeHolders(table, 0, claims.pids, t.mtime.Add(-packTreeAnchorSlack), t.path); len(h) > 0 {
 			e.Reason, e.Detail = "a sandbox process may still read it", describeHolders(h)
 			r.Kept = append(r.Kept, e)
 			continue

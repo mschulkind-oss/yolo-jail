@@ -63,7 +63,7 @@ func TestPackTreeHoldersAttributesEachSandboxProcess(t *testing.T) {
 		{PID: 601, PPID: 600, Sandbox: true, Start: before},
 	}
 	got := map[int]bool{}
-	for _, h := range packTreeHolders(procs, self, map[int]bool{other: true}, anchor) {
+	for _, h := range packTreeHolders(procs, self, map[int]bool{other: true}, anchor, "") {
 		got[h.PID] = true
 	}
 	want := map[int]bool{102: true, 103: true, 300: true, 500: true}
@@ -78,7 +78,7 @@ func TestPackTreeHoldersAttributesEachSandboxProcess(t *testing.T) {
 	// Prune has no launch of its own: the same table, self 0, still counts 102 and 103 —
 	// nothing running claims them — as unattributed, by start time.
 	got = map[int]bool{}
-	for _, h := range packTreeHolders(procs, 0, map[int]bool{other: true}, anchor) {
+	for _, h := range packTreeHolders(procs, 0, map[int]bool{other: true}, anchor, "") {
 		got[h.PID] = true
 	}
 	if !got[102] || got[103] || got[202] || got[301] {

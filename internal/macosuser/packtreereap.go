@@ -299,7 +299,7 @@ func reapHandedPackTree(r packTreeReaper) int {
 		}
 		others := readPackTreeClaims(r.claimDir).pids
 		delete(others, os.Getpid())
-		holders := packTreeHolders(procs, 0, others, r.anchor)
+		holders := packTreeHolders(procs, 0, others, r.anchor, r.root)
 		// A reaper never counts itself as a holder of its own tree (PTR-D1).
 		holders = slices.DeleteFunc(holders, func(p GuestProc) bool { return p.PID == os.Getpid() })
 		if len(holders) == 0 {

@@ -59,7 +59,7 @@ func TestNamedSpotlightWorkersStillHoldThePackTree(t *testing.T) {
 		{PID: 13, PPID: 12, Sandbox: true, Start: now, Name: "mdworker_shared"},
 	}
 	var got []int
-	for _, h := range packTreeHolders(procs, 0, nil, now.Add(-time.Second)) {
+	for _, h := range packTreeHolders(procs, 0, nil, now.Add(-time.Second), "") {
 		got = append(got, h.PID)
 	}
 	if len(got) != 4 || got[0] != 10 || got[1] != 11 || got[2] != 12 || got[3] != 13 {

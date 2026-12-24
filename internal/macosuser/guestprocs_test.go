@@ -51,17 +51,17 @@ func TestSelfModeFindsTheSandboxByItsMarkerNotItsUID(t *testing.T) {
 		gpRow(14, 1, gpYou, SandboxEnvFileEnv+"=/tmp/elsewhere.env"),           // a marker naming no session file
 		gpRow(20, 1, gpAccount),                                                // an earlier account-mode session
 		gpRow(30, 1, gpOther, marker),                                          // another user's process: never yours
-		{PID: 40, PPID: 1, UIDs: [3]uint32{gpYou, gpYou, gpYou}, Alive: true},  // yours, unreadable, alive
+		{PID: 40, PPID: 1, UIDs: [3]uint32{gpYou, gpYou, gpYou}, Alive: true},  // yours, unreadable, alive, unrelated
 		{PID: 41, PPID: 1, UIDs: [3]uint32{gpYou, gpYou, gpYou}, Alive: false}, // gone meanwhile
 	}
 	self := guestProcClassifier{self: true, selfUID: gpYou, markerDir: envDir, machineHome: machine,
 		account: gpAccount, accountKnown: true}
-	if got, want := sandboxPIDs(self.classify(rows)), []int{11, 12, 13, 20, 40}; !slices.Equal(got, want) {
+	if got, want := sandboxPIDs(self.classify(rows)), []int{11, 12, 13, 20}; !slices.Equal(got, want) {
 		t.Errorf("self mode's sandbox = %v, want %v", got, want)
 	}
 	// On a Mac without the account, the account's half is simply empty.
 	self.accountKnown = false
-	if got, want := sandboxPIDs(self.classify(rows)), []int{11, 12, 13, 40}; !slices.Equal(got, want) {
+	if got, want := sandboxPIDs(self.classify(rows)), []int{11, 12, 13}; !slices.Equal(got, want) {
 		t.Errorf("self mode without the account = %v, want %v", got, want)
 	}
 	// The account mode is the uid alone, as it always was.
@@ -158,9 +158,8 @@ func TestASelfModeLaunchReadsTheSandboxInItsOwnMode(t *testing.T) {
 // AN EMPTY ENVIRONMENT IS AN UNREAD ONE (the Mac run of 2026-11-03, §6). macOS 26 gives a
 // platform binary's kern.procargs2 with its arguments and NO environment, to its owner too, so a
 // `sh` or `sleep` the sandbox started read as "known, no marker" and was dropped from the holder
-// proof; the tri-state above says an unreadable environment of a live process counts. Every
-// process yours that the sandbox starts carries at least the marker, so empty never proves
-// "not the sandbox's".
+// proof. Every process of yours that the sandbox starts carries at least the marker, so empty
+// never proves "not the sandbox's": below the launch it still counts.
 func TestAnEmptyProcArgs2EnvironmentIsUnknown(t *testing.T) {
 	if env, known := procArgs2Env(procArgs2(1, "/bin/sleep", []string{"sleep"}, nil)); known || env != nil {
 		t.Errorf("a hidden environment = %q, known %v; want unknown", env, known)

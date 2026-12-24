@@ -407,7 +407,7 @@ func TestPackTreeHoldersNeverCountsAClaimHolderItself(t *testing.T) {
 		{PID: 5003, PPID: 5002, Sandbox: true, Start: after}, // a descendant of self: still ours
 		{PID: 5004, PPID: 1, Sandbox: true, Start: after},    // a stray no claim owns: a holder
 	}
-	got := packTreeHolders(procs, 5002, map[int]bool{5001: true}, anchor)
+	got := packTreeHolders(procs, 5002, map[int]bool{5001: true}, anchor, "")
 	var pids []int
 	for _, p := range got {
 		pids = append(pids, p.PID)

@@ -23,11 +23,11 @@ const darwinSZOMB = 5
 // is the sandbox's (guestprocs.go). Nothing here needs root: the host user cannot read another
 // account's arguments or open files, but every process's ids and start time are public (ps
 // prints them for any user), and the run-as-you mode reads the environment of your own
-// processes alone, which kern.procargs2 gives their owner.
+// processes alone, which kern.procargs2 gives their owner, and their open paths (openpaths_darwin.go).
 func guestProcessesReal(mode Mode) ([]GuestProc, error) {
 	c := guestProcClassifier{markerDir: guestMarkerDir()}
 	if mode == ModeSelf {
-		c.self, c.selfUID = true, uint32(os.Getuid())
+		c.self, c.selfUID, c.launcher = true, uint32(os.Getuid()), os.Getpid()
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			c.machineHome = LaunchHomes(ModeSelf, "", home).Machine
 		}
@@ -73,11 +73,16 @@ func guestProcessesReal(mode Mode) ([]GuestProc, error) {
 			if !r.EnvKnown {
 				r.Alive = unix.Kill(pid, 0) != unix.ESRCH
 			}
+			r.Open = pathsUnder(openPathsRoot, openPaths(pid))
 		}
 		rows = append(rows, r)
 	}
 	return c.classify(rows), nil
 }
+
+// openPathsRoot is the only directory whose open paths are kept: every staged tree is below it.
+// A variable so the reader's test can stage elsewhere.
+var openPathsRoot = stateDir
 
 // guestMarkerDir is the directory the sandbox marker's value names a file in.
 func guestMarkerDir() string { return filepath.Join(stateDir, sandboxEnvLeaf) }

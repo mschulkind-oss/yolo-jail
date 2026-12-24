@@ -5,23 +5,27 @@ package macosuser
 //
 //   - the account mode's sandbox is every process one of whose uids is the second account's,
 //     as it always was;
-//   - the run-as-you mode's sandbox runs as you, so a uid says nothing. Its processes are the
-//     ones carrying a SANDBOX MARKER (a term coined here): a variable the run-as-you argv sets
-//     on every process it starts inside the profile (sandboxEnvPairs) and your shell never
-//     does — the session env file's path (SandboxEnvFileEnv) naming a file in the staging
-//     root's env directory, or the machine root (entrypoint.DarwinMachineHomeEnv), which a
-//     launch with no env file still sets. A process the launch started carries one, and so does every
-//     child that keeps its environment; a child that drops it is still counted while a marked
-//     ancestor lives, since Seatbelt confines a sandboxed process's children too.
+//   - the run-as-you mode's sandbox runs as you, so a uid says nothing, and neither does a
+//     start time: your shells, CI jobs and Spotlight workers start all the time. A process of
+//     yours is tied to the sandbox by evidence of its own:
+//     * it carries a SANDBOX MARKER (a term coined here): a variable the run-as-you argv sets
+//       on every process it starts inside the profile (sandboxEnvPairs) and your shell never
+//       does — the session env file's path (SandboxEnvFileEnv) naming a file in the staging
+//       root's env directory, or the machine root (entrypoint.DarwinMachineHomeEnv), which a
+//       launch with no env file still sets;
+//     * a marked process is among its ancestors, since Seatbelt confines a sandboxed process's
+//       children too, whatever they do to their environment;
+//     * its environment cannot be read and THIS process, the launch, is among its ancestors;
+//     * or, for one tree alone, its cwd, executable or an open file is inside that tree
+//       (GuestProc.Open, read by packTreeHolders).
 //
-// THE TRI-STATE STAYS: a table that cannot be read is an error, and the caller keeps the tree.
-// A process of yours whose environment cannot be read, and which is still alive, is counted as
-// a sandbox process: it may hold a tree, and keeping one costs only disk until the next prune.
+// THE TRI-STATE STAYS for the table: one that cannot be read is an error, and the caller keeps
+// the tree.
 //
-// ⚠ What escapes the marker: a sandboxed process that both drops the variable and outlives
-// every marked ancestor. That takes an agent rewriting its own environment before it detaches,
-// which the misguided-agent principle (docs/reference/misguided-agent-principle.md) puts out of
-// scope; the cost is that prune may remove a tree such a process still reads.
+// ⚠ What escapes: a sandboxed process that no marked ancestor or launch is above any more, that
+// shows no marker (it dropped the variable, or macOS hides a platform binary's environment),
+// and that holds nothing inside the tree open. It can reach the tree again only by naming its
+// path, and the cost is that the tree may be removed before it does.
 
 import (
 	"bytes"
@@ -45,6 +49,9 @@ type guestProcRow struct {
 	// Env is the process's environment; EnvKnown is false when it was not read or could not be.
 	Env      []string
 	EnvKnown bool
+	// Open is the process's cwd, executable and open files that lie in the staging root, read
+	// for your processes in the run-as-you mode alone.
+	Open []string
 	// Alive is whether the process still existed when its environment could not be read; it is
 	// consulted only when EnvKnown is false.
 	Alive bool
@@ -59,6 +66,9 @@ type guestProcClassifier struct {
 	// self is set in the run-as-you mode: your processes are read for the marker.
 	self    bool
 	selfUID uint32
+	// launcher is the reading process's pid: an unreadable process of yours below it is the
+	// launch's own sandbox tree. 0 names none.
+	launcher int
 	// markerDir is the staging root's env directory the env-file marker must name a file in,
 	// and machineHome the machine root the machine-home marker must name ( checks neither).
 	markerDir, machineHome string
@@ -68,11 +78,11 @@ func (c guestProcClassifier) hasUID(r guestProcRow, uid uint32) bool {
 	return r.UIDs[0] == uid || r.UIDs[1] == uid || r.UIDs[2] == uid
 }
 
-// marked reports whether r's environment carries the sandbox marker, or could not be read for a
-// process still alive.
+// marked reports whether r's environment carries the sandbox marker. One that could not be read
+// carries none that can be seen.
 func (c guestProcClassifier) marked(r guestProcRow) bool {
 	if !r.EnvKnown {
-		return r.Alive
+		return false
 	}
 	for _, kv := range r.Env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -102,8 +112,16 @@ func (c guestProcClassifier) classify(rows []guestProcRow) []GuestProc {
 			mark[i] = c.marked(r)
 		}
 	}
-	// A process of yours below a marked ancestor is inside the same profile.
 	if c.self {
+		// A live process of yours that the launch started and nothing can be read of may be
+		// its sandbox: macOS hides a platform binary's environment.
+		for i, r := range rows {
+			if !mark[i] && !r.EnvKnown && r.Alive && c.hasUID(r, c.selfUID) && c.launcher > 0 &&
+				descends(rows, byPID, r, c.launcher) {
+				mark[i] = true
+			}
+		}
+		// A process of yours below a marked ancestor is inside the same profile.
 		for i, r := range rows {
 			if mark[i] || !c.hasUID(r, c.selfUID) {
 				continue
@@ -124,9 +142,47 @@ func (c guestProcClassifier) classify(rows []guestProcRow) []GuestProc {
 		}
 	}
 	for i, r := range rows {
-		out = append(out, GuestProc{PID: r.PID, PPID: r.PPID, Sandbox: mark[i], Start: r.Start, Name: r.Name})
+		out = append(out, GuestProc{PID: r.PID, PPID: r.PPID, Sandbox: mark[i], Start: r.Start, Name: r.Name,
+			Open: r.Open})
 	}
 	return out
+}
+
+// descends reports whether pid ancestor is above r in the table.
+func descends(rows []guestProcRow, byPID map[int]int, r guestProcRow, ancestor int) bool {
+	seen := map[int]bool{r.PID: true}
+	for pid := r.PPID; pid > 1 && !seen[pid]; {
+		if pid == ancestor {
+			return true
+		}
+		seen[pid] = true
+		j, ok := byPID[pid]
+		if !ok {
+			break
+		}
+		pid = rows[j].PPID
+	}
+	return false
+}
+
+// pathsUnder keeps the paths that lie inside root.
+func pathsUnder(root string, paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if inTree(root, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// inTree reports whether path is root or lies inside it. An empty root holds nothing.
+func inTree(root, path string) bool {
+	if root == "" {
+		return false
+	}
+	root, path = filepath.Clean(root), filepath.Clean(path)
+	return path == root || strings.HasPrefix(path, root+"/")
 }
 
 // parseProcArgs2 reads a KERN_PROCARGS2 buffer: a native-endian int32 argc, the executable path,
