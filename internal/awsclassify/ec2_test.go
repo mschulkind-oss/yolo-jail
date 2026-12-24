@@ -589,3 +589,72 @@ func TestClassifyEC2RunInstancesClientToken(t *testing.T) {
 		}
 	})
 }
+
+func TestClassifyEC2RunInstancesIAMInstanceProfile(t *testing.T) {
+	roots := []string{"ec2://bench"}
+	base := []string{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--count", "1"}
+	withProfile := func(extra ...string) []string {
+		return append(append([]string(nil), base...), extra...)
+	}
+
+	t.Run("accepts Name, Arn and single-key JSON in both forms and keeps it in the argv", func(t *testing.T) {
+		for _, extra := range [][]string{
+			{"--iam-instance-profile", "Name=bench-ssm-profile"},
+			{"--iam-instance-profile=Name=bench-ssm-profile"},
+			{"--iam-instance-profile", "Arn=arn:aws:iam::123456789012:instance-profile/bench-ssm@x+y.z_1"},
+			{"--iam-instance-profile", `{"Name":"bench-ssm-profile"}`},
+			{"--iam-instance-profile", `{"Arn":"arn:aws:iam::123456789012:instance-profile/bench"}`},
+			{"--iam-instance-profile=" + `{"Name":"bench"}`},
+		} {
+			argv := withProfile(extra...)
+			ans := Classify(ec2Input(roots, argv...))
+			if ans.Refused != nil || ans.Classification == nil {
+				t.Fatalf("expected %v accepted, got %+v", extra, ans)
+			}
+			if len(ans.Classification.Writes) != 1 || ans.Classification.Writes[0].Cell != "ec2_mutate" {
+				t.Fatalf("expected ec2_mutate write for %v, got %+v", extra, ans.Classification)
+			}
+			if !reflect.DeepEqual(ans.Classification.Argv, argv) {
+				t.Fatalf("expected canonical argv %v to carry the profile unchanged, got %v", argv, ans.Classification.Argv)
+			}
+		}
+	})
+
+	t.Run("refuses missing, bare, empty, dash-led, URI, metacharacter and malformed profiles", func(t *testing.T) {
+		for _, extra := range [][]string{
+			{"--iam-instance-profile"},
+			{"--iam-instance-profile", "--image-id"},
+			{"--iam-instance-profile="},
+			{"--iam-instance-profile", ""},
+			{"--iam-instance-profile", "bench-ssm-profile"},
+			{"--iam-instance-profile=bench-ssm-profile"},
+			{"--iam-instance-profile", "Name="},
+			{"--iam-instance-profile", "Name=-leading"},
+			{"--iam-instance-profile", "Arn=-leading"},
+			{"--iam-instance-profile", "Name=file:///etc/passwd"},
+			{"--iam-instance-profile", "Name=fileb://x"},
+			{"--iam-instance-profile", `{"Name":"file:///etc/passwd"}`},
+			{"--iam-instance-profile", `{"Arn":"fileb://x"}`},
+			{"--iam-instance-profile", "Name=has space"},
+			{"--iam-instance-profile", "Name=a,b"},
+			{"--iam-instance-profile", "Name=a;rm"},
+			{"--iam-instance-profile", "Name=a$(id)"},
+			{"--iam-instance-profile", "Name=tab\tinside"},
+			{"--iam-instance-profile", "Name=new\nline"},
+			{"--iam-instance-profile", "Name=" + strings.Repeat("a", 129)},
+			{"--iam-instance-profile", `{"Name":"a","Arn":"b"}`},
+			{"--iam-instance-profile", `{"Name":"a","Other":"b"}`},
+			{"--iam-instance-profile", `{"Other":"a"}`},
+			{"--iam-instance-profile", `{"Name":"a"`},
+			{"--iam-instance-profile", `{"Name":"a"}trailing`},
+			{"--iam-instance-profile", `Name=a"}`},
+			{"--iam-instance-profile", "Name=a", "--iam-instance-profile", "Name=a"},
+			{"--iam-instance-profile=Name=a", "--iam-instance-profile", "Name=a"},
+		} {
+			ans := Classify(ec2Input(roots, withProfile(extra...)...))
+			if ans.Refused == nil || ans.Classification != nil {
+				t.Fatalf("expected %v refused with no classification, got %+v", extra, ans)
+			}
+		}
+	})
+}

@@ -688,3 +688,93 @@ echo '{"Instances":[{"InstanceId":"i-new12345"}]}'
 		}
 	}
 }
+
+func TestRunProgramWithFencesPinsIAMInstanceProfileAllowlist(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "aws.log")
+	awsBin := filepath.Join(dir, "aws")
+	script := `#!/bin/sh
+echo "ARGV=$*" >> "` + logPath + `"
+if [ "$1" = "ec2" ] && [ "$2" = "describe-instances" ]; then
+  echo '{"Reservations":[]}'
+  exit 0
+fi
+echo '{"Instances":[{"InstanceId":"i-new12345"}]}'
+`
+	if err := os.WriteFile(awsBin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prog, err := pinCLI(awsBin, []string{"PATH"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &CLIHandler{
+		input:   callbrokerinput.Launch{Source: "aws"},
+		program: prog,
+		now:     func() time.Time { return time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC) },
+		loadAWSEC2Fences: func() (map[string]config.AWSEC2Fence, error) {
+			return map[string]config.AWSEC2Fence{
+				"bench": {
+					Name:                "bench",
+					Tags:                map[string]string{"ManagedBy": "yolo-jail", "Workspace": "bench"},
+					InstanceTypes:       []string{"c7i.4xlarge"},
+					MaxInstances:        2,
+					MaxVolumeGB:         100,
+					MaxTTL:              4 * time.Hour,
+					Subnets:             []string{"subnet-11111111"},
+					SecurityGroups:      []string{"sg-22222222"},
+					IAMInstanceProfiles: []string{"bench-ssm-profile"},
+					ShutdownBehavior:    "terminate",
+				},
+			}, nil
+		},
+	}
+	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	launch := func(profile string) Classification {
+		return Classification{
+			Argv:        []string{"ec2", "run-instances", "--image-id", "ami-01234567", "--instance-type", "c7i.4xlarge", "--iam-instance-profile", profile},
+			StdinSHA256: emptySHA256,
+			Writes: []Write{{
+				Cell:  "ec2_mutate",
+				Chain: []Resource{{Type: "ec2_resource", ID: "ec2://bench/run-instances"}, {Type: "location", ID: "ec2://bench"}},
+			}},
+		}
+	}
+	runInstancesLines := func() []string {
+		logBytes, err := os.ReadFile(logPath)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, line := range strings.Split(string(logBytes), "\n") {
+			if strings.Contains(line, "ARGV=ec2 run-instances") {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+
+	// Allowlisted profile launches and the profile reaches the host-side run-instances argv.
+	res, err := h.runProgramWithFences(context.Background(), launch("Name=bench-ssm-profile"), nil)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("expected allowlisted --iam-instance-profile to launch, got res=%+v err=%v", res, err)
+	}
+	lines := runInstancesLines()
+	if len(lines) != 1 || !strings.Contains(lines[0], "--iam-instance-profile Name=bench-ssm-profile") {
+		t.Fatalf("expected one run-instances invocation carrying the profile, got %q", lines)
+	}
+
+	// A profile outside the allowlist, a bare name, and a dual-key JSON bypass are refused before any launch.
+	for _, profile := range []string{
+		"Name=admin-profile",
+		"bench-ssm-profile",
+		`{"Name":"admin-profile","Arn":"bench-ssm-profile"}`,
+	} {
+		if _, err := h.runProgramWithFences(context.Background(), launch(profile), nil); err == nil {
+			t.Fatalf("expected refusal for --iam-instance-profile %q", profile)
+		}
+	}
+	if lines := runInstancesLines(); len(lines) != 1 {
+		t.Fatalf("refused profiles must not reach run-instances; invocations: %q", lines)
+	}
+}

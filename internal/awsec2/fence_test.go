@@ -286,3 +286,81 @@ func FuzzEnforceImageUpload(f *testing.F) {
 		}
 	})
 }
+
+func TestEnforceRunInstancesIAMInstanceProfileAllowlist(t *testing.T) {
+	now := time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC)
+	runner := func(_ context.Context, argv []string) ([]byte, []byte, int, error) {
+		return fakeDescribeInstances(nil), nil, 0, nil
+	}
+	run := func(fence config.AWSEC2Fence, extra ...string) error {
+		argv := append([]string{"ec2", "run-instances", "--image-id", "ami-01234567", "--instance-type", "c7i.4xlarge"}, extra...)
+		_, err := Enforce(context.Background(), fence, argv, runner, now)
+		return err
+	}
+
+	t.Run("accepts allowlisted Name, Arn and single-key JSON forms", func(t *testing.T) {
+		fence := testFence()
+		fence.IAMInstanceProfiles = []string{"bench-ssm-profile", "arn:aws:iam::123456789012:instance-profile/bench"}
+		for _, v := range []string{
+			"Name=bench-ssm-profile",
+			"Arn=arn:aws:iam::123456789012:instance-profile/bench",
+			`{"Name":"bench-ssm-profile"}`,
+			`{"Arn":"arn:aws:iam::123456789012:instance-profile/bench"}`,
+		} {
+			if err := run(fence, "--iam-instance-profile", v); err != nil {
+				t.Fatalf("expected %q accepted, got %v", v, err)
+			}
+		}
+	})
+
+	t.Run("refuses profiles outside the allowlist", func(t *testing.T) {
+		fence := testFence()
+		for _, v := range []string{
+			"Name=admin-profile",
+			`{"Name":"admin-profile"}`,
+			"Arn=arn:aws:iam::123456789012:instance-profile/admin",
+		} {
+			if err := run(fence, "--iam-instance-profile", v); err == nil || !strings.Contains(err.Error(), "allowlist") {
+				t.Fatalf("expected allowlist refusal for %q, got %v", v, err)
+			}
+		}
+	})
+
+	t.Run("refuses bare names and dual-key or extra-key JSON bypasses", func(t *testing.T) {
+		fence := testFence()
+		for _, v := range []string{
+			"bench-ssm-profile",
+			`{"Name":"bench-ssm-profile","Arn":"admin"}`,
+			`{"Name":"admin-profile","Arn":"bench-ssm-profile"}`,
+			`{"Name":"bench-ssm-profile","Other":"x"}`,
+			`{"Other":"bench-ssm-profile"}`,
+			`{"Name":"admin-profile","Name":"bench-ssm-profile"}`,
+			`{"Arn":"bench-ssm-profile","Arn":"bench-ssm-profile"}`,
+			`{"Name":"bench-ssm-profile"`,
+		} {
+			if err := run(fence, "--iam-instance-profile", v); err == nil {
+				t.Fatalf("expected refusal for %q", v)
+			}
+		}
+	})
+
+	t.Run("refuses every profile when the fence allowlists none", func(t *testing.T) {
+		fence := testFence()
+		fence.IAMInstanceProfiles = nil
+		if err := run(fence, "--iam-instance-profile", "Name=bench-ssm-profile"); err == nil || !strings.Contains(err.Error(), "iam_instance_profiles") {
+			t.Fatalf("expected empty-allowlist refusal, got %v", err)
+		}
+	})
+
+	t.Run("refuses duplicate --iam-instance-profile flags", func(t *testing.T) {
+		fence := testFence()
+		for _, extra := range [][]string{
+			{"--iam-instance-profile", "Name=bench-ssm-profile", "--iam-instance-profile", "Name=bench-ssm-profile"},
+			{"--iam-instance-profile=Name=bench-ssm-profile", "--iam-instance-profile", "Name=admin-profile"},
+		} {
+			if err := run(fence, extra...); err == nil || !strings.Contains(err.Error(), "duplicate") {
+				t.Fatalf("expected duplicate refusal for %v, got %v", extra, err)
+			}
+		}
+	})
+}

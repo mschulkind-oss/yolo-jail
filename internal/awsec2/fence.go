@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 	"regexp"
 	"slices"
@@ -138,6 +139,7 @@ func enforceRunInstances(ctx context.Context, fence config.AWSEC2Fence, args []s
 		subnetID        string
 		sgIDs           []string
 		iamProfile      string
+		hasIAMProfile   bool
 		shutdownBehav   string
 		blockDeviceVals []string
 	)
@@ -193,6 +195,10 @@ func enforceRunInstances(ctx context.Context, fence config.AWSEC2Fence, args []s
 		case "security-group-ids":
 			sgIDs = append(sgIDs, readList()...)
 		case "iam-instance-profile":
+			if hasIAMProfile {
+				return Result{}, fmt.Errorf("duplicate flag --iam-instance-profile")
+			}
+			hasIAMProfile = true
 			v, err := readOne()
 			if err != nil {
 				return Result{}, err
@@ -832,10 +838,9 @@ func walkJSONVolumeSizes(v any, maxGB int) error {
 
 func matchesIAMProfileAllowlist(raw string, allowlist []string) bool {
 	trimmed := strings.TrimSpace(raw)
-	if slices.Contains(allowlist, trimmed) {
-		return true
-	}
-	// Handle AWS shorthand `Name=foo` or `Arn=arn:...` and JSON `{"Name":"foo"}` / `{"Arn":"..."}`.
+	// Only the AWS shorthand `Name=<v>` / `Arn=<v>` and single-key JSON `{"Name":"<v>"}` /
+	// `{"Arn":"<v>"}` are accepted. A bare name, or a JSON object with extra or unknown keys,
+	// is refused even when its value is allowlisted.
 	if strings.HasPrefix(trimmed, "Name=") {
 		return slices.Contains(allowlist, strings.TrimPrefix(trimmed, "Name="))
 	}
@@ -843,17 +848,50 @@ func matchesIAMProfileAllowlist(raw string, allowlist []string) bool {
 		return slices.Contains(allowlist, strings.TrimPrefix(trimmed, "Arn="))
 	}
 	if strings.HasPrefix(trimmed, "{") {
-		var m map[string]string
-		if json.Unmarshal([]byte(trimmed), &m) == nil {
-			if n := m["Name"]; n != "" && slices.Contains(allowlist, n) {
-				return true
-			}
-			if a := m["Arn"]; a != "" && slices.Contains(allowlist, a) {
-				return true
-			}
+		key, val, members, ok := singleJSONMember(trimmed)
+		if !ok || members != 1 {
+			return false
 		}
+		if key != "Name" && key != "Arn" {
+			return false
+		}
+		return val != "" && slices.Contains(allowlist, val)
 	}
 	return false
+}
+
+// singleJSONMember walks a JSON object token by token and returns its last member's key and
+// string value plus the total member count. Repeated member names are counted separately, so a
+// duplicate key cannot collapse into a single map entry.
+func singleJSONMember(raw string) (key, val string, members int, ok bool) {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return "", "", 0, false
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return "", "", 0, false
+		}
+		k, isStr := tok.(string)
+		if !isStr {
+			return "", "", 0, false
+		}
+		var v string
+		if err := dec.Decode(&v); err != nil {
+			return "", "", 0, false
+		}
+		key, val = k, v
+		members++
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return "", "", 0, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", "", 0, false
+	}
+	return key, val, members, true
 }
 
 func parseInstanceTypeAttribute(raw string) string {

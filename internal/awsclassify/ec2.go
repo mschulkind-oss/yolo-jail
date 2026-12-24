@@ -24,6 +24,10 @@ var (
 	// ec2ClientTokenRE bounds the EC2 idempotency token on run-instances: 1 to 64 ASCII
 	// letters, digits, underscores or hyphens. Anything else is refused.
 	ec2ClientTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	// ec2IAMProfileRE bounds --iam-instance-profile on run-instances to the single-key AWS
+	// shorthand `Name=<v>` / `Arn=<v>` or the single-key JSON `{"Name":"<v>"}` / `{"Arn":"<v>"}`.
+	// The value alphabet excludes quotes, whitespace, control characters and a leading dash.
+	ec2IAMProfileRE = regexp.MustCompile(`^(?:(?:Name|Arn)=[A-Za-z0-9._:/@+][A-Za-z0-9._:/@+-]{0,127}|\{"(?:Name|Arn)":"[A-Za-z0-9._:/@+][A-Za-z0-9._:/@+-]{0,127}"\})$`)
 )
 
 // ec2Flags are the `--` flags permitted on brokered `aws ec2` commands.
@@ -628,6 +632,7 @@ func validateEC2RunInstancesArgs(args []string) error {
 	hasImageID := false
 	hasInstanceType := false
 	hasClientToken := false
+	hasIAMProfile := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if err := rejectControlOrFileURI(arg); err != nil {
@@ -707,6 +712,24 @@ func validateEC2RunInstancesArgs(args []string) error {
 			}
 			if !ec2ClientTokenRE.MatchString(val) {
 				return fmt.Errorf("--client-token must be 1 to 64 characters from A-Z, a-z, 0-9, '_' or '-'")
+			}
+		case "iam-instance-profile":
+			if hasIAMProfile {
+				return fmt.Errorf("duplicate flag --iam-instance-profile")
+			}
+			hasIAMProfile = true
+			if !hasEq {
+				if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+					return fmt.Errorf("--iam-instance-profile requires a value")
+				}
+				i++
+				val = args[i]
+			}
+			if strings.Contains(val, "file://") || strings.Contains(val, "fileb://") {
+				return fmt.Errorf("--iam-instance-profile must not be a file:// URI")
+			}
+			if !ec2IAMProfileRE.MatchString(val) {
+				return fmt.Errorf("--iam-instance-profile must be Name=<name>, Arn=<arn>, or single-key JSON {\"Name\":...} / {\"Arn\":...}")
 			}
 		}
 	}
