@@ -114,7 +114,9 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 				"Set it in the host's AWS configuration or environment; the broker never takes an endpoint, profile, region or signing option from the jail")
 		}
 	}
-	roots := parseRoots(input.Roots)
+	// Writes match workspace roots only; default read-only roots widen reads, never writes.
+	writeRoots := parseRoots(input.Roots)
+	readRoots := parseRoots(append(append([]string(nil), input.Roots...), input.DefaultReadOnlyRoots...))
 	switch argv[0] {
 	case "ce":
 		return classifyCE(answer, input)
@@ -127,15 +129,15 @@ func Classify(input callbroker.CLIInput) callbroker.Answer {
 	case "ebs":
 		return classifyEBS(answer, input)
 	case "s3":
-		return classifyS3(answer, input, roots)
+		return classifyS3(answer, input, readRoots, writeRoots)
 	case "s3api":
-		return classifyS3API(answer, input, roots)
+		return classifyS3API(answer, input, readRoots, writeRoots)
 	}
 	return refused(answer, "unsupported", "this AWS service is not enabled by the aws pack",
 		"Use a supported s3, s3api, ce, cloudwatch, ec2 or ssm operation, or run the command on the host")
 }
 
-func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []root) callbroker.Answer {
+func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, readRoots, writeRoots []root) callbroker.Answer {
 	argv := input.Argv
 	if len(argv) < 2 {
 		return unsupported(answer, "an s3 command is required")
@@ -150,7 +152,7 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 		if err != nil {
 			return unsupported(answer, err.Error())
 		}
-		loc, ok := cover(roots, bucket, prefix)
+		loc, ok := cover(readRoots, bucket, prefix)
 		if !ok {
 			return outOfScope(answer)
 		}
@@ -173,7 +175,7 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 					return unsupported(answer, err.Error())
 				}
 			}
-			loc, ok := cover(roots, bucket, key)
+			loc, ok := cover(readRoots, bucket, key)
 			if !ok {
 				return outOfScope(answer)
 			}
@@ -187,7 +189,7 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 			if err != nil {
 				return unsupported(answer, err.Error())
 			}
-			loc, ok := cover(roots, bucket, key)
+			loc, ok := cover(writeRoots, bucket, key)
 			if !ok {
 				return outOfScope(answer)
 			}
@@ -205,7 +207,7 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 		if err != nil {
 			return unsupported(answer, err.Error())
 		}
-		loc, ok := cover(roots, bucket, key)
+		loc, ok := cover(writeRoots, bucket, key)
 		if !ok {
 			return outOfScope(answer)
 		}
@@ -215,7 +217,7 @@ func classifyS3(answer callbroker.Answer, input callbroker.CLIInput, roots []roo
 	return unsupported(answer, "this s3 command is not enabled by the aws pack")
 }
 
-func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, roots []root) callbroker.Answer {
+func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, readRoots, writeRoots []root) callbroker.Answer {
 	argv := input.Argv
 	if len(argv) < 2 {
 		return unsupported(answer, "an s3api command is required")
@@ -262,7 +264,11 @@ func classifyS3API(answer callbroker.Answer, input callbroker.CLIInput, roots []
 	if err := checkKey(key, false); err != nil {
 		return unsupported(answer, err.Error())
 	}
-	loc, ok := cover(roots, bucket, key)
+	coverage := writeRoots
+	if sub == "head-object" {
+		coverage = readRoots
+	}
+	loc, ok := cover(coverage, bucket, key)
 	if !ok {
 		return outOfScope(answer)
 	}

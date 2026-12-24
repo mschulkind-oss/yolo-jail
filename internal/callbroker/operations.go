@@ -252,6 +252,9 @@ func (c Classifier) normalizeOperations(call *Classification, version string, pr
 		if err := c.validateChain(write.Chain); err != nil {
 			return err
 		}
+		if err := c.refuseDefaultOnlyWrite(write.Chain); err != nil {
+			return err
+		}
 		if err := c.validateWriteFacts(write); err != nil {
 			return err
 		}
@@ -344,5 +347,18 @@ func (w *Write) UnmarshalJSON(raw []byte) error {
 	}
 	*w = Write(wire)
 	_, w.kindPresent = fields["kind"]
+	return nil
+}
+
+// refuseDefaultOnlyWrite refuses a write whose chain scope is covered only by a
+// default read-only root. Workspace roots are the only writable scope.
+func (c Classifier) refuseDefaultOnlyWrite(chain []Resource) error {
+	scope := chain[len(chain)-1].ID
+	if slices.Contains(c.Roots, scope) {
+		return nil
+	}
+	if slices.Contains(c.DefaultReadOnlyRoots, scope) {
+		return errors.New("this write targets a default read-only root, so nothing ran. Add the root to the workspace's approved scope to write to it")
+	}
 	return nil
 }

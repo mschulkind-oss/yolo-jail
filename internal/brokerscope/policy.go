@@ -54,7 +54,11 @@ type PolicySnapshot struct {
 	Sequence uint64        `json:"sequence"`
 	Model    string        `json:"model"`
 	Roots    []string      `json:"roots"`
-	Asks     WorkspaceAsks `json:"asks"`
+	// DefaultReadOnlyRoots are default-origin call roots that admit reads only. They are
+	// digest-covered authority and disjoint from Roots, so a default never shadows a
+	// workspace root and a default-only match is never writable.
+	DefaultReadOnlyRoots []string      `json:"default_read_only_roots,omitempty"`
+	Asks                 WorkspaceAsks `json:"asks"`
 }
 
 // PolicyReference is committed with mirrored roots in the one scope replacement.
@@ -153,6 +157,16 @@ func validatePolicy(f File, p PolicySnapshot) error {
 			return policyFailure("invalid or duplicate root")
 		}
 		seen[EntryKey(f.Form, root)] = true
+	}
+	if len(p.DefaultReadOnlyRoots) > 4096 || f.Form != FormCallRoot && len(p.DefaultReadOnlyRoots) != 0 {
+		return policyFailure("default read-only root authority is oversized or outside call roots")
+	}
+	defaults := map[string]bool{}
+	for _, root := range p.DefaultReadOnlyRoots {
+		if !validEntry(f.Form, root) || defaults[EntryKey(f.Form, root)] || seen[EntryKey(f.Form, root)] {
+			return policyFailure("invalid, duplicate, or workspace-shadowed default read-only root")
+		}
+		defaults[EntryKey(f.Form, root)] = true
 	}
 	asks := p.Asks
 	if asks.SourceRead != "true" && asks.SourceRead != "false" && asks.SourceRead != "ask" && asks.SourceRead != "absent" || !requestObject(asks.Requests) || asks.Scopes == nil || len(asks.Scopes) > 4096 {

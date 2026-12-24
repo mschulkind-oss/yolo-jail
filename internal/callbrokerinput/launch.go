@@ -30,13 +30,16 @@ type Launch struct {
 	HTTPBinding         *config.ApprovedCallBrokerHTTP                    `json:"http_binding,omitempty"`
 	HTTPFrontGeneration string                                            `json:"http_front_generation,omitempty"`
 	Roots               []string                                          `json:"roots"`
-	Resources           []loopholedecl.CallBrokerResource                 `json:"resources"`
-	Cells               []loopholedecl.CallBrokerCell                     `json:"cells"`
-	EffectiveCells      map[string]config.CallBrokerCellPolicy            `json:"effective_cells"`
-	ReadStanding        bool                                              `json:"read_standing"`
-	ReadGrantStanding   string                                            `json:"read_grant_standing,omitempty"`
-	ReadWithheld        bool                                              `json:"read_withheld,omitempty"`
-	Lookups             []loopholedecl.CallBrokerLookup                   `json:"lookups"`
+	// DefaultReadOnlyRoots is frozen workspace authority beside Roots: default-origin roots
+	// that admit reads only. /3 takes it from the live snapshot, never from this input.
+	DefaultReadOnlyRoots []string                               `json:"default_read_only_roots,omitempty"`
+	Resources            []loopholedecl.CallBrokerResource      `json:"resources"`
+	Cells                []loopholedecl.CallBrokerCell          `json:"cells"`
+	EffectiveCells       map[string]config.CallBrokerCellPolicy `json:"effective_cells"`
+	ReadStanding         bool                                   `json:"read_standing"`
+	ReadGrantStanding    string                                 `json:"read_grant_standing,omitempty"`
+	ReadWithheld         bool                                   `json:"read_withheld,omitempty"`
+	Lookups              []loopholedecl.CallBrokerLookup        `json:"lookups"`
 	// Joins is the declared joins_working_set: creation extraction by cell and cross-source
 	// follows. It is declaration, not authority, so /2 and /3 both carry it.
 	Joins []loopholedecl.CallBrokerJoin `json:"joins,omitempty"`
@@ -61,7 +64,7 @@ func (in Launch) MarshalJSON() ([]byte, error) {
 	if err != nil || in.Version != SnapshotLaunchVersion {
 		return data, err
 	}
-	if in.Roots != nil || in.EffectiveCells != nil || in.ReadStanding || in.ReadGrantStanding != "" || in.ReadWithheld {
+	if in.Roots != nil || in.DefaultReadOnlyRoots != nil || in.EffectiveCells != nil || in.ReadStanding || in.ReadGrantStanding != "" || in.ReadWithheld {
 		return nil, errors.New("snapshot launch carries frozen workspace authority; rebuild the private launch input")
 	}
 	var fields map[string]json.RawMessage
@@ -69,6 +72,7 @@ func (in Launch) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	delete(fields, "roots")
+	delete(fields, "default_read_only_roots")
 	delete(fields, "effective_cells")
 	delete(fields, "read_standing")
 	return json.Marshal(fields)
@@ -87,7 +91,7 @@ func ValidateAuthorityVersion(in Launch, data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	for _, key := range []string{"roots", "effective_cells", "read_standing", "read_grant_standing", "read_withheld"} {
+	for _, key := range []string{"roots", "default_read_only_roots", "effective_cells", "read_standing", "read_grant_standing", "read_withheld"} {
 		if _, exists := fields[key]; exists {
 			return errors.New("snapshot launch carries frozen workspace authority; rebuild the private launch input")
 		}

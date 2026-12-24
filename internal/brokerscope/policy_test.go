@@ -325,3 +325,28 @@ func TestLegacyScopeReplacementCannotMixSnapshotRootsAndAsks(t *testing.T) {
 		t.Fatal("legacy replacement changed sidecar authority")
 	}
 }
+
+func TestSnapshotCarriesDefaultReadOnlyRootsDigestCovered(t *testing.T) {
+	f, p, path := snapshotFixture(t)
+	p.DefaultReadOnlyRoots = []string{"s3://public-data"}
+	f.PolicySnapshot = prepareSnapshot(t, f, p)
+	if _, err := Write(f); err != nil {
+		t.Fatal(err)
+	}
+	current, err := ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadPolicy(current, p.Binding.DeclarationHash, p.Binding.InputDigest)
+	if err != nil || !reflect.DeepEqual(got.DefaultReadOnlyRoots, p.DefaultReadOnlyRoots) {
+		t.Fatalf("default read-only roots lost: %+v %v", got, err)
+	}
+}
+
+func TestSnapshotRefusesDefaultRootThatShadowsWorkspaceRoot(t *testing.T) {
+	f, p, _ := snapshotFixture(t)
+	p.DefaultReadOnlyRoots = []string{"team:alpha"}
+	if _, err := PreparePolicyLocked(f, p); err == nil {
+		t.Fatal("default read-only root shadowing a workspace root admitted")
+	}
+}

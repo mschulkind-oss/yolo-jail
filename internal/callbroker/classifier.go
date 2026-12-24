@@ -43,6 +43,9 @@ type CLIInput struct {
 	Argv        []string `json:"argv"`
 	StdinSHA256 string   `json:"stdin_sha256"`
 	Roots       []string `json:"roots"`
+	// DefaultReadOnlyRoots are default-origin roots that admit reads only; a write must
+	// match a workspace root in Roots.
+	DefaultReadOnlyRoots []string `json:"default_read_only_roots,omitempty"`
 	// AWSFence is a jail-requested selector, restricted to an approved EC2 root.
 	AWSFence string       `json:"aws_fence,omitempty"`
 	Facts    []LookupFact `json:"facts,omitempty"`
@@ -159,9 +162,12 @@ type Classifier struct {
 	Argv       []string
 	Identities map[string]loopholedecl.CallBrokerProgramIdentity
 	Roots      []string
-	Resources  []loopholedecl.CallBrokerResource
-	Cells      []loopholedecl.CallBrokerCell
-	Lookups    []loopholedecl.CallBrokerLookup
+	// DefaultReadOnlyRoots admit reads only; validateChain refuses a write that matches
+	// only one of these.
+	DefaultReadOnlyRoots []string
+	Resources            []loopholedecl.CallBrokerResource
+	Cells                []loopholedecl.CallBrokerCell
+	Lookups              []loopholedecl.CallBrokerLookup
 	// Joins is the declared joins_working_set; its follows facts bound Write.Facts and its
 	// cell rules bound what an extraction may join.
 	Joins        []loopholedecl.CallBrokerJoin
@@ -218,7 +224,7 @@ func (c Classifier) ClassifyCLIDigest(ctx context.Context, argv []string, stdinS
 	ctx, cancel := context.WithTimeout(ctx, classificationBudget)
 	defer cancel()
 	input := CLIInput{Version: "yolo.call-broker-classifier/1", Front: "cli", Argv: append([]string(nil), argv...),
-		StdinSHA256: stdinSHA256, Roots: append([]string(nil), c.Roots...), AWSFence: awsFenceSelectorOf(ctx)}
+		StdinSHA256: stdinSHA256, Roots: append([]string(nil), c.Roots...), DefaultReadOnlyRoots: append([]string(nil), c.DefaultReadOnlyRoots...), AWSFence: awsFenceSelectorOf(ctx)}
 	var negotiation classifierNegotiation
 	var withheld []WithheldLookup
 	round := 0
@@ -474,10 +480,9 @@ func (c Classifier) validateChain(chain []Resource) error {
 			return errors.New("resource chain has no scope root")
 		}
 	}
-	for _, root := range c.Roots {
-		if root == chain[len(chain)-1].ID {
-			return nil
-		}
+	scope := chain[len(chain)-1].ID
+	if slices.Contains(c.Roots, scope) || slices.Contains(c.DefaultReadOnlyRoots, scope) {
+		return nil
 	}
 	return errors.New("resource is outside gate-approved scope")
 }
