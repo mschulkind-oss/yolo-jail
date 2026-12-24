@@ -1,9 +1,9 @@
 ---
 title: "Overlap independent host launch phases in a concurrent startup DAG"
 date: 2026-12-11
-status: draft
-stage: DESIGN
-next: "Execute the three build items in §7 Queue hand-off to implement the startup DAG runner, wire host launch phases, and add event-driven concurrency verification"
+status: accepted
+stage: DECIDED
+next: "Execute the remaining two build items in §7 Queue hand-off to wire host launch phases and add event-driven concurrency verification"
 tags: [design, performance, launch, concurrency, dag, v0.22]
 summary: "Models host launch preparation in internal/cli/run as a declarative concurrent DAG with explicit dependency edges so independent probes, pack refreshes, fork builds, image checks, and mise-store resolution overlap down to the critical path while preserving refusal precedence, deterministic output order, lock hierarchy, and perf tracing."
 vantage:
@@ -223,6 +223,7 @@ All `DAG-D1` through `DAG-D7` rows below are **designer's decisions** grounded i
 | <a id="DAG-D5"></a>`DAG-D5` | Buffer each node's disclosures, warnings, and errors in a per-node buffer flushed in canonical `Order` (preserving [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and route live progress lines through one mutex-guarded `progressCoordinator` cooperating with [`BUI-D2`](parallel-build-progress-ui.md#BUI-D2). | 2026-12-11 | [§3.5](#35-terminal-output-and-live-progress-coordination-dag-d5) | No |
 | <a id="DAG-D6"></a>`DAG-D6` | Preserve all existing span names and `host-perf.log`/`yolo-perf.log` formats ([`TR-D8`](startup-tracing.md#53-writers-files-and-trust)), add explicit parent/lane metadata for [`TR-D7`](startup-tracing.md#54-parents) compatibility, and keep narrowed sealed-build span omission ([`SB-D1`](../reference/forked-programs-as-packs.md#SB-D1)–[`SB-D4`](../reference/forked-programs-as-packs.md#SB-D4)). | 2026-12-11 | [§3.6](#36-perf-logging-and-trace-attribution-dag-d6) | No |
 | <a id="DAG-D7"></a>`DAG-D7` | Keep Region A and Region B lock domains disjoint: acquire the workspace lock only in the Serial Gate, keep `auto_load_image` on `lockImageCopy` (`ImageCopyLockPath` / `imageCopyLockName` in `internal/image/copylock.go`), and keep `fork_builds` on [`PF-D17`](../reference/patched-forks.md#PF-D17). | 2026-12-11 | [§3.7](#37-lock-ordering-and-cross-process-safety-dag-d7) | No |
+| <a id="OQ-DAG1"></a>[`OQ-DAG1`](#OQ-DAG1) | *Engineering sequencing decision (not an owner question):* Option A — hold `item-test-startup-dag-concurrency` behind `item-build-startup-dag-wiring` and keep `c1`–`c5` unchanged so live Region A/B call-site overlap, refusal precedence, and `SIGINT` cancellation are pinned once wiring lands. | 2026-12-24 | [§7](#7-queue-hand-off) | No |
 
 ---
 
@@ -334,18 +335,3 @@ Concurrent launch orchestration can silently regress to serial execution or leak
 - **c3:** Pin deterministic refusal precedence and canonical disclosure/warning order when multiple Region A or Region B nodes emit warnings or fail concurrently (`DAG-D3`, `DAG-D5`).
 - **c4:** Pin `SIGINT` cancellation during concurrent Region A/B execution, verifying exit `130`, sibling context cancellation, and zero leaked goroutines or child processes (`DAG-D4`).
 - **c5:** Verify `host-perf.log` emits every expected span cleanly with overlapping intervals and preserves `TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing` and warm-attach fast-path invariants under `go test -race` (`DAG-D6`).
-
-1. 💬 **OQ-DAG1: Should `item-test-startup-dag-concurrency` wait on `item-build-startup-dag-wiring`, fold into it, or narrow to trunk?**
-
-   [`startupdag.go`](../../internal/cli/run/startupdag.go) has no caller in [`run.go`](../../internal/cli/run/run.go): Region A (`loadAndValidateConfig`, `resolveRuntime`, `refreshPacks`) and Region B (`runForkBuildSlotAndRefusals`, `resolveJailPrefix`, `autoLoadImage`, inline `miseDone`) remain unwired, so `c1`–`c5` cannot pin live overlap on trunk yet.
-
-   - **Option A — Wait on wiring:** Hold this item behind [the wiring item](#route-host-pre-staging-and-fresh-launch-phases-through-the-startup-dag) and re-stage `c1`–`c5` unchanged once it lands.
-   - **Option B — Fold into wiring:** Move `c1`–`c5` into `item-build-startup-dag-wiring` and close this separate test item.
-   - **Option C — Narrow now:** Keep only pre-wiring checks here and defer live Region A/B overlap tests to a new post-wiring item.
-
-   <!-- vantage: question id=OQ-DAG1 leaning="Option A — hold item-test-startup-dag-concurrency behind item-build-startup-dag-wiring and keep c1-c5 unchanged so live Region A/B call-site overlap, refusal precedence, and SIGINT cancellation are pinned once wiring lands." -->
-
-   _Leaning:_ Option A — hold `item-test-startup-dag-concurrency` behind `item-build-startup-dag-wiring` and keep `c1`–`c5` unchanged so live Region A/B call-site overlap, refusal precedence, and `SIGINT` cancellation are pinned once wiring lands.
-
-   **Answer:**
-   > _(empty — fill in when decided)_

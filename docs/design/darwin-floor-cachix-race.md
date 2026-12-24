@@ -1,9 +1,9 @@
 ---
 title: "Do not silently spend 18 minutes building the Darwin floor while Cachix is still filling"
 date: 2026-12-24
-status: in-review
-stage: DESIGN
-next: "Rule OQ-FC1 and OQ-FC2 — launch behavior on a Cachix miss and whether just install also checks wait on the owner before build planning"
+status: deprecated
+stage: SUPERSEDED
+next: "Closed (won't-fix): let the default Nix build run on the rare quarterly raw-main Mac race window"
 tags: [design, macos, darwin-floor, cachix, nix, launch-ux]
 summary: "When a macOS user on main launches right after a flake.lock bump while darwin-floor-cache is still populating Cachix, Materialize misses its local floor record and silently compiles mise from source for 18–27 minutes. Proposes a two-phase pre-build probe (separately budgeted flake input fetch plus nix build --dry-run and derivation metadata filtering) that reuses nixdiag.ParseDryRunWillBuild, excludes local-only (allowSubstitutes=false) derivations, distinguishes mise from other real source builds, catches untrusted Nix users from real --accept-flake-config output, defines compatibility and GC-root rules for holding a previous floor without violating PD-NF1 or OQ-P1, and files two owner decisions (OQ-FC1, OQ-FC2)."
 vantage:
@@ -12,9 +12,7 @@ vantage:
 
 # Do not silently spend 18 minutes building the Darwin floor while Cachix is still filling
 
-**Status:** 2026-12-24 — initial design drafted from saved idea
-[`item-idea-ecaf539546.txt`](../intake/item-idea-ecaf539546.txt). Nothing built; two rulings owed
-([OQ-FC1](#OQ-FC1), [OQ-FC2](#OQ-FC2)). Tree verified at `9a2e0d057`.
+**Status:** 2026-12-24 — **Closed (won't-fix)** per owner ruling on [`OQ-FC1`](#OQ-FC1). The race only occurs in a ~20–30 minute window roughly once per quarter for raw-`main` Mac checkouts right after a `flake.lock` bump, and the default Nix build fallback works without breaking anything. Tagged Homebrew releases already wait for Cachix ([`PTG-D5`](../reference/release-process.md#PTG-D5)). Tree verified at `9a2e0d057`.
 
 > **In short.** On `main`, `darwin-floor-cache` populates Cachix asynchronously after a
 > `flake.lock` bump, so a Mac user who updates and launches during that window silently compiles
@@ -43,8 +41,7 @@ when a real source build is planned.
 **Start at [§2](#2-detecting-an-imminent-source-build-before-running-nix-build)** — the two-phase
 `nix build --dry-run` probe, local-only derivation filtering, and pure/effectful split.
 
-**Needs your ruling:** [OQ-FC1](#OQ-FC1) (launch behavior on a planned source build),
-[OQ-FC2](#OQ-FC2) (whether `just install` on macOS also emits an advisory warning).
+**Needs your ruling:** None — closed (won't-fix) per [`OQ-FC1`](#OQ-FC1).
 
 **Reads with:** [`macos-user-provisioning.md`](../reference/macos-user-provisioning.md) (how the
 Darwin floor and `floorcache.go` work), [`release-process.md`](../reference/release-process.md)
@@ -293,67 +290,18 @@ older profile.
    floor on a TTY (or names `YOLO_HOLD_DARWIN_FLOOR=1` non-interactively), and never silently
    holds an old floor or silently starts an unannounced build.
 
-## 6. Open questions
-
-1. 💬 **OQ-FC1: When a macOS launch sees the new toolchain update isn't cached yet and would take ~18–27 minutes to compile, what should `yolo` do?**
-
-   **Who hits this and what their day-to-day is:** This is **not** a Homebrew/release user — tagged releases wait for CI to finish uploading to Cachix before publishing, so release users always get prebuilt binaries. The people who hit this are **you (and any Mac contributor) running `yolo` directly from a git checkout of `yolo-jail` `main`** (`git pull && just install` on a Mac) right after a commit bumps `flake.lock`, during the ~20-minute window while GitHub Actions (`darwin-floor-cache`) is still compiling and pushing the new `mise` binary to `yolo-jail.cachix.org` (or if the user isn't in Nix `trusted-users`, or Cachix is temporarily down). Today, launching `yolo` in that window silently starts an 18–27 minute local Rust/mise compile even though yesterday's compatible toolchain is already on disk. Silent fallback is off the table ([`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1)), so the question is how `yolo` should handle it — or whether to keep it minimal since it only affects raw-`main` Mac installs and cache misses.
-
-   - **A — Ask in plain English, including a "use the previous toolchain now and build the update in the background" choice (default: use previous for now).** When running interactively with a compatible previous toolchain on disk, show a plain-English prompt:
-     - *1) Keep using the previous toolchain for now* (default — starts immediately; next launch picks up the prebuilt cache once CI finishes)
-     - *2) Use the previous toolchain now and build the update in the background* (starts immediately while a detached background build prepares the new toolchain locally)
-     - *3) Build the update now (~18–27 min)*
-     - *4) Cancel*
-     In scripts or when no previous toolchain exists, print a clear one-line warning naming `YOLO_HOLD_DARWIN_FLOOR=1` and build.
-   - **B — Same plain-English interactive prompt, without the background build option.** Offer *Keep using the previous toolchain for now* (default), *Build the update now (~18–27 min)*, or *Cancel* — relying on Cachix to finish in CI rather than running a local background compile.
-   - **C — Print a warning and start building anyway (minimal).** Never prompt; print a clear notice naming the ~18–27 min build (and `trusted-users` fix if misconfigured) plus `YOLO_HOLD_DARWIN_FLOOR=1` so a raw-`main` Mac developer can Ctrl-C and relaunch on the previous toolchain.
-   - **D — Stop and refuse before building.** Refuse both interactively and in scripts, printing the two explicit override flags (`YOLO_HOLD_DARWIN_FLOOR=1` to keep the previous toolchain, or `YOLO_ALLOW_SOURCE_DARWIN_FLOOR=1` to compile it locally).
-   - **E — Close / won't-fix (not worth the complexity for raw-`main` Mac checkouts).** Leave launch behavior unchanged and only diagnose `trusted-users` misconfiguration if needed.
-
-   <!-- vantage: question id=OQ-FC1 leaning="A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel (or C/E if raw-main Mac checkouts don't warrant an interactive prompt)." -->
-
-   _Leaning:_ A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel (or C/E if raw-`main` Mac checkouts don't warrant an interactive prompt).
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-## 7. Decision Ledger
+## 6. Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-FC2"></a>[`OQ-FC2`](#OQ-FC2) | Option A — launch-time (and macOS fork-build toolchain) check only; keep `just install` fast, offline-capable, and free of Nix evaluation. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (awaits [OQ-FC1](#OQ-FC1)) |
-| <a id="FC-D1"></a>FC-D1 | *Designer's decision (reversible by the owner).* Only a previous floor record matching the exact `system`, declared `packages:`, and `NIXPKGS_*` (differing only in `flake.nix`/`flake.lock`) whose GC root still points at an existing store path is eligible to be held. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
-| <a id="FC-D2"></a>FC-D2 | *Designer's decision (reversible by the owner).* Separate the pre-build check into a two-phase effectful probe — Phase 1 floor `nix eval` input prefetch (10-minute budget matching `DefaultSkipEvalTimeout`, visible progress via `MaterializeObserver.OnStatus`, local `/nix/store` fast path) and Phase 2 `nix build --dry-run` + `nix derivation show` substituter plan (30-second budget, inputs already local) — paired with pure `ParseDryRunPlan` (reusing `nixdiag.ParseDryRunWillBuild`, excluding local-only `allowSubstitutes=false` derivations, distinguishing `MiseSourceBuild` vs `OtherFloorSourceBuild`, and detecting `UntrustedSubstituter` via `ignoring untrusted substituter` for `yolo-jail.cachix.org` / `CachixUnreachable` / `CachixMiss`) and pure `DecideFloorCacheMiss`; timeouts always emit a persistent disclosure and may offer a compatible held floor. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (awaits [OQ-FC1](#OQ-FC1)) |
-| <a id="FC-D3"></a>FC-D3 | *Designer's decision (reversible by the owner).* Extend `floorRecord` with `config_key` and bump `floorRecordVersion` to `darwin-floor-record/2`; treat existing v1 records as ordinary cache misses with no migration script. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
-| <a id="FC-D4"></a>FC-D4 | *Designer's decision (reversible by the owner).* `MaterializeWithObserver` remains the sole writer of floor records and `ProfileRootLink`; holding a previous floor touches, locks (`holdRoot`), and points at `prevLink` and never writes a record under the new `flake.lock` key. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
-| <a id="FC-D5"></a>FC-D5 | *Designer's decision (reversible by the owner).* macOS fork-build toolchain materialization (`MaterializeFloorAtWithObserver`) honors the same held-floor decision when a compatible previous floor exists. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
+| <a id="OQ-FC1"></a>[`OQ-FC1`](#OQ-FC1) | Option E — closed (won't-fix). A ~20–30 minute race window roughly once a quarter on raw-`main` Mac checkouts does not warrant added launch complexity; let the default Nix build run. Tagged releases remain protected by [`PTG-D5`](../reference/release-process.md#PTG-D5). | 2026-12-24 | [§1](#1-why-the-race-exists-on-main-and-not-on-releases) | — (closed / won't-fix) |
+| <a id="OQ-FC2"></a>[`OQ-FC2`](#OQ-FC2) | Option A — launch-time check only; keep `just install` fast, offline-capable, and free of Nix evaluation. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (closed / won't-fix) |
+| <a id="FC-D1"></a>FC-D1 | *Designer's decision (superseded by won't-fix closure).* Compatible previous floor eligibility rules. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (closed / won't-fix) |
+| <a id="FC-D2"></a>FC-D2 | *Designer's decision (superseded by won't-fix closure).* Two-phase pre-build probe + pure `ParseDryRunPlan`/`DecideFloorCacheMiss`. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (closed / won't-fix) |
+| <a id="FC-D3"></a>FC-D3 | *Designer's decision (superseded by won't-fix closure).* `floorRecord` `config_key` / v2 bump. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (closed / won't-fix) |
+| <a id="FC-D4"></a>FC-D4 | *Designer's decision (superseded by won't-fix closure).* `MaterializeWithObserver` sole-writer invariant. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (closed / won't-fix) |
+| <a id="FC-D5"></a>FC-D5 | *Designer's decision (superseded by won't-fix closure).* Fork-build held-floor parity. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (closed / won't-fix) |
 
-## 8. Next work — settle this design and cut build items
+## 7. Outcome
 
-### Route Darwin floor cache-miss rulings into build items
-
-Mac users tracking the main branch currently hit an unexpected 18–27 minute source build of mise
-when they launch right after a lockfile update while the continuous-integration workflow is still
-uploading the new Darwin floor to Cachix. Because choosing between an interactive hold prompt, a
-warning-only notice, or a hard refusal — and deciding whether host installation should also check
-— are product experience calls only the owner can settle, this design cannot be split into
-implementation tasks yet. Once the owner rules on both open questions above, a follow-up design
-pass must fold those rulings into the normative design and write a companion implementation plan
-with concrete build items.
-
-<!-- tillr: item id="item-darwin-floor-cachix-race-design" paths="docs/design/darwin-floor-cachix-race.md,docs/design/darwin-floor-cachix-race-plan.md,docs/plans/roadmap.md" seat="design" from="item-idea-ecaf539546" prose="2" -->
-
-- **c1:** Both open questions ([`OQ-FC1`](#OQ-FC1), [`OQ-FC2`](#OQ-FC2)) are compacted into the body and Decision Ledger of `docs/design/darwin-floor-cachix-race.md`, and the frontmatter is updated to `status: accepted` and `stage: DECIDED`.
-- **c2:** A companion implementation plan (`docs/design/darwin-floor-cachix-race-plan.md`) is written against the live tree with ordered build items covering the `floorRecord` `config_key` bump, the two-phase `nix eval` + `nix build --dry-run` + `nix derivation show` probe, the pure `ParseDryRunPlan` (reusing `nixdiag.ParseDryRunWillBuild`, filtering `allowSubstitutes=false` local-only derivations, distinguishing `mise` from other substitutable builds, and matching `ignoring untrusted substituter` against captured `--accept-flake-config` fixtures) and `DecideFloorCacheMiss` planners, launch and fork-build wiring, and unit tests.
-- **c3:** Every build item in the companion plan names exact file fences, production caller tests, and verification commands.
-- **c4:** `uvx vantage-check` passes cleanly on the updated design document, companion plan, and `docs/plans/roadmap.md`.
-
-**Outcomes:**
-- Fold the owner's launch-behavior and install-scope rulings into the settled Darwin floor design.
-- Produce a ready-to-build companion plan that keeps the two-phase dry-run probe accurate and never falls back silently.
-- Route the resulting build items cleanly from the roadmap so implementers can execute without guessing.
-
-**Agent Details:**
-- **Ref:** `docs/design/darwin-floor-cachix-race.md` ([`OQ-FC1`](#OQ-FC1), [`OQ-FC2`](#OQ-FC2), [`FC-D1`](#FC-D1)–[`FC-D5`](#FC-D5))
-- **Where:** `docs/design/darwin-floor-cachix-race.md`, `docs/design/darwin-floor-cachix-race-plan.md`, `docs/plans/roadmap.md`
-- **Verify:** `uvx vantage-check docs/design/darwin-floor-cachix-race.md docs/design/darwin-floor-cachix-race-plan.md docs/plans/roadmap.md` exits 0 with zero unanswered questions remaining.
+Closed without implementation on 2026-12-24 per [`OQ-FC1`](#OQ-FC1). No build items are queued.
