@@ -693,39 +693,44 @@ type attachPackSkew struct {
 // is returned as a skew, with the refusal of a selection only the configured packs satisfy.
 // tryFastWarmAttachPacks fast-paths a warm attach when a running container's pack-trees/.live
 // tree is present and readable. It loads the running jail's booted packs directly from that
-// live tree and computes diffPackSets against the configured packs read-only, skipping both
+// live tree and computes diffPackSetsWithMeta against the configured packs read-only, skipping both
 // launch.refresh_configured_packs and throwaway launch.stage_packs work that attach immediately
-// discards. Returns ok=false whenever the jail is not running or its live tree cannot be used,
-// so the caller falls back to full refresh and staging.
-func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSetDiff, bool) {
-	if o.Setup.Kind() != setup.KindJail || o.NeverAttach || o.FreshHome || o.Update || o.DryRun ||
-		o.TrialLayer != nil || o.cachedGoodOwner != "" {
-		return stagedPacks{}, packSetDiff{}, false
+// discards. The reason is empty when the fast path took the attach; otherwise it names why the
+// caller must fall back to full refresh and staging, which the attach's perf span records.
+func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSetDiff, string) {
+	if o.Setup.Kind() != setup.KindJail {
+		return stagedPacks{}, packSetDiff{}, "the setup is not a jail"
+	}
+	if o.NeverAttach || o.FreshHome || o.Update || o.DryRun || o.TrialLayer != nil || o.cachedGoodOwner != "" {
+		return stagedPacks{}, packSetDiff{}, "this launch does not attach to the running jail's pack tree"
 	}
 	liveDir, unfound := runningJailPackTree(cname, rt)
-	if liveDir == "" || unfound != "" || liveDir == paths.LegacyPackStagingDir(cname) {
-		return stagedPacks{}, packSetDiff{}, false
+	if liveDir == "" || unfound != "" {
+		return stagedPacks{}, packSetDiff{}, "no running-jail pack tree: " + unfound
+	}
+	if liveDir == paths.LegacyPackStagingDir(cname) {
+		return stagedPacks{}, packSetDiff{}, "the running jail has only the shared legacy pack tree"
 	}
 	booted, err := loadPackTree(liveDir)
 	if err != nil {
-		return stagedPacks{}, packSetDiff{}, false
+		return stagedPacks{}, packSetDiff{}, "the running jail's pack tree did not load: " + err.Error()
 	}
-	configured, wsRes, ok := o.configuredPacksForAttachDiff()
-	if !ok {
-		return stagedPacks{}, packSetDiff{}, false
+	configured, wsRes, reason := o.configuredPacksForAttachDiff()
+	if reason != "" {
+		return stagedPacks{}, packSetDiff{}, reason
 	}
-	diff := diffPackSets(configured, booted)
+	diff := diffPackSetsWithMeta(configured, "", booted)
 	packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, liveDir))
 	adoptPackRecords(booted)
 	o.noteWorkspacePacks(wsRes)
 	if o.OnlyPacks == nil {
-		o.recordAndRetirePackLoopholes(configured)
+		o.recordAndRetirePackLoopholes(configured.packs)
 	}
 	return stagedPacks{
 		root:      liveDir,
 		packs:     booted,
 		briefings: quietPackBriefings(booted),
-	}, diff, true
+	}, diff, ""
 }
 
 // fallbackFromFastAttach runs the full pack refresh and staging path when the warm-attach
@@ -807,8 +812,8 @@ func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, f
 		}, nil
 	}
 	if o.fastAttached {
-		if configured, _, ok := o.configuredPacksForAttachDiff(); ok {
-			fresh.packs = configured
+		if configured, _, reason := o.configuredPacksForAttachDiff(); reason == "" {
+			fresh.packs = configured.packs
 		}
 	}
 	if dir == "" {

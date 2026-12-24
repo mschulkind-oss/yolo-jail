@@ -10,6 +10,7 @@ package run
 // ruling — the jail never reads config and never fetches.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -227,37 +228,34 @@ func (o *Options) noteWorkspacePacks(wsRes config.WorkspacePacksResult) {
 	}
 }
 
-// configuredPacksForAttachDiff resolves the user's configured packs read-only (with no
-// network refresh and no throwaway pack-tree staging) so a warm attach can compute
-// diffPackSets against the running jail's live tree. Returns ok=false when any entry
-// cannot be resolved in place (for example, an unfetched git pack or a filtered entry
-// whose temp dir is removed on return) so the caller falls back to full refresh/staging.
-func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.WorkspacePacksResult, bool) {
+// configuredPacksForAttachDiff resolves the user's configured packs read-only (with no network
+// refresh and no throwaway pack-tree staging) so a warm attach can compute diffPackSetsWithMeta
+// against the running jail's live tree. Each pack carries the digest meta a staged copy would
+// (packStageMetaFor). The reason is empty on success; otherwise it names the entry that cannot be
+// compared in place (an unfetched git pack, a working tree that could not be snapshotted, a
+// problem), so the caller falls back to full refresh/staging and says why.
+func (o *Options) configuredPacksForAttachDiff() (stagedPacks, config.WorkspacePacksResult, string) {
 	entries, wsRes, err := config.LoadEffectivePacksWithTrial(o.Workspace, o.TrialLayer, func(string) {})
 	if err != nil {
-		return nil, config.WorkspacePacksResult{}, false
+		return stagedPacks{}, config.WorkspacePacksResult{}, "the pack config did not load: " + err.Error()
 	}
 	if o.EnvPacks != nil {
 		var envErr error
 		entries, envErr = config.PackEntriesFromNames(o.EnvPacks)
 		if envErr != nil {
-			return nil, config.WorkspacePacksResult{}, false
+			return stagedPacks{}, config.WorkspacePacksResult{}, "the env pack list did not parse: " + envErr.Error()
 		}
 	} else {
 		entries = o.narrowedPackEntries(entries)
 	}
 	if problems := packload.EmbeddedProblems(); len(problems) > 0 {
-		return nil, config.WorkspacePacksResult{}, false
+		return stagedPacks{}, config.WorkspacePacksResult{}, "embedded packs have problems: " + strings.Join(problems, "; ")
 	}
+	var metaMu sync.Mutex
+	meta := map[string]packStageMeta{}
 	resolveEntry := func(entry config.PackEntry) (*packload.Pack, error) {
-		if !entry.Embedded() && entry.Skills == nil && (len(entry.Only) > 0 || len(entry.Exclude) > 0) {
-			return nil, fmt.Errorf("filtered pack %s requires staging", entry.Name)
-		}
 		if entry.Embedded() && entry.Skills == nil && (len(entry.Only) > 0 || len(entry.Exclude) > 0) {
 			return nil, fmt.Errorf("filtered embedded pack %s requires staging", entry.Name)
-		}
-		if entry.Local != "" && entry.Skills == nil {
-			return nil, fmt.Errorf("local working-tree pack %s requires staging", entry.Name)
 		}
 		res, err := config.ResolvePack(entry, config.ResolvePackSpec{
 			ReadOnlyStore: true,
@@ -266,7 +264,10 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 		if err != nil {
 			return nil, err
 		}
-		if res.WorkingTreeFallback != "" || len(res.Problems) > 0 || res.Pack == nil {
+		if res.WorkingTreeFallback != "" {
+			return nil, errors.New(res.WorkingTreeFallback)
+		}
+		if len(res.Problems) > 0 || res.Pack == nil {
 			return nil, fmt.Errorf("pack %s requires full staging", entry.Name)
 		}
 		if entry.WorkspaceFile != "" && !entry.Embedded() && res.Pack.Decl != nil {
@@ -276,6 +277,9 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 			}
 		}
 		res.Pack.WorkspaceFile = entry.WorkspaceFile
+		metaMu.Lock()
+		meta[packDiffKey(res.Pack)] = packStageMetaFor(entry, res)
+		metaMu.Unlock()
 		return res.Pack, nil
 	}
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
@@ -286,10 +290,28 @@ func (o *Options) configuredPacksForAttachDiff() ([]*packload.Pack, config.Works
 			return resolveEntry(config.EmbeddedPackEntry(p.Name))
 		},
 	})
-	if err != nil || sel.ClosureErr != nil {
-		return nil, config.WorkspacePacksResult{}, false
+	if err != nil {
+		return stagedPacks{}, config.WorkspacePacksResult{}, "a configured pack cannot be compared in place: " + err.Error()
 	}
-	return sel.Packs(), wsRes, true
+	if sel.ClosureErr != nil {
+		return stagedPacks{}, config.WorkspacePacksResult{}, "the configured packs do not close: " + sel.ClosureErr.Error()
+	}
+	return stagedPacks{packs: sel.Packs(), meta: meta}, wsRes, ""
+}
+
+// packStageMetaFor is the digest meta a pack resolved from entry carries, the fields a staged copy
+// records, so the attach diff compares a configured pack the way it compares a staged one.
+func packStageMetaFor(entry config.PackEntry, res config.ResolvedPack) packStageMeta {
+	return packStageMeta{
+		Commit:         res.Commit,
+		WorkingTree:    res.WorkingTree != nil,
+		Only:           entry.Only,
+		Exclude:        entry.Exclude,
+		FollowSymlinks: entry.IsLocal() && !entry.Embedded(),
+		Source:         entry.Source,
+		Local:          entry.IsLocal() || res.Pack.Local,
+		Official:       res.Pack.Official,
+	}
 }
 
 func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
@@ -1294,17 +1316,7 @@ func (o *Options) stagePackEntryCollectWithMeta(entry config.PackEntry, dest str
 	for _, note := range res.Pack.SkewNotes {
 		warnings = append(warnings, "[yellow]Warning: "+note+"[/yellow]")
 	}
-	meta := packStageMeta{
-		Commit:         res.Commit,
-		WorkingTree:    res.WorkingTree != nil,
-		Only:           entry.Only,
-		Exclude:        entry.Exclude,
-		FollowSymlinks: entry.IsLocal() && !entry.Embedded(),
-		Source:         entry.Source,
-		Local:          entry.IsLocal() || res.Pack.Local,
-		Official:       res.Pack.Official,
-	}
-	return res.Pack, meta, warnings, nil
+	return res.Pack, packStageMetaFor(entry, res), warnings, nil
 }
 
 // noteProvidedPrograms prints, to stderr, one line per `program` need another selected pack

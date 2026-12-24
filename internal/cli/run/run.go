@@ -522,11 +522,14 @@ func Run(opts Options) (rc int) {
 		return 1
 	}
 	var staged stagedPacks
-	if fastStaged, diff, ok := o.tryFastWarmAttachPacks(cname, rt); ok {
+	fastSp := o.Perf.Span("attach.fast_pack_path")
+	if fastStaged, diff, reason := o.tryFastWarmAttachPacks(cname, rt); reason == "" {
+		fastSp.EndWith(perf.Attr{Key: "outcome", Value: "fast"})
 		staged = fastStaged
 		o.fastAttached = true
 		o.fastAttachDiff = diff
 	} else {
+		fastSp.EndWith(perf.Attr{Key: "outcome", Value: "fallthrough"}, perf.Attr{Key: "reason", Value: reason})
 		o.refreshPacks()
 		if !earlyReady {
 			if _, ok := o.beginEarlyConfigApproval(cfg, rt, cname); !ok {
