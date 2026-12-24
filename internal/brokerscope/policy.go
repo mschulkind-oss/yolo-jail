@@ -87,6 +87,11 @@ func validPolicyDigest(s string) bool {
 	return err == nil && len(data) == sha256.Size && s == strings.ToLower(s)
 }
 
+func policyRoots(p PolicySnapshot) []string {
+	roots := slices.Clone(p.Roots)
+	return append(roots, p.DefaultReadOnlyRoots...)
+}
+
 func policyName(launch string, sequence uint64, digest string) string {
 	return fmt.Sprintf(".policy-%s-%d-%s.json", launch, sequence, digest)
 }
@@ -213,7 +218,7 @@ func PreparePolicyLocked(f File, p PolicySnapshot) (*PolicyReference, error) {
 	ref := &PolicyReference{Version: p.Version, Name: policyName(f.LaunchID, p.Sequence, digest), Digest: digest, Sequence: p.Sequence, Model: p.Model, DeclarationHash: p.Binding.DeclarationHash, InputDigest: p.Binding.InputDigest}
 	path := filepath.Join(filepath.Dir(paths.BrokerScopeFile(f.Source, f.LaunchID)), ref.Name)
 	check := f
-	check.Repos, check.PolicySnapshot = slices.Clone(p.Roots), ref
+	check.Repos, check.PolicySnapshot = policyRoots(p), ref
 	if _, err := os.Lstat(path); err == nil {
 		// A failed precommit attempt may have prepared these exact immutable bytes.
 		if _, err := ReadPolicy(check, p.Binding.DeclarationHash, p.Binding.InputDigest); err != nil {
@@ -273,7 +278,7 @@ func ReadPolicy(f File, declarationHash, inputDigest string) (PolicySnapshot, er
 	if err := validatePolicy(f, p); err != nil {
 		return PolicySnapshot{}, err
 	}
-	if p.Sequence != r.Sequence || p.Model != r.Model || p.Binding.DeclarationHash != declarationHash || p.Binding.InputDigest != inputDigest || !slices.Equal(p.Roots, f.Repos) || len(f.Widened) != 0 {
+	if p.Sequence != r.Sequence || p.Model != r.Model || p.Binding.DeclarationHash != declarationHash || p.Binding.InputDigest != inputDigest || !slices.Equal(policyRoots(p), f.Repos) || len(f.Widened) != 0 {
 		return PolicySnapshot{}, policyFailure("authority sequence/model or mirrored roots disagree")
 	}
 	return p, nil

@@ -48,8 +48,8 @@ func (o *Options) loopholeGrantStandings(rt string, cfg *jsonx.OrderedMap) grant
 	if err != nil {
 		return nil
 	}
-	check := CollectScopeCheck(ScopeInput{Workspace: o.Workspace, Merged: cfg, Runtime: rt,
-		Allow: o.loopholeAllow(rt, cfg), Read: read})
+	check := CollectScopeCheck(PrepareScopeInput(ScopeInput{Workspace: o.Workspace, Merged: cfg, Runtime: rt,
+		Allow: o.loopholeAllow(rt, cfg), Read: read}))
 	if check == nil || check.Fatal != nil {
 		return nil
 	}

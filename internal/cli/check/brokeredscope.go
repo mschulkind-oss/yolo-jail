@@ -26,7 +26,7 @@ import (
 // `yolo check` and a launch come to disagree about what the gate asks. It also carries each
 // selected grant-declaring loophole's grants (docs/reference/loophole-grants.md §4.2).
 func brokeredScopeForCheck(workspace string, merged *jsonx.OrderedMap, rt string, read *config.WorkspaceRead) *config.ScopeCheck {
-	return collectScopeCheck(run.ScopeInput{Workspace: workspace, Merged: merged, Runtime: rt, Read: read})
+	return collectScopeCheck(run.PrepareScopeInput(run.ScopeInput{Workspace: workspace, Merged: merged, Runtime: rt, Read: read}))
 }
 
 // collectScopeCheck is run.CollectScopeCheck, a variable so a test can prove the check goes
@@ -60,7 +60,7 @@ func reportInertGrantRequests(r *reporter, workspace string, merged *jsonx.Order
 	if err != nil {
 		return
 	}
-	scope := collectScopeCheck(run.ScopeInput{Workspace: workspace, Merged: merged, Runtime: rt, Read: read})
+	scope := collectScopeCheck(run.PrepareScopeInput(run.ScopeInput{Workspace: workspace, Merged: merged, Runtime: rt, Read: read}))
 	if scope == nil {
 		return
 	}

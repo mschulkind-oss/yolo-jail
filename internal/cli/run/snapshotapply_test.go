@@ -83,6 +83,38 @@ func TestApplyCommitsASnapshotForAVerifiedConsumer(t *testing.T) {
 
 // An unproven snapshot launch keeps its old authority byte for byte, even when the step is
 // forced: the consumer check runs again under the source lock, inside the commit.
+func TestSnapshotApplyCarriesDefaultReadOnlyRootsAndMirrorsUnion(t *testing.T) {
+	workspace := t.TempDir()
+	cfg := callBrokerApplyFixture(t)
+	path, file := consumingSnapshotScope(t, workspace, true)
+	o, run := snapshotApplyRun(t, cfg, path, file)
+	o.approvedDefaultRoots = map[string][]string{"tasks": {"team:public"}}
+	var step *applyChange
+	plan := o.applyPlan(run, nil)
+	for i := range plan {
+		if plan[i].kind == changeScope && plan[i].scope.source == "tasks" {
+			step = &plan[i]
+		}
+	}
+	if step == nil {
+		t.Fatal("snapshot scope step missing")
+	}
+	if err := o.applyStep(run, step, time.Now().Add(30*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	read, err := brokerscope.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := brokerscope.ReadPolicy(read, file.PolicySnapshot.DeclarationHash, file.PolicySnapshot.InputDigest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.DefaultReadOnlyRoots) != 1 || got.DefaultReadOnlyRoots[0] != "team:public" || len(read.Repos) != 2 {
+		t.Fatalf("default roots not snapshotted and mirrored: snapshot=%+v repos=%v", got, read.Repos)
+	}
+}
+
 func TestApplyRefusesAnUnprovenSnapshotLaunchWithoutWriting(t *testing.T) {
 	workspace := t.TempDir()
 	cfg := callBrokerApplyFixture(t)

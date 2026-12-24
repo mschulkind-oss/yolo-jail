@@ -330,6 +330,7 @@ func TestSnapshotCarriesDefaultReadOnlyRootsDigestCovered(t *testing.T) {
 	f, p, path := snapshotFixture(t)
 	p.DefaultReadOnlyRoots = []string{"s3://public-data"}
 	f.PolicySnapshot = prepareSnapshot(t, f, p)
+	f.Repos = append(f.Repos, p.DefaultReadOnlyRoots...)
 	if _, err := Write(f); err != nil {
 		t.Fatal(err)
 	}

@@ -33,15 +33,16 @@ import (
 type LaunchInputContext struct {
 	Workspace string
 	// Home is the launch's workspace home (Options.homeDir; docs/reference/named-setups.md#state-per-setup).
-	Home                string
-	Runtime             string
-	PackTree            string
-	Container           string
-	ApprovedScopes      map[string][]config.ScopeRepo
-	EffectiveMCPServers *jsonx.OrderedMap
-	UserOnlyMCPServers  *jsonx.OrderedMap
-	MCPScopes           map[string]packload.Scope
-	MCPProven           bool
+	Home                 string
+	Runtime              string
+	PackTree             string
+	Container            string
+	ApprovedScopes       map[string][]config.ScopeRepo
+	ApprovedDefaultRoots map[string][]string
+	EffectiveMCPServers  *jsonx.OrderedMap
+	UserOnlyMCPServers   *jsonx.OrderedMap
+	MCPScopes            map[string]packload.Scope
+	MCPProven            bool
 	// GrantedAuthServices is the workspace's frozen granted [auth_services.<name>] set (GS-D4 §6).
 	GrantedAuthServices []string
 	// GrantedMCPServers is the workspace's frozen granted sign_in = "once" mcp_servers set (GS-D5).
@@ -71,6 +72,10 @@ type CallBrokerLaunchInput = callbrokerinput.Launch
 // selectedCallBrokerLaunchInput refuses missing gate evidence and unresolved staged
 // programs. Never carry the raw declaration: it also contains credential locations.
 func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, authGrants config.AuthServiceGrantResult, authApprovalPath string, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
+	return selectedCallBrokerLaunchInputWithDefaults(lp, approved, nil, cells, grants, authGrants, authApprovalPath, httpBindings...)
+}
+
+func selectedCallBrokerLaunchInputWithDefaults(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, approvedDefaults map[string][]string, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, authGrants config.AuthServiceGrantResult, authApprovalPath string, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
 	if lp == nil || lp.Source != loopholes.SourcePack || !lp.Enabled || lp.CallBroker == nil || lp.CallBroker.ProgramIdentityError != "" {
 		return nil, errors.New("selected staged call broker is unavailable")
 	}
@@ -162,6 +167,15 @@ func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][
 		GrantedAuthServices: slices.Clone(authGrants.Granted), AuthServiceApprovalPath: authApprovalPath}
 	for _, root := range roots {
 		input.Roots = append(input.Roots, root.Repo)
+	}
+	for _, root := range approvedDefaults[lp.Name] {
+		// A workspace-approved root is full authority, so a matching default contributes no
+		// read-only tag and no second root.
+		if slices.Contains(input.Roots, root) {
+			continue
+		}
+		input.Roots = append(input.Roots, root)
+		input.DefaultReadOnlyRoots = append(input.DefaultReadOnlyRoots, root)
 	}
 	return input, nil
 }
@@ -282,20 +296,21 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		return false
 	}
 	frozen := LaunchInputContext{
-		Container:           cname,
-		Workspace:           o.Workspace,
-		Home:                o.homeDir(),
-		Runtime:             o.runtime,
-		PackTree:            o.packTree,
-		ApprovedScopes:      cloneApprovedScopes(o.approvedScopes),
-		LoopholeName:        lp.Name,
-		ProviderAllowlist:   o.launchInputAllowlists[lp.Name],
-		UnnarrowedService:   snapshotSettingBool(o.getSettingsSnapshot(lp.Name), "unnarrowed"),
-		GrantedAuthServices: o.resolvedAuthServiceGrants().Granted,
-		GrantedMCPServers:   o.resolvedMCPServerGrants(),
+		Container:            cname,
+		Workspace:            o.Workspace,
+		Home:                 o.homeDir(),
+		Runtime:              o.runtime,
+		PackTree:             o.packTree,
+		ApprovedScopes:       cloneApprovedScopes(o.approvedScopes),
+		ApprovedDefaultRoots: o.approvedDefaultRoots,
+		LoopholeName:         lp.Name,
+		ProviderAllowlist:    o.launchInputAllowlists[lp.Name],
+		UnnarrowedService:    snapshotSettingBool(o.getSettingsSnapshot(lp.Name), "unnarrowed"),
+		GrantedAuthServices:  o.resolvedAuthServiceGrants().Granted,
+		GrantedMCPServers:    o.resolvedMCPServerGrants(),
 	}
 	if launchInput == "call-broker-scope" {
-		input, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, o.resolvedAuthServiceGrants(), config.ApprovalAuthServicesPath(o.Workspace), o.approvedHTTPBindings)
+		input, err := selectedCallBrokerLaunchInputWithDefaults(lp, o.approvedScopes, o.approvedDefaultRoots, o.callBrokerCells, o.approvedLoopholeGrants, o.resolvedAuthServiceGrants(), config.ApprovalAuthServicesPath(o.Workspace), o.approvedHTTPBindings)
 		if err != nil {
 			o.pr(o.Stderr).print("[red]Call broker '" + lp.Name + "' has no selected gate-approved scope or program identity; it was not started. Retry with its pack selected and approve its scope at the gate.[/red]")
 			return false

@@ -472,7 +472,8 @@ type Options struct {
 	// workspace's `brokered.<source>.repos` entry (brokeredscope.go,
 	// docs/reference/workspace-widening.md WW-P2). Set only by a gate that passed, from its
 	// in-memory result; the spawn writes each one to the launch's scope file.
-	approvedScopes map[string][]config.ScopeRepo
+	approvedScopes       map[string][]config.ScopeRepo
+	approvedDefaultRoots map[string][]string
 	// approvedGrants are the user grants the same gate approved, per brokered loophole name
 	// (config.ScopeCheck.ApprovedGrants; docs/reference/git-broker.md ID-10), set beside
 	// approvedScopes and written to the same scope files.

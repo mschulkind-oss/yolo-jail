@@ -45,12 +45,16 @@ type SelectedCallBrokerScope struct {
 // WithCallBrokerDeclarations adds selected declaration disclosures and the corresponding declared
 // roots to the same persisted config-change gate as broker scopes. The caller copies HTTP
 // binding metadata only after the gate succeeds; this method grants no runtime authority.
-func WithCallBrokerDeclarations(check *ScopeCheck, workspace string, selected []SelectedCallBrokerScope, read *WorkspaceRead) *ScopeCheck {
+func WithCallBrokerDeclarations(check *ScopeCheck, workspace string, selected []SelectedCallBrokerScope, read *WorkspaceRead, resolvedScopes ...[]ScopedBrokerScope) *ScopeCheck {
 	if len(selected) == 0 {
 		return check
 	}
 	if check == nil {
 		check = &ScopeCheck{}
+	}
+	var scopes []ScopedBrokerScope
+	if len(resolvedScopes) > 0 {
+		scopes = resolvedScopes[0]
 	}
 	for _, selected := range selected {
 		b := selected.Declaration
@@ -74,6 +78,11 @@ func WithCallBrokerDeclarations(check *ScopeCheck, workspace string, selected []
 			if read != nil {
 				s.Entry = read.CallRoots(selected.Source)
 			}
+			workspaceRoots := make([]string, len(s.Entry))
+			for i := range s.Entry {
+				workspaceRoots[i] = s.Entry[i].Repo
+			}
+			s.Defaults = DefaultCallRoots(selected.Source, b.Scope, scopes, workspaceRoots)
 		} else {
 			s.Read = brokerscope.ReadRemotes(workspace, b.Scope.RemoteHost)
 			for i, remote := range s.Read.Remotes {

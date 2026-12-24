@@ -66,6 +66,16 @@ func readableCallBrokerDeclaration(pack, label string, broker *loopholedecl.Call
 	return ReadableBrokerDeclaration{Pack: pack, Label: label, CallBroker: cloneReadableCallBroker(broker), Settings: cloneReadableSettingDecls(settings)}
 }
 
+// ReadableCallBrokerDeclarationFor exposes the canonical detached projection to collectors.
+func ReadableCallBrokerDeclarationFor(pack, label string, broker *loopholedecl.CallBroker, settings []loopholedecl.Setting) ReadableBrokerDeclaration {
+	return readableCallBrokerDeclaration(pack, label, broker, settings)
+}
+
+// ReadableBrokerDeclarationFor exposes the canonical detached projection to collectors.
+func ReadableBrokerDeclarationFor(pack, label string, brokered loopholedecl.Brokered) ReadableBrokerDeclaration {
+	return readableBrokerDeclaration(pack, label, brokered, nil)
+}
+
 func cloneReadableCallBroker(broker *loopholedecl.CallBroker) *loopholedecl.CallBroker {
 	if broker == nil {
 		return nil

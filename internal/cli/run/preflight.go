@@ -641,7 +641,7 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 		if scope != nil {
 			executable := *scope
 			executable.Sources = scope.ExecutableSources()
-			o.recordApprovedScopes(scope.ExecutableApprovedScopes(approved), executable.ApprovedGrants(), executable.ReadWithoutScope())
+			o.recordApprovedScopes(scope.ExecutableApprovedScopes(approved), executable.ApprovedGrants(), executable.ReadWithoutScope(), executable.ApprovedDefaultRoots())
 		}
 		o.recordApprovedLoopholeGrants(scope.ApprovedLoopholeGrants())
 		o.workspaceMounts = approvedMounts

@@ -338,6 +338,7 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 		o.homeState = plan.Home
 	}
 	o.approvedScopes = plan.ApprovedScopes
+	o.approvedDefaultRoots = plan.ApprovedDefaultRoots
 	o.callBrokerCells = cloneCallBrokerCells(plan.CallBrokerCells)
 	o.callBrokerDelivered = cloneDeliveredAsks(plan.CallBrokerDelivered)
 	o.approvedHTTPBindings = cloneHTTPBindings(plan.ApprovedHTTPBindings)

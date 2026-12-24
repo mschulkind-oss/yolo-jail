@@ -38,8 +38,38 @@ type ScopeInput struct {
 	// Allow is the backend's admission of a host service by name (a launch's loopholeAllow);
 	// nil admits what HostServiceAdmittedOn admits with no credential view, which is what
 	// `yolo check` asks.
-	Allow func(string) bool
-	Read  *config.WorkspaceRead
+	Allow          func(string) bool
+	Read           *config.WorkspaceRead
+	Scopes         []config.ScopedBrokerScope
+	ScopesResolved bool
+	ScopeError     error
+}
+
+// PrepareScopeInput resolves the selected-pack readable plan before a collector seam runs.
+// This keeps launch, early approval, live apply and yolo check from observing different scopes.
+func PrepareScopeInput(in ScopeInput) ScopeInput {
+	if in.ScopesResolved || in.Scopes != nil || in.ScopeError != nil {
+		return in
+	}
+	set := loopholes.NewHostSet(loopholes.LaunchBlock(in.Merged))
+	var settings []config.ReadablePackDeclaration
+	var declarations []config.ReadableBrokerDeclaration
+	for _, lp := range set.All() {
+		if lp.Source != loopholes.SourcePack {
+			continue
+		}
+		setting := config.ReadablePackDeclaration{Pack: lp.Pack, Settings: lp.Settings, Loophole: lp.Name, Grants: lp.Grants, CallBroker: lp.CallBroker}
+		settings = append(settings, setting)
+		if lp.CallBroker != nil {
+			declarations = append(declarations, config.ReadableCallBrokerDeclarationFor(lp.Pack, lp.Name, lp.CallBroker, lp.Settings))
+		}
+		if lp.Brokered != nil && lp.Brokered.ReadCapability != "" {
+			declarations = append(declarations, config.ReadableBrokerDeclarationFor(lp.Pack, lp.Name, *lp.Brokered))
+		}
+	}
+	in.Scopes, in.ScopeError = config.GateReadableScopes(in.Workspace, in.Read, settings, declarations)
+	in.ScopesResolved = true
+	return in
 }
 
 // collectScopeCheck is CollectScopeCheck, a variable so a test can prove the launch goes
@@ -59,6 +89,10 @@ var collectScopeCheck = CollectScopeCheck
 // the readable resolution reads `allow.<pack>.always` and `.on_request` of a grant-declaring pack
 // as its ceiling, never as an undeclared setting.
 func CollectScopeCheck(in ScopeInput) *config.ScopeCheck {
+	in = PrepareScopeInput(in)
+	if in.ScopeError != nil {
+		return &config.ScopeCheck{Fatal: in.ScopeError}
+	}
 	allow := in.Allow
 	if allow == nil {
 		rt := in.Runtime
@@ -97,7 +131,7 @@ func CollectScopeCheck(in ScopeInput) *config.ScopeCheck {
 	if len(brokers) > 0 {
 		check = config.NewSelectedScopeCheck(in.Workspace, brokers, in.Read, selected, selectedBrokers)
 	}
-	check = config.WithCallBrokerDeclarations(check, in.Workspace, selectedCallBrokers, in.Read)
+	check = config.WithCallBrokerDeclarations(check, in.Workspace, selectedCallBrokers, in.Read, in.Scopes)
 	return config.WithLoopholeGrants(check, in.Workspace, in.Read, granting)
 }
 
@@ -126,8 +160,8 @@ func grantInertLine(lp *loopholes.Loophole, rt string, allow func(string) bool) 
 // the collector `yolo check` shares (CollectScopeCheck): each brokered loophole's repository
 // scope and each grant-declaring loophole's grants. nil when neither is in play.
 func (o *Options) brokeredScopeCheck(rt string, cfg *jsonx.OrderedMap, read *config.WorkspaceRead) *config.ScopeCheck {
-	check := collectScopeCheck(ScopeInput{Workspace: o.Workspace, Merged: cfg, Runtime: rt,
-		Allow: o.loopholeAllow(rt, cfg), Read: read})
+	check := collectScopeCheck(PrepareScopeInput(ScopeInput{Workspace: o.Workspace, Merged: cfg, Runtime: rt,
+		Allow: o.loopholeAllow(rt, cfg), Read: read}))
 	if check == nil {
 		return nil
 	}
@@ -150,11 +184,14 @@ func (o *Options) brokeredScopeCheck(rt string, cfg *jsonx.OrderedMap, read *con
 // beside them, and readWithoutScope the loopholes whose read grant applies over no repository
 // (config.ScopeCheck.ReadWithoutScope), for writeScopeFiles' line.
 func (o *Options) recordApprovedScopes(approved map[string][]config.ScopeRepo, grants map[string][]brokerscope.Grant,
-	readWithoutScope map[string]string) {
+	readWithoutScope map[string]string, defaultRoots ...map[string][]string) {
 	if approved != nil {
 		o.approvedScopes = approved
 		o.approvedGrants = grants
 		o.readWithoutScope = readWithoutScope
+		if len(defaultRoots) > 0 {
+			o.approvedDefaultRoots = defaultRoots[0]
+		}
 	}
 }
 
@@ -209,9 +246,14 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 				out.print("[yellow]" + lp.Name + " will not start, because you have not approved what it may reach. Launch again and approve the config change when yolo asks.[/yellow]")
 				continue
 			}
-			roots := make([]string, len(approved))
+			roots := make([]string, len(approved), len(approved)+len(o.approvedDefaultRoots[lp.Name]))
 			for i, r := range approved {
 				roots[i] = r.Repo
+			}
+			for _, root := range o.approvedDefaultRoots[lp.Name] {
+				if !slices.Contains(roots, root) {
+					roots = append(roots, root)
+				}
 			}
 			id, err := brokerscope.NewLaunchID()
 			if err == nil {

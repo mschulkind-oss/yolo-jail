@@ -61,6 +61,9 @@ type ScopeSource struct {
 	// Entry is what the workspace's `brokered.<Source>.repos` lists, from the gate's one read
 	// of the workspace config (WorkspaceRead.Entry).
 	Entry []EntryRepo
+	// Defaults are read-only call roots projected from selected user scopes. They are gate input,
+	// never an authored workspace entry or approval-record row.
+	Defaults []DefaultCallRoot
 	// EntryKey is the authored key naming this source's changed repository entries. Readable
 	// requests keep their requests.* vocabulary instead of remediating through brokered.*.
 	EntryKey string
@@ -185,6 +188,26 @@ func (s *ScopeCheck) MetadataOnlySources() []ScopeSource {
 		}
 		if source.executable != nil && sourceHasWrites(source) {
 			out = append(out, source)
+		}
+	}
+	return out
+}
+
+// ApprovedDefaultRoots is the read-only default handoff parallel to approved workspace roots.
+func (s *ScopeCheck) ApprovedDefaultRoots() map[string][]string {
+	if !s.inPlay() {
+		return nil
+	}
+	var out map[string][]string
+	for _, source := range s.Sources {
+		if len(source.Defaults) == 0 {
+			continue
+		}
+		if out == nil {
+			out = map[string][]string{}
+		}
+		for _, root := range source.Defaults {
+			out[source.Label] = append(out[source.Label], root.Resource)
 		}
 	}
 	return out
@@ -564,11 +587,12 @@ type scopeOutcome struct {
 	entryEdits []EntryEdit
 	// approved is each in-play loophole's scope as read, which is what a passing gate
 	// approved or confirmed, by loophole name.
-	approved map[string][]ScopeRepo
+	approved             map[string][]ScopeRepo
+	approvedDefaultRoots map[string][]string
 }
 
 func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) scopeOutcome {
-	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, inactiveDeclarations: len(check.Sources) > 0}
+	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, approvedDefaultRoots: map[string][]string{}, inactiveDeclarations: len(check.Sources) > 0}
 	for _, source := range check.Sources {
 		if len(source.Disclosure) == 0 || source.concrete() {
 			out.inactiveDeclarations = false
@@ -581,6 +605,11 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 		out.nextSources[k] = v
 	}
 	for _, s := range check.Sources {
+		if len(s.Defaults) > 0 {
+			for _, root := range s.Defaults {
+				out.approvedDefaultRoots[s.Label] = append(out.approvedDefaultRoots[s.Label], root.Resource)
+			}
+		}
 		declarationKey := selectedDeclarationRecordKey(s)
 		declarationChanged := selectedDeclarationChanged(s, old[declarationKey])
 		if s.Dormant || len(s.Disclosure) > 0 && !s.concrete() && len(old[s.Source]) == 0 {

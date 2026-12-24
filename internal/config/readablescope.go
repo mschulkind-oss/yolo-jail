@@ -31,81 +31,12 @@ func readableScopeCheck(workspace string, brokers []ScopeBroker, read *Workspace
 }
 
 func readableScopeCheckWithSettings(workspace string, brokers []ScopeBroker, read *WorkspaceRead, selectedSettings []ReadablePackDeclaration, selectedDeclarations []ReadableBrokerDeclaration, requireIdentity bool) (*ScopeCheck, bool) {
-	if read == nil || read.Config == nil {
-		return nil, false
-	}
-	user, userSources, err := LoadReadableUserScopeConfigWithSources(true, func(string) {})
+	plan, user, carriedRead, active, err := resolveGateReadablePreamble(workspace, brokers, read, selectedSettings, selectedDeclarations, requireIdentity)
 	if err != nil {
 		return readableScopeFailure(workspace, brokers, err), true
 	}
-	_, userHasAllow := user.Get("allow")
-	_, userHasRepos := user.Get("repos")
-	_, workspaceHasRequests := read.Config.Get("requests")
-	_, workspaceHasRepos := read.Config.Get("repos")
-	identityRequired := userHasAllow || userHasRepos || workspaceHasRequests || workspaceHasRepos
-	if !identityRequired {
+	if !active {
 		return nil, false
-	}
-	for _, broker := range brokers {
-		if broker.Readable == nil || broker.Readable.Pack == "" || broker.Readable.Brokered.Source != broker.Source {
-			if requireIdentity {
-				return readableScopeFailure(workspace, brokers, fmt.Errorf("broker %q lacks matching selected-pack provenance for readable authority", broker.Source)), true
-			}
-			return nil, false
-		}
-	}
-	selectedPacks := make([]string, 0, len(selectedSettings)+len(brokers))
-	selectedSeen := map[string]bool{}
-	for _, pack := range selectedSettings {
-		if pack.Pack == "" {
-			if requireIdentity && len(pack.Settings) > 0 {
-				return readableScopeFailure(workspace, brokers, fmt.Errorf("selected readable settings lack owning pack provenance")), true
-			}
-			continue
-		}
-		if !selectedSeen[pack.Pack] {
-			selectedSeen[pack.Pack] = true
-			selectedPacks = append(selectedPacks, pack.Pack)
-		}
-	}
-	declarations := make([]ReadableBrokerDeclaration, 0, len(selectedDeclarations)+len(brokers))
-	if requireIdentity {
-		for _, declaration := range selectedDeclarations {
-			if declaration.Pack == "" || !selectedSeen[declaration.Pack] {
-				return readableScopeFailure(workspace, brokers, fmt.Errorf("selected broker declaration lacks selected-pack provenance")), true
-			}
-			if declaration.CallBroker != nil {
-				declarations = append(declarations, readableCallBrokerDeclaration(declaration.Pack, declaration.Label, declaration.CallBroker, declaration.Settings))
-			} else {
-				declarations = append(declarations, readableBrokerDeclaration(declaration.Pack, declaration.Label, declaration.Brokered, nil))
-			}
-		}
-		for _, broker := range brokers {
-			matched := false
-			for _, declaration := range declarations {
-				if declaration.Pack == broker.Readable.Pack && declaration.Brokered.Source == broker.Source && sameReadableBrokerMetadata(*broker.Readable, declaration) {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				return readableScopeFailure(workspace, brokers, fmt.Errorf("starting broker %q has no matching canonical declaration in the resolved selected set", broker.Source)), true
-			}
-		}
-	} else {
-		for _, broker := range brokers {
-			declaration := *broker.Readable
-			if !selectedSeen[declaration.Pack] {
-				selectedSeen[declaration.Pack] = true
-				selectedPacks = append(selectedPacks, declaration.Pack)
-			}
-			declarations = append(declarations, declaration)
-		}
-	}
-	plan, user, carriedRead, err := resolveGateReadableAllowance(workspace, user, userSources, read,
-		selectedPacks, declarations, selectedSettings)
-	if err != nil {
-		return readableScopeFailure(workspace, brokers, err), true
 	}
 	collectLegacyReadableRepositories(&plan, read, brokers)
 	filterReadablePlanToActiveBrokers(&plan, brokers)
@@ -183,6 +114,99 @@ func pairedProjection(projection []ScopeSource, i int, source string) (ScopeSour
 		return ScopeSource{}, false
 	}
 	return projection[i], true
+}
+
+// resolveGateReadablePreamble owns the readable gate's user read, selected-pack provenance and
+// legacy/carried-read folding. Both the launch projection and call-broker-only collectors use this
+// path, so they cannot disagree about user defaults before ResolveReadableAllowance.
+func resolveGateReadablePreamble(workspace string, brokers []ScopeBroker, read *WorkspaceRead, selectedSettings []ReadablePackDeclaration, selectedDeclarations []ReadableBrokerDeclaration, requireIdentity bool) (ReadableAllowancePlan, *jsonx.OrderedMap, map[string]bool, bool, error) {
+	if read == nil || read.Config == nil {
+		return ReadableAllowancePlan{}, nil, nil, false, nil
+	}
+	user, userSources, err := LoadReadableUserScopeConfigWithSources(true, func(string) {})
+	if err != nil {
+		return ReadableAllowancePlan{}, nil, nil, false, err
+	}
+	_, userHasAllow := user.Get("allow")
+	_, userHasRepos := user.Get("repos")
+	_, userHasScopes := user.Get("scopes")
+	_, userHasContexts := user.Get("contexts")
+	_, workspaceHasRequests := read.Config.Get("requests")
+	_, workspaceHasRepos := read.Config.Get("repos")
+	_, workspaceHasScopes := read.Config.Get("scopes")
+	_, workspaceHasContexts := read.Config.Get("contexts")
+	if !userHasAllow && !userHasRepos && !userHasScopes && !userHasContexts &&
+		!workspaceHasRequests && !workspaceHasRepos && !workspaceHasScopes && !workspaceHasContexts {
+		return ReadableAllowancePlan{}, user, nil, false, nil
+	}
+	for _, broker := range brokers {
+		if broker.Readable == nil || broker.Readable.Pack == "" || broker.Readable.Brokered.Source != broker.Source {
+			if requireIdentity {
+				return ReadableAllowancePlan{}, nil, nil, false, fmt.Errorf("broker %q lacks matching selected-pack provenance for readable authority", broker.Source)
+			}
+			return ReadableAllowancePlan{}, user, nil, false, nil
+		}
+	}
+	selectedPacks := make([]string, 0, len(selectedSettings)+len(brokers))
+	selectedSeen := map[string]bool{}
+	for _, pack := range selectedSettings {
+		if pack.Pack == "" {
+			if requireIdentity && len(pack.Settings) > 0 {
+				return ReadableAllowancePlan{}, nil, nil, false, errors.New("selected readable settings lack owning pack provenance")
+			}
+			continue
+		}
+		if !selectedSeen[pack.Pack] {
+			selectedSeen[pack.Pack] = true
+			selectedPacks = append(selectedPacks, pack.Pack)
+		}
+	}
+	declarations := make([]ReadableBrokerDeclaration, 0, len(selectedDeclarations)+len(brokers))
+	if requireIdentity {
+		for _, declaration := range selectedDeclarations {
+			if declaration.Pack == "" || !selectedSeen[declaration.Pack] {
+				return ReadableAllowancePlan{}, nil, nil, false, errors.New("selected broker declaration lacks selected-pack provenance")
+			}
+			if declaration.CallBroker != nil {
+				declarations = append(declarations, readableCallBrokerDeclaration(declaration.Pack, declaration.Label, declaration.CallBroker, declaration.Settings))
+			} else {
+				declarations = append(declarations, readableBrokerDeclaration(declaration.Pack, declaration.Label, declaration.Brokered, nil))
+			}
+		}
+		for _, broker := range brokers {
+			matched := false
+			for _, declaration := range declarations {
+				if declaration.Pack == broker.Readable.Pack && declaration.Brokered.Source == broker.Source && sameReadableBrokerMetadata(*broker.Readable, declaration) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				return ReadableAllowancePlan{}, nil, nil, false, fmt.Errorf("starting broker %q has no matching canonical declaration in the resolved selected set", broker.Source)
+			}
+		}
+	} else {
+		for _, broker := range brokers {
+			declaration := *broker.Readable
+			if !selectedSeen[declaration.Pack] {
+				selectedSeen[declaration.Pack] = true
+				selectedPacks = append(selectedPacks, declaration.Pack)
+			}
+			declarations = append(declarations, declaration)
+		}
+	}
+	plan, user, carried, err := resolveGateReadableAllowance(workspace, user, userSources, read, selectedPacks, declarations, selectedSettings)
+	return plan, user, carried, true, err
+}
+
+// GateReadableScopes resolves the authored scopes for a selected pack set through the exact
+// launch gate preamble. It is used by collectors that have a call broker but no brokered source.
+func GateReadableScopes(workspace string, read *WorkspaceRead, selectedSettings []ReadablePackDeclaration, selectedDeclarations []ReadableBrokerDeclaration) ([]ScopedBrokerScope, error) {
+	plan, _, _, active, err := resolveGateReadablePreamble(workspace, nil, read, selectedSettings, selectedDeclarations, true)
+	if err != nil || !active {
+		return nil, err
+	}
+	return plan.Scopes, nil
 }
 
 // resolveGateReadableAllowance is the readable resolution the launch's config-change gate runs

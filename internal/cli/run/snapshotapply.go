@@ -174,7 +174,7 @@ const snapshotPendingReason = "snapshot apply is not active for this source; no 
 
 // sameSnapshotAuthority compares what an apply may change: roots, model and every ask.
 func sameSnapshotAuthority(a, b brokerscope.PolicySnapshot) bool {
-	return a.Model == b.Model && slices.Equal(a.Roots, b.Roots) && a.Asks.SourceRead == b.Asks.SourceRead &&
+	return a.Model == b.Model && slices.Equal(a.Roots, b.Roots) && slices.Equal(a.DefaultReadOnlyRoots, b.DefaultReadOnlyRoots) && a.Asks.SourceRead == b.Asks.SourceRead &&
 		sameDeliveredJSON(a.Asks.Requests, b.Asks.Requests) && len(a.Asks.Scopes) == len(b.Asks.Scopes) &&
 		slices.EqualFunc(a.Asks.Scopes, b.Asks.Scopes, func(x, y brokerscope.WorkspaceAskScope) bool {
 			return x.Alias == y.Alias && x.Resource == y.Resource && sameDeliveredJSON(x.Requests, y.Requests)
@@ -203,6 +203,12 @@ func (o *Options) proposedSnapshot(loophole string, current brokerscope.PolicySn
 	next.Roots = make([]string, len(approved))
 	for i, r := range approved {
 		next.Roots[i] = r.Repo
+	}
+	next.DefaultReadOnlyRoots = nil
+	for _, root := range o.approvedDefaultRoots[loophole] {
+		if !slices.Contains(next.Roots, root) && !slices.Contains(next.DefaultReadOnlyRoots, root) {
+			next.DefaultReadOnlyRoots = append(next.DefaultReadOnlyRoots, root)
+		}
 	}
 	next.Asks = asks
 	return next, nil

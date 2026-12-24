@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
@@ -55,7 +54,7 @@ func ReplacePolicyContext(ctx context.Context, path string, expect File, build f
 		if err != nil {
 			return err
 		}
-		f.PolicySnapshot, f.Repos = ref, slices.Clone(p.Roots)
+		f.PolicySnapshot, f.Repos = ref, policyRoots(p)
 		got, err := write(f)
 		if err != nil {
 			return err

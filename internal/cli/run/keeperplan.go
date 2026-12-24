@@ -105,7 +105,8 @@ type keeperPlan struct {
 	// loophole (Options.approvedScopes): each repository and its sources, which the keeper writes
 	// into each broker's scope file and names on the launch line. It is the gate's own result;
 	// the keeper never derives it from Config, the merged config read before the gate (WW-P2).
-	ApprovedScopes map[string][]config.ScopeRepo `json:"approved_scopes,omitempty"`
+	ApprovedScopes       map[string][]config.ScopeRepo `json:"approved_scopes,omitempty"`
+	ApprovedDefaultRoots map[string][]string           `json:"approved_default_roots,omitempty"`
 	// CallBrokerCells is the gate-time effective request/default and user ceiling snapshot.
 	CallBrokerCells      map[string]map[string]config.CallBrokerCellPolicy `json:"call_broker_cells,omitempty"`
 	CallBrokerDelivered  map[string]brokerscope.DeliveredAsks              `json:"call_broker_delivered,omitempty"`

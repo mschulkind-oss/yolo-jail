@@ -87,6 +87,53 @@ func TestDefaultCallRootsWorkspaceRootTakesPrecedence(t *testing.T) {
 }
 
 // TestDefaultCallRootsRemoteRootsNeverDerive: a remotes-derived source never takes user defaults.
+func TestDefaultCallRootsGatePlanUsesReadOnlyAWSUserScopeWithoutWorkspaceEntry(t *testing.T) {
+	input, _ := scopedPolicyFixture(t, `packs = ["aws"]
+[scopes.public]
+source = "aws"
+resource = "s3://demo-bucket/team/"
+[scopes.public.allow]
+always = ["read"]
+`, ``)
+	var declaration *loopholedecl.CallBroker
+	for _, d := range input.Declarations {
+		if d.CallBroker != nil && d.CallBroker.Source == "aws" {
+			declaration = d.CallBroker
+		}
+	}
+	if declaration == nil {
+		t.Fatal("selected AWS declaration missing")
+	}
+	selected := []ReadablePackDeclaration{{Pack: "aws", Loophole: "aws", CallBroker: declaration}}
+	scopes, err := GateReadableScopes("", &WorkspaceRead{Config: input.Workspace}, selected,
+		[]ReadableBrokerDeclaration{readableCallBrokerDeclaration("aws", "aws", declaration, nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeWorkspace, err := SnapshotJSON(input.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := WithCallBrokerDeclarations(nil, "", []SelectedCallBrokerScope{{Source: "aws", Label: "aws", Pack: "aws", Declaration: declaration}}, &WorkspaceRead{Config: input.Workspace}, scopes)
+	afterWorkspace, err := SnapshotJSON(input.Workspace)
+	if err != nil || afterWorkspace != beforeWorkspace {
+		t.Fatalf("default roots mutated workspace config: before=%s after=%s err=%v", beforeWorkspace, afterWorkspace, err)
+	}
+	if check == nil || len(check.Sources) != 1 || !reflect.DeepEqual(check.ApprovedDefaultRoots(), map[string][]string{"aws": {"s3://demo-bucket/team/"}}) {
+		t.Fatalf("default roots did not reach scope check: %+v", check)
+	}
+	if len(check.Sources[0].Entry) != 0 {
+		t.Fatalf("default roots leaked into authored entry: %+v", check.Sources[0].Entry)
+	}
+	out := compareScope(check, scopeRecord{}, sourcesRecord{})
+	if got := out.next["aws"]; len(got) != 0 {
+		t.Fatalf("default roots were persisted in .scope.json authority: %v", got)
+	}
+	if got := out.approvedDefaultRoots["aws"]; !reflect.DeepEqual(got, []string{"s3://demo-bucket/team/"}) {
+		t.Fatalf("compareScope default handoff = %v", got)
+	}
+}
+
 func TestDefaultCallRootsRemoteRootsNeverDerive(t *testing.T) {
 	remotes := awsDeclaredScope()
 	remotes.Roots = "remotes"
