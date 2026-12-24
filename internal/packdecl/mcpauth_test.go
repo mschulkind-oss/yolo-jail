@@ -36,7 +36,7 @@ func TestMCPAuthGroupedKindDecodesIntoManifest(t *testing.T) {
 		t.Errorf("grouped mcp_auth declaration was not represented as its closed grouped kind: %#v", m.Contributions())
 	}
 	fp, ok := FootprintOf(KindMCPAuth)
-	if !ok || fp.Combine != CombineExclusive || fp.MayBeReviewWorthy || !strings.Contains(fp.Claims, "no runtime consumer in core") {
+	if !ok || fp.Combine != CombineExclusive || fp.MayBeReviewWorthy || !strings.Contains(fp.Claims, "delivered at launch by `yolo host -- <agent>`") {
 		t.Errorf("MCPAuth footprint = %+v, found=%v", fp, ok)
 	}
 }

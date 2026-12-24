@@ -667,7 +667,7 @@ var footprints = map[Kind]Footprint{
 	},
 	KindMCPAuth: {
 		Kind: KindMCPAuth, Combine: CombineExclusive,
-		Claims:          "a pack-level declaration of its agent-neutral MCP sign-in store; no runtime consumer in core",
+		Claims:          "a pack-level declaration of its agent-neutral MCP sign-in store; delivered at launch by `yolo host -- <agent>`, never written as a static file by `yolo host apply`",
 		WorkspaceReason: "declares an MCP credential store",
 	},
 	KindMCP: {
