@@ -41,7 +41,7 @@ design-audit:
 Owner ruling (2026-12-09):
 > "`yolo pack install` should be just like `yolo host apply`: it should NEVER be needed, everything should work without it. We need an audit just like the `host apply` one (`docs/design/jit-host-launches.md`) to remove every place that requires `yolo pack install` — while keeping `yolo pack install` useful ad hoc to pre-fetch or check things."
 
-*(Note: `docs/design/jit-host-launches.md` graduated into [`docs/reference/host-apply-staleness.md`](../reference/host-apply-staleness.md).)*
+*(Note: `docs/reference/jit-host-launches.md` graduated into [`docs/reference/jit-host-launches.md`](../reference/jit-host-launches.md).)*
 
 ### 1.2 Why the live failure happened
 

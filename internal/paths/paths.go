@@ -938,7 +938,7 @@ func WrapDirUnder(home string) string {
 // HostLazyBinDir returns $HOME/.local/share/yolo-jail/bin/lazy — the directory of thin launchers, one
 // per selected pack's command the host floor holds (except a projected MCP server's), that a host
 // launch's child PATH carries after the caller's own PATH and host_path, before the floor's bin/
-// (docs/design/jit-host-launches.md OQ-JHL1). Each runs `yolo host -- <bin>`, which installs or
+// (docs/reference/jit-host-launches.md OQ-JHL1). Each runs `yolo host -- <bin>`, which installs or
 // updates the command on its first use. Under GeneratedBinDir, so every host PATH lookup skips it.
 func HostLazyBinDir() string { return HostLazyBinDirUnder(home()) }
 

@@ -14,7 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
-// OQ-JHL1 at the call site (docs/design/jit-host-launches.md): a host launch installs ONLY the
+// OQ-JHL1 at the call site (docs/reference/jit-host-launches.md): a host launch installs ONLY the
 // command it launches. Every other program a selected pack declares is installed on its first use,
 // through the launcher the launch writes in paths.HostLazyBinDir.
 

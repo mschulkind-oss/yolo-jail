@@ -14,7 +14,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
 
-// hostlazy.go is the first-use side of OQ-JHL1 (docs/design/jit-host-launches.md): a host launch
+// hostlazy.go is the first-use side of OQ-JHL1 (docs/reference/jit-host-launches.md): a host launch
 // installs ONLY the command it launches (hostreadiness.go). Every other program a selected pack
 // declares is reached through a thin launcher in paths.HostLazyBinDir, which runs
 // `yolo host -- <bin> "$@"`. That installs, or updates, the command on the first use that needs it.

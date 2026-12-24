@@ -73,7 +73,7 @@ refusal and `UpstreamProbeTimeout` rules),
 [`pi-extension-store-builds.md`](pi-extension-store-builds.md#XB-D26) (watched-content refresh
 failure rule), [`happy-path-principle.md`](happy-path-principle.md) (every stop names the next
 step), [`report-tiers.md`](report-tiers.md#why-its-this-way) (no quiet launch mode), and
-[`jit-host-launches.md`](../design/jit-host-launches.md#OQ-JHL1) (lazy host launch scope).
+[`jit-host-launches.md`](jit-host-launches.md#OQ-JHL1) (lazy host launch scope).
 
 ---
 
@@ -148,7 +148,7 @@ refuse-early (`Floor.HoldRefresh`, [`HF-D11`](#HF-D11)) so a known patch or upda
 starts a network check phase — the launch calls `Floor.CheckPhase(ctx, programs)` once:
 
 - **Launch scope (`yolo host -- <cmd>`):** under the lazy-readiness ruling
-  ([`OQ-JHL1`](../design/jit-host-launches.md#OQ-JHL1), [`HF-D12`](#HF-D12)), `hostCheckScope`
+  ([`OQ-JHL1`](jit-host-launches.md#OQ-JHL1), [`HF-D12`](#HF-D12)), `hostCheckScope`
   passes only the launched bare command's own floor program (when not already settled by the act)
   plus its projected MCP server floor programs (`hostMCPPacks` / `packload.HeldMCPServers`), never
   unrelated selected packs' floor programs (which install on first use behind `<state>/bin/lazy/`).
@@ -327,6 +327,6 @@ are preserved from the graduated design for code comments and sibling references
 | <a id="HF-D9"></a>HF-D9 | *Designer decision, reversible (owner may overturn).* Print one phase progress line naming the npm bins and 8 s bound, only when at least one native-installed npm registry poll is in the phase. | 2026-11-27 | [Disclosures](#disclosures) | `a50a62557`, `d1c50edfe` |
 | <a id="HF-D10"></a>HF-D10 | *Designer decision, reversible (owner may overturn).* `yolo host apply --assert` is a host start running `CheckPhase` across all `floorPrograms(packs)`; pack branch refresh remains [`local-pack-clones.md`](local-pack-clones.md)'s. | 2026-11-27 | [`--update`, the capture age, and `yolo host apply --assert`](#--update-the-capture-age-and-what-stays) | `a50a62557` |
 | <a id="HF-D11"></a>HF-D11 | *Designer decision, reversible (owner may overturn).* Refuse-early (`Floor.HoldRefresh`) is preserved: source/patched checks run before `CheckPhase`, and an update refusal suppresses optional updates of later programs even with a newer verdict. | 2026-12-02 | [The check phase](#the-check-phase) | `a50a62557` |
-| <a id="HF-D12"></a>HF-D12 | *Designer decision, reversible (owner may overturn).* `Floor.CheckPhase` never calls `Floor.PrepareNPM` and skips capture-backed npm records (`Record.Capture != ""` when `PrepareNPM != nil`); native-installed npm records (`Record.Capture == ""`) stay eligible and appear in the [`HF-D9`](#HF-D9) progress line, polling `npm view` directly under `FloorCheckDeadline`, while `Floor.refresh`'s initial `selectPreparedNPM(..., f.installTimeout())` makes the sole underlying `PrepareNPM` call per `Ensure`. Under [`OQ-JHL1`](../design/jit-host-launches.md#OQ-JHL1), a lazy `yolo host -- <cmd>` start passes only `cmd0`'s unsettled floor program and its projected MCP server programs to `CheckPhase`; `yolo host apply --assert` still passes all `floorPrograms(packs)`. | 2026-12-21 | [The check phase](#the-check-phase) | `d1c50edfe`, `76e68fbe7` |
+| <a id="HF-D12"></a>HF-D12 | *Designer decision, reversible (owner may overturn).* `Floor.CheckPhase` never calls `Floor.PrepareNPM` and skips capture-backed npm records (`Record.Capture != ""` when `PrepareNPM != nil`); native-installed npm records (`Record.Capture == ""`) stay eligible and appear in the [`HF-D9`](#HF-D9) progress line, polling `npm view` directly under `FloorCheckDeadline`, while `Floor.refresh`'s initial `selectPreparedNPM(..., f.installTimeout())` makes the sole underlying `PrepareNPM` call per `Ensure`. Under [`OQ-JHL1`](jit-host-launches.md#OQ-JHL1), a lazy `yolo host -- <cmd>` start passes only `cmd0`'s unsettled floor program and its projected MCP server programs to `CheckPhase`; `yolo host apply --assert` still passes all `floorPrograms(packs)`. | 2026-12-21 | [The check phase](#the-check-phase) | `d1c50edfe`, `76e68fbe7` |
 | <a id="OQ-HF1"></a>[`OQ-HF1`](#OQ-HF1) | **Owner ruling, Option B:** a launch nested inside another live host launch checks nothing (one check per start via the process-tree `YOLO_HOST_START_TOKEN` environment token bound to live PID + start time; fan-out pays once, no disk state to collect; Option A is the rejected fallback). | 2026-12-07 | [The host start and start token](#the-host-start-and-start-token) | `a50a62557` |
 | <a id="OQ-HF2"></a>[`OQ-HF2`](#OQ-HF2) | **Owner ruling, Option B:** probe upstream first with an 8 s `HEAD` (`UpstreamProbeTimeout`) before running an expensive automatic pre-launch refresh or stale installer capture, capping offline starts at 8 s instead of ~68 s or a capture-jail run at the cost of one `HEAD` request online; the jail launchers' matching change is a separate doc. | 2026-12-07 | [Probe before expensive acts](#probe-before-expensive-acts) | `3de7b39e6` |

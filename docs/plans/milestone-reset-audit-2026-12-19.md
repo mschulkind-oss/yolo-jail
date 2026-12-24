@@ -296,7 +296,7 @@ Assignment: **v0.24.0** · proposed rank `r-01040` · census ordinal 92.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/jit-host-launches.md#converge-host-launches-per-kind-and-retire-dropped-packs-directly).
+[Owning source](../reference/jit-host-launches.md).
 
 ### item-build-host-floor-deselection-gc
 
@@ -306,7 +306,7 @@ Assignment: **v0.24.0** · proposed rank `r-01050` · census ordinal 93.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/jit-host-launches.md#reconcile-deselected-host-floor-entries-and-reclaim-old-host-builds-without-apply).
+[Owning source](../reference/jit-host-launches.md).
 
 ### item-build-jit-host-readiness
 
@@ -316,7 +316,7 @@ Assignment: **v0.24.0** · proposed rank `r-01060` · census ordinal 94.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/jit-host-launches.md#ensure-only-the-launched-command-at-host-launch-and-install-the-rest-on-first-use).
+[Owning source](../reference/jit-host-launches.md).
 
 ### item-docs-jit-host-launches-reference
 
@@ -326,7 +326,7 @@ Assignment: **v0.24.0** · proposed rank `r-01070` · census ordinal 95.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/jit-host-launches.md#record-the-shipped-jit-host-launch-behavior-in-the-reference-docs).
+[Owning source](../reference/jit-host-launches.md).
 
 ### item-build-host-check-coalescing
 
@@ -3727,7 +3727,7 @@ Assignment: **Close-or-Defer** · proposed rank `r-91180` · census ordinal 301.
 
 JIT host-launch umbrella; canonical #92-95 own work after 2d999a62a split the design. No separate implementation lane.
 
-[Owning source](../design/jit-host-launches.md).
+[Owning source](../reference/jit-host-launches.md).
 
 ## Generated failures
 
@@ -4844,17 +4844,17 @@ All 146 packets are preserved below with their original bodies as literal eviden
 v0.24.0: JIT launch convergence/readiness/deselection and reference (#92-95). GC primitives already landed; do not count them twice.
 
 ````text
-1. [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../design/jit-host-launches.md) — `DECIDED` (owner priority pull-up; [OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1) ruled 2026-12-18; `JHL-D4` core `.lease` `flock`, `PruneHostFloorLeased`/`PruneHostTreesLeased`, and store-GC/housekeeping family wiring landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`). Under `host_management = "own"`, replace `hostApplyGate`'s all-or-nothing `BlockingDecisions()` skip with per-kind convergence so `yolo host -- <cmd>` refreshes non-blocked host surfaces and patched extensions (including `~/.pi/agent/yolo-patched/...`) inline without `yolo host apply --assert`, retires dropped-pack outputs directly, decouples deselected `host_floor` reconciliation (`Floor.Reconcile`) into `yolo prune`/auto-GC/housekeeping, and narrows `hostReadinessAct` to lazy JIT while keeping all selected commands available on demand for first-use install or update via wrappers/launchers. Ready to execute as the four build items in [§7 of the design](../design/jit-host-launches.md#7-next-step--settle-and-cut-into-build-items) (Tasks `t1`–`t4` in [the companion implementation plan](../design/jit-host-launches-plan.md)).
+1. [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../reference/jit-host-launches.md) — `DECIDED` (owner priority pull-up; [OQ-JHL1](../reference/jit-host-launches.md#OQ-JHL1) ruled 2026-12-18; `JHL-D4` core `.lease` `flock`, `PruneHostFloorLeased`/`PruneHostTreesLeased`, and store-GC/housekeeping family wiring landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`). Under `host_management = "own"`, replace `hostApplyGate`'s all-or-nothing `BlockingDecisions()` skip with per-kind convergence so `yolo host -- <cmd>` refreshes non-blocked host surfaces and patched extensions (including `~/.pi/agent/yolo-patched/...`) inline without `yolo host apply --assert`, retires dropped-pack outputs directly, decouples deselected `host_floor` reconciliation (`Floor.Reconcile`) into `yolo prune`/auto-GC/housekeeping, and narrows `hostReadinessAct` to lazy JIT while keeping all selected commands available on demand for first-use install or update via wrappers/launchers. Ready to execute as the four build items in §7 of the design (graduated) (Tasks `t1`–`t4` in the companion implementation plan (deleted at graduation)).
 ````
 
-Sources: [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../design/jit-host-launches.md); [OQ-JHL1](../design/jit-host-launches.md#OQ-JHL1); [§7 of the design](../design/jit-host-launches.md#7-build-record-and-hand-off); [the companion implementation plan](../design/jit-host-launches-plan.md).
+Sources: [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../reference/jit-host-launches.md); [OQ-JHL1](../reference/jit-host-launches.md#OQ-JHL1); §7 of the design (graduated); the companion implementation plan (deleted at graduation).
 
 ### R002
 
 v0.24.0: three genuine HCH build slices (#23-25). definition-sync-failed is a sync problem, not proof these slices are duplicates or landed.
 
 ````text
-2. [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md) — `DECIDED` (designer decisions from 2026-12-17, reversible by the owner; ready to build via the three queue hand-off items in [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off) and [the companion implementation plan](../design/host-command-checker-plan.md)).
+2. [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md) — `DECIDED` (designer decisions from 2026-12-17, reversible by the owner; ready to build via the three queue hand-off items in [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off) and the companion implementation plan (deleted at graduation)).
    Whenever an in-jail agent wants the human to run a command line on the host, steer it (via a short
    Goldfish briefing line pointing to the live CLI) through `yolo host-run check` (shared with enriched
    in-jail `yolo host-run` and a non-broker pointer in `yolo access`) so it both emits the exact
@@ -4875,17 +4875,17 @@ v0.24.0: three genuine HCH build slices (#23-25). definition-sync-failed is a sy
      live binary, with zero duplicated cheat-sheets in always-loaded briefings.
 ````
 
-Sources: [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md); [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off); [the companion implementation plan](../design/host-command-checker-plan.md).
+Sources: [Goldfish host-command checker and heuristic loophole discovery (`HCH-D1`–`HCH-D8`)](../design/host-command-checker.md); [§7 Queue hand-off](../design/host-command-checker.md#7-queue-hand-off); the companion implementation plan (deleted at graduation).
 
 ### R003
 
 v0.25.0: core is on main; retain four parity/test/integration/docs closures (#96-99).
 
 ````text
-3. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are settled (`024543f57`), core config/validation/runtime/status landed (`91b28deff`), and remaining Apple Container parity, launch-gate/CLI tests, real-jail integration tests, and reference docs are ready to execute as Tasks `t1`–`t4` in [the companion implementation plan](../design/pack-free-http-proxy-plan.md).
+3. [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md) — let users declare workspace-scoped `[http_proxy.<name>]` entries directly in `~/.config/yolo-jail/config.toml` reusing `internal/httpauthproxy/` without authoring a custom pack; [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1) and [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2) are settled (`024543f57`), core config/validation/runtime/status landed (`91b28deff`), and remaining Apple Container parity, launch-gate/CLI tests, real-jail integration tests, and reference docs are ready to execute as Tasks `t1`–`t4` in the companion implementation plan (deleted at graduation).
 ````
 
-Sources: [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md); [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1); [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2); [the companion implementation plan](../design/pack-free-http-proxy-plan.md).
+Sources: [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md); [OQ-PFHP1](../design/pack-free-http-proxy.md#OQ-PFHP1); [OQ-PFHP2](../design/pack-free-http-proxy.md#OQ-PFHP2); the companion implementation plan (deleted at graduation).
 
 ### R004
 
@@ -5304,10 +5304,10 @@ Sources: [Verify published asset catalog live delivery](BACKLOG.md#catalog-accep
 v0.23.0: pmw3/pmw4 only. pmw1 pack and pmw2 lifecycle landed (6fdb9f9de/cfbdd0534). Preserve zero-mount proof and native Mac gate; reconcile stale pmw2 hold before dependency release.
 
 ````text
-32. [macOS Seatbelt Podman Workloads (`yolo-workloads` machine, `PMW-D1`–`PMW-D5`)](../design/seatbelt-podman-workloads.md) — `DECIDED` (all owner rulings settled 2026-12-18 from `YOLO-JAIL-123`; ready to build Tasks `pmw1`–`pmw4` in [the companion implementation plan](../design/seatbelt-podman-workloads-plan.md)). Ship the opt-in `packs/podman-workloads` loophole pack gated by `yolo allow` / `yolo request`, lock-serialized auto-create and auto-start of a dedicated zero-host-mount `yolo-workloads` Podman machine (`--volume ""`, DB-ready memory floor `>= 4096` MiB, Rosetta on Apple Silicon when supported) with a fail-closed zero-mount `podman machine inspect` proof on every launch, a single exact Seatbelt unix-socket allowlist rule in `internal/macosuser/seatbeltdeny.go` keeping default Docker/Podman sockets and host `~/.config/containers` denied, non-suppressible shared-VM and loopback trust disclosures, and `yolo check` / `yolo stores` visibility.
+32. [macOS Seatbelt Podman Workloads (`yolo-workloads` machine, `PMW-D1`–`PMW-D5`)](../design/seatbelt-podman-workloads.md) — `DECIDED` (all owner rulings settled 2026-12-18 from `YOLO-JAIL-123`; ready to build Tasks `pmw1`–`pmw4` in the companion implementation plan (deleted at graduation)). Ship the opt-in `packs/podman-workloads` loophole pack gated by `yolo allow` / `yolo request`, lock-serialized auto-create and auto-start of a dedicated zero-host-mount `yolo-workloads` Podman machine (`--volume ""`, DB-ready memory floor `>= 4096` MiB, Rosetta on Apple Silicon when supported) with a fail-closed zero-mount `podman machine inspect` proof on every launch, a single exact Seatbelt unix-socket allowlist rule in `internal/macosuser/seatbeltdeny.go` keeping default Docker/Podman sockets and host `~/.config/containers` denied, non-suppressible shared-VM and loopback trust disclosures, and `yolo check` / `yolo stores` visibility.
 ````
 
-Sources: [macOS Seatbelt Podman Workloads (`yolo-workloads` machine, `PMW-D1`–`PMW-D5`)](../design/seatbelt-podman-workloads.md); [the companion implementation plan](../design/seatbelt-podman-workloads-plan.md).
+Sources: [macOS Seatbelt Podman Workloads (`yolo-workloads` machine, `PMW-D1`–`PMW-D5`)](../design/seatbelt-podman-workloads.md); the companion implementation plan (deleted at graduation).
 
 ### R033
 
@@ -5640,10 +5640,10 @@ Duplicate R003; four v0.25.0 proxy closure items counted once.
 
 ````text
 - [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md) —
-  user-declared `[http_proxy.<name>]` entries without authoring a custom pack (item #3 above; core landed in `91b28deff`, remaining Tasks `t1`–`t4` in [the companion implementation plan](../design/pack-free-http-proxy-plan.md)).
+  user-declared `[http_proxy.<name>]` entries without authoring a custom pack (item #3 above; core landed in `91b28deff`, remaining Tasks `t1`–`t4` in the companion implementation plan (deleted at graduation)).
 ````
 
-Sources: [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md); [the companion implementation plan](../design/pack-free-http-proxy-plan.md).
+Sources: [Pack-free, workspace-scoped HTTP auth proxies (`PFHP-D1`–`PFHP-D8`)](../design/pack-free-http-proxy.md); the companion implementation plan (deleted at graduation).
 
 ### R069
 
@@ -5691,10 +5691,10 @@ Sources: [Overlap or cache `launch.prepare_fresh_skills` (`0.87–2.42 s`) and p
 Split: BGB1 landed during collection in 5b974f71b and is part of the v0.23.0 release base, with zero remaining open records. v0.24.0 retains bgb2/bgb3 effectful runner and caller wiring (bgb2 is already live). The initial main lacked gobuildbatch.go; the final pinned main contains it. Do not count that first observation as current evidence.
 
 ````text
-79. [Batch Go fork-builds from the same pack/module into one `go build` invocation (`BGB-D1`–`BGB-D7`)](../design/batched-go-fork-builds.md) — on macOS (`YOLO-JAIL-122 c2`/`c4`), a multi-binary Go pack update (`tillr`, 13 binaries in one Go module) spent 213 s running 13 separate `go build` invocations (44–94 s each, 4 at a time). Group compatible pending Go-module pack-tree and plain-fork builds sharing one pack, source tree, module root, build environment, and flags into a single `go build -o <outDir>/ <pkg1> <pkg2> ...` pass inside one sealed build jail while preserving per-program capture entries, deadlock-free lock ordering, error attribution, and live progress reporting across `buildPool` and `yolo pack build`, ready to execute as Tasks `bgb1`–`bgb3` in [the companion implementation plan](../design/batched-go-fork-builds-plan.md).
+79. [Batch Go fork-builds from the same pack/module into one `go build` invocation (`BGB-D1`–`BGB-D7`)](../design/batched-go-fork-builds.md) — on macOS (`YOLO-JAIL-122 c2`/`c4`), a multi-binary Go pack update (`tillr`, 13 binaries in one Go module) spent 213 s running 13 separate `go build` invocations (44–94 s each, 4 at a time). Group compatible pending Go-module pack-tree and plain-fork builds sharing one pack, source tree, module root, build environment, and flags into a single `go build -o <outDir>/ <pkg1> <pkg2> ...` pass inside one sealed build jail while preserving per-program capture entries, deadlock-free lock ordering, error attribution, and live progress reporting across `buildPool` and `yolo pack build`, ready to execute as Tasks `bgb1`–`bgb3` in the companion implementation plan (deleted at graduation).
 ````
 
-Sources: [Batch Go fork-builds from the same pack/module into one `go build` invocation (`BGB-D1`–`BGB-D7`)](../design/batched-go-fork-builds.md); [the companion implementation plan](../design/batched-go-fork-builds-plan.md).
+Sources: [Batch Go fork-builds from the same pack/module into one `go build` invocation (`BGB-D1`–`BGB-D7`)](../design/batched-go-fork-builds.md); the companion implementation plan (deleted at graduation).
 
 ### R074
 

@@ -11,7 +11,7 @@ When a user's `config.toml` updates a pinned fetched pack commit (e.g. `mschulki
 
 ### Required Audit & Design
 1. **Complete codebase audit** of every call site, error message, refusal, and doc/advice string that currently requires or tells the user to run `yolo pack install` (across `internal/config/`, `internal/packsrc/`, `internal/packload/`, `internal/cli/`, `internal/cli/check/`, `internal/cli/run/`, `internal/gitbroker/`, `internal/ghbroker/`, `internal/brokercore/`, `docs/`).
-2. **Design a clean JIT pack-resolution model** (matching `docs/design/jit-host-launches.md`):
+2. **Design a clean JIT pack-resolution model** (matching `docs/reference/jit-host-launches.md`):
    - Host CLI verbs that need a pack's manifest/files fetch/check it out on demand (or use the configured local clone when active), with clear concurrency locking so parallel launches/verbs never race.
    - Read-only/hot-path host brokers (`git-broker`, `github-broker`, `yolo approve`) NEVER fail on an unchecked-out unrelated pack (and degrade gracefully / never drop working-set or approval authority when a pin advances).
    - Keep `yolo pack install` strictly as an optional ad-hoc pre-fetch/warm-up/verification command — never a required ceremony in any happy path or error message.
