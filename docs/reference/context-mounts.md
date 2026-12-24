@@ -456,7 +456,7 @@ the consent.
 
 ### The one host-tool-owned writable bind
 
-[`AGENTS.md`](../../AGENTS.md#invariants--gotchas) states which writable binds a jail gets:
+[`AGENTS.md`](../../AGENTS.md) states which writable binds a jail gets:
 **exactly one host-TOOL-owned directory is bind-mounted writable, and the gate is content
 addressing** (pants' `lmdb_store`, through `hostcas`). Every other writable host bind is the
 workspace, yolo's own state and cache directories, or one the user named in their user-scope
@@ -498,6 +498,55 @@ rm-then-mv shape as its siblings, and the variable rides both the bootstrap env 
 session env file, since the launch argv's `env -i` list is closed; so every macos-user launch
 writes a session env file. `PlanInvariants` checks the context dir is staged, root-owned and in
 both envs ([CX-D14](#CX-D14)).
+
+### Portable context paths in env values
+
+Config and pack environment values that name a mounted context file use the same
+`$YOLO_CONTEXT_DIR/<rel>` (or `${YOLO_CONTEXT_DIR}/<rel>`) spelling across containers and
+Seatbelt (built in `6468e51e7`). Rather than adding an `env` key to `mounts` object entries
+(`mountObjectKeys` stays `host`, `at`, `mode`, `optional`, plus TOML `write`), yolo expands
+`YOLO_CONTEXT_DIR` when rendering launch environment files via `paths.ExpandContextDir`:
+
+- **Containers (Podman and Apple Container):** `userEnvFileBody` (`internal/cli/run/userenv.go`)
+  expands `$YOLO_CONTEXT_DIR` and `${YOLO_CONTEXT_DIR}` to `paths.ContainerContextDir` (`/ctx`)
+  for hydrated user `[env]` values (`env.sources`, `env.files`, `env.set`, `env.secrets.files`,
+  `env.secrets.set`) and shared pack env. `agentEnvFileContentWith`
+  (`internal/cli/run/agentenvfiles.go`) expands per-agent env files using
+  `packChannel.contextDir` (`internal/cli/run/profilechannel.go`).
+- **Seatbelt (`macos-user`):** `SandboxEnvFileContent` (`internal/macosuser/envfile.go`) reads
+  `YOLO_CONTEXT_DIR` from the composed sandbox environment (`macosuser.StagedCtxRoot`) and
+  expands every other non-protected key with `paths.ExpandContextDir`; per-agent env files
+  expand against the same `StagedCtxRoot`.
+- **Exact-token boundary and no escape syntax:** only `$YOLO_CONTEXT_DIR` (not followed by
+  `[A-Za-z0-9_]`) and `${YOLO_CONTEXT_DIR}` are expanded. Other `$VAR` references (`$HOME`),
+  longer identifiers such as `$YOLO_CONTEXT_DIR_EXTRA`, and standalone `$$` not immediately
+  before `YOLO_CONTEXT_DIR` or `{YOLO_CONTEXT_DIR}` (such as `p@$$word/$YOLO_CONTEXT_DIR/x`)
+  pass through unchanged. There is **no `$$` escape syntax**: the scanner advances one byte
+  past a leading `$`, so `$$YOLO_CONTEXT_DIR` expands the trailing `$YOLO_CONTEXT_DIR` and
+  produces `$/ctx` on containers (or `$<StagedCtxRoot>` on Seatbelt). A literal
+  `$YOLO_CONTEXT_DIR` or `${YOLO_CONTEXT_DIR}` substring cannot currently be spelled in an
+  `[env]` value.
+- **Relation to [RC-D23](config/rulings.md#RC-D23):** [RC-D23](config/rulings.md#RC-D23)
+  forbids config-grammar sentinel strings (such as `env.AWS_PROFILE = "off"`) from taking over
+  a legal value in a string-valued setting; `env.unset` remains the only way to unset a
+  variable, and all other strings and `$VAR` references remain strictly literal. The owner's
+  commit `6468e51e7` (2026-12-15) narrows `RC-D23` by this single render-time carve-out for
+  yolo's own portable context-dir token (`paths.ContextDirEnv`), matching [CX-D4](#CX-D4) and
+  [OQ-MM5](../design/macos-user-model.md#OQ-MM5) without widening the `mounts` schema with an
+  `env` key (designer reconciliation; the owner may overturn, for example by adding a `$$`
+  escape if literal `$YOLO_CONTEXT_DIR` values ever need to pass through).
+- **Seatbelt `/ctx` check warning:** `seatbeltContainerCtxEnvWarnings`
+  (`internal/cli/check/configcheck.go`, called from both `yolo config check` and `yolo check` in
+  `internal/cli/check/check.go`) hydrates `[env]` for the selected Seatbelt setup via
+  `config.ResolveEnvForSetup` and warns whenever any resolved string value equals `/ctx` or
+  starts with `/ctx/`, suggesting `$YOLO_CONTEXT_DIR...` or an override under
+  `[env.for.<setup>.set]`. Container setups do not warn.
+
+Covered by `TestExpandContextDir` (`internal/paths/contextdir_test.go`),
+`TestWriteUserEnvFileExpandsContextDir` (`internal/cli/run/userenv_test.go`),
+`TestSandboxEnvFileExpandsContextDir` (`internal/macosuser/contextdir_test.go`), and
+`TestConfigCheckWarnsOnLiteralContainerCtxEnvPathForSeatbelt`
+(`internal/cli/configcheck_test.go`).
 
 ### A running jail takes `mounts` changes
 
@@ -788,7 +837,7 @@ asserts nothing). The copy probes are `TestMacosUserCopiesAPackFileMountIntoTheC
 `TestMacosUserDeliversHostBytesByCopy`.
 
 The rootless-ownership cells of [Ownership](#ownership) cannot be verified in a nested jail,
-which is rootful ([AGENTS.md's carve-out](../../AGENTS.md#testing)); they need a real rootless
+which is rootful ([AGENTS.md's carve-out](../../AGENTS.md#testing--workflow)); they need a real rootless
 host or CI.
 
 ## Unbuilt and unmeasured
