@@ -487,12 +487,10 @@ func localCloneKey(e config.PackEntry) (string, bool) {
 	if rec == nil || rec.Copy != packsrc.CopyWorkingTree || rec.Clone != e.Local || rec.Ref != ref || rec.LocalDirty != e.LocalDirty {
 		return fmt.Sprintf("no-record|%v", rec == nil), true // origin's pinned copy runs
 	}
-	top, ok := gitReadOnly(e.Local, "rev-parse", "--show-toplevel")
-	if !ok {
-		return "", false
-	}
 	scope := strings.Trim(path.Join(addr.Path, e.Subdir), "/")
-	tree, ok := gitReadOnly(top, "rev-parse", "refs/heads/"+ref+":"+scope)
+	// A `<rev>:<path>` without a leading ./ is relative to the tree root, not the cwd, so one
+	// query from e.Local resolves the same tree the launch reads from the repository top.
+	tree, ok := gitReadOnly(e.Local, "rev-parse", "refs/heads/"+ref+":"+scope)
 	if !ok {
 		return "", false
 	}

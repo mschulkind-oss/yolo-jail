@@ -434,3 +434,64 @@ func TestWritePackTreeDigestsReusesSnapshotDigest(t *testing.T) {
 		t.Errorf("pack without a snapshot digest = %q, want the hashed root %q", e.ContentDigest, want)
 	}
 }
+
+// TestSnapshotKeyOfImmutableTreeNeverReadsTheTree pins P3: a fetched git pack's snapshot key is its
+// commit, subdir and filter identity, so computing it needs no stat or walk of the pack tree. The
+// key must not change when the tree is gone, and a relaunch hits the snapshot with the tree removed.
+func TestSnapshotKeyOfImmutableTreeNeverReadsTheTree(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "never-created")
+	withRoot := gitStageRequest(t, gone, filepath.Join(t.TempDir(), "d"))
+	k1, ok := snapshotKey(withRoot)
+	if !ok {
+		t.Fatal("a fetched pack with a pinned commit must have a snapshot key")
+	}
+	if k2, _ := snapshotKey(gitStageRequest(t, fastPathSource(t), filepath.Join(t.TempDir(), "e"))); k2 != k1 {
+		t.Fatal("the key depends on the tree's location, so it must read the tree")
+	}
+
+	o := &Options{snapshotDir: filepath.Join(t.TempDir(), "snaps")}
+	t.Cleanup(func() { removeReadOnlyTree(o.snapshotDir) })
+	src := fastPathSource(t)
+	if _, err := o.snapshotStage(gitStageRequest(t, src, filepath.Join(t.TempDir(), "first"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.snapshotStage(gitStageRequest(t, src, filepath.Join(t.TempDir(), "second"))); err != nil {
+		t.Fatalf("a relaunch of an unchanged immutable pack must hit without its tree: %v", err)
+	}
+	if o.fastPath.hit != 1 || o.fastPath.miss != 1 {
+		t.Errorf("hit=%d miss=%d, want one hit after one miss", o.fastPath.hit, o.fastPath.miss)
+	}
+}
+
+// TestLocalTreeFingerprintInvalidatesOnAddAndDelete pins fail-closed local packs: a file added to or
+// removed from the pack's subdir forces a new fingerprint, as an in-place edit does.
+func TestLocalTreeFingerprintInvalidatesOnAddAndDelete(t *testing.T) {
+	root := fastPathSource(t)
+	base, ok := localTreeFingerprint(root, "file://"+root, "")
+	if !ok {
+		t.Fatal("a plain local pack must fingerprint")
+	}
+	added := filepath.Join(root, "sub", "new.txt")
+	if err := os.WriteFile(added, []byte("n\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	afterAdd, ok := localTreeFingerprint(root, "file://"+root, "")
+	if !ok || afterAdd == base {
+		t.Fatal("a file added under the pack did not force a new fingerprint")
+	}
+	if err := os.Remove(added); err != nil {
+		t.Fatal(err)
+	}
+	if afterDel, ok := localTreeFingerprint(root, "file://"+root, ""); !ok || afterDel == afterAdd {
+		t.Fatal("a file deleted from the pack did not force a new fingerprint")
+	}
+	if err := os.Remove(filepath.Join(root, "sub", "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if after, ok := localTreeFingerprint(root, "file://"+root, ""); !ok || after == base {
+		t.Fatal("deleting an original pack file did not force a new fingerprint")
+	}
+}
