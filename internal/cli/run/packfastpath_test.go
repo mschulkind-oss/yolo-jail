@@ -2,6 +2,7 @@ package run
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -493,5 +494,137 @@ func TestLocalTreeFingerprintInvalidatesOnAddAndDelete(t *testing.T) {
 	}
 	if after, ok := localTreeFingerprint(root, "file://"+root, ""); !ok || after == base {
 		t.Fatal("deleting an original pack file did not force a new fingerprint")
+	}
+}
+
+// rewriteSnapshotMeta opens a stored snapshot (read-only on disk) and replaces its sidecar with edit
+// applied, so a test can hand a hit a missing or corrupt manifest.
+func rewriteSnapshotMeta(t *testing.T, snap string, edit func(*snapshotMeta)) {
+	t.Helper()
+	_ = filepath.WalkDir(snap, func(p string, d os.DirEntry, err error) error {
+		if err == nil {
+			_ = os.Chmod(p, 0o755)
+		}
+		return nil
+	})
+	metaPath := filepath.Join(snap, snapshotMetaFile)
+	raw, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta snapshotMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	edit(&meta)
+	out, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(metaPath, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// storeFastPathSnapshot stages a fixture through a miss and returns the snapshot's path.
+func storeFastPathSnapshot(t *testing.T, o *Options, src string) string {
+	t.Helper()
+	if _, err := o.snapshotStage(gitStageRequest(t, src, filepath.Join(t.TempDir(), "miss", "fp"))); err != nil {
+		t.Fatal(err)
+	}
+	snaps, _ := os.ReadDir(o.snapshotDir)
+	if len(snaps) != 1 {
+		t.Fatalf("want one snapshot, got %v", snaps)
+	}
+	snap := filepath.Join(o.snapshotDir, snaps[0].Name())
+	t.Cleanup(func() { removeReadOnlyTree(o.snapshotDir) })
+	return snap
+}
+
+func TestPackFastPathManifestHitRecreatesTheTreeFromTheManifest(t *testing.T) {
+	o := &Options{snapshotDir: filepath.Join(t.TempDir(), "snaps")}
+	src := fastPathSource(t)
+	// packstage stages a followed link as the file it points at, so the manifest records a file.
+	if err := os.Symlink("a.txt", filepath.Join(src, "sub", "alias")); err != nil {
+		t.Fatal(err)
+	}
+	snap := storeFastPathSnapshot(t, o, src)
+
+	raw, err := os.ReadFile(filepath.Join(snap, snapshotMetaFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta snapshotMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, e := range meta.Manifest {
+		kinds[e.Path] = e.Kind
+	}
+	if kinds["sub"] != snapshotKindDir || kinds["sub/a.txt"] != snapshotKindFile || kinds["sub/alias"] != snapshotKindFile {
+		t.Fatalf("manifest kinds %v, want sub dir and a.txt and alias files", kinds)
+	}
+
+	dest := filepath.Join(t.TempDir(), "hit", "fp")
+	if _, err := o.snapshotStage(gitStageRequest(t, src, dest)); err != nil {
+		t.Fatal(err)
+	}
+	if o.fastPath.hit != 1 {
+		t.Fatalf("hit=%d, want the manifest hit", o.fastPath.hit)
+	}
+	if got, err := os.ReadFile(filepath.Join(dest, "sub", "alias")); err != nil || string(got) != "a\n" {
+		t.Errorf("alias = %q, %v; want the staged a.txt bytes", got, err)
+	}
+	a1, _ := os.Stat(filepath.Join(snap, snapshotTreeDir, "sub", "a.txt"))
+	a2, _ := os.Stat(filepath.Join(dest, "sub", "a.txt"))
+	if !os.SameFile(a1, a2) {
+		t.Errorf("manifest hit copied a.txt instead of hardlinking it")
+	}
+	stored, ok := snapshotDigests.Load(dest)
+	if !ok || stored.(packTreeDigestEntry).ContentDigest != meta.Digest.ContentDigest {
+		t.Errorf("hit recorded digest %v, want the snapshot's %s", stored, meta.Digest.ContentDigest)
+	}
+}
+
+func TestPackFastPathManifestMissingOrCorruptFallsBackToTheWalk(t *testing.T) {
+	cases := map[string]func(*snapshotMeta){
+		"missing": func(m *snapshotMeta) { m.Manifest = nil },
+		"escaping path": func(m *snapshotMeta) {
+			m.Manifest = []snapshotEntry{{Path: "../escape", Kind: snapshotKindFile}}
+		},
+		"entry beneath a link": func(m *snapshotMeta) {
+			m.Manifest = []snapshotEntry{
+				{Path: "sub", Kind: snapshotKindLink, Target: "/"},
+				{Path: "sub/a.txt", Kind: snapshotKindFile},
+			}
+		},
+		"unknown kind": func(m *snapshotMeta) {
+			m.Manifest = []snapshotEntry{{Path: "sub", Kind: "socket"}}
+		},
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			o := &Options{snapshotDir: filepath.Join(t.TempDir(), "snaps")}
+			src := fastPathSource(t)
+			snap := storeFastPathSnapshot(t, o, src)
+			rewriteSnapshotMeta(t, snap, edit)
+
+			dest := filepath.Join(t.TempDir(), "hit", "fp")
+			if _, err := o.snapshotStage(gitStageRequest(t, src, dest)); err != nil {
+				t.Fatal(err)
+			}
+			if o.fastPath.hit != 1 {
+				t.Fatalf("hit=%d, want the walk to serve the hit", o.fastPath.hit)
+			}
+			if _, err := os.Stat(filepath.Join(filepath.Dir(dest), "escape")); err == nil {
+				t.Errorf("a corrupt manifest wrote outside the launch tree")
+			}
+			a1, _ := os.Stat(filepath.Join(snap, snapshotTreeDir, "sub", "a.txt"))
+			a2, err := os.Stat(filepath.Join(dest, "sub", "a.txt"))
+			if err != nil || !os.SameFile(a1, a2) {
+				t.Errorf("walk fallback did not hardlink sub/a.txt: %v", err)
+			}
+		})
 	}
 }

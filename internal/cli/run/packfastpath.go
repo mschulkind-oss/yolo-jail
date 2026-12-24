@@ -45,11 +45,27 @@ const (
 var linkFile = os.Link
 
 // snapshotMeta is a snapshot's sidecar: what Stage reported (so a hit can say the same
-// warnings) and the precomputed digest entry.
+// warnings), the precomputed digest entry, and the tree's manifest (the entries a hit recreates
+// without walking the snapshot tree).
 type snapshotMeta struct {
-	Result packstage.Result    `json:"result"`
-	Digest packTreeDigestEntry `json:"digest"`
+	Result   packstage.Result    `json:"result"`
+	Digest   packTreeDigestEntry `json:"digest"`
+	Manifest []snapshotEntry     `json:"manifest,omitempty"`
 }
+
+// snapshotEntry is one path of a snapshot tree, relative to it, in the walk order it was stored in
+// (a directory before its contents).
+type snapshotEntry struct {
+	Path   string `json:"path"`
+	Kind   string `json:"kind"`
+	Target string `json:"target,omitempty"`
+}
+
+const (
+	snapshotKindDir  = "dir"
+	snapshotKindLink = "link"
+	snapshotKindFile = "file"
+)
 
 // snapshotDigests maps a staged pack directory to the digest entry its snapshot recorded, so
 // writePackTreeDigests does not re-hash a tree it populated from a verified snapshot.
@@ -158,8 +174,9 @@ func clearDirContents(dir string) error {
 }
 
 // populateFromSnapshot fills dest from snap by recreating directories and hardlinking files,
-// copying a file when the link fails (EXDEV, a filesystem without links, anything). false means
-// dest holds nothing usable and the caller must stage the pack in full.
+// copying a file when the link fails (EXDEV, a filesystem without links, anything). It follows the
+// snapshot's manifest when the manifest is present and valid, and walks the snapshot tree otherwise.
+// false means dest holds nothing usable and the caller must stage the pack in full.
 func populateFromSnapshot(snap, dest string) (*packstage.Result, bool) {
 	raw, err := os.ReadFile(filepath.Join(snap, snapshotMetaFile))
 	if err != nil {
@@ -176,7 +193,85 @@ func populateFromSnapshot(snap, dest string) (*packstage.Result, bool) {
 	if err := clearDirContents(dest); err != nil {
 		return nil, false
 	}
-	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+	if !populateFromManifest(src, dest, meta.Manifest) {
+		if err := clearDirContents(dest); err != nil {
+			return nil, false
+		}
+		if err := walkPopulate(src, dest); err != nil {
+			_ = clearDirContents(dest)
+			return nil, false
+		}
+	}
+	snapshotDigests.Store(dest, meta.Digest)
+	res := meta.Result
+	return &res, true
+}
+
+// populateFromManifest recreates the manifest's entries under dest from src, without walking src.
+// false means the manifest is absent or unsafe, or an entry failed, and dest may hold a partial
+// tree the caller must clear before it walks src.
+func populateFromManifest(src, dest string, manifest []snapshotEntry) bool {
+	if len(manifest) == 0 || !snapshotManifestSafe(manifest) {
+		return false
+	}
+	for _, e := range manifest {
+		from := filepath.Join(src, e.Path)
+		to := filepath.Join(dest, e.Path)
+		var err error
+		switch e.Kind {
+		case snapshotKindDir:
+			err = os.MkdirAll(to, 0o755)
+		case snapshotKindLink:
+			err = os.Symlink(e.Target, to)
+		default:
+			if err = linkFile(from, to); err != nil {
+				err = copyRegular(from, to)
+			}
+		}
+		if err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// snapshotManifestSafe reports whether every entry stays inside the tree it populates: paths are
+// local, only directories may be the root, link entries carry a target, and no entry lies beneath a
+// link, which a write through would follow out of the tree.
+func snapshotManifestSafe(manifest []snapshotEntry) bool {
+	links := map[string]bool{}
+	for _, e := range manifest {
+		if !filepath.IsLocal(e.Path) {
+			return false
+		}
+		switch e.Kind {
+		case snapshotKindDir:
+		case snapshotKindFile:
+			if e.Path == "." {
+				return false
+			}
+		case snapshotKindLink:
+			if e.Path == "." || e.Target == "" {
+				return false
+			}
+			links[e.Path] = true
+		default:
+			return false
+		}
+	}
+	for _, e := range manifest {
+		for p := filepath.Dir(e.Path); p != "."; p = filepath.Dir(p) {
+			if links[p] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// walkPopulate is populateFromManifest by walking src: the path for a snapshot with no valid manifest.
+func walkPopulate(src, dest string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -201,13 +296,6 @@ func populateFromSnapshot(snap, dest string) (*packstage.Result, bool) {
 			return copyRegular(p, to)
 		}
 	})
-	if err != nil {
-		_ = clearDirContents(dest)
-		return nil, false
-	}
-	snapshotDigests.Store(dest, meta.Digest)
-	res := meta.Result
-	return &res, true
 }
 
 func copyRegular(from, to string) error {
@@ -265,6 +353,7 @@ func storeSnapshot(base, key, dest string, res *packstage.Result) {
 	}()
 	tree := filepath.Join(tmp, snapshotTreeDir)
 	var dirs []string
+	var manifest []snapshotEntry
 	err = filepath.WalkDir(dest, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -277,14 +366,17 @@ func storeSnapshot(base, key, dest string, res *packstage.Result) {
 		switch {
 		case d.IsDir():
 			dirs = append(dirs, to)
+			manifest = append(manifest, snapshotEntry{Path: rel, Kind: snapshotKindDir})
 			return os.MkdirAll(to, 0o755)
 		case d.Type()&fs.ModeSymlink != 0:
 			target, err := os.Readlink(p)
 			if err != nil {
 				return err
 			}
+			manifest = append(manifest, snapshotEntry{Path: rel, Kind: snapshotKindLink, Target: target})
 			return os.Symlink(target, to)
 		default:
+			manifest = append(manifest, snapshotEntry{Path: rel, Kind: snapshotKindFile})
 			if err := copyRegular(p, to); err != nil {
 				return err
 			}
@@ -302,7 +394,7 @@ func storeSnapshot(base, key, dest string, res *packstage.Result) {
 	if err != nil {
 		return
 	}
-	meta := snapshotMeta{Result: *res, Digest: packTreeDigestEntry{ContentDigest: digest}}
+	meta := snapshotMeta{Result: *res, Digest: packTreeDigestEntry{ContentDigest: digest}, Manifest: manifest}
 	raw, err := json.Marshal(meta)
 	if err != nil {
 		return
