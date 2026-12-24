@@ -35,10 +35,10 @@ func TestConfigChangeRecordsSkipTheDiffWhenTheSnapshotIsUnchanged(t *testing.T) 
 		t.Fatal(err)
 	}
 	// The first launch stores the redacted snapshot.
-	configChangeRecords(store, snap("first"), nil, nil, time.Now())
+	configChangeRecords(store, snap("first"), nil, nil, nil, time.Now())
 	before, _ := store.read(LastLaunchConfigName)
 
-	lines := strings.Join(configChangeRecords(store, snap("first"), nil, nil, time.Now()), "\n")
+	lines := strings.Join(configChangeRecords(store, snap("first"), nil, nil, nil, time.Now()), "\n")
 	if !strings.Contains(lines, "effective config unchanged since the previous launch") {
 		t.Errorf("an unchanged config is not recorded as unchanged:\n%s", lines)
 	}
@@ -63,8 +63,8 @@ func TestConfigChangeRecordsSkipTheDiffWhenTheSnapshotIsUnchanged(t *testing.T) 
 		}
 		return j
 	}
-	configChangeRecords(store, withTheme("dark"), nil, nil, time.Now())
-	changed := strings.Join(configChangeRecords(store, withTheme("light"), nil, nil, time.Now()), "\n")
+	configChangeRecords(store, withTheme("dark"), nil, nil, nil, time.Now())
+	changed := strings.Join(configChangeRecords(store, withTheme("light"), nil, nil, nil, time.Now()), "\n")
 	if !strings.Contains(changed, "effective config changed since the previous launch") || !strings.Contains(changed, "theme") {
 		t.Errorf("a changed public key was not diffed:\n%s", changed)
 	}

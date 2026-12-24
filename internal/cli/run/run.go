@@ -693,7 +693,7 @@ func Run(opts Options) (rc int) {
 	// edits the boot re-applies. Here, once the channel has composed from the same fold, and on
 	// every backend and an attach alike.
 	recordCtxSp := o.Perf.Span("launch.record_context")
-	o.recordLaunchContext(cfg, staged.packs, cname, rt)
+	o.recordLaunchContext(cfg, staged.packs, staged.root, cname, rt)
 	recordCtxSp.End()
 	injectedArgs := o.Args
 	if len(injectedArgs) > 0 {

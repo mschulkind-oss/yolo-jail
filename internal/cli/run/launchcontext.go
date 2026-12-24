@@ -316,7 +316,7 @@ func HostLaunchStateDir() string { return filepath.Join(paths.GlobalStorage(), "
 // set and config files with the previous launch's in store, returns the records saying what
 // changed, and stores this launch's for the next. now stamps the stored facts.
 func configChangeRecords(store launchStateStore, snapshot string, packs []*packload.Pack,
-	files []string, now time.Time) []string {
+	digests map[string]packTreeDigestEntry, files []string, now time.Time) []string {
 	// A private env value never reaches the log or the stored snapshot, which the jail can read
 	// beside the log; the previous snapshot is redacted too, for one an older launch stored.
 	snapshot = config.RedactPrivateEnvSnapshot(snapshot)
@@ -326,7 +326,7 @@ func configChangeRecords(store launchStateStore, snapshot string, packs []*packl
 		Files:    map[string]string{},
 	}
 	for _, p := range packs {
-		cur.Packs[p.Name] = packIdentity(p)
+		cur.Packs[p.Name] = packIdentity(p, digests)
 	}
 	for _, f := range files {
 		cur.Files[f] = fileIdentity(f)
@@ -410,8 +410,23 @@ func redactDiffLine(l string) string {
 	return m[1] + m[2] + `"` + m[3] + `": "` + redactedValue + `"` + m[5]
 }
 
+// persistedContentDigest is a pack's content digest as the tree's recorded digests hold it, when
+// they hold an unfiltered one for it. A running jail's attach reads it rather than re-hashing the
+// whole pack tree; a pack the record lacks, or one staged with only/exclude/symlink selection, is
+// hashed as before.
+func persistedContentDigest(p *packload.Pack, digests map[string]packTreeDigestEntry) (string, bool) {
+	if p.Projection != nil {
+		return "", false
+	}
+	e, ok := digests[packDiffKey(p)]
+	if !ok || e.ContentDigest == "" || len(e.Only) != 0 || len(e.Exclude) != 0 || e.FollowSymlinks {
+		return "", false
+	}
+	return e.ContentDigest, true
+}
+
 // packIdentity is a pack's record: its origin and the first 12 hex digits of its content digest.
-func packIdentity(p *packload.Pack) string {
+func packIdentity(p *packload.Pack, digests map[string]packTreeDigestEntry) string {
 	origin := "fetched"
 	switch {
 	case p.Official:
@@ -421,6 +436,9 @@ func packIdentity(p *packload.Pack) string {
 	}
 	if p.Projection != nil && p.Projection.Digest != "" {
 		return origin + " " + shortHex(p.Projection.Digest)
+	}
+	if d, ok := persistedContentDigest(p, digests); ok {
+		return origin + " " + shortHex(d)
 	}
 	var d string
 	var err error
@@ -715,7 +733,7 @@ func overlayKeyRecords(prefix string, m *jsonx.OrderedMap) []string {
 // the boot re-applies — to the launch log alone. Called once the launch's channel has composed,
 // so the profile record reads the very fold the channel did. Under the seal (a fork's build) the
 // config, the profile and the captures do not cross, so only the jail is recorded.
-func (o *Options) recordLaunchContext(cfg *jsonx.OrderedMap, packs []*packload.Pack, cname, rt string) {
+func (o *Options) recordLaunchContext(cfg *jsonx.OrderedMap, packs []*packload.Pack, treeRoot, cname, rt string) {
 	if _, ok := LaunchLogOnly(o.Stderr).(logOnly); !ok {
 		return // no log: nothing to write, and nothing to persist for a later record
 	}
@@ -739,20 +757,24 @@ func (o *Options) recordLaunchContext(cfg *jsonx.OrderedMap, packs []*packload.P
 	}
 	o.logRecord("profile: %s", ProfileRecord(o.profileFold(cfg, packs), config.ReceiversOf(packs).Bins,
 		config.ConfigActiveSelection(cfg), o.jailProfileFlag))
+	configSp := o.Perf.Span("launch.record_context.config_changes")
 	if snap, err := config.SnapshotJSON(cfg); err == nil {
 		files := []string{userConfigRecordFile(), filepath.Join(o.Workspace, config.WorkspaceConfigName)}
-		for _, line := range configChangeRecords(workspaceStateStore{o.Workspace}, snap, packs, files, time.Now()) {
+		for _, line := range configChangeRecords(workspaceStateStore{o.Workspace}, snap, packs, readPackTreeDigests(treeRoot), files, time.Now()) {
 			o.logRecord("%s", line)
 		}
 	}
+	configSp.End()
 	prism, err := paths.OpenWorkspacePrismRoot(o.Workspace, o.homeRel())
 	if err != nil {
 		prism = nil
 	} else {
 		defer prism.Close()
 	}
+	capturedSp := o.Perf.Span("launch.record_context.captured_edits")
 	for _, line := range capturedEditRecords(prism, func() []manifest.Surface { return launchSurfaces(packs) }, "re-applied on every boot",
 		func(slug string) string { return "yolo surface reset " + slug }) {
 		o.logRecord("%s", line)
 	}
+	capturedSp.End()
 }

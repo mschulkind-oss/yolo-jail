@@ -299,7 +299,7 @@ func TestConfigChangeRecordsNeverQuoteAPrivateInlineValue(t *testing.T) {
 	if err := store.write(LastLaunchFactsName, []byte(`{"launched":"x"}`)); err != nil {
 		t.Fatal(err)
 	}
-	lines := configChangeRecords(store, snap("new-dsn-value"), nil, nil, time.Now())
+	lines := configChangeRecords(store, snap("new-dsn-value"), nil, nil, nil, time.Now())
 	stored, _ := store.read(LastLaunchConfigName)
 	all := strings.Join(lines, "\n") + string(stored)
 	if strings.Contains(all, "dsn-value") {
@@ -307,5 +307,31 @@ func TestConfigChangeRecordsNeverQuoteAPrivateInlineValue(t *testing.T) {
 	}
 	if !strings.Contains(all, "SENTRY_DSN") {
 		t.Errorf("the name is still recorded:\n%s", all)
+	}
+}
+
+// A pack's record reads the digest its tree recorded, so an attach does not re-hash the tree; a
+// pack the record lacks, or one recorded with a selection, is hashed as before.
+func TestPackIdentityReadsRecordedDigestBeforeHashing(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "f.txt"), []byte("body"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &packload.Pack{Name: "demo", Root: root}
+	const recorded = "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface"
+	withRecorded := map[string]packTreeDigestEntry{"demo": {ContentDigest: recorded}}
+	if got, want := packIdentity(p, withRecorded), "fetched feedfacefeed"; got != want {
+		t.Errorf("recorded digest: packIdentity = %q, want %q", got, want)
+	}
+	hashed, err := packload.StagedContentDigest(root, packload.DigestFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := packIdentity(p, nil), "fetched "+shortHex(hashed); got != want {
+		t.Errorf("no record: packIdentity = %q, want %q", got, want)
+	}
+	filtered := map[string]packTreeDigestEntry{"demo": {ContentDigest: recorded, Only: []string{"f.txt"}}}
+	if got, want := packIdentity(p, filtered), "fetched "+shortHex(hashed); got != want {
+		t.Errorf("filtered record: packIdentity = %q, want %q", got, want)
 	}
 }
