@@ -8,6 +8,11 @@ tags: [design, storage, stores, disk-footprint, housekeeping]
 summary: "Adds optional user-scope advisory per-store budgets in yolo stores, owner-attributed low-headroom warnings probed in the housekeeping slot without deleting non-yolo bytes, and machine-readable headroom and over-budget fields in yolo stores --json."
 vantage:
   status-chip: true
+design-audit:
+  content-sha256: "eecdf6b78dd7148b9de5954e895df203c11a6ef251cc771673e76acc594b87ea"
+  open-oqs:
+    - OQ-SB1
+    - OQ-SB2
 ---
 
 # `yolo stores` should name over-budget stores and warn on low headroom without touching non-yolo bytes
@@ -152,33 +157,7 @@ All additions to `yolo.stores/1` ([`inventory.go`](../../internal/cli/stores/inv
 
 ## 4. Open questions
 
-1. 💬 **OQ-SB1: Should yolo amend [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) to allow user-scope advisory per-store budgets and a headroom floor in `~/.config/yolo-jail/config.toml`?**
-
-   An operator sees `pants/lmdb_store` grow to 29.7 GiB alongside yolo's own caches and wants `yolo stores` to flag it as over a 10 GiB budget. Today [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) forbids any byte-budget config key so yolo never evicts active caches by size. Allowing advisory-only budgets keeps eviction untouched but adds a new user-scope config surface.
-
-   - **A — Allow advisory user-scope `[stores]` budgets and `headroom_floor`.** `yolo stores` shows configured budgets (`over`/`under`) in text and JSON, and never auto-deletes on them.
-   - **B — Keep [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) strict (no budget config keys).** Ship only headroom reporting and owner/reclaim-command fields; leave per-store thresholds to external host monitoring.
-
-   <!-- vantage: question id=OQ-SB1 leaning="A (Allow advisory user-scope [stores] budgets and headroom_floor) — OQ-DF4 rejected destructive eviction ceilings, whereas advisory budgets never delete bytes and cover non-yolo stores like pants/lmdb_store." -->
-
-   _Leaning:_ A (Allow advisory user-scope `[stores]` budgets and `headroom_floor`) — [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) rejected destructive eviction ceilings, whereas advisory budgets never delete bytes and cover non-yolo stores like `pants/lmdb_store`.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-SB2: Where should the housekeeping slot's low-headroom warning surface to the user?**
-
-   Free space on `/home` drops below the floor while a jail is running, and the housekeeping slot detects it. Because the container already owns `stdout` and `stderr` during the slot ([`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way)), printing from the slot would overwrite the agent's TUI. That leaves a choice between surfacing the slot's cached warning before the next launch attaches or keeping launches quiet.
-
-   - **A — Measure in the slot, warn pre-attach on the next launch (plus `housekeeping.log` and `yolo stores`).** Matches [`offer.go`](../../internal/cli/run/offer.go); prints a rate-limited stderr warning before the PTY attaches, naming largest stores, owners, and reclaim commands.
-   - **B — Record in `housekeeping.log` and surface only in `yolo stores` / `yolo check`.** Zero new lines on launch; operators see low headroom only when they inspect stores or logs.
-
-   <!-- vantage: question id=OQ-SB2 leaning="A (Measure in the slot, warn pre-attach on the next launch) — a disk-full warning buried only in housekeeping.log is invisible until ENOSPC hits, while pre-attach rendering preserves the OQ-BF5 TUI invariant." -->
-
-   _Leaning:_ A (Measure in the slot, warn pre-attach on the next launch) — a disk-full warning buried only in `housekeeping.log` is invisible until `ENOSPC` hits, while pre-attach rendering preserves the [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) TUI invariant.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+Both open questions ([OQ-SB1](#OQ-SB1) and [OQ-SB2](#OQ-SB2)) sit directly beneath the [`item-design-stores-budget-headroom-warning`](#route-stores-budget-and-headroom-design-into-build-items) hand-off block in [§7](#7-queue-hand-off) so the queue item is explicitly gated on their owner rulings.
 
 ## 5. What done looks like
 
@@ -224,3 +203,31 @@ Operators running multiple workspaces accumulate tens of gigabytes across both y
 - **c1:** Fold the owner's rulings on [OQ-SB1](#OQ-SB1) and [OQ-SB2](#OQ-SB2) into the normative body and Decision Ledger of [`docs/design/stores-budget-headroom-warning.md`](stores-budget-headroom-warning.md), updating frontmatter to `status: accepted` and `stage: DECIDED`.
 - **c2:** Promote [`docs/design/stores-budget-headroom-warning-plan.md`](stores-budget-headroom-warning-plan.md) from a design seed to a complete implementation plan with file maps, reuse points, verification gates, and bounded build tasks.
 - **c3:** Update [`docs/plans/roadmap.md`](../plans/roadmap.md) and declare the bounded build items for per-store budgets, owner-attributed low-headroom warnings, and `yolo stores --json` fields, with `uvx vantage-check check --strict` passing on all touched docs.
+
+1. 💬 **OQ-SB1: Should yolo amend [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) to allow user-scope advisory per-store budgets and a headroom floor in `~/.config/yolo-jail/config.toml`?**
+
+   An operator sees `pants/lmdb_store` grow to 29.7 GiB alongside yolo's own caches and wants `yolo stores` to flag it as over a 10 GiB budget. Today [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) forbids any byte-budget config key so yolo never evicts active caches by size. Allowing advisory-only budgets keeps eviction untouched but adds a new user-scope config surface.
+
+   - **A — Allow advisory user-scope `[stores]` budgets and `headroom_floor`.** `yolo stores` shows configured budgets (`over`/`under`) in text and JSON, and never auto-deletes on them.
+   - **B — Keep [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) strict (no budget config keys).** Ship only headroom reporting and owner/reclaim-command fields; leave per-store thresholds to external host monitoring.
+
+   <!-- vantage: question id=OQ-SB1 leaning="A (Allow advisory user-scope [stores] budgets and headroom_floor) — OQ-DF4 rejected destructive eviction ceilings, whereas advisory budgets never delete bytes and cover non-yolo stores like pants/lmdb_store." -->
+
+   _Leaning:_ A (Allow advisory user-scope `[stores]` budgets and `headroom_floor`) — [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) rejected destructive eviction ceilings, whereas advisory budgets never delete bytes and cover non-yolo stores like `pants/lmdb_store`.
+
+   **Answer:**
+   > _(empty — fill in when decided)_
+
+2. 💬 **OQ-SB2: Where should the housekeeping slot's low-headroom warning surface to the user?**
+
+   Free space on `/home` drops below the floor while a jail is running, and the housekeeping slot detects it. Because the container already owns `stdout` and `stderr` during the slot ([`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way)), printing from the slot would overwrite the agent's TUI. That leaves a choice between surfacing the slot's cached warning before the next launch attaches or keeping launches quiet.
+
+   - **A — Measure in the slot, warn pre-attach on the next launch (plus `housekeeping.log` and `yolo stores`).** Matches [`offer.go`](../../internal/cli/run/offer.go); prints a rate-limited stderr warning before the PTY attaches, naming largest stores, owners, and reclaim commands.
+   - **B — Record in `housekeeping.log` and surface only in `yolo stores` / `yolo check`.** Zero new lines on launch; operators see low headroom only when they inspect stores or logs.
+
+   <!-- vantage: question id=OQ-SB2 leaning="A (Measure in the slot, warn pre-attach on the next launch) — a disk-full warning buried only in housekeeping.log is invisible until ENOSPC hits, while pre-attach rendering preserves the OQ-BF5 TUI invariant." -->
+
+   _Leaning:_ A (Measure in the slot, warn pre-attach on the next launch) — a disk-full warning buried only in `housekeeping.log` is invisible until `ENOSPC` hits, while pre-attach rendering preserves the [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) TUI invariant.
+
+   **Answer:**
+   > _(empty — fill in when decided)_
