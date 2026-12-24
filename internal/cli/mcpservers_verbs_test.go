@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -147,5 +148,29 @@ func TestMCPServerRequestToGrantEndToEnd(t *testing.T) {
 	}
 	if got := resolve(); !slices.Contains(got, "srv-a") {
 		t.Fatalf("srv-a not granted after approval: granted = %v", got)
+	}
+}
+
+// `yolo allow mcp_servers` writes the user file that declares [mcp_servers.<server>], not a
+// symlinked fragment that only holds an unrelated [allow] table. This pins the target choice.
+func TestAllowMCPServersWritesTheFileDeclaringTheServer(t *testing.T) {
+	fx := newNamedVerbFixture(t, "", "[allow.git]\nalways = [\"read\"]\n")
+	local := filepath.Join(filepath.Dir(fx.fragment), "local-mcp.toml")
+	if err := os.WriteFile(local, []byte("[mcp_servers.srv-a]\nurl = \"https://mcp.srv-a.example.com/mcp\"\nsign_in = \"once\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recordAllowGate(t, true)
+
+	rc, out, errs := captureStd(t, func() int {
+		return registry["allow"]([]string{"allow", "mcp_servers", "on_request", "srv-a"})
+	})
+	if rc != 0 {
+		t.Fatalf("allow rc=%d stdout=%q stderr=%q", rc, out, errs)
+	}
+	if got := readFile(t, local); !strings.Contains(got, `on_request = ["srv-a"]`) {
+		t.Fatalf("the declaring file lacks the ceiling entry:\n%s", got)
+	}
+	if got := readFile(t, fx.fragment); strings.Contains(got, "mcp_servers") {
+		t.Fatalf("the unrelated fragment took the mcp_servers ceiling:\n%s", got)
 	}
 }

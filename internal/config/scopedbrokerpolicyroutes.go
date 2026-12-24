@@ -91,6 +91,26 @@ func snapshotWorkspace(source string, asks brokerscope.WorkspaceAsks) (*jsonx.Or
 	return workspace, nil
 }
 
+// resolveCurrentBrokerAllowance resolves the host allowance for one broker's live reload. An
+// `allow.<name>` table that names no declared broker or pack, other than source itself, cannot
+// grant source anything, so it is dropped from this resolution and left to `yolo config check`,
+// which still refuses it. source's own unknown table is still refused.
+func resolveCurrentBrokerAllowance(source string, input ReadableAllowanceInput, sources *Sources) (ReadableAllowancePlan, error) {
+	for {
+		input.UserOrigins = readableUserOrigins(input.User, sources)
+		plan, err := ResolveReadableAllowance(input)
+		var unknown *undeclaredAllowNameError
+		if !errors.As(err, &unknown) || unknown.Name == source {
+			return plan, err
+		}
+		user := shallowCopyMap(input.User)
+		allow := shallowCopyMap(mapOrNil(readableValue(user, "allow")))
+		allow.Delete(unknown.Name)
+		user.Set("allow", allow)
+		input.User = user
+	}
+}
+
 func currentBrokerPolicy(source string, workspace *jsonx.OrderedMap) (brokerpolicy.Policy, BrokerRouting, error) {
 	user, sources, err := LoadReadableUserScopeConfigWithSources(true, func(string) {})
 	if err != nil {
@@ -108,8 +128,8 @@ func currentBrokerPolicy(source string, workspace *jsonx.OrderedMap) (brokerpoli
 	for _, pack := range packs {
 		selected = append(selected, pack.Name)
 	}
-	plan, err := ResolveReadableAllowance(ReadableAllowanceInput{User: user, Workspace: workspace, SelectedPacks: selected,
-		Declarations: declarations, PackSettings: settings, UserOrigins: readableUserOrigins(user, sources), WorkspaceOrigins: map[string][]string{}})
+	plan, err := resolveCurrentBrokerAllowance(source, ReadableAllowanceInput{User: user, Workspace: workspace, SelectedPacks: selected,
+		Declarations: declarations, PackSettings: settings, WorkspaceOrigins: map[string][]string{}}, sources)
 	if err != nil {
 		return brokerpolicy.Policy{}, BrokerRouting{}, fmt.Errorf("yolo could not load the host routes or contexts (%w). Run `yolo check`, then launch again", err)
 	}

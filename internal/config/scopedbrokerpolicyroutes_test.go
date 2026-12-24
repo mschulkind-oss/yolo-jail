@@ -220,3 +220,35 @@ allow.always = ["read"]
 		t.Fatalf("expected billing context profile=billing-ro, got %+v", routing.Contexts)
 	}
 }
+
+// A host table for a subsystem this binary does not know (a newer yolo's, or an older one's
+// after a downgrade) names no broker here, so it cannot widen the aws route. The live
+// per-broker reload skips it rather than refusing every aws call.
+func TestCurrentBrokerRoutingIgnoresUnrelatedUnknownAllowTable(t *testing.T) {
+	scopedPolicyFixture(t, `packs = ["aws"]
+[allow.future_subsystem]
+on_request = ["foo"]
+[contexts.finance]
+source = "aws"
+profile = "finance-ro"
+`, "")
+	routing, err := CurrentBrokerRouting("aws")
+	if err != nil {
+		t.Fatalf("an unrelated unknown allow table must not refuse the aws reload: %v", err)
+	}
+	if routing.Contexts["finance"].Fields["profile"] != "finance-ro" {
+		t.Fatalf("routing must still load: %+v", routing.Contexts)
+	}
+}
+
+// The live reload still refuses an unknown table for the source it routes: an allowance that
+// names aws while no selected pack declares aws must not be dropped from aws's own resolution.
+func TestCurrentBrokerRoutingRefusesUnknownAllowTableForItsOwnSource(t *testing.T) {
+	scopedPolicyFixture(t, `packs = ["git"]
+[allow.aws]
+on_request = ["read"]
+`, "")
+	if _, err := CurrentBrokerRouting("aws"); err == nil || !strings.Contains(err.Error(), "allow.aws names no declared broker source or pack") {
+		t.Fatalf("an undeclared allow.aws for the routed source must stay refused, got %v", err)
+	}
+}

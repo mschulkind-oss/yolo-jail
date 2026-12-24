@@ -217,3 +217,27 @@ func validateMCPServerGrantsConfig(config *jsonx.OrderedMap, errs *[]string) {
 		add(errs, err.Error())
 	}
 }
+
+// UserMCPServerDeclaringFile is the one user config file that declares [mcp_servers.<server>],
+// as the physical path `yolo allow mcp_servers` writes to. It returns "" when no user file, or
+// more than one, declares the server, and the caller keeps its default target then.
+func UserMCPServerDeclaringFile(server string) string {
+	_, sources, err := UserScopeConfigWithSources(false, func(string) {})
+	if err != nil || sources == nil {
+		return ""
+	}
+	files := map[string]bool{}
+	for _, o := range sources.root.follow(mcpServersName + "." + server).origins() {
+		if o.file == nil || o.file.role != editRoleUser || o.host != "" {
+			continue
+		}
+		files[o.file.path] = true
+	}
+	if len(files) != 1 {
+		return ""
+	}
+	for p := range files {
+		return p
+	}
+	return ""
+}

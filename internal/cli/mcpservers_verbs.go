@@ -90,8 +90,12 @@ func allowMCPServersRun(args []string, dryRun bool, out, errw io.Writer) int {
 	}
 	key := "allow.mcp_servers." + level
 	seeded := false
+	target := config.EditTargetChoice{Kind: config.EditTargetUser}
+	if declaring := config.UserMCPServerDeclaringFile(server); declaring != "" {
+		target = config.EditTargetChoice{Kind: config.EditTargetFile, File: declaring}
+	}
 	if rc := namedVerbEditSeeded(allowConvertFirst, configEditWorkspace(), key, configedit.Append, server, nil, &seeded,
-		config.EditTargetChoice{Kind: config.EditTargetUser}, dryRun, false, out, errw); rc != 0 {
+		target, dryRun, false, out, errw); rc != 0 {
 		return rc
 	}
 	if dryRun {
