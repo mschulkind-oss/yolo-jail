@@ -214,3 +214,27 @@ func TestAllowReposNameWritesGitTokens(t *testing.T) {
 		t.Fatalf("an undeclared name: rc=%d stderr=%q", rc, errs)
 	}
 }
+
+func TestAllowReposMissingInUserSubstitutesWorkspaceRepoLine(t *testing.T) {
+	fx := newNamedVerbFixture(t, "[repos.lab-journal]\nrepo = \"github.com/mschulkind/lab-journal\"\n", "")
+	before := readFile(t, fx.userConfig) + "\n" + readFile(t, fx.fragment)
+
+	for _, args := range [][]string{
+		{"yolo", "allow", "repos.lab-journal.github", "on_request", "runs"},
+		{"yolo", "allow", "repos.lab-journal", "on_request", "push_tags"},
+	} {
+		rc, _, errs := captureStd(t, func() int { return Main(args) })
+		if rc != 1 {
+			t.Fatalf("%v rc=%d, want 1; stderr=%q", args, rc, errs)
+		}
+		if !strings.Contains(errs, "yolo allow repos lab-journal github.com/mschulkind/lab-journal") {
+			t.Fatalf("%v stderr lacks workspace repo line: %q", args, errs)
+		}
+		if strings.Contains(errs, "<host>/<path>") {
+			t.Fatalf("%v stderr still contains <host>/<path> placeholder: %q", args, errs)
+		}
+	}
+	if got := readFile(t, fx.userConfig) + "\n" + readFile(t, fx.fragment); got != before {
+		t.Fatalf("user config changed on refused allow:\n%s", got)
+	}
+}

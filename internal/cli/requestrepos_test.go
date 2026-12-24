@@ -132,7 +132,7 @@ func TestRequestReposAliasOutsideTheCeilingNamesTheScopedAllow(t *testing.T) {
 	if got := readFile(t, fx.project); !strings.Contains(got, `runs = ["deploy.yml"]`) {
 		t.Fatalf("a request above the ceiling was not written:\n%s", got)
 	}
-	for _, want := range []string{"runs without it", "yolo allow repos <alias> github.com/acme/infra", "yolo allow repos.<alias>.github on_request runs"} {
+	for _, want := range []string{"runs without it", "yolo allow repos infra github.com/acme/infra", "yolo allow repos.infra.github on_request runs"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the skip report lacks %q: %q", want, out)
 		}
@@ -240,7 +240,7 @@ func TestRequestReposAliasWritesACellLine(t *testing.T) {
 	if strings.Contains(got, "[requests.github") {
 		t.Fatalf("a qualified cell request wrote the unqualified table:\n%s", got)
 	}
-	if !strings.Contains(out, "yolo allow repos.<alias>.github on_request working_set.merge_prs") {
+	if !strings.Contains(out, "yolo allow repos.infra.github on_request working_set.merge_prs") {
 		t.Fatalf("the skipped true did not name the scoped allow: %q", out)
 	}
 
@@ -284,7 +284,7 @@ func TestRequestReposNameWritesAGitLine(t *testing.T) {
 		t.Fatal("--local wrote the project file")
 	}
 	// push_tags is above the ceiling: written, reported, naming the scoped allow first.
-	for _, want := range []string{"runs without it", "yolo allow repos <alias> github.com/acme/infra", "yolo allow repos.<alias> on_request push_tags"} {
+	for _, want := range []string{"runs without it", "yolo allow repos infra github.com/acme/infra", "yolo allow repos.infra on_request push_tags"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the skip report lacks %q: %q", want, out)
 		}

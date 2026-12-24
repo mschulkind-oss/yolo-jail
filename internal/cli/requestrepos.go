@@ -281,14 +281,18 @@ func reportGitLineSkipped(out io.Writer, line, alias, source, capability string)
 	if line == "" {
 		line = "<host>/<path>"
 	}
+	target := alias
+	if target == "" {
+		target = "<alias>"
+	}
 	fmt.Fprintf(out, "This project requests %s for repos.%s, but your user config does not allow %s on request for that repository, "+
 		"so this project runs without it.\n"+
 		"  To allow it for that repository (in your config, not this file), name the repository, then allow the capability:\n"+
-		"    yolo allow repos <alias> %s\n"+
-		"    yolo allow repos.<alias> on_request %s\n"+
+		"    yolo allow repos %s %s\n"+
+		"    yolo allow repos.%s on_request %s\n"+
 		"  To allow it for every repository instead:\n"+
 		"    yolo allow %s on_request %s\n",
-		capability, alias, capability, line, capability, source, capability)
+		capability, alias, capability, target, line, target, capability, source, capability)
 	if config.InJail() {
 		fmt.Fprintln(out, "  (From this jail: the human runs it directly in a host terminal, not through `yolo host-run`.)")
 	}
@@ -380,14 +384,18 @@ func reportNamedRequestSkipped(out io.Writer, line, alias, source, capability, d
 	if line == "" {
 		line = "<host>/<path>"
 	}
+	target := alias
+	if target == "" {
+		target = "<alias>"
+	}
 	fmt.Fprintf(out, "This project requests %s %s for repos.%s, but your user config does not allow %s on request for that repository, "+
 		"so this project runs without it.\n"+
 		"  To allow it for that repository (in your config, not this file), name the repository, then allow the capability:\n"+
-		"    yolo allow repos <alias> %s\n"+
-		"    yolo allow repos.<alias>.%s on_request %s\n"+
+		"    yolo allow repos %s %s\n"+
+		"    yolo allow repos.%s.%s on_request %s\n"+
 		"  To allow it for every repository instead:\n"+
 		"    yolo allow %s on_request %s\n",
-		source, description, alias, capability, line, source, capability, source, capability)
+		source, description, alias, capability, target, line, target, source, capability, source, capability)
 	if config.InJail() {
 		fmt.Fprintln(out, "  (From this jail: the human runs it directly in a host terminal, not through `yolo host-run`.)")
 	}

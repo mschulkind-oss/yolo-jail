@@ -118,9 +118,7 @@ func allowReposNamed(positionals []string, dryRun bool, out, errw io.Writer) int
 		return 1
 	}
 	if userRepoLine(alias) == "" {
-		fmt.Fprintf(errw, "yolo allow: repos.%s names no repository in your user config. Declare it first:\n"+
-			"  yolo allow repos %s <host>/<path>\n", alias, alias)
-		return 1
+		return refuseMissingUserRepo(alias, errw)
 	}
 
 	user := config.EditTargetChoice{Kind: config.EditTargetUser}
@@ -137,9 +135,7 @@ func allowReposNamed(positionals []string, dryRun bool, out, errw io.Writer) int
 func allowGitToken(alias, list string, git config.ReadableBrokerDeclaration, capability string, dryRun bool, out, errw io.Writer) int {
 	capability = config.CanonicalCapability(git.Brokered.Source, capability)
 	if userRepoLine(alias) == "" {
-		fmt.Fprintf(errw, "yolo allow: repos.%s names no repository in your user config. Declare it first:\n"+
-			"  yolo allow repos %s <host>/<path>\n", alias, alias)
-		return 1
+		return refuseMissingUserRepo(alias, errw)
 	}
 	user := config.EditTargetChoice{Kind: config.EditTargetUser}
 	key := "repos." + configKeyComponent(alias) + ".allow." + list
@@ -148,6 +144,16 @@ func allowGitToken(alias, list string, git config.ReadableBrokerDeclaration, cap
 		return rc
 	}
 	return allowOfferApproval(out, errw)
+}
+
+func refuseMissingUserRepo(alias string, errw io.Writer) int {
+	line := workspaceRepoLine(configEditWorkspace(), alias)
+	if line == "" {
+		line = "<host>/<path>"
+	}
+	fmt.Fprintf(errw, "yolo allow: repos.%s names no repository in your user config. Declare it first:\n"+
+		"  yolo allow repos %s %s\n", alias, alias, line)
+	return 1
 }
 
 // userRepoLine is the repo line the user config's [repos.<alias>] names, "" with none.
