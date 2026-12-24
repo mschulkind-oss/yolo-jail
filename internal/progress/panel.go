@@ -503,21 +503,28 @@ func (p *Panel) renderRows(now time.Time) []string {
 	w := p.width() - 1
 	doneCount := 0
 	activeCount := 0
+	waitingCount := 0
 	for _, it := range p.items {
 		if it.isDone() {
 			doneCount++
 		} else if it.state == StateActive {
 			activeCount++
+		} else if it.state == StateWaiting {
+			waitingCount++
 		}
 	}
 	elapsed := formatElapsed(now.Sub(p.start), false)
+	waitingPart := ""
+	if waitingCount > 0 {
+		waitingPart = fmt.Sprintf(", [yellow]%d waiting[/yellow]", waitingCount)
+	}
 	var headerMarkup string
 	if p.cancelling {
-		headerMarkup = fmt.Sprintf("[yellow]Builds[/yellow]  Cancelling in-flight builds…  %d/%d done  [dim](%s)[/dim]",
-			doneCount, len(p.items), elapsed)
+		headerMarkup = fmt.Sprintf("[yellow]Builds[/yellow]  Cancelling in-flight builds…  %d/%d done%s  [dim](%s)[/dim]",
+			doneCount, len(p.items), waitingPart, elapsed)
 	} else {
-		headerMarkup = fmt.Sprintf("[bold]Builds[/bold]  %d/%d done  [dim](%s)[/dim]",
-			doneCount, len(p.items), elapsed)
+		headerMarkup = fmt.Sprintf("[bold]Builds[/bold]  %d/%d done%s  [dim](%s)[/dim]",
+			doneCount, len(p.items), waitingPart, elapsed)
 	}
 	if p.hint != "" {
 		headerMarkup += "  [yellow]" + richtext.Escape(p.hint) + "[/yellow]"
@@ -765,7 +772,7 @@ func (it *PanelItem) headerMarkup(now time.Time) string {
 		if it.note != "" {
 			notePart = fmt.Sprintf(" (%s)", richtext.Escape(it.note))
 		}
-		return fmt.Sprintf("  [dim]○[/dim] [bold]%s[/bold]  [dim]waiting%s[/dim]", name, notePart)
+		return fmt.Sprintf("  [yellow]◌[/yellow] [bold]%s[/bold]  [yellow]waiting[/yellow][dim]%s[/dim]", name, notePart)
 	case StateChecking:
 		elapsed := formatElapsed(now.Sub(it.workStart), false)
 		notePart := ""

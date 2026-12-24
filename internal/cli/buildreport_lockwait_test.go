@@ -24,7 +24,7 @@ type lockWaitPanelWriter struct {
 }
 
 func (w *lockWaitPanelWriter) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), "○") && strings.Contains(string(p), "waiting for pid") {
+	if strings.Contains(string(p), "◌") && strings.Contains(string(p), "waiting for pid") {
 		w.once.Do(w.release)
 	}
 	return len(p), nil
@@ -52,7 +52,7 @@ func TestBuildReportLockWaitChangesBootingPanelToWaiting(t *testing.T) {
 	}
 	detail := "waiting for pid 123's build of it, at most 20m0s"
 	b.phase(detail)
-	if got := it.panelItem.SummaryLine(); !strings.Contains(got, "○ forkpack/probetool  waiting ("+detail+")") || strings.Contains(got, "booting") {
+	if got := it.panelItem.SummaryLine(); !strings.Contains(got, "◌ forkpack/probetool  waiting ("+detail+")") || strings.Contains(got, "booting") {
 		t.Errorf("lock wait is not visibly waiting on the other build: %s", got)
 	}
 	// Even a run that previously booted must leave that state while waiting on another build.

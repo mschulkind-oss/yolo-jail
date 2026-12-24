@@ -2,6 +2,7 @@ package progress
 
 import (
 	"bytes"
+	"io"
 	"regexp"
 	"strings"
 	"testing"
@@ -350,6 +351,55 @@ func TestPanelNonTTYHeartbeats(t *testing.T) {
 		t.Errorf("unexpected subsequent non-TTY heartbeat: %q", buf.String())
 	}
 	p.Done()
+}
+
+func TestPanelWaitingCountAndRow(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	tick := make(chan time.Time)
+	p := (Config{
+		Live:   true,
+		Plain:  true,
+		Width:  func() int { return 120 },
+		Height: func() int { return 24 },
+		Now:    func() time.Time { return now },
+		Tick:   tick,
+	}).StartPanel(io.Discard)
+	t.Cleanup(p.Done)
+
+	built := p.AddItem("pi-fork/pi", "patch changed")
+	built.Complete(StateBuilt, "built")
+	p.AddItem("goldfish", "tree changed").SetState(StateWaiting, "waiting")
+	now = now.Add(time.Minute)
+
+	rows := p.renderRows(now)
+	if !strings.Contains(rows[0], "1/2 done, 1 waiting") {
+		t.Errorf("header does not count the waiting row: %q", rows[0])
+	}
+	joined := strings.Join(rows, "\n")
+	if !strings.Contains(joined, "◌ goldfish") || !strings.Contains(joined, "waiting") {
+		t.Errorf("waiting row lacks its distinct indicator:\n%s", joined)
+	}
+	if strings.Contains(joined, "○") {
+		t.Errorf("waiting row still uses the dim static glyph:\n%s", joined)
+	}
+}
+
+func TestPanelHeaderOmitsWaitingWhenNoneWait(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	p := (Config{
+		Live:   true,
+		Plain:  true,
+		Width:  func() int { return 120 },
+		Height: func() int { return 24 },
+		Now:    func() time.Time { return now },
+		Tick:   make(chan time.Time),
+	}).StartPanel(io.Discard)
+	t.Cleanup(p.Done)
+
+	p.AddItem("goldfish", "tree changed").SetState(StateChecking, "checking")
+	if rows := p.renderRows(now); strings.Contains(rows[0], "waiting") {
+		t.Errorf("header mentions waiting with no waiting row: %q", rows[0])
+	}
 }
 
 func TestPanelNilSafety(t *testing.T) {
