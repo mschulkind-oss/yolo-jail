@@ -73,6 +73,8 @@ func packTreeProblems(label string, c Contribution) []string {
 	if c.From == "" {
 		problems = append(problems, label+": a program delivered via \"pack\" needs \"from\" — the "+
 			"pack-relative directory holding its source, such as \"tools/board-cli\" (\".\" is the pack root)")
+	} else if IsRepoRelativeFrom(c.From) {
+		problems = append(problems, repoSourceProblems(label+".from", c)...)
 	} else {
 		problems = appendPathProblems(problems, label+".from", c.From)
 		problems = appendCleanPathProblem(problems, label+".from", c.From)

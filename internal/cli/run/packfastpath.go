@@ -76,8 +76,12 @@ func (c *fastPathCounts) outcome() string {
 // fastpathAttr is the perf attribute every fast-pathed span records.
 func fastpathAttr(outcome string) perf.Attr { return perf.Attr{Key: "fastpath", Value: outcome} }
 
+// packSnapshotFormat versions the snapshot key: v2 adds repo-relative sources, so a v1 snapshot
+// never serves a pack whose `//` sources it did not stage.
+const packSnapshotFormat = "yolo-pack-snapshots/v2"
+
 func snapshotKey(req config.StageRequest) (string, bool) {
-	parts := []string{}
+	parts := []string{packSnapshotFormat}
 	if req.Entry.Embedded() {
 		h, ok := packload.EmbeddedHash()
 		if !ok {

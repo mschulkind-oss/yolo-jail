@@ -1337,6 +1337,10 @@ func loadDir(root, name string, forUse, followLocalLinks bool) (*Pack, []string)
 	_, conventionProblems := finishPackMetadata(name, decl, manifestFound, homeFiles, homeProblems, overlayFiles,
 		overlayProblems, packDescription(root, decl, manifestFound), reservedBriefingFiles(root, name))
 	problems = append(problems, conventionProblems...)
+	if _, err := os.Lstat(filepath.Join(root, packdecl.StagedRepoSourcesDir)); err == nil {
+		problems = append(problems, fmt.Sprintf("pack %s: %s is reserved for repository sources staged at launch — "+
+			"remove the %s entry from the pack directory", name, packdecl.StagedRepoSourcesDir, packdecl.StagedRepoSourcesDir))
+	}
 	if len(decl.SignInBundles()) > 0 {
 		reader, err := mcpsignin.OpenDisk(root)
 		if err != nil {
@@ -1383,6 +1387,20 @@ func validateAndAppendHomeFiles(name string, decl *packdecl.Manifest, homeFiles 
 	return problems
 }
 
+// unwiredRepoSourceProblems refuses a `from = "//..."` source until this build delivers one. The
+// manifest validator accepts the spelling, so without this a launch would read the pack-relative
+// path it names and ship the wrong bytes; the refusal names the next step instead.
+func unwiredRepoSourceProblems(decl *packdecl.Manifest) []string {
+	var problems []string
+	for _, c := range decl.Contributions() {
+		if packdecl.IsRepoRelativeFrom(c.From) {
+			problems = append(problems, fmt.Sprintf("%s %q: the repository source %q is not delivered by this build yet — "+
+				"point from at a path inside the pack until a release that delivers it", c.Kind, c.From, c.From))
+		}
+	}
+	return problems
+}
+
 func prefixPackProblems(name string, problems []string) []string {
 	out := make([]string, len(problems))
 	for i, problem := range problems {
@@ -1414,6 +1432,9 @@ func decodeManifest(data []byte, manifestFound, name string, forUse bool) (*pack
 	}
 	if decl != nil && !tolerateUnknownFields {
 		problems = append(problems, retiredSurfaceHostGrants(decl)...)
+	}
+	if decl != nil {
+		problems = append(problems, unwiredRepoSourceProblems(decl)...)
 	}
 	if decl == nil {
 		decl = &packdecl.Manifest{}

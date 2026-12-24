@@ -22,7 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-const stagedPackFormat = "yolo-staged-packs/v1"
+const stagedPackFormat = "yolo-staged-packs/v2"
 
 var processPackLeases = map[string]*os.File{}
 

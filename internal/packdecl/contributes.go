@@ -5488,7 +5488,11 @@ func validateContributionWithPackAgent(label string, c Contribution, packAgent s
 			}
 			problems = binProblem(problems, fmt.Sprintf("%s.agents[%d]", label, i), a)
 		}
-		problems = appendPathProblems(problems, label+".from", c.From)
+		if IsRepoRelativeFrom(c.From) {
+			problems = append(problems, repoSourceProblems(label+".from", c)...)
+		} else {
+			problems = appendPathProblems(problems, label+".from", c.From)
+		}
 		problems = appendPathProblems(problems, label+".into", c.Into)
 		// A DESTINATION IN THE JAIL HOME MAY NOT BE ON PATH. `files` is the kind this
 		// matters for — an arbitrary tree at an arbitrary path — but skills and briefing
