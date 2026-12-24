@@ -746,6 +746,12 @@ func (s *Store) revParse(mirror, rev string) (string, error) {
 	if err == nil {
 		return strings.TrimSpace(out), nil
 	}
+	// Go starts git with the mirror as its working directory, so a mirror that is gone fails the
+	// start with the same ENOENT a missing git binary gives. Name the mirror, not git.
+	if errors.Is(err, os.ErrNotExist) && !mirrorExists(mirror) {
+		return "", &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("the local copy of the repository at %s is missing, "+
+			"so the pack is not fetched. The next launch from the host downloads it, or run `yolo pack install` now", mirror)}
+	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("%w: %w", ErrGitUnavailable, err)
 	}
@@ -858,6 +864,9 @@ func (s *Store) resolveCommit(mirror string, a Addr) (string, error) {
 		if err != nil {
 			if errors.Is(err, ErrGitUnavailable) {
 				return "", fmt.Errorf("yolo could not read ref %q of %s in its local copy of the repository: %w", a.Ref, a.Repo, err)
+			}
+			if errors.Is(err, ErrNotFetched) {
+				return "", err
 			}
 			return "", fmt.Errorf("yolo could not read ref %q of %s in its local copy of the repository: %s", a.Ref, a.Repo, oneLine(err))
 		}

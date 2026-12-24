@@ -117,6 +117,28 @@ func TestResolveExistingClassifiesUnavailableGit(t *testing.T) {
 	}
 }
 
+// A mirror that is gone (removed under the store, or never made) is a pack not fetched, never a
+// missing git: git ran in a directory that does not exist, which Go reports as the same ENOENT a
+// missing git binary gives. Naming git would send the user to install it.
+func TestRevParseMissingMirrorIsNotFetched(t *testing.T) {
+	store := &Store{Dir: t.TempDir(), Getenv: noStagedTree}
+	addr := mustParse(t, "git+https://example.invalid/o/r//p?ref=main")
+	mirror := filepath.Join(t.TempDir(), "gone.git")
+
+	_, err := store.revParse(mirror, "refs/heads/main")
+	if errors.Is(err, ErrGitUnavailable) || !errors.Is(err, ErrNotFetched) {
+		t.Fatalf("revParse error = %v, want ErrNotFetched and not ErrGitUnavailable", err)
+	}
+	if !strings.Contains(err.Error(), mirror) || !strings.Contains(err.Error(), "not fetched") {
+		t.Errorf("revParse error = %q, want it to name the missing mirror %s and say not fetched", err, mirror)
+	}
+
+	_, err = store.resolveCommit(mirror, addr)
+	if errors.Is(err, ErrGitUnavailable) || !errors.Is(err, ErrNotFetched) {
+		t.Errorf("resolveCommit error = %v, want ErrNotFetched and not ErrGitUnavailable", err)
+	}
+}
+
 // A local pack and a delivered tree resolve as Resolve resolves them: neither writes.
 func TestResolveExistingLocalAndStaged(t *testing.T) {
 	pack := t.TempDir()
