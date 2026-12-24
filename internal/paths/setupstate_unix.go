@@ -56,6 +56,22 @@ func EnsureSetupStateDir(workspace, name string) (*os.File, error) {
 	return os.NewFile(uintptr(fd), full), nil
 }
 
+// EnsureSetupHome creates <workspace>/.yolo/setups/<name>/home, the setup's home, with each missing
+// directory above it, on EnsureSetupStateDir's terms: every step is descriptor-relative and refuses
+// a link, so the home is made where the path says. A home that is already there is left as it is.
+func EnsureSetupHome(workspace, name string) error {
+	dir, err := EnsureSetupStateDir(workspace, name)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	fd, err := mkdirOpenNoFollowAt(int(dir.Fd()), "home", SetupHomeState(workspace, name))
+	if err != nil {
+		return err
+	}
+	return unix.Close(fd)
+}
+
 // NewFreshHome makes a new, empty fresh home for setup name, <workspace>/.yolo/setups/<name>/
 // home.fresh-<stamp> (FreshHomeName), and returns its path. It never reuses a directory: a name
 // already taken gets a numbered suffix. Every step is descriptor-relative and refuses a link, as

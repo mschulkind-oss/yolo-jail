@@ -23,6 +23,32 @@ func TestSetupPathsAreArithmetic(t *testing.T) {
 	}
 }
 
+// TestEnsureSetupHomeMakesTheHomeAndRefusesALinkAtIt: the home is made with its missing parents, a
+// second call leaves it be, and a link at home is refused rather than followed.
+func TestEnsureSetupHomeMakesTheHomeAndRefusesALinkAtIt(t *testing.T) {
+	ws := t.TempDir()
+	for i := 0; i < 2; i++ {
+		if err := EnsureSetupHome(ws, "seatbelt-self"); err != nil {
+			t.Fatalf("call %d: %v", i+1, err)
+		}
+	}
+	if fi, err := os.Lstat(SetupHomeState(ws, "seatbelt-self")); err != nil || !fi.IsDir() {
+		t.Fatalf("setup home not made: %v", err)
+	}
+
+	outside := t.TempDir()
+	if err := os.Remove(SetupHomeState(ws, "seatbelt-self")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, SetupHomeState(ws, "seatbelt-self")); err != nil {
+		t.Fatal(err)
+	}
+	var linked *LinkedStateDirError
+	if err := EnsureSetupHome(ws, "seatbelt-self"); !errors.As(err, &linked) {
+		t.Fatalf("a link at the home was not refused: %v", err)
+	}
+}
+
 func TestEnsureSetupStateDirCreatesTheChain(t *testing.T) {
 	ws := t.TempDir()
 	d, err := EnsureSetupStateDir(ws, "podman-self")

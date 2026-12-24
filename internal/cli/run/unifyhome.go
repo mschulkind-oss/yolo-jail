@@ -268,6 +268,14 @@ func (o *Options) unifyHome(cfg *jsonx.OrderedMap, wsState string, packs []*pack
 		return
 	}
 	defer unified.Close()
+	if guest && wsState == paths.SetupHomeState(o.Workspace, o.Setup.Name) {
+		// A guest's first launch opens its home before its own composition makes it (the macos-user
+		// arm merges first), so the home is made here, or the merge of the other homes never runs.
+		if err := paths.EnsureSetupHome(o.Workspace, o.Setup.Name); err != nil {
+			say("This setup's home %s could not be made (%v), so it is not shared with the workspace's other setups.", wsState, err)
+			return
+		}
+	}
 	own, err := paths.OpenWorkspaceHomeRoot(o.Workspace, wsState)
 	if err != nil {
 		say("This setup's home %s could not be opened (%v), so it is not shared with the workspace's other setups.", wsState, err)

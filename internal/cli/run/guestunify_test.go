@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
@@ -233,5 +234,57 @@ func TestUnifiedHomeWaitingListsAGuestSliceButNotTheGatedAccount(t *testing.T) {
 	wait := UnifiedHomeWaiting(f.ws, packsFixture(t, "claude"), noPath, noExec)
 	if len(wait.Homes) != 1 || wait.Homes[0] != "seatbelt-self" {
 		t.Errorf("waiting homes = %v, want [seatbelt-self]", wait.Homes)
+	}
+}
+
+// newFirstGuestLaunch is a guest's launch before its slice exists: the macos-user arm merges
+// before prepareWsState makes the slice, so unlike newUnifyFixture the home is not made here.
+func newFirstGuestLaunch(t *testing.T, setupName string) *unifyFixture {
+	t.Helper()
+	packHome(t)
+	ws := floortest.ResolvedTemp(t)
+	var stderr strings.Builder
+	o := peerOptions(ws, setupName, &stderr)
+	o.homeState = paths.SetupHomeState(ws, setupName)
+	return &unifyFixture{ws: ws, o: o, stderr: &stderr}
+}
+
+// TestAGuestFirstLaunchMergesStrandedSessionsBeforeItsSliceExists (UHG-D6, UHP-D6): a guest's first
+// launch makes its missing slice and merges another setup's stranded session on that same launch.
+func TestAGuestFirstLaunchMergesStrandedSessionsBeforeItsSliceExists(t *testing.T) {
+	f := newFirstGuestLaunch(t, "seatbelt-self")
+	putUnify(t, f.home("podman-self"), ".claude/projects/p.jsonl", "p")
+	f.unify(t, "macos-user")
+
+	if got := readFileT(t, f.unified(".claude/projects/p.jsonl")); got != "p" {
+		t.Fatalf("the stranded session did not merge on the first launch: %q", got)
+	}
+	if strings.Contains(f.stderr.String(), "could not be opened") {
+		t.Errorf("the guest's home was refused on its first launch:\n%s", f.stderr.String())
+	}
+	link := filepath.Join(f.home("seatbelt-self"), ".claude", "projects")
+	if _, err := os.Readlink(link); err != nil {
+		t.Errorf("the guest's slice did not link the unified children on its first launch: %v", err)
+	}
+}
+
+// TestAGuestFirstLaunchMakesTheSetupsDirectory (UHG-D6): with no .yolo/setups yet, a guest's first
+// launch makes the parent, its home and the link, and says nothing about a refused home.
+func TestAGuestFirstLaunchMakesTheSetupsDirectory(t *testing.T) {
+	f := newFirstGuestLaunch(t, "seatbelt-self")
+	putUnify(t, paths.UnifiedHome(f.ws), ".claude/projects/u.jsonl", "u")
+	if _, err := os.Lstat(paths.SetupsDir(f.ws)); err == nil {
+		t.Fatal("the fixture already has a setups directory")
+	}
+	f.unify(t, "macos-user")
+
+	if fi, err := os.Lstat(f.home("seatbelt-self")); err != nil || !fi.IsDir() {
+		t.Fatalf("the guest's home was not made: %v", err)
+	}
+	if strings.Contains(f.stderr.String(), "could not be opened") {
+		t.Errorf("the guest's home was refused on its first launch:\n%s", f.stderr.String())
+	}
+	if _, err := os.Readlink(filepath.Join(f.home("seatbelt-self"), ".claude", "projects")); err != nil {
+		t.Errorf("the guest's slice did not link the unified children: %v", err)
 	}
 }
