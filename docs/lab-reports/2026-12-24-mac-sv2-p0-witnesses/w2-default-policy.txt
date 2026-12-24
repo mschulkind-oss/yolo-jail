@@ -1,0 +1,4 @@
+## profile default, policy sv2/default (component network allows (remote ip))
+$ sv2 shell /usr/bin/curl -sS -m 5 http://127.0.0.1:57753/index.txt
+broker-ok
+rc=0

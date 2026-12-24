@@ -1,0 +1,6 @@
+## policy yolo-p0-witness WITHOUT a port grant (no sv2/component/network)
+$ sv2 shell /usr/bin/curl -sS -m 5 http://127.0.0.1:57753/index.txt
+curl: (7) Failed to connect to 127.0.0.1 port 57753 after 0 ms: Couldn't connect to server
+rc=7
+$ sv2 shell /usr/bin/nc -z -w 3 127.0.0.1 57753
+rc=1

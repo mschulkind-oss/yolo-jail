@@ -1,0 +1,37 @@
+sv2: Add workspace default (first use)
+  account:     sv2-<owner>-default
+  workspace:   /Users/sandvault/<owner>/default
+  policy:      sv2/default
+uid=604(sv2-<owner>-default) gid=604(sv2-<owner>-default) groups=604(sv2-<owner>-default),603(sv2-sandboxes),12(everyone),61(localaccounts),701(com.apple.sharepoint.group.1),100(_lpoperator),702(com.apple.sharepoint.group.2)
+HOME=/Users/sv2-<owner>-default
+/Users/sandvault/<owner>/default
+_=/usr/bin/env
+COLORTERM=truecolor
+GIT_CONFIG_COUNT=2
+GIT_CONFIG_KEY_0=safe.directory
+GIT_CONFIG_KEY_1=safe.directory
+GIT_CONFIG_VALUE_0=/Users/sandvault/<owner>/default
+GIT_CONFIG_VALUE_1=/Users/sandvault/<owner>/default/*
+HOME=/Users/sv2-<owner>-default
+HOMEBREW_CELLAR=/opt/homebrew/Cellar
+HOMEBREW_PREFIX=/opt/homebrew
+HOMEBREW_REPOSITORY=/opt/homebrew
+LANG=en_US.UTF-8
+LC_ALL=en_US.UTF-8
+LC_CTYPE=en_US.UTF-8
+LOGNAME=sv2-<owner>-default
+PATH=<redacted: host-specific entries>
+PWD=/Users/sandvault/<owner>/default
+SHELL=/bin/zsh
+SHLVL=1
+SV_HOST_USER=<owner>
+SV_PROFILE=default
+SV_SESSION_ID=DB401F1B-68A8-49C4-A016-4C04C58B3967
+SV_WORKSPACE=/Users/sandvault/<owner>/default
+TERM=tmux-256color
+TMPDIR=/var/folders/qk/84qkxgwd4zsgl2gxtd955fr80000kw/T/
+USER=sv2-<owner>-default
+
+real	0m2.374s
+user	0m0.041s
+sys	0m0.084s

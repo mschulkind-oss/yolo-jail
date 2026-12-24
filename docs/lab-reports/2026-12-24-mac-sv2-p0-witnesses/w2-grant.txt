@@ -1,0 +1,23 @@
+$ (append) (allow network-outbound (remote tcp "localhost:57753")) to ~/.config/sandvault2/policies/yolo-p0-witness.sb
+$ sv2 policy check yolo-p0-witness
+sv2: Check policy yolo-p0-witness
+  result:      parses and loads
+$ sv2 shell /usr/bin/curl ... (BEFORE profile set: is the edited file read per launch?)
+Warning: policy yolo-p0-witness has changed since it was set on profile 'default', which still has it as it was; to apply it: sv2 profile set default --policy yolo-p0-witness (stale gazpacho)
+curl: (7) Failed to connect to 127.0.0.1 port 57753 after 0 ms: Couldn't connect to server
+rc=7
+$ sv2 profile set default --policy=yolo-p0-witness
+sv2: Change settings default (sessions started from now on)
+  policy:      yolo-p0-witness (unchanged)
+  running:     1 process still has the old policy
+               (`ps -U sv2-<owner>-default -o pid,command` lists them)
+sv2: Left running
+  processes:   1 keep the old policy until they end
+$ sv2 shell /usr/bin/curl -sS -m 5 http://127.0.0.1:57753/index.txt
+broker-ok
+rc=0
+$ sv2 shell /usr/bin/curl -sS -m 3 http://127.0.0.1:57754/  (a port not granted)
+curl: (7) Failed to connect to 127.0.0.1 port 57754 after 0 ms: Couldn't connect to server
+rc=7
+$ grep localhost: rendered profile
+265:(allow network-outbound (remote tcp "localhost:57753"))

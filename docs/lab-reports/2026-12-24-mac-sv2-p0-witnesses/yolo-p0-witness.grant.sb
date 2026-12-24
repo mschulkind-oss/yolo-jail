@@ -1,0 +1,21 @@
+;; yolo-p0-witness: THROWAWAY policy for the yolo-jail sv2 P0 witnesses (2026-12-24). Delete after use.
+;; sv2/default without the network component, plus read-only and writable grants.
+(include "sv2/component/core")
+(include "sv2/component/basic-read")
+(include "sv2/component/workspace")
+(include "sv2/component/tls")
+(include "sv2/component/keychain")
+(include "sv2/component/fsevents")
+(allow file-read*
+    (subpath "/Users/Shared/yolo/throwaway-sv2-2026-12-24/ro")
+    (subpath "/Users/Shared/yolo/throwaway-sv2-2026-12-24/rw")
+    (subpath "/Users/Shared/yolo/throwaway-sv2-2026-12-24/endpoint"))
+(allow file-write*
+    (subpath "/Users/Shared/yolo/throwaway-sv2-2026-12-24/rw"))
+;; Lookup of the parents, as sv2/component/workspace does for its own parents.
+(allow file-read*
+    (literal "/Users/Shared")
+    (literal "/Users/Shared/yolo")
+    (literal "/Users/Shared/yolo/throwaway-sv2-2026-12-24"))
+;; The per-launch broker port, granted by editing this file.
+(allow network-outbound (remote tcp "localhost:57753"))

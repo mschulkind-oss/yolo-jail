@@ -1,0 +1,10 @@
+A: uid=604 user=sv2-<owner>-default session=4862849F-0D7F-4E28-9965-51085046A4FE pid=42811
+B: uid=604 user=sv2-<owner>-default session=A714B404-4DE1-403F-BEE7-64D7B9E0653F pid=42812
+B: A pid from shared HOME = 42811
+B: workspace file: from-A
+B: TMPDIR file: from-A-tmp
+B: kill -0 A ok (can signal A)
+/bin/sh: /bin/ps: Operation not permitted
+A: saw B done after 2 ticks
+[1]+  Done                    sv2 shell /bin/sh -c 'echo "A: uid=$(id -u) user=$USER session=$SV_SESSION_ID pid=$$"; echo $$ > "$HOME/.p0-a.pid"; echo from-A > "$SV_WORKSPACE/p0-a.txt"; echo from-A-tmp > "$TMPDIR/p0-a.txt"; i=0; while [ ! -f "$HOME/.p0-b-done" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; echo "A: saw B done after $i ticks"; rm -f "$HOME/.p0-a.pid" "$HOME/.p0-b-done" "$SV_WORKSPACE/p0-a.txt" "$TMPDIR/p0-a.txt"' < /dev/null
+A rc=0

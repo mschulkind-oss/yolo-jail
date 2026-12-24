@@ -1,0 +1,12 @@
+$ sv2 shell /bin/sh -c 'printf "argv[%s]\n" "$0" "$@"' zero "a b" "" "--flag=x" '$HOME' </dev/null
+argv[zero]
+argv[a b]
+argv[]
+argv[--flag=x]
+argv[$HOME]
+rc=0
+$ sv2 shell /bin/sh -c "exit 7"
+rc=7
+$ sv2 shell /bin/sh -c "ps -o pid,ppid,command -p \$\$ -p \$PPID"
+/bin/sh: /bin/ps: Operation not permitted
+rc=126

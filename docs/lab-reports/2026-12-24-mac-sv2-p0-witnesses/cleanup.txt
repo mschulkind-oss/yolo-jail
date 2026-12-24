@@ -1,0 +1,29 @@
+$ time sv2 profile set default --policy=sv2/default
+sv2: Change settings default (sessions started from now on)
+  policy:      yolo-p0-witness → sv2/default
+  running:     1 process still has the old policy
+               (`ps -U sv2-<owner>-default -o pid,command` lists them)
+sv2: Left running
+  processes:   1 keep the old policy until they end
+
+real	0m0.190s
+user	0m0.028s
+sys	0m0.041s
+$ sv2 policy remove yolo-p0-witness
+sv2: Remove policy yolo-p0-witness
+rc=0
+$ sv2 profile show default
+sv2: Show profile default
+  state:       active
+  account:     sv2-<owner>-default
+  workspace:   /Users/sandvault/<owner>/default (0K)
+  policy:      sv2/default
+  browser:     none
+  deploy keys: none
+  gh token:    none
+  options:     none
+$ sv2 policy list policies
+POLICY           FROM      DESCRIPTION
+sv2/default      built-in  what every profile uses unless another policy is set
+sv2/default-ps   built-in  sv2/default, and ps, pgrep and pkill
+sv2/default-ios  built-in  sv2/default, the simulator, xcodebuild test

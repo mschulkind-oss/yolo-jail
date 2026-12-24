@@ -1,0 +1,4 @@
+B: nc rc=0
+A: socket got: hello-from-B
+[1]+  Done                    sv2 shell /bin/sh -c 'rm -f "$HOME/p0.sock"; /usr/bin/nc -lU "$HOME/p0.sock" > "$HOME/p0.sock.out"; echo "A: socket got: $(cat "$HOME/p0.sock.out")"; rm -f "$HOME/p0.sock" "$HOME/p0.sock.out"' < /dev/null
+A rc=0

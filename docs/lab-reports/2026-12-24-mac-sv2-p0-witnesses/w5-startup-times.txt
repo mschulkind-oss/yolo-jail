@@ -1,0 +1,23 @@
+10 sequential runs of: sv2 shell /usr/bin/true </dev/null (wall seconds)
+0.688
+0.678
+0.643
+0.723
+0.697
+0.702
+0.705
+0.683
+0.686
+0.693
+baseline python3 time-stamp overhead:
+0.096
+$ time (for i in 1..10; do sv2 shell /usr/bin/true </dev/null; done)
+
+real	0m6.262s
+user	0m0.409s
+sys	0m0.482s
+$ time (5 concurrent sv2 shell /bin/sleep 1)
+
+real	0m2.993s
+user	0m0.238s
+sys	0m0.263s

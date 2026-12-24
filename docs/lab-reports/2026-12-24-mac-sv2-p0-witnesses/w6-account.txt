@@ -1,0 +1,23 @@
+$ dscl . -read /Users/sv2-<owner>-default UniqueID PrimaryGroupID NFSHomeDirectory UserShell RealName IsHidden
+dsAttrTypeNative:IsHidden: 1
+NFSHomeDirectory: /Users/sv2-<owner>-default
+PrimaryGroupID: 604
+RealName:
+ sv2-<owner>-default (sandvault2)
+UniqueID: 604
+UserShell: /bin/zsh
+$ dscl . -read /Groups/sv2-sandboxes GroupMembership PrimaryGroupID
+GroupMembership: sv2-<owner>-default
+PrimaryGroupID: 603
+$ dscl . -read /Groups/sv2-users GroupMembership
+GroupMembership: <owner>
+$ ls -ld /Users/sandvault /Users/sandvault/<owner> /Users/sandvault/<owner>/default /Users/sv2-<owner>-default
+drwxr-xr-x@ 3 root              wheel              96 Dec 24 02:40 /Users/sandvault
+drwxr-xr-x@ 3 root              wheel              96 Dec 24 02:40 /Users/sandvault/<owner>
+drwx------@ 2 <owner>              staff              64 Dec 24 02:40 /Users/sandvault/<owner>/default
+ 0: user:<owner> allow list,add_file,delete,add_subdirectory,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,file_inherit,directory_inherit,only_inherit
+ 1: user:<owner> allow list,add_file,search,delete,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,directory_inherit,only_inherit
+ 2: user:sv2-<owner>-default allow list,add_file,delete,add_subdirectory,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,file_inherit,directory_inherit,only_inherit
+ 3: user:sv2-<owner>-default allow list,add_file,search,delete,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,directory_inherit,only_inherit
+ 4: user:sv2-<owner>-default allow list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity
+drwx------  6 sv2-<owner>-default  sv2-<owner>-default  192 Dec 24 02:40 /Users/sv2-<owner>-default

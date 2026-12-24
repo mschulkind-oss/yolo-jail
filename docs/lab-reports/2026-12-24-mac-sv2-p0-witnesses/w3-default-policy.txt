@@ -1,0 +1,25 @@
+## default policy sv2/default, no grant
+$ sv2 shell /bin/sh -c 'ls /Users/<owner>'
+ls: /Users/<owner>: Operation not permitted
+rc=1
+$ sv2 shell /bin/sh -c 'cat /Users/<owner>/.zshrc'
+cat: /Users/<owner>/.zshrc: Permission denied
+rc=1
+$ sv2 shell /bin/sh -c 'ls /Users/Shared/yolo/throwaway-sv2-2026-12-24/ro'
+ls: /Users/Shared/yolo/throwaway-sv2-2026-12-24/ro: Permission denied
+rc=1
+$ sv2 shell /bin/sh -c 'cat /Users/Shared/yolo/throwaway-sv2-2026-12-24/ro/pack.txt'
+cat: /Users/Shared/yolo/throwaway-sv2-2026-12-24/ro/pack.txt: Permission denied
+rc=1
+$ cd ~ && sv2 --write-scope=project --write-dir=/Users/Shared/yolo/throwaway-sv2-2026-12-24/rw shell /usr/bin/true
+Error: This directory ('/Users/<owner>') is not in the workspace of profile 'default'. Because the command line uses --write-scope=project sv2 must start there (stranded ferryman)
+
+    cd /Users/sandvault/<owner>/default
+
+then run sv2 again, or add --write-scope=workspace to write the whole workspace
+rc=1
+$ cd ~/code/yolo-jail && sv2 shell /bin/pwd
+/Users/sandvault/<owner>/default
+$ cd /Users/sandvault/<owner>/default && sv2 --write-scope=project --write-dir=/Users/Shared/yolo/throwaway-sv2-2026-12-24/rw shell /usr/bin/true
+Error: --write-dir /Users/Shared/yolo/throwaway-sv2-2026-12-24/rw: /Users/Shared/yolo/throwaway-sv2-2026-12-24/rw is not in the workspace of profile 'default' (/Users/sandvault/<owner>/default), and a session writes only in its workspace. Name a path in /Users/sandvault/<owner>/default (trespassing gooseberry)
+rc=1

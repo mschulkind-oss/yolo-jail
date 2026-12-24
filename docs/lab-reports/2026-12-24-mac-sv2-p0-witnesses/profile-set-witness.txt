@@ -1,0 +1,8 @@
+$ sv2 profile set default --policy=yolo-p0-witness
+sv2: Change settings default (sessions started from now on)
+  policy:      sv2/default → yolo-p0-witness
+  running:     1 process still has the old policy
+               (`ps -U sv2-<owner>-default -o pid,command` lists them)
+sv2: Left running
+  processes:   1 keep the old policy until they end
+rc=0
