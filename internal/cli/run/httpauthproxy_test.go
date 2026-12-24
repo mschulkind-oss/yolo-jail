@@ -88,7 +88,11 @@ func TestHTTPAuthProxyDisclosureCallSitePinned(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 
-	tokenPath := filepath.Join(t.TempDir(), "secret-token-file")
+	tokenDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("EvalSymlinks(t.TempDir()): %v", err)
+	}
+	tokenPath := filepath.Join(tokenDir, "secret-token-file")
 	if err := os.WriteFile(tokenPath, []byte("super-secret-token-bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
