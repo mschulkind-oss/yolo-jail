@@ -55,7 +55,7 @@ vantage:
 - **`ForkKeyDir(home)`** (`internal/entrypoint/forklauncher.go:179`): place `DevOverrideDir(home)` directly beside it at `filepath.Join(home, ".local", "state", "yolo", "dev-overrides")`.
 - **`sourceOwner(inst, d)`** (`internal/entrypoint/forklauncher.go:153`): reuse as the single canonical owner-pack identity for both `owner_pack` binding and `eligible[bin]` reconciliation.
 - **`packdecl.ValidBinName`** (`internal/packdecl`): reuse for every `<bin>` validation in parser, CLI, and resolver.
-- **`LoadJailPacks(e)`**, **`launcherShadows`**, **`UnpublishedReason`**, **`privateClientBindings`** (`internal/entrypoint/shims.go:530-650`): share the exact eligibility predicate between `generateAgentLaunchers` and `EligibleSourcePrograms(e)` so `yolo programs override set` and boot reconciliation never disagree on which binaries are eligible.
+- **`LoadJailPacks(e)`**, **`selectedReadyPrograms`** (`internal/entrypoint/readiness.go:175`), **`launcherShadows`**, **`UnpublishedReason`**, **`privateClientBindings`** (`internal/entrypoint/shims.go:530-650`): reuse `selectedReadyPrograms` (which already applies `ValidBinName`, known install kinds, `launcherShadows`, `UnpublishedReason`, and first-writer-wins deduplication in `GenerateAgentLaunchers`'s order) together with `privateClientBindings` so `generateAgentLaunchers` and `EligibleSourcePrograms(e)` never disagree on which binaries are eligible.
 - **`e.LiveDir()`** and **`e.GeneratedBinDir()`** (`internal/entrypoint/env.go:494,512`): reuse directly for live-overlay shadow detection and target-prefix rejection.
 - **`internal/nofollow`**: reuse for `O_NOFOLLOW` regular-file reads on `DevOverrideDir` and `<bin>.json` records (no symlinks followed).
 - **`programsEnv(pr)`** (`internal/cli/programs.go:100`): reuse for jail-context detection (`YOLO_PACK_ROOT` discriminator) across container and `macos-user` jails.
@@ -165,7 +165,7 @@ vantage:
 
 ## Don't
 
-- Do not modify `BootPath`, `BlockDir()`, `LiveDir()`, or host `capture.Store` / `forks.lock.json`.
+- Do not modify `BootPath`, `BlockDir()`, `LiveDir()`, host `capture.Store` / `forks.lock.json`, or host-side `programs.overrides` ([`OQ-BG3`](pack-buildable-programs.md#decision-ledger) / [`BG-D19`](pack-buildable-programs.md#BG-D19) checkout overrides).
 - Do not allow overrides for `npm`, `native`, `brew`, blocked tools, or bound private HTTP clients.
 - Do not silently fall back to `$REAL_BIN` when an override is stale or corrupt during normal execution.
 - Do not silently delete corrupt override records at boot, and do not fail `_yolo_ready` (`YOLO_INSTALL_ONLY=1` or `YOLO_PACK_UPDATE=1 YOLO_INSTALL_ONLY=1`) on a stale or corrupt override record.

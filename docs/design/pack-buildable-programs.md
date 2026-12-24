@@ -44,6 +44,9 @@ each rung gets its bytes.
 
 **Reads with:** [`pack-buildable-programs-plan.md`](pack-buildable-programs-plan.md) (the
 implementation plan; only its Mac task is still owed);
+[`in-jail-source-program-dev-override.md`](in-jail-source-program-dev-override.md) (in-jail per-setup
+dev overrides for locally built `via = "source"` and `via = "pack"` binaries via
+`yolo programs override`, complementing the host-side `programs.overrides` checkout override here);
 [`forked-programs-as-packs.md`](../reference/forked-programs-as-packs.md) (the build act, the seal and the
 store identity this reuses);
 [`program-readiness.md`](../reference/program-readiness.md) (the launch's install act this joins);
@@ -58,9 +61,12 @@ store identity this reuses);
 - **Source directory** *(coined here)*: the directory, relative to the pack root, that a
   pack-tree program builds from (its `from`). It is absent when the pack tree has no directory
   there.
-- **Dev override** *(coined here)*: a user-scope setting that builds one pack-tree program from
+- **Dev override** *(coined here; also **host-side checkout override**)*: a user-scope setting (`programs.overrides.<bin>`) that builds one pack-tree program from
   a host checkout the user names, in place of its pack's tree, at each launch. Not a pack and not a
-  mount: the checkout is copied into the build, never mounted.
+  mount: the checkout is copied into the build, never mounted. Distinct from an **in-jail dev override**
+  (`yolo programs override`, [`in-jail-source-program-dev-override.md`](in-jail-source-program-dev-override.md)),
+  which points a running jail's launcher at a binary already built inside that jail without mounting a
+  host checkout or running a build.
 - **Prebuilt artifact** *(coined here)*: a file a pack names by URL and sha256, per platform,
   for a pack-tree program to use when its source directory is absent, or when the user opts into
   it ([BG-D18](#BG-D18)). Not a `binaries` entry,
@@ -132,8 +138,9 @@ that can run a source-built program today ([§9](#9-notch-and-backend-coverage))
 - **A remote build cache, signing or reproducible builds.** These are the fork route's non-goals
   and stay so.
 - **Archive artifacts in v1.** A prebuilt artifact is one file ([BG-D7](#BG-D7)).
-- **Running a dev override's checkout live**, without a launch ([OQ-BG3](#decision-ledger) ruled: it is
-  built at launch, as a fork is).
+- **Running a host-side dev override's checkout live**, without a launch ([OQ-BG3](#decision-ledger) ruled: `programs.overrides` is
+  built at launch, as a fork is). Live iteration on a binary built *inside* a jail is designed separately in
+  [`in-jail-source-program-dev-override.md`](in-jail-source-program-dev-override.md) without mounting a host checkout or building at run time.
 - **A dev override of a program no pack builds from its tree** ([BG-D19](#BG-D19)). A fork pack
   builds such a program from a checkout.
 - **Overrides inherited by a nested launch.** An inner jail's own user config decides
@@ -141,8 +148,8 @@ that can run a source-built program today ([§9](#9-notch-and-backend-coverage))
 - **A pack-declared toolchain beyond what a fork's build gets.** The build has the image, the
   program's `node_floor` and the network, and fetches anything else in its build line
   ([FP-D19](../reference/forked-programs-as-packs.md#FP-D19)).
-- **Picking up an override's change in a running jail.** A change to `programs.overrides`, or an
-  edit inside the checkout, takes effect at the next fresh launch, which builds it
+- **Picking up a host-side override's change in a running jail.** A change to `programs.overrides`, or an
+  edit inside the host checkout, takes effect at the next fresh launch, which builds it
   ([§5](#5-the-dev-override)).
 
 ## 3. The declaration
@@ -301,7 +308,7 @@ without following any symlink inside it: a symlink in the checkout is copied as 
 ([BG-D22](#BG-D22)). It is refused when it is or
 contains the home, the user config directory or yolo's state directory: the read half of the
 credential boundary (`paths.WorkspaceScopeBreach`,
-[the workspace-scope invariant](../../AGENTS.md#invariants--gotchas)), at every notch, for one rule
+[the workspace-scope invariant](../../internal/paths/workspacescope.go)), at every notch, for one rule
 ([BG-D9](#BG-D9)). The former `run` field is retired: an entry still carrying it is a validation
 error that says the pack's own `run` is used now.
 
@@ -580,7 +587,7 @@ Linux host's `yolo host` also has no real-host run on record, though nothing the
 | **`binaries` with a build step** | **Rejected by ruling** ([OQ-BP5](../reference/pack-binaries.md#OQ-BP5)): a build is arbitrary code, and belongs in the sealed capture jail, which is where this design puts it. |
 | **Build in a scratch directory, copy the output** | **Rejected** for the relocation reason in [§6.2](#62-the-build-runs-where-its-output-lives). |
 | **The override builds the checkout in a sealed jail at launch, keyed on its digest** | **Chosen by ruling** ([OQ-BG3](#decision-ledger), 2026-10-23). It gives up the request's "pick up changes without a launch", which the maintainer set aside: a checkout behaves like a fork's or a pi extension's, built at launch and nothing more. The cost is a digest of the working tree, `node_modules` included, on every launch ([BG-D20](#BG-D20)). |
-| **Run the checkout as found, live** (a mount, a context link, the host path) | **Rejected by ruling** ([OQ-BG3](#decision-ledger)): it is special behavior the forks do not have. A developer who wants a live checkout in one jail builds it and points at it there, with no help from yolo. |
+| **Run the checkout as found, live** (a mount, a context link, the host path) | **Rejected by ruling** ([OQ-BG3](#decision-ledger)): it is special behavior the forks do not have. For a developer iterating on a binary built *inside* one jail, [`in-jail-source-program-dev-override.md`](in-jail-source-program-dev-override.md) separately designs per-setup `yolo programs override` pointers (no host checkout mount and no build at run time) so `~/.yolo/bin/launch/<bin>` stops clobbering locally rebuilt binaries. |
 | **Key on the pack's commit instead of the tree digest** | **Rejected.** A `file://` pack has no commit, and a commit that touched only other files would rebuild for nothing. |
 
 ## 13. Risks

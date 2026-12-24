@@ -26,7 +26,7 @@ vantage:
 
 **Needs your ruling:** None.
 
-**Reads with:** [`in-jail-source-program-dev-override-plan.md`](in-jail-source-program-dev-override-plan.md) (the ready-to-build implementation plan, Tasks `t1`–`t4`), [`live-pack-upgrade-coherence.md`](live-pack-upgrade-coherence.md) (host-side `yolo pack upgrade` and `~/.yolo/bin/live` precedence).
+**Reads with:** [`in-jail-source-program-dev-override-plan.md`](in-jail-source-program-dev-override-plan.md) (the ready-to-build implementation plan, Tasks `t1`–`t4`), [`pack-buildable-programs.md`](pack-buildable-programs.md) (host-side `programs.overrides` checkout overrides ruled by [`OQ-BG3`](pack-buildable-programs.md#decision-ledger), which remain distinct and unchanged), [`live-pack-upgrade-coherence.md`](live-pack-upgrade-coherence.md) (host-side `yolo pack upgrade` and `~/.yolo/bin/live` precedence).
 
 ---
 
@@ -52,10 +52,20 @@ If a developer inside the jail rebuilds their local source tree:
 
 - **Source-built pack program** *(ours, [`internal/packdecl/contributes.go`](../../internal/packdecl/contributes.go))*: a pack `[[program]]` whose normalized `Install.Kind` is `packdecl.InstallKindSource` — covering both `via = "source"` fork packs and `via = "pack"` pack-tree programs.
 - **Owner pack** *(ours, `sourceOwner` in [`internal/entrypoint/forklauncher.go`](../../internal/entrypoint/forklauncher.go))*: the effective pack name that supplies a source-built program's bytes — `inst.ForkedBy` for a fork pack (`via = "source"`) or `d.Pack` (`p.Name`) for a pack-tree program (`via = "pack"`). Because `KindProgram` is `CombineExclusive` and `ApplyForks` rejects duplicate forks of the same base/bin, at most one owner pack wins per `bin` on any boot.
-- **Dev override** *(coined here)*: an explicit, opt-in per-setup binding directing `~/.yolo/bin/launch/<bin>` to skip capture materialization and `exec` a local executable path instead of the host-admitted capture build.
-- **Override record** *(coined here)*: the JSON file `~/.local/state/yolo/dev-overrides/<bin>.json` storing one dev override and its bound `owner_pack`.
+- **In-jail dev override** *(coined here)*: an explicit, opt-in per-setup binding inside a jail directing `~/.yolo/bin/launch/<bin>` to skip capture materialization and `exec` a local executable path already built in the jail instead of the host-admitted capture build. Distinct from a **host-side checkout override** (`programs.overrides.<bin>` in `~/.config/yolo-jail/config.jsonc`, [`pack-buildable-programs.md`](pack-buildable-programs.md#5-the-dev-override)), which builds a host checkout in a sealed build jail at launch.
+- **Override record** *(coined here)*: the JSON file `~/.local/state/yolo/dev-overrides/<bin>.json` storing one in-jail dev override and its bound `owner_pack`.
 - **Stale override** *(coined here)*: a structurally valid override record whose `owner_pack` matches the current boot, but whose `target` path is currently missing, a directory, or not executable (for example, after `cargo clean`).
 - **Corrupt override** *(coined here)*: an override file that is a symlink, unreadable, oversized, invalid JSON, fails schema validation, or carries a `bin` or `owner_pack` mismatch.
+
+### Relationship to host-side checkout overrides
+
+[`pack-buildable-programs.md`](pack-buildable-programs.md#decision-ledger) settled [`OQ-BG3`](pack-buildable-programs.md#decision-ledger) (2026-10-23) for the host-side user-scope `programs.overrides.<bin>` checkout override: a checkout configured there is built at each fresh launch through the sealed pack-tree build act and its cache, with no live host-checkout mount and no build at run time. At that time, [`pack-buildable-programs.md` §12](pack-buildable-programs.md#12-alternatives-with-verdicts) noted that a developer who wanted a live checkout in one jail built it and pointed at it there, "with no help from yolo".
+
+This design complements [`OQ-BG3`](pack-buildable-programs.md#decision-ledger) without overturning it:
+
+1. **No host-checkout mount and no build at run time.** `yolo programs override` never mounts a host checkout into the jail, never reads or mutates `~/.config/yolo-jail/config.jsonc` (`programs.overrides`), never modifies the host capture store, and never compiles anything at invocation time. The developer builds inside the jail with their own toolchain and points `~/.yolo/bin/launch/<bin>` at the resulting local executable.
+2. **Why launcher cooperation is needed.** Because `~/.yolo/bin/launch/<bin>` precedes every install prefix on `PATH` and verifies `$HOME/<produces>` against `$KEY` on every run, a developer cannot point at a local binary in-jail without the launch shim clobbering `PRODUCES` or `.bashrc` reasserting `LaunchDir()` ahead of user `PATH` entries.
+3. **Composition when both are set for a `via = "pack"` program.** If a user configures a host-side `programs.overrides.<bin>` checkout override and also sets an in-jail override via `yolo programs override set <bin> <path>`, the host launch still builds and delivers the checkout's capture key `$KEY` as usual, while `~/.yolo/bin/launch/<bin>` runs `<path>` until `yolo programs override clear <bin>` is run (after which the next invocation runs or re-materializes the host-delivered checkout build).
 
 ### Scope and non-goals
 
@@ -63,7 +73,7 @@ If a developer inside the jail rebuilds their local source tree:
 - **Out of scope:**
   - Overriding `npm`, `native`, or `brew` programs (those do not use `sourceLauncherTemplate` or capture-verified `PRODUCES` re-materialization).
   - Bypassing blocked tools (`~/.yolo/bin/block`) or bound private HTTP clients (`~/.yolo/bin/private`).
-  - Mutating the host's read-only `capture.Store`, `forks.lock.json`, or `~/.yolo/bin/live`.
+  - Mutating the host's read-only `capture.Store`, `forks.lock.json`, `~/.yolo/bin/live`, or user-scope `programs.overrides` ([`OQ-BG3`](pack-buildable-programs.md#decision-ledger) / [`BG-D19`](pack-buildable-programs.md#BG-D19) host-side checkout overrides remain unchanged, with no live host-checkout mounts or host build-at-run-time).
   - Host-side `yolo programs override` management (overrides live inside the jail's per-setup home and are managed from inside the jail, matching `yolo programs ls` and `yolo programs remove`).
   - Any quiet/silent fallback mode when an override is broken.
 
