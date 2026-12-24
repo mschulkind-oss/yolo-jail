@@ -13,6 +13,8 @@ func TestPodmanMachinesStoppedOnlyWhenTheListProvesIt(t *testing.T) {
 		{"a starting machine", `[{"Name":"m","Starting":true}]`, false},
 		{"a running machine by state", `[{"Name":"m","State":"Running"}]`, false},
 		{"one running among stopped", `[{"Name":"a"},{"Name":"b","Running":true}]`, false},
+		{"default stopped while workload machine runs", `[{"Name":"podman-machine-default","Default":true,"Running":false},{"Name":"yolo-workloads","Default":false,"Running":true}]`, true},
+		{"default running while another is stopped", `[{"Name":"podman-machine-default","Default":true,"Running":true},{"Name":"yolo-workloads","Default":false,"Running":false}]`, false},
 		{"no machine", `[]`, false},
 		{"empty output", ``, false},
 		{"unparseable output", `Cannot connect to Podman`, false},
