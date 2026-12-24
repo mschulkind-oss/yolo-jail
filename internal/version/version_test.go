@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,7 +158,10 @@ func TestBuildVersionPrecedenceStartsNoFsmonitorDaemon(t *testing.T) {
 		stop.Dir = probe
 		stop.Env = packsrc.CleanGitEnv(os.Environ())
 		stop.WaitDelay = 2 * time.Second
-		_ = stop.Run()
+		if err := stop.Run(); err != nil {
+			// An unresponsive daemon ignores IPC stop; reap any process still holding probe as its cwd.
+			killProcessesWithCwd(probe)
+		}
 	})
 	for _, args := range [][]string{{"init", "-q"}, {"status", "--porcelain"}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -181,6 +186,32 @@ func TestBuildVersionPrecedenceStartsNoFsmonitorDaemon(t *testing.T) {
 	t.Run("TestBuildVersionPrecedence", TestBuildVersionPrecedence)
 	if fsmonitorWatching(t, repo, true) {
 		t.Errorf("TestBuildVersionPrecedence left a git fsmonitor daemon watching %s", repo)
+	}
+}
+
+// killProcessesWithCwd signals any process whose working directory is dir (resolved through
+// symlinks for macOS /var -> /private/var), used when a hung fsmonitor--daemon ignores `git
+// fsmonitor--daemon stop`. Best-effort; skips silently if lsof is unavailable.
+func killProcessesWithCwd(dir string) {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		resolved = dir
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lsof", "-t", "-a", "-d", "cwd", "--", resolved).Output()
+	if err != nil {
+		return
+	}
+	self := os.Getpid()
+	for _, field := range strings.Fields(string(out)) {
+		pid, err := strconv.Atoi(field)
+		if err != nil || pid <= 1 || pid == self {
+			continue
+		}
+		if p, err := os.FindProcess(pid); err == nil {
+			_ = p.Kill()
+		}
 	}
 }
 
