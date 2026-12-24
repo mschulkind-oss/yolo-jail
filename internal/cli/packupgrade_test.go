@@ -223,7 +223,7 @@ vars = { FX_ENV = "1" }
 			if err != nil {
 				return nil, err
 			}
-			outTree := filepath.Join(staging, captureOutLeaf)
+			outTree := capture.TreeDir(staging)
 			if err := os.MkdirAll(filepath.Join(outTree, ".local", "bin"), 0o755); err != nil {
 				return nil, err
 			}
@@ -235,10 +235,11 @@ vars = { FX_ENV = "1" }
 				return nil, err
 			}
 			m.Relocatable = true
-			if err := capture.WriteManifest(outTree, m); err != nil {
+			// The manifest is written beside tree/, at the entry root, where an admit reads it.
+			if err := capture.WriteManifest(staging, m); err != nil {
 				return nil, err
 			}
-			entry, err := store.Admit(outTree)
+			entry, err := store.AdmitEntry(staging)
 			if err != nil {
 				return nil, err
 			}

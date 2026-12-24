@@ -391,8 +391,7 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 		return nil, nil, fmt.Errorf("capture admit: making staged tree read-only: %w", err)
 	}
 	entryPath := s.AutoEntryDir(key)
-	_, markerErr := os.Stat(filepath.Join(entryPath, completeMarker))
-	duplicate := markerErr == nil
+	duplicate := entryComplete(entryPath)
 	if validate != nil {
 		canonical := staged
 		if duplicate {
@@ -522,13 +521,20 @@ func (s *Store) commitAdmission(staged, key, digest string, whole bool) (*Entry,
 		// A bare tree: the entry directory is ours to create, and the tree lands inside it.
 		dest = TreeDir(entry)
 	}
+	if whole {
+		// BEFORE the rename and BEFORE the marker: an entry-shaped capture that reaches the store
+		// without a usable manifest is one every copy would abort on, so it is not stored.
+		if err := manifestUsable(staged); err != nil {
+			return nil, fmt.Errorf("capture admit: %s has no usable capture manifest, so nothing was stored: %w", staged, err)
+		}
+	}
 	if err := os.Rename(staged, dest); err != nil {
 		return nil, fmt.Errorf("capture admit: moving %s into the store: %w", staged, err)
 	}
 	tree := TreeDir(entry)
 	// LAST, always: everything above is redoable, and the marker is the only claim that it
-	// all happened.
-	if err := os.WriteFile(filepath.Join(entry, completeMarker), []byte(key+"\n"), 0o644); err != nil {
+	// all happened. Written through writeMeta, the same atomic write the manifest uses.
+	if err := s.writeMeta(filepath.Join(entry, completeMarker), []byte(key+"\n")); err != nil {
 		return nil, err
 	}
 	_ = s.RecordVerifiedUse(context.Background(), key)
@@ -542,15 +548,16 @@ func (s *Store) commitAdmission(staged, key, digest string, whole bool) (*Entry,
 // or an admit interrupted before its marker — is ErrNotCaptured, wrapped in a message naming the
 // act that would fix it.
 //
-// The marker is the ONLY thing checked. That is the point of writing it last: a second check
-// against the tree would quietly say the marker is not trusted, and then it would not be.
+// The marker AND a usable manifest are checked (entryComplete). The marker is written last, after
+// the manifest is durable, so a marker over an empty or torn manifest is a crash state this check
+// refuses: it reads as absent, and the next admit rebuilds it.
 func (s *Store) Resolve(key string) (*Entry, error) {
 	autoEntry := s.AutoEntryDir(key)
-	if _, err := os.Stat(filepath.Join(autoEntry, completeMarker)); err == nil {
+	if entryComplete(autoEntry) {
 		return &Entry{Key: key, Root: autoEntry, Tree: TreeDir(autoEntry)}, nil
 	}
 	legacyEntry := s.LegacyEntryDir(key)
-	if _, err := os.Stat(filepath.Join(legacyEntry, completeMarker)); err == nil {
+	if entryComplete(legacyEntry) {
 		return &Entry{Key: key, Root: legacyEntry, Tree: TreeDir(legacyEntry)}, nil
 	}
 	return nil, fmt.Errorf("capture %s is not in the store at %s — run `yolo capture <bin>` "+
@@ -567,8 +574,18 @@ func (e *Entry) Complete() bool {
 	if e == nil || e.Root == "" {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(e.Root, completeMarker))
-	return err == nil
+	return entryComplete(e.Root)
+}
+
+// entryComplete reports whether the entry directory root is complete: its completion marker is
+// present AND its capture manifest is usable. The manifest half is what a marker alone cannot
+// promise — a crash or a second writer can leave the marker over an empty or torn manifest, and
+// every copy of the entry reads that manifest.
+func entryComplete(root string) bool {
+	if _, err := os.Stat(filepath.Join(root, completeMarker)); err != nil {
+		return false
+	}
+	return manifestUsable(root) == nil
 }
 
 // EntryKeys lists the keys of every COMPLETE entry in the store, sorted.
@@ -600,7 +617,7 @@ func (s *Store) EntryKeys() ([]string, error) {
 			if !e.IsDir() || seen[e.Name()] {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(entriesDir, e.Name(), completeMarker)); err != nil {
+			if !entryComplete(filepath.Join(entriesDir, e.Name())) {
 				continue
 			}
 			seen[e.Name()] = true

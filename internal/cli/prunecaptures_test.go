@@ -58,6 +58,7 @@ func admitPruneFixture(t *testing.T, store *capture.Store, id, body string) *cap
 	if err := os.WriteFile(filepath.Join(tree, "probetool"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	writeCaptureTestManifest(t, staged)
 	entry, err := store.AdmitEntry(staged)
 	if err != nil {
 		t.Fatal(err)

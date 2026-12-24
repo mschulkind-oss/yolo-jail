@@ -16,14 +16,23 @@ func writeFile(t *testing.T, path string, n int) {
 	}
 }
 
+// writeManifestBytes gives a fixture entry the smallest decodable manifest (3 bytes), which the
+// entry is complete with (entryComplete).
+func writeManifestBytes(t *testing.T, root string) {
+	t.Helper()
+	must(t, os.WriteFile(ManifestPath(root), []byte("{}\n"), 0o644))
+}
+
 func TestUsageMeasuresEntriesStagingAndMetadataSeparately(t *testing.T) {
 	s := &Store{Dir: t.TempDir()}
 	auto := s.AutoEntryDir("aaaa")
 	writeFile(t, filepath.Join(auto, "tree", "f"), 100)
 	writeFile(t, filepath.Join(auto, completeMarker), 1)
+	writeManifestBytes(t, auto)
 	legacy := s.LegacyEntryDir("bbbb")
 	writeFile(t, filepath.Join(legacy, "tree", "f"), 200)
 	writeFile(t, filepath.Join(legacy, completeMarker), 1)
+	writeManifestBytes(t, legacy)
 	writeFile(t, filepath.Join(s.StagingDir("job"), "x"), 40)
 	writeFile(t, filepath.Join(s.gcDir(), "use", "aaaa.json"), 7)
 	// A symlink to a big file is measured as the link, never its target.
@@ -42,7 +51,7 @@ func TestUsageMeasuresEntriesStagingAndMetadataSeparately(t *testing.T) {
 	for _, e := range u.Entries {
 		byName[e.Name] = e
 	}
-	if byName["aaaa"].Bytes != 101 || byName["aaaa"].Legacy || byName["bbbb"].Bytes != 201 || !byName["bbbb"].Legacy {
+	if byName["aaaa"].Bytes != 104 || byName["aaaa"].Legacy || byName["bbbb"].Bytes != 204 || !byName["bbbb"].Legacy {
 		t.Fatalf("%+v", byName)
 	}
 	if u.Staging[0].Bytes != 40 || u.Metadata.Bytes != 7 || u.Metadata.Unknown {
@@ -61,6 +70,7 @@ func TestUsageOfAMissingStoreIsEmptyAndProtectionFollowsRecords(t *testing.T) {
 	}
 	s = &Store{Dir: t.TempDir()}
 	writeFile(t, filepath.Join(s.AutoEntryDir("kkkk"), completeMarker), 1)
+	writeManifestBytes(t, s.AutoEntryDir("kkkk"))
 	writeFile(t, filepath.Join(s.obligationsDir(), "o1.json"), 0) // malformed record
 	u, _ = s.Usage()
 	if len(u.Entries) != 1 || !u.Entries[0].Protected {

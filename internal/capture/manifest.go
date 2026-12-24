@@ -219,12 +219,31 @@ func (m *Manifest) TotalBytes() int64 {
 //
 // Indented because this file is read by humans during exactly the debugging session where
 // a capture went wrong, and it is kilobytes against a tree of gigabytes.
+//
+// The write is atomic (temp file, fsync, rename): a manifest half-written by a crash would be
+// read by every copy of the entry, so it must never be visible under its final name.
 func WriteManifest(root string, m *Manifest) error {
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(ManifestPath(root), append(b, '\n'), 0o644)
+	return atomicWriteFile(ManifestPath(root), append(b, '\n'), 0o644)
+}
+
+// manifestUsable reports whether root's capture manifest is a decodable document. A zero-byte or
+// truncated manifest is not usable: it is what a crash left behind, and reuse must not trust it.
+// It does not check the schema — a manifest from a newer yolo is still the entry's, and the reader
+// that needs it reports that refusal itself (ReadManifest).
+func manifestUsable(root string) error {
+	b, err := os.ReadFile(ManifestPath(root))
+	if err != nil {
+		return err
+	}
+	var m Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return fmt.Errorf("capture manifest %s: %w", ManifestPath(root), err)
+	}
+	return nil
 }
 
 // ReadManifest reads the manifest from an entry-shaped directory.

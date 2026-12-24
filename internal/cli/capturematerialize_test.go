@@ -337,6 +337,19 @@ func TestInternalCaptureMaterializeSucceedsAgainstReadOnly0555Store(t *testing.T
 }
 
 // fbdAdmit admits one build entry whose receipt carries the given content, for the FBD-D1 tests.
+// writeCaptureTestManifest gives a staged capture the manifest an entry needs to be complete, as
+// the real build writes it before admitting (packbuild_test.go).
+func writeCaptureTestManifest(t *testing.T, staged string) {
+	t.Helper()
+	m, err := capture.ManifestForTree(capture.TreeDir(staged), "/home/agent", captureJailPlatform())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.WriteManifest(staged, m); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func fbdAdmit(t *testing.T, s *capture.Store, name, fork, source, revision, recipe, platform string, at time.Time) *capture.Entry {
 	t.Helper()
 	staged, err := s.Stage(name)
@@ -349,6 +362,7 @@ func fbdAdmit(t *testing.T, s *capture.Store, name, fork, source, revision, reci
 	if err := os.WriteFile(filepath.Join(capture.TreeDir(staged), ".local", "bin", "tool"), []byte(name), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	writeCaptureTestManifest(t, staged)
 	e, err := s.AdmitEntry(staged)
 	if err != nil {
 		t.Fatal(err)

@@ -26,14 +26,17 @@ func stage(t *testing.T, s *Store, id string) string {
 	t.Helper()
 	dir, err := s.Stage(id)
 	must(t, err)
-	must(t, os.MkdirAll(filepath.Join(dir, "versions", "1.0.0"), 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, "versions", "1.0.0", "claude"), []byte("binary bytes"), 0o755))
-	must(t, os.Chmod(filepath.Join(dir, "versions", "1.0.0", "claude"), 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, "versions", "1.0.0", "README"), []byte("docs"), 0o644))
+	tree := TreeDir(dir)
+	must(t, os.MkdirAll(filepath.Join(tree, "versions", "1.0.0"), 0o755))
+	must(t, os.WriteFile(filepath.Join(tree, "versions", "1.0.0", "claude"), []byte("binary bytes"), 0o755))
+	must(t, os.Chmod(filepath.Join(tree, "versions", "1.0.0", "claude"), 0o755))
+	must(t, os.WriteFile(filepath.Join(tree, "versions", "1.0.0", "README"), []byte("docs"), 0o644))
 	// An installer's tree contains absolute self-references — claude's ~/.local/bin/claude is
 	// one, measured in this jail — so every fixture has one.
-	must(t, os.MkdirAll(filepath.Join(dir, "bin"), 0o755))
-	must(t, os.Symlink("/home/agent/.local/versions/1.0.0/claude", filepath.Join(dir, "bin", "claude")))
+	must(t, os.MkdirAll(filepath.Join(tree, "bin"), 0o755))
+	must(t, os.Symlink("/home/agent/.local/versions/1.0.0/claude", filepath.Join(tree, "bin", "claude")))
+	// A capture is admitted only with its manifest beside tree/ (see entryComplete).
+	writeTestManifest(t, dir)
 	return dir
 }
 
@@ -59,7 +62,7 @@ func TestAdmitStoresTheTreeAndFreezesItsFiles(t *testing.T) {
 	s := &Store{Dir: t.TempDir()}
 	staged := stage(t, s, "run-1")
 
-	entry, err := s.Admit(staged)
+	entry, err := s.AdmitEntry(staged)
 	must(t, err)
 
 	if entry.Root != s.AutoEntryDir(entry.Key) || entry.Tree != filepath.Join(entry.Root, "tree") {
@@ -121,7 +124,7 @@ func TestAdmitStoresTheTreeAndFreezesItsFiles(t *testing.T) {
 // produced while the key claims otherwise.
 func TestTornAdmitReadsAsAbsentAndIsRedone(t *testing.T) {
 	s := &Store{Dir: t.TempDir()}
-	entry, err := s.Admit(stage(t, s, "run-1"))
+	entry, err := s.AdmitEntry(stage(t, s, "run-1"))
 	must(t, err)
 	key := entry.Key
 
@@ -136,7 +139,7 @@ func TestTornAdmitReadsAsAbsentAndIsRedone(t *testing.T) {
 		t.Fatalf("a torn entry must resolve as ABSENT, got %v", err)
 	}
 
-	redone, err := s.Admit(stage(t, s, "run-2"))
+	redone, err := s.AdmitEntry(stage(t, s, "run-2"))
 	must(t, err)
 	if redone.Key != key {
 		t.Errorf("the redo must land on the same key (the content is the same): %q vs %q", redone.Key, key)
@@ -164,12 +167,12 @@ func TestTornAdmitReadsAsAbsentAndIsRedone(t *testing.T) {
 // out would be a silent version change under a running program.
 func TestAdmitIsIdempotentAndKeepsTheExistingInodes(t *testing.T) {
 	s := &Store{Dir: t.TempDir()}
-	first, err := s.Admit(stage(t, s, "run-1"))
+	first, err := s.AdmitEntry(stage(t, s, "run-1"))
 	must(t, err)
 	before := ino(t, filepath.Join(first.Tree, "versions", "1.0.0", "claude"))
 
 	staged := stage(t, s, "run-2")
-	second, err := s.Admit(staged)
+	second, err := s.AdmitEntry(staged)
 	must(t, err)
 	if second.Key != first.Key {
 		t.Fatalf("identical trees must share a key: %q vs %q", second.Key, first.Key)
@@ -185,8 +188,8 @@ func TestAdmitIsIdempotentAndKeepsTheExistingInodes(t *testing.T) {
 
 	// Different bytes, different address.
 	other := stage(t, s, "run-3")
-	must(t, os.WriteFile(filepath.Join(other, "versions", "1.0.0", "README"), []byte("v2 docs"), 0o644))
-	third, err := s.Admit(other)
+	must(t, os.WriteFile(filepath.Join(TreeDir(other), "versions", "1.0.0", "README"), []byte("v2 docs"), 0o644))
+	third, err := s.AdmitEntry(other)
 	must(t, err)
 	if third.Key == first.Key {
 		t.Error("a changed tree must get a different key")

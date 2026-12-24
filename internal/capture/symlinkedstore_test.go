@@ -37,9 +37,9 @@ func TestAdmitFollowsTheUsersOwnLinkToTheStore(t *testing.T) {
 			}
 			s := &Store{Dir: filepath.Join(state, "captures")}
 
-			entry, err := s.Admit(stage(t, s, "run-1"))
+			entry, err := s.AdmitEntry(stage(t, s, "run-1"))
 			if err != nil {
-				t.Fatalf("Admit through the user's own link: %v", err)
+				t.Fatalf("AdmitEntry through the user's own link: %v", err)
 			}
 			if _, err := s.Resolve(entry.Key); err != nil {
 				t.Errorf("Resolve after Admit: %v", err)
@@ -50,6 +50,7 @@ func TestAdmitFollowsTheUsersOwnLinkToTheStore(t *testing.T) {
 			out := filepath.Join(work, "out")
 			must(t, os.MkdirAll(filepath.Join(out, "tree", "bin"), 0o755))
 			must(t, os.WriteFile(filepath.Join(out, "tree", "bin", "x"), []byte("x"), 0o755))
+			writeTestManifest(t, out)
 			if _, err := s.AdmitEntry(out); err != nil {
 				t.Errorf("AdmitEntry through the user's own link: %v", err)
 			}

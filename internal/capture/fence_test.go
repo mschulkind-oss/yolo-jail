@@ -41,6 +41,7 @@ func TestNamespaceIsolationAndLegacyConservativeRetention(t *testing.T) {
 	must(t, os.MkdirAll(TreeDir(legacyDir), 0o755))
 	must(t, os.WriteFile(filepath.Join(TreeDir(legacyDir), "bin"), []byte("legacy"), 0o755))
 	must(t, os.WriteFile(filepath.Join(legacyDir, completeMarker), []byte(legacyKey+"\n"), 0o644))
+	writeTestManifest(t, legacyDir)
 
 	// Admit an automatic entry into the isolated namespace.
 	t1 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -257,10 +258,11 @@ func TestCommitAdmissionRecordsVerifiedUse(t *testing.T) {
 	s := &Store{Dir: t.TempDir()}
 	staged, err := s.Stage("fresh-admit")
 	must(t, err)
-	must(t, os.MkdirAll(filepath.Join(staged, "bin"), 0o755))
-	must(t, os.WriteFile(filepath.Join(staged, "bin", "tool"), []byte("v1"), 0o755))
+	must(t, os.MkdirAll(filepath.Join(TreeDir(staged), "bin"), 0o755))
+	must(t, os.WriteFile(filepath.Join(TreeDir(staged), "bin", "tool"), []byte("v1"), 0o755))
+	writeTestManifest(t, staged)
 
-	entry, err := s.Admit(staged)
+	entry, err := s.AdmitEntry(staged)
 	must(t, err)
 	u := s.ReadVerifiedUse(entry.Key)
 	if !u.Known || u.Time.IsZero() {
@@ -272,9 +274,10 @@ func TestCommitAdmissionRecordsVerifiedUse(t *testing.T) {
 	must(t, os.Remove(filepath.Join(s.useDir(), entry.Key+".json")))
 	staged2, err := s.Stage("dup-admit")
 	must(t, err)
-	must(t, os.MkdirAll(filepath.Join(staged2, "bin"), 0o755))
-	must(t, os.WriteFile(filepath.Join(staged2, "bin", "tool"), []byte("v1"), 0o755))
-	entry2, err := s.Admit(staged2)
+	must(t, os.MkdirAll(filepath.Join(TreeDir(staged2), "bin"), 0o755))
+	must(t, os.WriteFile(filepath.Join(TreeDir(staged2), "bin", "tool"), []byte("v1"), 0o755))
+	writeTestManifest(t, staged2)
+	entry2, err := s.AdmitEntry(staged2)
 	must(t, err)
 	if entry2.Key != entry.Key {
 		t.Fatalf("duplicate key mismatch: %s vs %s", entry2.Key, entry.Key)

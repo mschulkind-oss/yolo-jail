@@ -643,6 +643,7 @@ func TestPruneKeepsTheNewestForkBuildPerSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeFile(t, filepath.Join(capture.TreeDir(staged), ".local", "bin", "probetool"), name)
+		writeCaptureTestManifest(t, staged)
 		e, err := store.AdmitEntry(staged)
 		if err != nil {
 			t.Fatal(err)

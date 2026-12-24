@@ -302,7 +302,7 @@ func TestRunWritesTheManifestBesideTheTreeAndAdmitTakesIt(t *testing.T) {
 		t.Errorf("the manifest on disk disagrees with the one returned")
 	}
 	// The proto-entry is admit-shaped: the driver's output is the store's input.
-	entry, err := store.Admit(res.Tree)
+	entry, err := store.AdmitEntry(out)
 	must(t, err)
 	if _, err := os.Stat(filepath.Join(entry.Tree, ".local", "share", "vendor", "1.2.3", "vendor")); err != nil {
 		t.Errorf("the admitted entry is missing the captured binary: %v", err)
