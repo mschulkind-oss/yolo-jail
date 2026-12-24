@@ -78,8 +78,8 @@ func TestPiMcpTakesTheHeaderRouteForAOneSignInServerWhereTheBrokerRuns(t *testin
 	}
 }
 
-// At the host the verb reads the broker's store itself, on Linux; on a Mac nothing at that notch
-// takes a sign-in over, so the route is off there.
+// At the host the verb reads the canonical store itself on every OS (HMA-D1); the route is off only
+// for a jail whose broker does not run.
 func TestMCPHeaderRouteAtEachNotch(t *testing.T) {
 	jail := &Env{Vars: map[string]string{}}
 	if mcpHeaderRoute(jail) {
@@ -90,7 +90,7 @@ func TestMCPHeaderRouteAtEachNotch(t *testing.T) {
 		t.Fatal("a jail whose broker runs did not take the header route")
 	}
 	host := &Env{Vars: map[string]string{}, hostTarget: true}
-	if got, want := mcpHeaderRoute(host), runtime.GOOS == "linux"; got != want {
-		t.Fatalf("host route = %v, want %v on %s", got, want, runtime.GOOS)
+	if !mcpHeaderRoute(host) {
+		t.Fatalf("host did not take the header route on %s", runtime.GOOS)
 	}
 }

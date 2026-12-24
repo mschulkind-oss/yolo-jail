@@ -626,13 +626,12 @@ func deriveCtx(e *Env, surface manifest.Surface, sel surfaceSelection, tables ma
 const mcpAuthBrokerEndpointEnv = "YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT"
 
 // mcpHeaderRoute reports whether `yolo mcp-auth header` can answer at this notch
-// (luahook.DeriveCtx.MCPHeaderRoute; the plan's ID-23): in a jail, where its broker runs; at the
-// host on Linux, where the verb reads the broker's canonical store itself. Not at the host on a
-// Mac, where nothing at that notch takes a sign-in over (the agent's store is the Keychain), so
-// a header command could only fail where the agent's own sign-in works.
+// (luahook.DeriveCtx.MCPHeaderRoute; the plan's ID-23, superseded for the host by HMA-D1): in a
+// jail, where its broker runs; at the host on every OS, where the verb reads the canonical store
+// itself (on a Mac, the header's Sources are the Keychain, which HostHeaderShare names).
 func mcpHeaderRoute(e *Env) bool {
 	if e.hostTarget {
-		return runtime.GOOS == "linux"
+		return true
 	}
 	return e.Getenv(mcpAuthBrokerEndpointEnv) != ""
 }
