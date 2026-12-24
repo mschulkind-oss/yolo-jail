@@ -315,35 +315,88 @@ _yolo_verify_fork_tree() {
     YOLO_BYPASS_SHIMS=1 yolo "${args[@]}" >/dev/null 2>&1
 }
 
-# THE HOST'S BUILD, materialized once per key: a cold home, or one holding another pin's build.
-_NEEDS_MATERIALIZE=0
-if [ ! -x "$REAL_BIN" ] || [ "$(cat "$KEY_STAMP" 2>/dev/null || true)" != "$KEY" ]; then
-    _NEEDS_MATERIALIZE=1
-elif [ -z "$CAPTURES_DIR" ] || [ ! -d "$CAPTURES_DIR" ] || ! command -v yolo >/dev/null 2>&1; then
-    _NEEDS_MATERIALIZE=1
-elif ! _yolo_verify_fork_tree; then
-    _NEEDS_MATERIALIZE=1
-fi
-if [ "$_NEEDS_MATERIALIZE" = "1" ]; then
+_yolo_needs_materialize() {
+    if [ ! -x "$REAL_BIN" ] || [ "$(cat "$KEY_STAMP" 2>/dev/null || true)" != "$KEY" ]; then
+        return 0
+    fi
     if [ -z "$CAPTURES_DIR" ] || [ ! -d "$CAPTURES_DIR" ] || ! command -v yolo >/dev/null 2>&1; then
-        echo "  ⚠ $BIN is not available: this jail has no capture store to materialize $BUILT_BY from" >&2
+        return 0
+    fi
+    if ! _yolo_verify_fork_tree; then
+        return 0
+    fi
+    return 1
+}
+
+_MAT_LOCK="$KEY_DIR/$BIN.materialize.lock"
+_MAT_LOCK_TOKEN=""
+MATERIALIZE_WAIT_TIMEOUT=120
+
+_drop_mat_lock() {
+    if [ -n "$_MAT_LOCK_TOKEN" ] && [ "$(_lock_owner "$_MAT_LOCK")" = "$_MAT_LOCK_TOKEN" ]; then
+        _lock_remove "$_MAT_LOCK"
+    fi
+    _MAT_LOCK_TOKEN=""
+}
+
+_take_mat_lock() {
+    mkdir -p "$KEY_DIR" 2>/dev/null || return 2
+    _MAT_LOCK_TOKEN="$$.${RANDOM:-0}.$(date +%s)"
+    local start rc
+    start=$(date +%s)
+    while true; do
+        if _lock_try "$_MAT_LOCK" "$_MAT_LOCK_TOKEN" "$STALE_LOCK"; then
+            rc=0
+        else
+            rc=$?
+        fi
+        if [ "$rc" = "0" ]; then
+            return 0
+        fi
+        if [ "$rc" = "2" ] && { [ ! -d "$KEY_DIR" ] || [ ! -w "$KEY_DIR" ]; }; then
+            _MAT_LOCK_TOKEN=""
+            return 2
+        fi
+        if [ "$(( $(date +%s) - start ))" -ge "$MATERIALIZE_WAIT_TIMEOUT" ]; then
+            _MAT_LOCK_TOKEN=""
+            return 1
+        fi
+        sleep 0.1 2>/dev/null || sleep 1
+    done
+}
+
+# THE HOST'S BUILD, materialized once per key: a cold home, or one holding another pin's build.
+# Double-checked locking around _MAT_LOCK ensures concurrent invocations (e.g. parallel tillr
+# lanes) serialize materialization rather than racing rm -rf on $HOME/<produces>.
+if _yolo_needs_materialize; then
+    if ! _take_mat_lock; then
+        echo "  ⚠ $BIN launcher: timed out or could not acquire materialization lock $_MAT_LOCK" >&2
         exit 1
     fi
-    for p in "${PRODUCES[@]}"; do
-        if ! YOLO_BYPASS_SHIMS=1 rm -rf -- "$HOME/$p"; then
-            echo "  ⚠ $BIN launcher: failed to clear $HOME/$p before materializing $BUILT_BY ($KEY)" >&2
+    trap '_drop_mat_lock' EXIT INT TERM
+    if _yolo_needs_materialize; then
+        if [ -z "$CAPTURES_DIR" ] || [ ! -d "$CAPTURES_DIR" ] || ! command -v yolo >/dev/null 2>&1; then
+            echo "  ⚠ $BIN is not available: this jail has no capture store to materialize $BUILT_BY from" >&2
             exit 1
         fi
-    done
-    if ! YOLO_BYPASS_SHIMS=1 yolo internal capture-materialize --store="$CAPTURES_DIR" --home="$HOME" \
-        --bin="$BIN" --key="$KEY" --declared="$SOURCE" --receipts="$_YOLO_RECEIPTS"; then
-        echo "  ⚠ $BIN is not available: $BUILT_BY ($KEY) could not be put in place" >&2
-        exit 1
+        for p in "${PRODUCES[@]}"; do
+            if ! YOLO_BYPASS_SHIMS=1 rm -rf -- "$HOME/$p"; then
+                echo "  ⚠ $BIN launcher: failed to clear $HOME/$p before materializing $BUILT_BY ($KEY)" >&2
+                exit 1
+            fi
+        done
+        if ! YOLO_BYPASS_SHIMS=1 yolo internal capture-materialize --store="$CAPTURES_DIR" --home="$HOME" \
+            --bin="$BIN" --key="$KEY" --declared="$SOURCE" --receipts="$_YOLO_RECEIPTS"; then
+            echo "  ⚠ $BIN is not available: $BUILT_BY ($KEY) could not be put in place" >&2
+            exit 1
+        fi
+        if [ ! -x "$REAL_BIN" ] || ! _yolo_verify_fork_tree; then
+            echo "  ⚠ $BIN is not available: $BUILT_BY ($KEY) did not materialize as the admitted output tree" >&2
+            exit 1
+        fi
     fi
-    if [ ! -x "$REAL_BIN" ] || ! _yolo_verify_fork_tree; then
-        echo "  ⚠ $BIN is not available: $BUILT_BY ($KEY) did not materialize as the admitted output tree" >&2
-        exit 1
-    fi
+    _drop_mat_lock
+    trap - EXIT INT TERM
 fi
 
 # INSTALL AND STOP (InstallOnlyEnv): the readiness act materializes the host's build above and

@@ -1162,8 +1162,12 @@ _lock_owner() {
 _lock_try() {
     local lock="$1" token="$2" stale="$3" mt age seen reap rc=1
     if _lock_claim "$lock" "$token"; then return 0; fi
-    [ -e "$lock" ] || return 2
+    if [ ! -e "$lock" ]; then
+        if _lock_claim "$lock" "$token"; then return 0; fi
+        [ -e "$lock" ] || return 2
+    fi
     mt=$(_stamp_mtime "$lock")
+    case "$mt" in ''|*[!0-9]*) return 1 ;; esac
     age=$(( $(date +%s) - mt ))
     [ "$age" -gt "$stale" ] || return 1
     if [ -d "$lock" ]; then
@@ -1247,7 +1251,13 @@ _drop_lock_signalled() {
 const stampMtimeFn = `
 # Portable stamp mtime in epoch seconds: GNU stat, then BSD stat, then 0.
 _stamp_mtime() {
-    stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
+    [ -e "$1" ] || { echo 0; return 0; }
+    local out
+    out=$(stat -c %Y "$1" 2>/dev/null) || out=$(stat -f %m "$1" 2>/dev/null) || out=0
+    case "$out" in
+        ''|*[!0-9]*) echo 0 ;;
+        *) echo "$out" ;;
+    esac
 }
 `
 
