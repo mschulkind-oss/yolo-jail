@@ -366,7 +366,7 @@ func (s commitStep) do() error {
 				if err := os.Symlink(s.Text, s.Backup); err != nil {
 					return err
 				}
-			} else if err := os.Link(s.To, s.Backup); err != nil {
+			} else if err := linkNoReplace(s.To, s.Backup); err != nil {
 				return err
 			}
 		} else if have != s.OldHash {

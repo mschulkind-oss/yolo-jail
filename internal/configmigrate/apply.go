@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -396,13 +397,36 @@ func createExclusive(path string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Link(tmpPath, path)
+	return osLink(tmpPath, path)
 }
 
-// renameNoReplace moves a file to a name that must not exist: a hard link, then the old name
-// removed.
+// osLink is the hard-link primitive, overridable in tests to simulate EXDEV.
+var osLink = os.Link
+
+// linkNoReplace creates to as a copy/link of from without replacing an existing to.
+// On a same-filesystem move it uses a hard link; across filesystems (EXDEV, such as
+// a workspace on / backing up into .yolo/pre-migrate on /forge) it falls back to
+// an atomic write + fsync + no-replace link inside filepath.Dir(to).
+func linkNoReplace(from, to string) error {
+	err := osLink(from, to)
+	if err == nil || !errors.Is(err, syscall.EXDEV) {
+		return err
+	}
+	info, statErr := os.Stat(from)
+	if statErr != nil {
+		return statErr
+	}
+	data, readErr := os.ReadFile(from)
+	if readErr != nil {
+		return readErr
+	}
+	return createExclusive(to, data, info.Mode().Perm())
+}
+
+// renameNoReplace moves a file to a name that must not exist: a hard link (or
+// cross-device atomic copy on EXDEV), then the old name removed.
 func renameNoReplace(from, to string) error {
-	if err := os.Link(from, to); err != nil {
+	if err := linkNoReplace(from, to); err != nil {
 		return err
 	}
 	return os.Remove(from)

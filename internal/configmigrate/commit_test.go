@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -297,5 +298,71 @@ func TestAStepCutOffInsideIsFinished(t *testing.T) {
 	c := commitStep{Kind: stepBackup, From: filepath.Join(dir, "c.jsonc"), To: filepath.Join(dir, "c.jsonc.pre-migrate"), Hash: hashOf([]byte("old\n"))}
 	if err := c.do(); err == nil || !strings.Contains(err.Error(), "changed since") {
 		t.Fatalf("a changed original was moved: %v", err)
+	}
+}
+
+func TestCrossDeviceBackupAndReplaceFallback(t *testing.T) {
+	ws := realDir(t)
+	backupDir := filepath.Join(ws, ".yolo", "pre-migrate")
+	if err := os.MkdirAll(backupDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	origLink := osLink
+	osLink = func(oldname, newname string) error {
+		if filepath.Dir(oldname) != filepath.Dir(newname) {
+			return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.EXDEV}
+		}
+		return origLink(oldname, newname)
+	}
+	t.Cleanup(func() { osLink = origLink })
+
+	// stepBackup across filesystems: copies atomically to .yolo/pre-migrate and removes original.
+	from := filepath.Join(ws, "yolo-jail.jsonc")
+	backup := filepath.Join(backupDir, "yolo-jail.jsonc.pre-migrate")
+	write(t, from, "{\"packages\":[\"jq\"]}\n")
+	if err := os.Chmod(from, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	s := commitStep{Kind: stepBackup, From: from, To: backup, Hash: hashOf([]byte("{\"packages\":[\"jq\"]}\n"))}
+	if err := s.do(); err != nil {
+		t.Fatalf("stepBackup EXDEV fallback failed: %v", err)
+	}
+	if exists(from) || readFile(t, backup) != "{\"packages\":[\"jq\"]}\n" {
+		t.Fatalf("stepBackup EXDEV result: fromExists=%v backup=%q", exists(from), readFile(t, backup))
+	}
+	if info, err := os.Stat(backup); err != nil || info.Mode().Perm() != 0o640 {
+		t.Fatalf("backup mode = %v (%v), want 0640", info.Mode().Perm(), err)
+	}
+
+	// No-replace guarantee still holds on EXDEV when backup already exists.
+	other := filepath.Join(ws, "other.jsonc")
+	write(t, other, "other\n")
+	if err := renameNoReplace(other, backup); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("renameNoReplace over existing backup = %v, want ErrExist", err)
+	}
+	if !exists(other) {
+		t.Fatal("other.jsonc was removed despite failed no-replace link")
+	}
+
+	// stepReplace across filesystems: backs up existing target into .yolo/pre-migrate and renames staged file.
+	target := filepath.Join(ws, "yolo-jail.toml")
+	staged := filepath.Join(ws, ".yolo-jail.toml.migrate-staged")
+	replaceBackup := filepath.Join(backupDir, "yolo-jail.toml.pre-migrate")
+	write(t, target, "old = true\n")
+	write(t, staged, "new = true\n")
+	r := commitStep{
+		Kind:    stepReplace,
+		From:    staged,
+		To:      target,
+		Backup:  replaceBackup,
+		Hash:    hashOf([]byte("new = true\n")),
+		OldHash: hashOf([]byte("old = true\n")),
+	}
+	if err := r.do(); err != nil {
+		t.Fatalf("stepReplace EXDEV fallback failed: %v", err)
+	}
+	if exists(staged) || readFile(t, target) != "new = true\n" || readFile(t, replaceBackup) != "old = true\n" {
+		t.Fatalf("stepReplace EXDEV result: stagedExists=%v target=%q backup=%q", exists(staged), readFile(t, target), readFile(t, replaceBackup))
 	}
 }
