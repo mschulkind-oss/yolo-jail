@@ -430,6 +430,7 @@ These are source routes, not additional counted release records. Every document 
 200. [Remaining launch, trace, credential, config, and sealed-build defects](milestone-reset-audit-2026-12-19.md#r016) · `R016`; size the remaining work separately.
 201. [Remaining gate-cost reductions and race attribution](milestone-reset-audit-2026-12-19.md#r017) · `R017`; size the remaining work separately.
 202. [Per-store advisory budgets and owner-attributed low-headroom warnings in `yolo stores`](../design/stores-budget-headroom-warning.md) · `item-design-stores-budget-headroom-warning` ([plan seed](../design/stores-budget-headroom-warning-plan.md), blocked on [OQ-SB1](../design/stores-budget-headroom-warning.md#OQ-SB1) and [OQ-SB2](../design/stores-budget-headroom-warning.md#OQ-SB2)).
+203. [User-scope always-allowed scopes can supply default broker roots without workspace boilerplate](../design/user-wide-aws-scope-roots.md) · `item-design-user-wide-aws-scope-roots`.
 
 ## Reconciliation / Close-or-Defer
 

@@ -1,0 +1,4 @@
+[YOLO-JAIL-108] Allow user-scope always-allowed aws scopes without per-workspace call_roots boilerplate
+
+Design ruling for YOLO-JAIL-108-user-wide-aws-scope-roots (revisiting RC-D73 in docs/reference/aws-operation-broker/authority.md):
+When an operator explicitly configures a user-scope `[scopes.<alias>]` with `allow.always = ["read"]`, allow those declared resources to be exposed as default roots to jails without repeating `[call_roots] aws = [...]` in every workspace, while preserving the workspace-request ceiling for `on_request` scopes. Cut an explicit owner OQ if relaxing RC-D73 requires owner sign-off.
