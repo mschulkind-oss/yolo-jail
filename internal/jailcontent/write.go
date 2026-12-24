@@ -141,18 +141,23 @@ func hasTop(files map[string][]byte, top string) bool {
 // skipping the unchanged write is what makes an attach with an unchanged config invisible to
 // the jail it attaches to. A changed briefing is still rewritten in place, since that is how the
 // live bind sees it.
-func WriteBriefing(path, content string) error {
+//
+// changed reports whether the file was written. The comparison is against the bytes on disk, not
+// a stored digest: a digest kept beside the file can go stale under a jail that holds the file
+// writable, and a stale "unchanged" would skip the write that repairs it. A missing or unreadable
+// file is written, which is the fail-closed direction.
+func WriteBriefing(path, content string) (changed bool, err error) {
 	if fi, err := os.Lstat(path); err == nil {
 		st, ok := fi.Sys().(*syscall.Stat_t)
 		if ok && st.Nlink > 1 {
 			_ = os.Remove(path) // best-effort: ignore removal errors
 		} else if fi.Mode().IsRegular() && fi.Size() == int64(len(content)) {
 			if have, rerr := os.ReadFile(path); rerr == nil && string(have) == content {
-				return nil
+				return false, nil
 			}
 		}
 	}
-	return os.WriteFile(path, []byte(content), 0o644)
+	return true, os.WriteFile(path, []byte(content), 0o644)
 }
 
 // ReadProvisioningFailed reports whether the workspace's provisioning log exists and

@@ -64,7 +64,9 @@ func TestWriteBriefingBreaksHardlink(t *testing.T) {
 	must(t, os.Link(a, b)) // a and b now share an inode (nlink=2)
 
 	// Writing b must break the link (fresh inode), leaving a untouched.
-	must(t, WriteBriefing(b, "new b content"))
+	if _, err := WriteBriefing(b, "new b content"); err != nil {
+		t.Fatal(err)
+	}
 	if data, _ := os.ReadFile(a); string(data) != "shared" {
 		t.Errorf("a clobbered through hardlink: %q", data)
 	}
@@ -73,7 +75,9 @@ func TestWriteBriefingBreaksHardlink(t *testing.T) {
 	}
 	// Single-linked file: in-place write preserves the inode.
 	ino1 := inodeOf(t, b)
-	must(t, WriteBriefing(b, "again"))
+	if _, err := WriteBriefing(b, "again"); err != nil {
+		t.Fatal(err)
+	}
 	if inodeOf(t, b) != ino1 {
 		t.Error("single-linked write should preserve inode")
 	}
@@ -393,5 +397,26 @@ func TestCoreLoopholesLine(t *testing.T) {
 	})
 	if strings.Contains(noCLI, "- **Loopholes**:") {
 		t.Errorf("core should omit Loopholes line when none are usable+CLI-bearing:\n%s", noCLI)
+	}
+}
+
+// TestWriteBriefingReportsChange pins the changed result an attach's briefing span records: an
+// identical briefing is a no-op, and a missing or different one is written (fail closed).
+func TestWriteBriefingReportsChange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "AGENTS.md")
+	if changed, err := WriteBriefing(path, "one"); err != nil || !changed {
+		t.Fatalf("missing briefing: changed=%v err=%v, want written", changed, err)
+	}
+	if changed, err := WriteBriefing(path, "one"); err != nil || changed {
+		t.Fatalf("identical briefing: changed=%v err=%v, want no-op", changed, err)
+	}
+	if changed, err := WriteBriefing(path, "two"); err != nil || !changed {
+		t.Fatalf("different briefing: changed=%v err=%v, want written", changed, err)
+	}
+	if err := os.WriteFile(path, []byte("tampered-xx"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := WriteBriefing(path, "two"); err != nil || !changed {
+		t.Fatalf("tampered briefing: changed=%v err=%v, want rewritten", changed, err)
 	}
 }

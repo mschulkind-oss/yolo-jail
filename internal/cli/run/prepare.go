@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/changetiming"
@@ -20,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/render"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
@@ -525,6 +527,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	}
 	provenance := config.BriefingProvenance(cfg)
 	briefingsWritten := 0
+	briefingsChanged := 0
 	for _, d := range dests {
 		// `d.Agent` is the identity this destination declared for itself,
 		// and prose that named an audience reaches it only if that audience names this
@@ -550,9 +553,13 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		})
 		o.noteBriefingSize(d, content, packBriefings)
 		stagingPath := filepath.Join(staging, briefingStagingName(d.Into))
-		if err := jailcontent.WriteBriefing(stagingPath, content); err != nil {
+		written, err := jailcontent.WriteBriefing(stagingPath, content)
+		if err != nil {
 			briefingsSp.End()
 			return "", err
+		}
+		if written {
+			briefingsChanged++
 		}
 		// Verify the written briefing carries the expected stamp for this launch (US-D6).
 		if stampPtr != nil {
@@ -566,7 +573,10 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		}
 		briefingsWritten++
 	}
-	briefingsSp.End()
+	// changed=false is an attach whose briefings already held these bytes: no file was rewritten.
+	briefingsSp.EndWith(
+		perf.Attr{Key: "changed", Value: strconv.FormatBool(briefingsChanged > 0)},
+		perf.Attr{Key: "noop", Value: strconv.FormatBool(briefingsChanged == 0)})
 
 	// Delivered, so consume: the handoff reached at least one briefing this launch and
 	// must not resurface as a stale task. With zero briefings written the pointer stays
