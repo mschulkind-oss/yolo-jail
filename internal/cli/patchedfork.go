@@ -514,10 +514,18 @@ func walkReport(f packload.Fork, series *packsrc.Series, rec *packsrc.CheckRecor
 			}
 			what := "upstream " + r.Entry.Label()
 			switch {
+			case atBase && series.PatchBranch != nil:
+				what = "the patch branch's merge base " + r.Entry.Label() + " (no version of the branch contains it)"
 			case atBase:
 				what = "the series' base " + r.Entry.Label() + " (no version of the branch contains it)"
 			case i > 0:
 				what = "the newest fit, " + what + ","
+			}
+			if series.PatchBranch != nil {
+				// A PATCH BRANCH has no patch files to count (§3.5): it is named by its branch and commit.
+				lines = append(lines, fmt.Sprintf("[green]%s[/green]: %s merges the patch branch %s cleanly — %s",
+					f.Label(), what, richtext.Escape(series.PatchBranch.Label()), patchedNotBuilt))
+				continue
 			}
 			lines = append(lines, fmt.Sprintf("[green]%s[/green]: %s takes the series (%d %s, series %s): "+
 				"applies — %s", f.Label(), what, series.Len(), plural(series.Len(), "patch", "patches"),
@@ -564,8 +572,7 @@ func recipeLines(f packload.Fork, target packsrc.ListEntry, indent string) []str
 // first build — the walk's newest fit, else the first advance's fallback to the series' base.
 func heldAt(rec *packsrc.CheckRecord, series *packsrc.Series, fit *packsrc.ReplayResult) string {
 	if rec != nil && rec.Good != nil {
-		return fmt.Sprintf("still running %s + %d %s", goodLabel(rec.Good), rec.Good.Patches,
-			plural(rec.Good.Patches, "patch", "patches"))
+		return "still running " + richtext.Escape(run.WithGood(goodLabel(rec.Good), rec.Good))
 	}
 	if fit != nil {
 		return "nothing runs yet: the first build is the newest fit, " + fit.Entry.Label()
