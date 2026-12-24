@@ -627,3 +627,67 @@ func TestConfigSecretMoveLastDotenvOmitsEmptyFilesReset(t *testing.T) {
 		t.Fatalf("expected .env.secret moved to [env.secrets]:\n%s", text)
 	}
 }
+
+// A name held by a config.d fragment's [env.secrets] files moves out of the private set like one
+// the main config holds (the AWS_REGION case: an env file listed by config.d/overrides.toml).
+func TestConfigUnsecretMovesANameFromAConfigDFragment(t *testing.T) {
+	user := secretFixture(t, "[env]\nfiles = [\"defaults.env\"]\n")
+	dir := filepath.Dir(user.Path)
+	pub, priv := filepath.Join(dir, "defaults.env"), filepath.Join(dir, "bedrock-key.env")
+	if err := os.MkdirAll(filepath.Join(dir, "config.d"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fragment := filepath.Join(dir, "config.d", "overrides.toml")
+	// A relative entry in a fragment anchors beside config.d, so the fragment names the file by path.
+	if err := os.WriteFile(fragment, []byte("[env.secrets]\nfiles = [\""+priv+"\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(priv, []byte("AWS_REGION=us-east-1\nAWS_PROFILE=p\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := configRunW([]string{"unsecret", "AWS_REGION"}, &out, &errw); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, errw.String())
+	}
+	if got, _ := os.ReadFile(priv); string(got) != "AWS_PROFILE=p\n" {
+		t.Errorf("the private file keeps only the other line: %q", got)
+	}
+	if got, _ := os.ReadFile(pub); !strings.Contains(string(got), "AWS_REGION=us-east-1\n") {
+		t.Errorf("the public file gains the line verbatim: %q", got)
+	}
+	if strings.Contains(out.String()+errw.String(), "us-east-1") {
+		t.Error("the verb never prints a value")
+	}
+}
+
+// An inline [env.secrets] set table in a config.d fragment moves its name to [env] set.
+func TestConfigUnsecretMovesAnInlineNameFromAConfigDFragment(t *testing.T) {
+	user := secretFixture(t, "[env]\nset = { DEBUG = \"1\" }\n")
+	fragment := filepath.Join(filepath.Dir(user.Path), "config.d", "overrides.toml")
+	if err := os.MkdirAll(filepath.Dir(fragment), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fragment, []byte("[env.secrets]\nset = { AWS_REGION = \"us-east-1\" }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := configRunW([]string{"unsecret", "AWS_REGION"}, &out, &errw); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, errw.String())
+	}
+	got, _ := os.ReadFile(fragment)
+	doc, err := configdoc.Parse(got, configdoc.TOML)
+	if err != nil {
+		t.Fatalf("the edited fragment parses: %v\n%s", err, got)
+	}
+	_, private, _ := doc.Index.Value(configdoc.Step{Key: "env"}, configdoc.Step{Key: "secrets"}, configdoc.Step{Key: "set"}, configdoc.Step{Key: "AWS_REGION"})
+	if private {
+		t.Errorf("the name left the fragment's [env.secrets] set:\n%s", got)
+	}
+	_, public, _ := doc.Index.Value(configdoc.Step{Key: "env"}, configdoc.Step{Key: "set"}, configdoc.Step{Key: "AWS_REGION"})
+	if !public {
+		t.Errorf("the name moved into the fragment's [env] set, the table it came from:\n%s", got)
+	}
+	if strings.Contains(out.String()+errw.String(), "us-east-1") {
+		t.Error("the verb never prints a value")
+	}
+}

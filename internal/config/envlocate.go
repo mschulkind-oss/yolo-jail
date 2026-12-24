@@ -3,8 +3,8 @@ package config
 // envlocate.go answers "which config, in which scope, sets this name, and in which set" for the
 // env-set verbs and lines (docs/reference/providers.md#the-two-env-sets-public-and-private, SE-D9;
 // docs/reference/providers.md SEP-D6, SEP-D11). It reads each scope's own top-level file, as the
-// generic edit verbs select it, because that is the file a move writes: an include's entry is
-// not a site a verb can edit. It never returns a value.
+// generic edit verbs select it, plus the user config's config.d fragments, which the edit verbs
+// also address: an include's entry is not a site a verb can edit. It never returns a value.
 
 import (
 	"errors"
@@ -132,18 +132,76 @@ func ReadEnvScopeFiles(workspace string, userOnly bool) ([]EnvScopeFile, error) 
 			if strings.HasSuffix(name, ".toml") {
 				format = configdoc.TOML
 			}
-			doc, err := configdoc.Parse(data, format)
+			file, err := parseEnvScopeFile(c.scope, path, c.dir, data, format)
 			if err != nil {
-				return nil, fmt.Errorf("parse %s: %w", path, err)
+				return nil, err
 			}
-			values := doc.Values
-			if values == nil {
-				values = jsonx.NewOrderedMap()
+			out = append(out, file)
+			// Only a TOML user config reads config.d fragments (loadReadableUserScope).
+			if c.scope == EnvScopeUser && format == configdoc.TOML {
+				fragments, err := userConfigFragments(c.dir)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, fragments...)
 			}
-			out = append(out, EnvScopeFile{Scope: c.scope, ConfigFile: path, Legacy: format != configdoc.TOML,
-				Anchor: c.dir, values: values})
 			break
 		}
+	}
+	return out, nil
+}
+
+func parseEnvScopeFile(scope, path, anchor string, data []byte, format configdoc.Format) (EnvScopeFile, error) {
+	doc, err := configdoc.Parse(data, format)
+	if err != nil {
+		return EnvScopeFile{}, fmt.Errorf("parse %s: %w", path, err)
+	}
+	values := doc.Values
+	if values == nil {
+		values = jsonx.NewOrderedMap()
+	}
+	return EnvScopeFile{Scope: scope, ConfigFile: path, Legacy: format != configdoc.TOML,
+		Anchor: anchor, values: values}, nil
+}
+
+// userConfigFragments reads the config.d/*.toml fragments beside the user config, in the order the
+// loader merges them. A fragment's relative dotenv entries anchor beside the fragment, as the
+// loader anchors them (AnchorEnvSources), so its Anchor is config.d itself. A missing config.d
+// has none; a link that cannot be followed is an error, as the loader refuses it.
+func userConfigFragments(userDir string) ([]EnvScopeFile, error) {
+	fragmentDir := filepath.Join(userDir, "config.d")
+	entries, err := os.ReadDir(fragmentDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", fragmentDir, err)
+	}
+	var out []EnvScopeFile
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".toml") {
+			continue
+		}
+		path := filepath.Join(fragmentDir, entry.Name())
+		if kind, target, reason := configNameState(path); kind == nameDangling || kind == nameLoop || kind == nameUnreadable {
+			return nil, configNameError(path, "config.d/"+entry.Name(), kind, target, reason)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		file, err := parseEnvScopeFile(EnvScopeUser, path, fragmentDir, data, configdoc.TOML)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, file)
 	}
 	return out, nil
 }

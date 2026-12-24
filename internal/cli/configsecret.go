@@ -319,7 +319,7 @@ func (m secretMove) moveName(files, all []config.EnvScopeFile, workspace string,
 
 		dest = config.EnvPlace{Private: m.private, Key: destKey}
 	} else {
-		entries := h.file.FileEntries(m.private)
+		entries := scopeFileEntries(all, h.file.Scope, m.private)
 		if len(entries) == 0 {
 			fmt.Fprintf(errw, "no %s file to move %s into; run yolo config add %s %s %s, then this command again\n",
 				privateWord(m.private), m.name, filesKey(m.private), shquote.Quote(`"`+suggestedDotenv(h.file, m.private)+`"`), h.file.Scope)
@@ -463,6 +463,19 @@ func (m secretMove) edit(f config.EnvScopeFile, workspace string, action confige
 		return 1
 	}
 	return 0
+}
+
+// scopeFileEntries is every dotenv entry in one set across the scope's files (its config and its
+// config.d fragments), in the order the files are read, so a move finds the destination the
+// scope already lists whichever of its files lists it.
+func scopeFileEntries(files []config.EnvScopeFile, scope string, private bool) []config.EnvSite {
+	var out []config.EnvSite
+	for _, f := range files {
+		if f.Scope == scope {
+			out = append(out, f.FileEntries(private)...)
+		}
+	}
+	return out
 }
 
 // approveLine is the line after a workspace config changed, as the generic verbs print it.
