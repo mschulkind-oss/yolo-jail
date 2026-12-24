@@ -879,6 +879,53 @@ sys.exit(2)
 	}
 }
 
+// TestStartupRefusalKeepsLowestCanonicalIndex pins the refusal the parallel spawn reports: whichever
+// worker records first, the loophole earliest in canonical order wins, as a serial walk would report.
+func TestStartupRefusalKeepsLowestCanonicalIndex(t *testing.T) {
+	rank := map[string]int{"ref-0": 0, "ref-1": 1}
+	cases := []struct {
+		name  string
+		first string
+		then  string
+	}{
+		{name: "higher index recorded first", first: "ref-1", then: "ref-0"},
+		{name: "lower index recorded first", first: "ref-0", then: "ref-1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := &Options{}
+			o.setLoopholeStartRank(rank)
+			o.recordStartupRefusal(&hostStartupRefusal{name: tc.first, class: "configuration"})
+			o.recordStartupRefusal(&hostStartupRefusal{name: tc.then, class: "configuration"})
+			if o.startupRefusal == nil || o.startupRefusal.name != "ref-0" {
+				t.Fatalf("startupRefusal = %+v, want ref-0", o.startupRefusal)
+			}
+		})
+	}
+}
+
+// TestRefusalBlocksOnlyLaterStarts pins which canonical indices a recorded refusal stops: the ones
+// after the refusing loophole. Earlier and equal indices were already due to start in a serial walk.
+func TestRefusalBlocksOnlyLaterStarts(t *testing.T) {
+	o := &Options{}
+	o.setLoopholeStartRank(map[string]int{"a": 0, "b": 1, "c": 2})
+	for idx := range 3 {
+		if o.refusalBlocksStart(idx) {
+			t.Fatalf("index %d blocked with no refusal recorded", idx)
+		}
+	}
+	o.recordStartupRefusal(&hostStartupRefusal{name: "b", class: "configuration"})
+	for idx, want := range []bool{false, false, true} {
+		if got := o.refusalBlocksStart(idx); got != want {
+			t.Fatalf("refusalBlocksStart(%d) = %v, want %v after b refused", idx, got, want)
+		}
+	}
+	o.setLoopholeStartRank(nil)
+	if !o.refusalBlocksStart(2) {
+		t.Fatalf("an unranked refusal must block every start")
+	}
+}
+
 // TestServiceTermGraceDefaultAndKillServiceGroupEscalation verifies that
 // serviceTermGraceDefault is <= 1s, Options.ServiceTermGrace remains
 // injectable, and killServiceGroup escalates to SIGKILL once the grace expires.

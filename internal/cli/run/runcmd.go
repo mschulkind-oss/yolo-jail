@@ -369,11 +369,14 @@ type Options struct {
 	loopholeMu               *sync.Mutex
 	stderrMu                 *sync.Mutex
 	loopholeStartConcurrency int
-	settingsPrepared         bool
-	settingsPlan             *preparedLoopholeSettings
-	settingsFrozen           map[string][]byte
-	accessLaunchID           string
-	workspaceEventsAllowed   bool
+	// loopholeStartRank is the canonical spawn position of each loophole the parallel start is running
+	// (set for the duration of startLoopholesMatching's pool). It decides which startup refusal wins.
+	loopholeStartRank      map[string]int
+	settingsPrepared       bool
+	settingsPlan           *preparedLoopholeSettings
+	settingsFrozen         map[string][]byte
+	accessLaunchID         string
+	workspaceEventsAllowed bool
 	// reachSubject is who a host service's failure leaves unable to reach it, in the warnings
 	// that say so (unreachableBy): "" for a jail launch, which says "the jail", and the agent's
 	// name for a `yolo host` launch opening a doorway (HostDoorways.Start), which runs no jail.

@@ -95,12 +95,43 @@ func (o *Options) lockLoopholeState() func() {
 	return o.loopholeMu.Unlock
 }
 
+// recordStartupRefusal keeps the refusal of the loophole earliest in the canonical spawn order, so
+// concurrent workers that refuse in any wall-clock order report the same one a serial walk would.
 func (o *Options) recordStartupRefusal(r *hostStartupRefusal) {
 	unlock := o.lockLoopholeState()
 	defer unlock()
-	if o.startupRefusal == nil {
+	if o.startupRefusal == nil || o.refusalOutranks(r.name, o.startupRefusal.name) {
 		o.startupRefusal = r
 	}
+}
+
+// refusalOutranks reports whether a refusal from loophole a beats one from loophole b: both are in
+// the parallel spawn's order and a comes first. The caller holds loopholeMu.
+func (o *Options) refusalOutranks(a, b string) bool {
+	rankA, okA := o.loopholeStartRank[a]
+	rankB, okB := o.loopholeStartRank[b]
+	return okA && (!okB || rankA < rankB)
+}
+
+// refusalBlocksStart reports whether the spawn must not start the loophole at canonical index idx:
+// a startup refusal from an earlier index is recorded, which a serial walk would have stopped at.
+// Indices after an unranked refusal are blocked too, the conservative reading of the old first-refusal stop.
+func (o *Options) refusalBlocksStart(idx int) bool {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	if o.startupRefusal == nil {
+		return false
+	}
+	rank, ok := o.loopholeStartRank[o.startupRefusal.name]
+	return !ok || rank < idx
+}
+
+// setLoopholeStartRank records the canonical spawn position of each loophole the pool is starting,
+// or clears it with nil once every worker has finished.
+func (o *Options) setLoopholeStartRank(rank map[string]int) {
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	o.loopholeStartRank = rank
 }
 
 func (o *Options) hasStartupRefusal() bool {
@@ -710,6 +741,11 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 		if len(order) < concurrency {
 			concurrency = len(order)
 		}
+		rank := make(map[string]int, len(order))
+		for i, name := range order {
+			rank[name] = i
+		}
+		o.setLoopholeStartRank(rank)
 		jobs := make(chan int, len(order))
 		for i := range order {
 			jobs <- i
@@ -721,7 +757,7 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 			go func() {
 				defer wg.Done()
 				for idx := range jobs {
-					if o.hasStartupRefusal() {
+					if o.refusalBlocksStart(idx) {
 						continue
 					}
 					name := order[idx]
@@ -819,6 +855,7 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 			}()
 		}
 		wg.Wait()
+		o.setLoopholeStartRank(nil)
 	}
 	for _, res := range results {
 		o.collectStartupOutcome(res.handle.startupOutcome)
