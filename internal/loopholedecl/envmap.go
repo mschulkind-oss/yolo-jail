@@ -28,19 +28,35 @@ func (m *EnvMap) Set(key, value string) {
 
 // Get returns the value for key and whether it is present.
 func (m *EnvMap) Get(key string) (string, bool) {
+	if m == nil {
+		return "", false
+	}
 	v, ok := m.values[key]
 	return v, ok
 }
 
 // Keys returns the keys in insertion order (do not mutate).
-func (m *EnvMap) Keys() []string { return m.keys }
+func (m *EnvMap) Keys() []string {
+	if m == nil {
+		return nil
+	}
+	return m.keys
+}
 
 // Len returns the number of entries.
-func (m *EnvMap) Len() int { return len(m.keys) }
+func (m *EnvMap) Len() int {
+	if m == nil {
+		return 0
+	}
+	return len(m.keys)
+}
 
 // Clone returns a shallow copy preserving order.
 func (m *EnvMap) Clone() *EnvMap {
 	out := NewEnvMap()
+	if m == nil {
+		return out
+	}
 	for _, k := range m.keys {
 		out.Set(k, m.values[k])
 	}
