@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -4732,7 +4733,15 @@ func (o *Options) deliverChannelOnAttach(cname, rt, sessionID string, cfg *jsonx
 	// channel would have left behind. Both binds are live; no argv changes.
 	// With this session's entry snapshot, under sessionID; a snapshot that cannot be written
 	// refuses the entry (refuseSnapshotWrite).
-	if err := deliverChannel(o.homeDir(), rt, sessionID, channel); err != nil {
+	// THE OUTCOME is on the span: changed when the files were written, noop when the marker
+	// (deliverChannel) showed this entry's channel already on disk, so an attach that changed
+	// nothing says so in the perf trace.
+	deliverSp := o.Perf.Span("attach.deliver_channel")
+	changed, err := deliverChannelOutcome(o.homeDir(), rt, sessionID, channel)
+	deliverSp.EndWith(
+		perf.Attr{Key: "changed", Value: strconv.FormatBool(changed)},
+		perf.Attr{Key: "noop", Value: strconv.FormatBool(!changed)})
+	if err != nil {
 		o.refuseSnapshotWrite(err)
 		return 1
 	}

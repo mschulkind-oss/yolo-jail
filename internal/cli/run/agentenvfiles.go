@@ -21,7 +21,10 @@ package run
 // (entrypoint.agentEnvShellFn), and the wire bridge reads a served agent's key from it.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -75,18 +78,87 @@ const (
 // The snapshot is written FIRST, so an entry refused for it leaves the shared files as the
 // previous entry wrote them, as every other attach refusal does (deliverChannelOnAttach).
 func deliverChannel(wsState, rt, sessionID string, channel *packChannel) error {
+	_, err := deliverChannelOutcome(wsState, rt, sessionID, channel)
+	return err
+}
+
+// deliverChannelOutcome is deliverChannel that also reports whether it wrote anything: false is a
+// noop, the digest marker showing the channel already on disk (podman only, see channelDeliveryMarker).
+func deliverChannelOutcome(wsState, rt, sessionID string, channel *packChannel) (changed bool, err error) {
 	if err := writeSessionSnapshot(wsState, rt, sessionID, channel); err != nil {
-		return err
+		return false, err
 	}
 	shared := filepath.Join(wsState, "yolo-user-env.sh")
-	writeUserEnvFile(shared, channel.sharedEnvSourceWinners(), channel)
+	winners := channel.sharedEnvSourceWinners()
 	if rt == "container" { // parity: HonoredBy — Apple Container binds wsState at /home/agent, so both files are written at their in-home paths beneath it, live on every entry, instead of bound
+		writeUserEnvFile(shared, winners, channel)
 		acMaterialize(shared, ".config/yolo-user-env.sh", wsState)
 		_ = writeAgentEnvFiles(wsState, entrypoint.AgentEnvDirRel, entrypoint.AgentEnvDirRel, jailHome, channel)
-	} else {
-		_ = writeAgentEnvFiles(wsState, agentEnvStateDir, entrypoint.AgentEnvDirRel, jailHome, channel)
+		return true, nil
 	}
-	return nil
+	sharedBody := userEnvFileBody(winners, channel)
+	files := renderAgentEnvFiles(channel, entrypoint.AgentEnvDirRel, jailHome)
+	digest := channelDigest(sharedBody, files)
+	if channelDeliveryCurrent(wsState, digest, files) {
+		return false, nil
+	}
+	// The marker is cleared BEFORE the writes: a delivery that dies part way must not leave the
+	// previous digest standing over files it no longer describes. If the clear itself fails, the
+	// entry is refused rather than delivered under a marker that may still claim the old files.
+	if err := writeFileBeneathMode(wsState, channelDeliveryMarker, nil, agentEnvFileMode); err != nil {
+		return false, fmt.Errorf("could not clear the channel delivery marker: %w", err)
+	}
+	writeUserEnvFile(shared, winners, channel)
+	_ = writeAgentEnvFiles(wsState, agentEnvStateDir, entrypoint.AgentEnvDirRel, jailHome, channel)
+	// A marker that fails to write leaves the marker empty, so the next entry delivers again.
+	_ = writeFileBeneathMode(wsState, channelDeliveryMarker, []byte(digest), agentEnvFileMode)
+	return true, nil
+}
+
+// channelDeliveryMarker is the digest of the last complete podman delivery, beside the shared file
+// under wsState. Podman binds only the two delivered paths into the jail, so the jail cannot write
+// it; Apple Container's home IS the jail's writable home, so it never gates (deliverChannel).
+const channelDeliveryMarker = "yolo-channel-delivery.sha256"
+
+// channelDigest is what a delivery writes, by name and bytes: the shared file, then each file of
+// renderAgentEnvFiles in its order. Every field is length-prefixed, so no two lists share a digest.
+func channelDigest(shared []byte, files []channelFile) string {
+	h := sha256.New()
+	field := func(b []byte) {
+		fmt.Fprintf(h, "%d:", len(b))
+		h.Write(b)
+	}
+	field(shared)
+	for _, f := range files {
+		field([]byte(f.rel))
+		field(f.body)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// channelDeliveryCurrent reports whether the marker under wsState holds digest AND every file the
+// delivery names is still a regular file there. Any read error, a missing or different marker, or a
+// missing file means deliver: the gate fails open into a rewrite, never into a skip.
+func channelDeliveryCurrent(wsState, digest string, files []channelFile) bool {
+	r, err := openStateRoot(wsState)
+	if err != nil {
+		return false
+	}
+	defer r.Close()
+	got, err := r.ReadFile(channelDeliveryMarker)
+	if err != nil || string(got) != digest {
+		return false
+	}
+	names := []string{"yolo-user-env.sh"}
+	for _, f := range files {
+		names = append(names, filepath.Join(agentEnvStateDir, f.rel))
+	}
+	for _, name := range names {
+		if fi, err := r.Lstat(name); err != nil || !fi.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
 }
 
 // clearAgentEnvFiles removes every per-agent env file a container jail's entries wrote under
@@ -175,61 +247,35 @@ func writeAgentEnvFiles(wsState, dir, jailDir, home string, channel *packChannel
 	if channel != nil {
 		keep[entrypoint.SessionSnapshotsSubdir] = true
 	}
-	if channel != nil && (channel.scope != nil || len(channel.hostKeychainEnv) > 0) {
-		for _, agent := range channel.envFileAgents() {
-			if !packdecl.ValidBinName(agent) {
-				continue
-			}
-			var written []packload.AgentFile
-			for _, f := range channel.scope.Agent(agent).AgentFiles() {
-				name := agentFileName(agent, f)
-				if err := writeBeneath(r, filepath.Join(dir, name),
-					agentEnvFileMode, agentEnvFileMode, writeBytes(f.Content)); err != nil {
+	keepKeys := map[string]bool{}
+	keysDir := filepath.Join(dir, entrypoint.ProviderKeysSubdir)
+	keysReady, keysBad := false, false
+	for _, f := range renderAgentEnvFiles(channel, jailDir, home) {
+		if f.keys {
+			if !keysReady {
+				keysReady = true
+				if err := agentEnvDirBeneath(r, keysDir); err != nil {
 					note(err)
-					continue
+					keysBad = true
 				}
-				keep[name] = true
-				written = append(written, f)
 			}
-			body := ""
-			if channel.scope != nil {
-				body = agentEnvFileContentWith(channel, agent, agentFileLines(channel, agent, home, jailDir, written))
-			}
-			body = withHostKeychainLines(body, agent, channel.hostKeychainEnv[agent])
-			if body == "" {
+			if keysBad {
 				continue
 			}
-			name := agent + ".sh"
-			if err := writeBeneath(r, filepath.Join(dir, name),
-				agentEnvFileMode, agentEnvFileMode, writeBytes([]byte(body))); err != nil {
-				note(err)
-				continue
-			}
-			keep[name] = true
+		}
+		if err := writeBeneath(r, filepath.Join(dir, f.rel),
+			agentEnvFileMode, agentEnvFileMode, writeBytes(f.body)); err != nil {
+			note(err)
+			continue
+		}
+		if f.keys {
+			keep[entrypoint.ProviderKeysSubdir] = true
+			keepKeys[filepath.Base(f.rel)] = true
+		} else {
+			keep[f.rel] = true
 		}
 	}
-	// THE PROVIDER-KEYS FILES (providerenvfiles.go, PP-D14), one per agent whose pack declares
-	// provider variables, profiled or not, in their own directory, replaced like the env files.
-	keepKeys := map[string]bool{}
-	if channel != nil {
-		keysDir := filepath.Join(dir, entrypoint.ProviderKeysSubdir)
-		for _, agent := range channel.providerEnvAgents() {
-			body := providerEnvFileContent(channel, agent)
-			if body == "" {
-				continue
-			}
-			if err := agentEnvDirBeneath(r, keysDir); err != nil {
-				note(err)
-				break
-			}
-			if err := writeBeneath(r, filepath.Join(keysDir, agent+".sh"),
-				agentEnvFileMode, agentEnvFileMode, writeBytes([]byte(body))); err != nil {
-				note(err)
-				continue
-			}
-			keep[entrypoint.ProviderKeysSubdir] = true
-			keepKeys[agent+".sh"] = true
-		}
+	if keysReady && !keysBad {
 		for _, e := range readDirBeneath(r, keysDir) {
 			if !keepKeys[e.Name()] {
 				_ = r.RemoveAll(filepath.Join(keysDir, e.Name()))
@@ -242,6 +288,56 @@ func writeAgentEnvFiles(wsState, dir, jailDir, home string, channel *packChannel
 		}
 	}
 	return first
+}
+
+// channelFile is one file the container vehicle's writer places beneath its per-agent directory:
+// rel is its path beneath that directory, body its bytes, keys whether it is a provider-keys file
+// (rel then names a file inside entrypoint.ProviderKeysSubdir).
+type channelFile struct {
+	rel  string
+	body []byte
+	keys bool
+}
+
+// renderAgentEnvFiles is every file writeAgentEnvFiles places for channel, as bytes, assuming each
+// write succeeds: the agent files, each profiled agent's env file, and the provider-keys files.
+// deliverChannel digests this same list, so the digest describes exactly what the writer writes.
+// A nil channel renders nothing.
+func renderAgentEnvFiles(channel *packChannel, jailDir, home string) []channelFile {
+	if channel == nil {
+		return nil
+	}
+	var out []channelFile
+	if channel.scope != nil || len(channel.hostKeychainEnv) > 0 {
+		for _, agent := range channel.envFileAgents() {
+			if !packdecl.ValidBinName(agent) {
+				continue
+			}
+			var files []packload.AgentFile
+			for _, f := range channel.scope.Agent(agent).AgentFiles() {
+				out = append(out, channelFile{rel: agentFileName(agent, f), body: f.Content})
+				files = append(files, f)
+			}
+			body := ""
+			if channel.scope != nil {
+				body = agentEnvFileContentWith(channel, agent, agentFileLines(channel, agent, home, jailDir, files))
+			}
+			body = withHostKeychainLines(body, agent, channel.hostKeychainEnv[agent])
+			if body == "" {
+				continue
+			}
+			out = append(out, channelFile{rel: agent + ".sh", body: []byte(body)})
+		}
+	}
+	for _, agent := range channel.providerEnvAgents() {
+		body := providerEnvFileContent(channel, agent)
+		if body == "" {
+			continue
+		}
+		out = append(out, channelFile{rel: filepath.Join(entrypoint.ProviderKeysSubdir, agent+".sh"),
+			body: []byte(body), keys: true})
+	}
+	return out
 }
 
 // agentEnvDirBeneath makes dir below r a real directory of agentEnvDirMode. Its PARENTS are
