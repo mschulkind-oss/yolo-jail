@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -398,5 +400,126 @@ func TestPrivateTmpBaseHonorsShortTMPDIR(t *testing.T) {
 				t.Errorf("privateTmpBase(%q) = %q, want %q", tc.tmpdir, got, tc.want)
 			}
 		})
+	}
+}
+
+// shortPrivateTmpBase returns a TMPDIR short enough that privateTmpBase honors it, so the
+// gate mints its private dir inside the test's own directory.
+func shortPrivateTmpBase(t *testing.T) string {
+	t.Helper()
+	base, err := os.MkdirTemp("/tmp", "dg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	if len(base) > maxPrivateTmpBaseLen {
+		t.Fatalf("test base %q must fit maxPrivateTmpBaseLen", base)
+	}
+	return base
+}
+
+func entryNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// TestPrivateTmpClaimHelper is the child process for the SIGKILL test: it claims a
+// private TMPDIR and blocks until its stdin closes, so the parent can kill it mid-run.
+func TestPrivateTmpClaimHelper(t *testing.T) {
+	base := os.Getenv("DEVGATE_HOLD_TMP_BASE")
+	if base == "" {
+		t.Skip("helper process only")
+	}
+	dir, _, err := claimPrivateTmpDir(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Println("claimed", dir)
+	_, _ = io.Copy(io.Discard, os.Stdin)
+}
+
+func TestLeakGateReapsOrphanedPrivateTmpAfterSIGKILL(t *testing.T) {
+	base := shortPrivateTmpBase(t)
+	helper := exec.Command(os.Args[0], "-test.run=^TestPrivateTmpClaimHelper$")
+	helper.Env = append(os.Environ(), "DEVGATE_HOLD_TMP_BASE="+base)
+	stdin, err := helper.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := helper.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := helper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "claimed ") {
+		t.Fatalf("helper did not claim a private TMPDIR: %q, %v", line, err)
+	}
+	if err := helper.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = helper.Wait()
+	_ = stdin.Close()
+
+	orphan := strings.TrimSpace(strings.TrimPrefix(line, "claimed "))
+	if _, err := os.Stat(orphan); err != nil {
+		t.Fatalf("SIGKILLed gate must leave its private TMPDIR behind: %v", err)
+	}
+
+	var out, errb bytes.Buffer
+	t.Setenv("TMPDIR", base)
+	if rc := runLeakGateCmd([]string{"sh", "-c", "true"}, &out, &errb); rc != 0 {
+		t.Fatalf("clean run after an orphan: exit %d (%s)", rc, errb.String())
+	}
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Errorf("next leak-gate run must reap the SIGKILL orphan %s, stat err = %v", orphan, err)
+	}
+	if names := entryNames(t, base); len(names) != 0 {
+		t.Errorf("orphan reap must leave no yt.* dir or claim file behind, got %v", names)
+	}
+}
+
+func TestLeakGateSweepSparesLivePrivateTmp(t *testing.T) {
+	base := shortPrivateTmpBase(t)
+	live, claim, err := claimPrivateTmpDir(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer claim.Close()
+
+	sweepOrphanPrivateTmpDirs(base)
+	if _, err := os.Stat(live); err != nil {
+		t.Fatalf("sweep must not touch a live gate's private TMPDIR: %v", err)
+	}
+
+	var out, errb bytes.Buffer
+	t.Setenv("TMPDIR", base)
+	if rc := runLeakGateCmd([]string{"sh", "-c", "true"}, &out, &errb); rc != 0 {
+		t.Fatalf("concurrent gate run: exit %d (%s)", rc, errb.String())
+	}
+	if _, err := os.Stat(live); err != nil {
+		t.Fatalf("a concurrent leak-gate run must not reap a live private TMPDIR: %v", err)
+	}
+}
+
+func TestLeakGateNormalRunLeavesNoPrivateTmpBehind(t *testing.T) {
+	base := shortPrivateTmpBase(t)
+	var out, errb bytes.Buffer
+	t.Setenv("TMPDIR", base)
+	if rc := runLeakGateCmd([]string{"sh", "-c", "true"}, &out, &errb); rc != 0 {
+		t.Fatalf("clean run: exit %d (%s)", rc, errb.String())
+	}
+	if names := entryNames(t, base); len(names) != 0 {
+		t.Errorf("a normal leak-gate run must leave no yt.* dir or claim file, got %v", names)
 	}
 }

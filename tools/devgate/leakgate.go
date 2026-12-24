@@ -68,8 +68,90 @@ func privateTmpBase(tmpdir string) string {
 	return ""
 }
 
-func makePrivateTmpDir() (string, error) {
-	return os.MkdirTemp(privateTmpBase(os.Getenv("TMPDIR")), "yt.")
+// privateTmpLockPath is the claim file beside a private TMPDIR. It sits outside the dir
+// so the leftover check on the dir itself never sees it.
+func privateTmpLockPath(dir string) string {
+	return filepath.Join(filepath.Dir(dir), "."+filepath.Base(dir)+".lock")
+}
+
+// claimPrivateTmpDir mints a private TMPDIR under base and holds an exclusive flock on its
+// claim file until the returned file is closed. The kernel drops the flock when the gate
+// dies for any reason, SIGKILL included, so a claim that can still be locked marks an orphan.
+// The claim is published with a rename after locking, so a sweeper never sees an unlocked claim
+// for a live gate.
+func claimPrivateTmpDir(base string) (string, *os.File, error) {
+	dir, err := os.MkdirTemp(base, "yt.")
+	if err != nil {
+		return "", nil, err
+	}
+	pending, err := os.CreateTemp(base, "."+filepath.Base(dir)+".lock.pending-*")
+	if err != nil {
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	if err := syscall.Flock(int(pending.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		pending.Close()
+		_ = os.Remove(pending.Name())
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	if err := os.Rename(pending.Name(), privateTmpLockPath(dir)); err != nil {
+		pending.Close()
+		_ = os.Remove(pending.Name())
+		_ = os.Remove(dir)
+		return "", nil, err
+	}
+	return dir, pending, nil
+}
+
+// sweepOrphanPrivateTmpDirs removes yt.* private TMPDIRs under each base whose gate died
+// without running its cleanup. A dir is an orphan only when its claim file can be locked,
+// which means its owner no longer holds the flock. Dirs without a claim file are left alone.
+func sweepOrphanPrivateTmpDirs(bases ...string) {
+	for _, base := range bases {
+		entries, err := os.ReadDir(base)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() || !strings.HasPrefix(e.Name(), "yt.") {
+				continue
+			}
+			dir := filepath.Join(base, e.Name())
+			lockPath := privateTmpLockPath(dir)
+			claim, err := os.OpenFile(lockPath, os.O_RDWR, 0)
+			if err != nil {
+				continue
+			}
+			if err := syscall.Flock(int(claim.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+				claim.Close()
+				continue
+			}
+			if err := removeTreeWritable(dir); err == nil {
+				_ = os.Remove(lockPath)
+			}
+			claim.Close()
+		}
+	}
+}
+
+// privateTmpSweepBases lists the directories that can hold orphaned private TMPDIRs: /tmp,
+// the caller's TMPDIR, and the base a new private TMPDIR would be minted under.
+func privateTmpSweepBases() []string {
+	td := os.Getenv("TMPDIR")
+	var bases []string
+	seen := map[string]bool{}
+	for _, b := range []string{"/tmp", td, privateTmpBase(td)} {
+		if b == "" || !filepath.IsAbs(b) {
+			continue
+		}
+		b = filepath.Clean(b)
+		if !seen[b] {
+			seen[b] = true
+			bases = append(bases, b)
+		}
+	}
+	return bases
 }
 
 func describeEntry(dir, name string) string {
@@ -221,7 +303,8 @@ func runLeakGateInDir(dir string, args []string, _ io.Writer, errw io.Writer) in
 		fmt.Fprintln(errw, "usage: devgate leak-gate <command> [args...]")
 		return 2
 	}
-	private, err := makePrivateTmpDir()
+	sweepOrphanPrivateTmpDirs(privateTmpSweepBases()...)
+	private, claim, err := claimPrivateTmpDir(privateTmpBase(os.Getenv("TMPDIR")))
 	if err != nil {
 		fmt.Fprintf(errw, "TMPDIR LEAK: cannot create private TMPDIR: %v\n", err)
 		return 1
@@ -229,7 +312,11 @@ func runLeakGateInDir(dir string, args []string, _ io.Writer, errw io.Writer) in
 	defer func() {
 		if rErr := removeTreeWritable(private); rErr != nil {
 			fmt.Fprintf(errw, "TMPDIR LEAK: the gate could not remove its private TMPDIR %s: %v\n", private, rErr)
+			claim.Close()
+			return
 		}
+		_ = os.Remove(privateTmpLockPath(private))
+		claim.Close()
 	}()
 
 	cmd := exec.Command(args[0], args[1:]...)
