@@ -338,6 +338,26 @@ func StagedPackTreeRoot(cname, hostPackRoot, sd string) string {
 			return filepath.Join(sd, packsLeaf, cname+"."+key)
 		}
 	}
+	return perLaunchPackTreeRoot(cname, hostPackRoot, sd)
+}
+
+// capturePackTreeRoot is a capture or build act's guest tree: keyed by this launch's own host
+// pack tree, never by content. Such a tree is removed at the act's end, possibly by the
+// background reaper after the act has returned, so the next act on the same build must not
+// reserve the same path (YOLO-JAIL-153).
+func capturePackTreeRoot(cname, hostPackRoot, sd string) string {
+	if hostPackRoot == "" || cname == "" || filepath.Base(cname) != cname || cname == "." || cname == ".." {
+		return ""
+	}
+	if sd == "" {
+		sd = stateDir
+	}
+	return perLaunchPackTreeRoot(cname, hostPackRoot, sd)
+}
+
+// perLaunchPackTreeRoot names the tree by the host pack tree's directory basename, which
+// every launch mints anew.
+func perLaunchPackTreeRoot(cname, hostPackRoot, sd string) string {
 	treeID := filepath.Base(filepath.Clean(hostPackRoot))
 	if treeID == "." || treeID == string(os.PathSeparator) {
 		return ""
@@ -471,12 +491,26 @@ func StagePackCommands(hostPackRoot, cname, sd string) [][]string {
 	if sd == "" {
 		sd = stateDir
 	}
-	dst := StagedPackTreeRoot(cname, hostPackRoot, sd)
-	if dst == "" {
+	return stagePackCommandsAt(hostPackRoot, StagedPackTreeRoot(cname, hostPackRoot, sd), sd)
+}
+
+// spotlightExcludeLeaf in the staging root asks Spotlight not to index what is under it, so its
+// workers do not open the staged trees. Whether macOS honors it below a volume's root is
+// unmeasured, so the holder proof does not exempt Spotlight's workers by name: a process that
+// reads the tree keeps it, whatever it is called.
+const spotlightExcludeLeaf = ".metadata_never_index"
+
+// stagePackCommandsAt is StagePackCommands into the destination dst.
+func stagePackCommandsAt(hostPackRoot, dst, sd string) [][]string {
+	if hostPackRoot == "" || dst == "" {
 		return nil
+	}
+	if sd == "" {
+		sd = stateDir
 	}
 	sourceContents := filepath.Clean(hostPackRoot) + string(os.PathSeparator) + "."
 	return append(categoryDirCommands(filepath.Join(sd, packsLeaf)),
+		[]string{cpBin, "-f", os.DevNull, filepath.Join(sd, spotlightExcludeLeaf)},
 		[]string{mkdirBin, dst},
 		[]string{cpBin, cpCloneTree, sourceContents, dst},
 		[]string{chmodBin, "-R", sealTreeMode, dst},
@@ -487,15 +521,6 @@ func StagePackCommands(hostPackRoot, cname, sd string) [][]string {
 // the current executor ownership of exactly this guest tree.
 func isPackTreeReservationCommand(cmd []string, packRoot string) bool {
 	return packRoot != "" && len(cmd) == 2 && cmd[0] == mkdirBin && cmd[1] == packRoot
-}
-
-// printPackTreeReservationFailure names an untouched collision and gives the only safe
-// recovery: retry the action with a fresh staged-tree identity, then inspect this exact path.
-func printPackTreeReservationFailure(out printer, packRoot string) {
-	path := shquote.QuoteDisplay(packRoot)
-	out.printf("[bold red]Could not reserve guest pack tree %s; the existing destination was not changed.[/bold red] "+
-		"Retry this action as a fresh invocation so yolo stages a new tree identity, and inspect the "+
-		"collision with `ls -la -- %s`. Do not remove it.", path, path)
 }
 
 // StagedHomeOverlay is where a session's composed CONTENT tree lands, host-owned and sealed

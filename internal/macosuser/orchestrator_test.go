@@ -293,7 +293,7 @@ func TestRunMacosUserPackTreeOwnershipBoundaries(t *testing.T) {
 		}
 		if !strings.Contains(out.String(), "Could not reserve guest pack tree") ||
 			!strings.Contains(out.String(), StagedPackTreeRoot(cname, hostC, "")) ||
-			!strings.Contains(out.String(), "fresh invocation") ||
+			!strings.Contains(out.String(), "Retry") ||
 			!strings.Contains(out.String(), "`ls -la --") || !strings.Contains(out.String(), "Do not remove") {
 			t.Errorf("reservation refusal omitted safe retry/inspection guidance: %s", out.String())
 		}

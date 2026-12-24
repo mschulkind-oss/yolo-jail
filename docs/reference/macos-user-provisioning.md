@@ -593,8 +593,9 @@ creates no guest tree.
 `mkdir`, copies into it, and seals it readable by every account and writable by none, keeping
 each file's existing exec bit; it finishes before any guest consumer starts, and yolo never edits
 it afterwards. An existing destination is a staging failure, never something to delete, adopt or
-overwrite: the refusal names the exact path, says to retry as a fresh invocation so yolo stages a
-new tree id, and to inspect it with `ls -la -- <path>`, and says not to remove it. So a later
+overwrite: the refusal names the exact path and what holds the tree there (the process whose claim
+it was, and the sandbox processes that may read it), says to retry once they have exited or, when
+nothing holds it, to run `yolo prune --apply`, to inspect it with `ls -la -- <path>`, and not to remove it by hand. So a later
 launch that changes or drops a module cannot change an earlier launch's bytes or its daemons'
 restart target.
 
@@ -613,7 +614,10 @@ for that proof:
   launch's pid, this launch's own, or the reaper's own) is never a holder, since each reads only its
   own tree ([PTR-D1](../design/pack-tree-reaper-pileup.md#PTR-D1)). A process descended from this launch
   or reaper is still a holder of its tree; only the claim holder's own pid is excluded. So a daemon that double-forked onto launchd and
-  started after the reservation still holds the tree.
+  started after the reservation still holds the tree, and so does a Spotlight worker (`mdworker_shared`,
+  `mdworker`) that is not provably another launch's: the proof never exempts a process by its command name,
+  since any process can carry that name. Staging puts `.metadata_never_index` in the staging root to ask
+  Spotlight not to index it; whether Spotlight honors it below a volume's root is unmeasured.
 
 Before deciding, the launch waits up to a few seconds for its guest to exit, which covers a
 jail-daemon supervisor that was just told to stop.
@@ -631,7 +635,7 @@ removes the tree once no holder remains, and gives up after 30 minutes, letting 
 leaving the tree to `yolo prune --apply`. The launch says the hand-off in one dim line naming the
 holders and the reaper's log, `<global storage>/logs/macos-user-pack-tree-reap.log`, where every
 outcome is one line. Holders are named by pid and by the command name the process table carries,
-which is printed only and never part of the proof.
+which decides nothing in the proof.
 
 Each launch and capture also holds a **claim** on its tree: an exclusive lock on
 `<global storage>/locks/macos-user-pack-trees/<tree leaf>.lock` that holds the launcher's pid. It
@@ -657,7 +661,9 @@ A sandbox-account process that yolo did not start, such as a manual `sudo -u _yo
 counts as a holder when it started after the tree was reserved. That is conservative, not a hole.
 A launch whose claim could not be made says so in one line. The
 [liveness record](#the-session-key) still sweeps the session's env, profile and CA files; it
-removes no guest tree. Capture follows the same rule: each capture gets its own tree, and
+removes no guest tree. Capture follows the same rule: each capture gets its own tree, named by its
+host pack tree's leaf and never by content, so it cannot collide with an earlier capture's tree
+that the reaper has not removed yet, and
 its plan treats a nil environment as empty and adds `YOLO_PACK_ROOT` to a copy, leaving the
 caller's map unchanged. Trees written by an older yolo under the [legacy state dir](#the-legacy-sweep)
 are neither read nor replaced by this path.

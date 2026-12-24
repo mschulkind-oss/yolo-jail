@@ -340,7 +340,7 @@ func buildCapturePlanAt(opts CaptureOptions, stagingRoot string) CapturePlan {
 
 	packRoot := ""
 	if opts.HostPackRoot != "" {
-		packRoot = StagedPackTreeRoot(cname, opts.HostPackRoot, "")
+		packRoot = capturePackTreeRoot(cname, opts.HostPackRoot, "")
 	}
 	captureEnv := opts.SandboxEnv
 	if captureEnv == nil {
@@ -482,7 +482,7 @@ func buildCapturePlanAt(opts CaptureOptions, stagingRoot string) CapturePlan {
 		PackRoot:        packRoot,
 		PrepareCommands: prepare,
 		StageCommands: append(StageBinaryCommandsFor(opts.SelfExe, cname, ""),
-			StagePackCommands(opts.HostPackRoot, cname, "")...),
+			stagePackCommandsAt(opts.HostPackRoot, packRoot, "")...),
 		CleanupCommands: append(append(append(CaptureCleanupCommands(stagingRoot, profilePath),
 			SandboxEnvRemoveCommands(envFile)...), SandboxEnvRemoveCommands(caBundleFile)...),
 			SandboxEnvRemoveCommands(caExtrasFile)...),
@@ -1112,7 +1112,7 @@ func runCaptureSteps(deps Deps, plan CapturePlan, problems []string, asUser [][]
 			}
 			if deps.Run(cmd) != 0 {
 				if isPackTreeReservationCommand(cmd, plan.PackRoot) {
-					printPackTreeReservationFailure(out, plan.PackRoot)
+					printPackTreeReservationFailure(deps, out, packTree)
 				} else {
 					out.printf("[bold red]Could not %s (%s).[/bold red]",
 						group[0].(string), shquote.JoinDisplay(cmd))

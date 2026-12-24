@@ -497,7 +497,7 @@ func TestCapturePackTreeWriterFailureRetainsAndReservationCollisionIsUntouched(t
 			t.Errorf("the unowned collision path was removed: %s", joined)
 		}
 		for _, want := range []string{"Could not reserve guest pack tree", plan.PackRoot,
-			"fresh invocation", "`ls -la --"} {
+			"Retry", "`ls -la --", "Do not remove"} {
 			if !strings.Contains(c.out.String(), want) {
 				t.Errorf("reservation refusal does not name %q: %s", want, c.out.String())
 			}
@@ -510,7 +510,7 @@ func TestCaptureExecutorDoesNotRemoveExistingReservationCollision(t *testing.T) 
 	opts.HostPackRoot = writeFixturePackTree(t, "#!/bin/sh\necho collision\n", "capture-collision")
 	plan := BuildCapturePlan(opts)
 	state := t.TempDir()
-	privateRoot := StagedPackTreeRoot(plan.Cname, opts.HostPackRoot, state)
+	privateRoot := capturePackTreeRoot(plan.Cname, opts.HostPackRoot, state)
 	if err := os.MkdirAll(privateRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +539,7 @@ func TestCaptureExecutorDoesNotRemoveExistingReservationCollision(t *testing.T) 
 		t.Errorf("capture cleanup removed an unowned collision: %v", ran)
 	}
 	for _, want := range []string{"Could not reserve guest pack tree", plan.PackRoot,
-		"fresh invocation", "`ls -la --"} {
+		"Retry", "`ls -la --", "Do not remove"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("collision refusal does not name %q: %s", want, out.String())
 		}

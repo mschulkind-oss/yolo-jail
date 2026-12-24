@@ -1808,7 +1808,7 @@ func runStageCommands(deps Deps, out printer, opts Options, plan RunPlan, packTr
 				return rc, false
 			}
 			if isPackTreeReservationCommand(cmd, plan.PackRoot) {
-				printPackTreeReservationFailure(out, plan.PackRoot)
+				printPackTreeReservationFailure(deps, out, packTree)
 			} else {
 				out.printf("[bold red]Could not stage entrypoint (%s).[/bold red]", shquote.JoinDisplay(cmd))
 			}

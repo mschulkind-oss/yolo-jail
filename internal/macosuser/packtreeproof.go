@@ -211,6 +211,68 @@ func openPackTreeClaim(dir, packRoot string, pid int) (*sessionRecord, error) {
 	return &sessionRecord{path: final, lock: f}, nil
 }
 
+// heldPackTreeClaimPID is the pid in the claim on packRoot that some process still holds, or 0.
+func heldPackTreeClaimPID(dir, packRoot string) int {
+	path := filepath.Join(dir, filepath.Base(packRoot)+sessionRecordSuffix)
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+		return 0
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 || pid == os.Getpid() {
+		return 0
+	}
+	return pid
+}
+
+// printPackTreeReservationFailure names an untouched collision, what still holds the tree there,
+// and the next step.
+func printPackTreeReservationFailure(deps Deps, out printer, u *packTreeUse) {
+	path := shquote.QuoteDisplay(u.root)
+	var held []string
+	if u.priorClaimPID > 0 {
+		held = append(held, fmt.Sprintf("yolo process %d (its claim)", u.priorClaimPID))
+	}
+	unknown := ""
+	if deps.GuestProcesses == nil {
+		unknown = "no process-table reader"
+	} else if procs, err := deps.GuestProcesses(u.mode); err != nil {
+		unknown = err.Error()
+	} else {
+		anchor := u.anchor
+		if info, err := os.Lstat(u.root); err == nil {
+			anchor = info.ModTime().Add(-packTreeAnchorSlack)
+		}
+		others, self := packTreeOtherClaimPIDs(deps)
+		delete(others, u.priorClaimPID)
+		others[self] = true
+		if h := packTreeHolders(procs, 0, others, anchor); len(h) > 0 {
+			held = append(held, describeHolders(h))
+		}
+	}
+	head := "[bold red]Could not reserve guest pack tree " + path + "; the existing destination was not changed.[/bold red] "
+	inspect := " Inspect it with `ls -la -- " + path + "`. Do not remove it by hand."
+	switch {
+	case len(held) > 0:
+		out.print(head + "The previous tree there is still being removed (or is still in use), held by " +
+			strings.Join(held, " and ") + ". Retry once that has exited." + inspect)
+	case unknown != "":
+		out.print(head + "The previous tree there has not been removed, and what holds it is unknown: the sandbox's " +
+			"processes could not be listed (" + richtext.Escape(unknown) + "). Retry shortly." + inspect)
+	default:
+		out.print(head + "An earlier tree is still there, and no yolo claim or sandbox process holds it. " +
+			"`yolo prune --apply` removes it; then retry." + inspect)
+	}
+}
+
 // packTreeUse is one launch's (or capture's) dealings with its guest pack tree, which
 // finishPackTree reads to decide the tree's fate.
 type packTreeUse struct {
@@ -226,6 +288,9 @@ type packTreeUse struct {
 	claim *sessionRecord
 	// mode is the launch's, which decides whose processes are the sandbox's (guestprocs.go).
 	mode Mode
+	// priorClaimPID is the process that held a claim on root before this launch's claim
+	// replaced it, 0 when none did; the reservation refusal names it.
+	priorClaimPID int
 	// cached is true for a content-keyed guest pack tree (JD-14), which stays cached across
 	// jail exits once staging succeeded and is reclaimed by `yolo prune --apply`.
 	cached bool
@@ -243,6 +308,7 @@ func beginPackTree(deps Deps, out printer, root string, mode Mode) *packTreeUse 
 	if dir == "" {
 		return u
 	}
+	u.priorClaimPID = heldPackTreeClaimPID(dir, root)
 	claim, err := openPackTreeClaim(dir, root, os.Getpid())
 	if err != nil {
 		out.printf("[yellow]yolo could not mark this session's copy of its packs (%s) as in use (%v).[/yellow] Do not run `yolo prune --apply` "+

@@ -176,7 +176,7 @@ func TestPlanInvariantCatchesAnUnstagedPackRoot(t *testing.T) {
 func TestStagePackCommandsReserveWithoutReplacing(t *testing.T) {
 	cmds := StagePackCommands(hostStaged, "proj", "")
 	dst := StagedPackTreeRoot("proj", hostStaged, "")
-	if len(cmds) != 5 || !isPackTreeReservationCommand(cmds[2], dst) ||
+	if len(cmds) != 6 || !isPackTreeReservationCommand(cmds[3], dst) ||
 		!stagesPackTreeAt(cmds, dst) {
 		t.Fatalf("stage commands do not exclusively reserve, copy and protect %s: %v", dst, cmds)
 	}
@@ -185,7 +185,7 @@ func TestStagePackCommandsReserveWithoutReplacing(t *testing.T) {
 			t.Errorf("pack staging must not remove or replace an existing guest tree: %v", c)
 		}
 		for _, a := range c[1:] {
-			if strings.HasPrefix(a, "/") && !strings.HasPrefix(a, stateDir+"/") && a != hostStaged+"/." {
+			if strings.HasPrefix(a, "/") && !strings.HasPrefix(a, stateDir+"/") && a != hostStaged+"/." && a != os.DevNull {
 				t.Errorf("stage command touches %q, outside the state dir %q and host source %q: %v",
 					a, stateDir, hostStaged, c)
 			}
