@@ -391,6 +391,12 @@ func (s *Store) Refresh(packs []RefreshPack, opts RefreshOptions) ([]Outcome, er
 				// stays where it was and the launch record says what ran.
 				continue
 			}
+			if !s.TreeComplete(addrs[i], o.Commit) {
+				// A lockfile pin names a commit whose checkout is on disk; a commit whose tree is not
+				// complete keeps the pin it had.
+				o.Err = fmt.Errorf("the checkout of %s is not complete; the lockfile keeps its previous commit", shortCommit(o.Commit))
+				continue
+			}
 			if !same {
 				o.First = true
 			}

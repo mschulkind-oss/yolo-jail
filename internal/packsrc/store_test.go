@@ -1,6 +1,7 @@
 package packsrc
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -391,5 +392,79 @@ func TestPackTreeMetaWriteAndCoalesce(t *testing.T) {
 	}
 	if !metaRefreshed.LastUsed.Equal(now) {
 		t.Errorf("LastUsed after 1h window = %v, want %v", metaRefreshed.LastUsed, now)
+	}
+}
+
+// A host launch whose lockfile pins a commit whose checkout is gone writes that checkout back under
+// the mirror lock; a read-only resolution (ResolveExisting, the probe of config check and the jail)
+// does not, and reports the missing tree.
+func TestMaterializeLockedRestoresAMissingLockedTree(t *testing.T) {
+	repo := gitRepo(t, map[string]string{"AGENTS.md": "pack prose\n"})
+	store := &Store{Dir: t.TempDir()}
+	a, err := Parse("git+file://" + repo + "?ref=main")
+	if err != nil {
+		t.Skipf("grammar does not accept a local git transport: %v", err)
+	}
+	commit, err := store.Sync(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(store.treeDir(a, commit)); err != nil {
+		t.Fatal(err)
+	}
+	if store.TreeComplete(a, commit) {
+		t.Fatal("the tree was removed; TreeComplete must report it missing")
+	}
+	if _, err := store.ResolveExisting(a, "pack"); !errors.Is(err, ErrNotCheckedOut) {
+		t.Fatalf("ResolveExisting with a missing tree = %v; want ErrNotCheckedOut", err)
+	}
+	if _, err := store.MaterializeLocked(a, commit, func(string) {}); err != nil {
+		t.Fatalf("MaterializeLocked: %v", err)
+	}
+	if !store.TreeComplete(a, commit) {
+		t.Fatal("MaterializeLocked returned but the tree is not complete on disk")
+	}
+	if _, err := os.Stat(filepath.Join(store.treeDir(a, commit), "AGENTS.md")); err != nil {
+		t.Fatalf("restored tree lacks the pack's files: %v", err)
+	}
+}
+
+// A checkout is built beside its tree and renamed into place whole: no staging directory survives a
+// materialize, and a partial tree left by an interrupted checkout (no completion marker) is replaced.
+func TestMaterializeReplacesAPartialTreeAndLeavesNoStagingDirectory(t *testing.T) {
+	repo := gitRepo(t, map[string]string{"AGENTS.md": "pack prose\n"})
+	store := &Store{Dir: t.TempDir()}
+	a, err := Parse("git+file://" + repo + "?ref=main")
+	if err != nil {
+		t.Skipf("grammar does not accept a local git transport: %v", err)
+	}
+	commit, err := store.Sync(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := store.treeDir(a, commit)
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(tree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, "partial.txt"), []byte("interrupted"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Materialize(a, commit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, "partial.txt")); err == nil {
+		t.Error("the partial tree's leftover file survived into the complete tree")
+	}
+	entries, err := os.ReadDir(filepath.Join(store.Dir, "trees"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".staging-") {
+			t.Errorf("staging directory %s survived materialize", e.Name())
+		}
 	}
 }

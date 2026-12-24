@@ -31,6 +31,9 @@ var resolveLoopholes = loopholeResolver
 // must exit(1) — the messages were already printed.
 func (o *Options) loadAndValidateConfig() (*jsonx.OrderedMap, bool) {
 	cfg, src, loadWarnings, err := o.loadConfigFileStage()
+	if o.materializeLockedPackTree(err) {
+		cfg, src, loadWarnings, err = o.loadConfigFileStage()
+	}
 	return o.validateLoadedConfig(cfg, src, loadWarnings, err)
 }
 

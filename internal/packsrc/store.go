@@ -997,21 +997,7 @@ func (s *Store) materializeRepo(b budget, a Addr, commit string, repoPaths []str
 		if err := s.checkSubdir(b, mirror, a, commit); err != nil {
 			return nil, err
 		}
-		// Not present, or a previous attempt died partway. Start clean: a partial
-		// tree staged silently would be worse than a re-checkout.
-		if err := os.RemoveAll(tree); err != nil {
-			return nil, err
-		}
-		if err := os.MkdirAll(tree, 0o755); err != nil {
-			return nil, err
-		}
-		if err := s.checkoutTree(b, mirror, tree, commit, a.Path, repoPaths); err != nil {
-			_ = os.RemoveAll(tree)
-			return nil, fmt.Errorf("checking out %s: %w", commit[:min(8, len(commit))], err)
-		}
-		// The completion marker is written LAST, so an interrupted checkout is
-		// detected as incomplete next time rather than mistaken for a good tree.
-		if err := os.WriteFile(marker, []byte(commit+"\n"), 0o644); err != nil {
+		if err := s.installTree(b, a, commit, tree, repoPaths); err != nil {
 			return nil, err
 		}
 	}
@@ -1020,6 +1006,62 @@ func (s *Store) materializeRepo(b budget, a Addr, commit string, repoPaths []str
 		s.touchTreeMeta(tree, a)
 	}
 	return res, err
+}
+
+// installTree checks commit's tree out into a staging directory beside tree and renames it into
+// place once its completion marker is written. A reader (a launch resolving this commit now) therefore
+// never sees a partial tree, and a complete tree is never removed out from under it. A tree that
+// appears at tree first is complete (another writer finished it) and is kept; a marker-less tree is a
+// partial checkout that nothing reads, so it is replaced whole.
+func (s *Store) installTree(b budget, a Addr, commit, tree string, repoPaths []string) error {
+	if err := os.MkdirAll(filepath.Dir(tree), 0o755); err != nil {
+		return err
+	}
+	staging, err := os.MkdirTemp(filepath.Dir(tree), filepath.Base(tree)+".staging-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(staging)
+	if err := os.Chmod(staging, 0o755); err != nil {
+		return err
+	}
+	if err := s.checkoutTree(b, s.mirrorPath(a.Repo), staging, commit, a.Path, repoPaths); err != nil {
+		return fmt.Errorf("checking out %s: %w", commit[:min(8, len(commit))], err)
+	}
+	// The completion marker is written LAST, so an interrupted checkout is
+	// detected as incomplete next time rather than mistaken for a good tree.
+	if err := os.WriteFile(filepath.Join(staging, treeCompleteMarker), []byte(commit+"\n"), 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(staging, tree); err != nil {
+		if _, serr := os.Stat(filepath.Join(tree, treeCompleteMarker)); serr == nil {
+			return nil
+		}
+		if err := os.RemoveAll(tree); err != nil {
+			return err
+		}
+		return os.Rename(staging, tree)
+	}
+	return nil
+}
+
+// TreeComplete reports whether commit's checkout for a is on disk and complete, without reading git.
+func (s *Store) TreeComplete(a Addr, commit string) bool {
+	_, err := os.Stat(filepath.Join(s.treeDir(a, commit), treeCompleteMarker))
+	return err == nil
+}
+
+// MaterializeLocked is Materialize for a host writer that takes the repository's mirror lock first, the
+// lock a fetch takes, so a checkout that is missing is written once and never beside a concurrent one.
+func (s *Store) MaterializeLocked(a Addr, commit string, waiting func(string)) (*Resolved, error) {
+	unlock, err := s.lockMirror(a.Repo, waiting)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	b, cancel := s.newBudget()
+	defer cancel()
+	return s.materialize(b, a, commit)
 }
 
 func subdirKey(sub string) string {
