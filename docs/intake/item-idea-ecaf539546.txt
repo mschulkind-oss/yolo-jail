@@ -1,0 +1,4 @@
+[YOLO-JAIL-75] Warn or hold previous darwin floor when Cachix is still filling after a flake.lock bump
+
+Design Part 2 of YOLO-JAIL-75-darwin-floor-cache-x86-and-race (Part 1 x86_64-darwin Install Nix fix landed in 0f034004b):
+When a Mac user on main / `just install` launches right after a `flake.lock` bump while `darwin-floor-cache` is still populating Cachix, warn or offer the previous floor instead of silently spending 18 minutes building mise from source.

@@ -433,6 +433,7 @@ These are source routes, not additional counted release records. Every document 
 202. [Per-store advisory budgets and owner-attributed low-headroom warnings in `yolo stores`](../design/stores-budget-headroom-warning.md) · `item-design-stores-budget-headroom-warning` ([plan seed](../design/stores-budget-headroom-warning-plan.md), blocked on [OQ-SB1](../design/stores-budget-headroom-warning.md#OQ-SB1) and [OQ-SB2](../design/stores-budget-headroom-warning.md#OQ-SB2)).
 203. [User-scope always-allowed scopes can supply default broker roots without workspace boilerplate](../design/user-wide-aws-scope-roots.md) · `item-design-user-wide-aws-scope-roots`.
 204. [Packs declare their workspace worktree roots so yolo can surface stale ones and settle safe opt-in cleanup](../design/pack-worktree-visibility-and-pruning.md) · `YOLO-JAIL-82`; advisory visibility ready (manifest then `yolo stores`), opt-in cleanup awaits [`OQ-PW1`](../design/pack-worktree-visibility-and-pruning.md#OQ-PW1).
+205. [Do not silently spend 18 minutes building the Darwin floor while Cachix is still filling](../design/darwin-floor-cachix-race.md) · `item-darwin-floor-cachix-race-design`; Mac `main` / `just install` Cachix race guard awaiting owner rulings ([OQ-FC1](../design/darwin-floor-cachix-race.md#OQ-FC1), [OQ-FC2](../design/darwin-floor-cachix-race.md#OQ-FC2)).
 
 ## Reconciliation / Close-or-Defer
 
