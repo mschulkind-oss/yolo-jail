@@ -1353,8 +1353,6 @@ the struct the translator decodes has no field for the failed response's error.
   `rate_limit_error`, for example). Cost: the type changes how the agent retries, so the mapping needs
   the set of codes the ChatGPT backend actually sends, which nothing here has measured.
 
-<!-- vantage: question id=OQ-WB1 -->
-
 ### <a id="oq-wb1"></a>✅ [`OQ-WB1`](#oq-wb1) — what does the Codex route do with `response.failed`? — **RULED (b), BUILT 2026-09-25**
 
 Opened 2026-09-25. *WB* stands for "wire bridge"; the prefix is new with this question. The defect it

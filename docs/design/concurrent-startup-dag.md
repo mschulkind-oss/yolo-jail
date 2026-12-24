@@ -1,8 +1,8 @@
 ---
 title: "Overlap independent host launch phases in a concurrent startup DAG"
 date: 2026-12-11
-status: accepted
-stage: DECIDED
+status: draft
+stage: DESIGN
 next: "Execute the three build items in §7 Queue hand-off to implement the startup DAG runner, wire host launch phases, and add event-driven concurrency verification"
 tags: [design, performance, launch, concurrency, dag, v0.22]
 summary: "Models host launch preparation in internal/cli/run as a declarative concurrent DAG with explicit dependency edges so independent probes, pack refreshes, fork builds, image checks, and mise-store resolution overlap down to the critical path while preserving refusal precedence, deterministic output order, lock hierarchy, and perf tracing."
