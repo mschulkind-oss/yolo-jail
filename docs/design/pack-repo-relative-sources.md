@@ -1,8 +1,8 @@
 ---
 title: "Pack files and programs from canonical repo paths, without pack-sync mirrors"
-status: draft
-stage: DESIGN
-next: "Rule OQ-RSM1 and OQ-RSM2, then cut the companion plan and build items"
+status: accepted
+stage: DECIDED
+next: "Cut the companion implementation plan and build items (OQ-RSM1 Option B, OQ-RSM2 Option A)"
 vantage:
   status-chip: true
 ---
@@ -20,8 +20,6 @@ vantage:
 **Cost.** Adds a repo-relative source spelling to `[[files]]` and `[[program]]` (`via = "pack"`), a commit-plus-pathset checkout key for fetched Git packs that use it, a staging-format version bump on launch and host-process pack snapshots, and mandatory process-snapshot staging when `yolo host apply` reads a pack with repo-relative sources.
 
 **Start at [§2](#2-pure-vs-effectful-architecture-and-one-writer-rules)** — the unified staged layout makes every backend, attach, and nested launch work without dual-path renderers.
-
-**Needs your ruling:** [OQ-RSM1](#OQ-RSM1), [OQ-RSM2](#OQ-RSM2).
 
 **Reads with:** [`item-idea-8e8368206f.txt`](../intake/item-idea-8e8368206f.txt) (verbatim saved idea), [`pack-system.md`](../reference/pack-system.md) (manifest model and staging), [`local-pack-clones.md`](../reference/local-pack-clones.md) (`LPC-D13` and `LPC-D19` clone confinement), [`notch-convergence.md`](../plans/notch-convergence.md#NC-D60) ([`OQ-NC9`](../plans/notch-convergence.md#7-decision-ledger), `NC-D60`, and `NC-D61` origin-based symlink rules), [`workspace-packs.md`](../reference/workspace-packs.md) (`WP-D1` workspace boundary), [`agent-briefings.md`](../reference/agent-briefings.md) (workspace-skill confinement).
 
@@ -200,36 +198,14 @@ An operator verifies the shipped behavior end to end across `pack.toml` and `pac
 
 ---
 
-## 6. Open Questions
+## 6. Decision Ledger
 
-1. 💬 **OQ-RSM2: Should a bare `file://` local pack without `subdir` walk upward to discover an enclosing Git repository root?**
-
-   **Why `yolo` needs a repository root at all:** With [OQ-RSM1](#OQ-RSM1) settled as `from = "//tools/demo-cli"`, `yolo` has to know *which directory `//` means*. For `git+https://...//packs/demo` or `file:///repo` + `subdir = "packs/demo"`, the user's config already tells `yolo` where the repo root is (`/repo`). The only ambiguous case is when a user configures a bare local path `source = "file:///repo/packs/demo"` with no `subdir` — `yolo` only sees `/repo/packs/demo` and does not know whether `/repo` is the repo root unless it walks upward looking for `.git`.
-
-   **Security and correctness risks of walking upward:**
-   - **Silent authority expansion above the configured directory:** Normally a `file://` pack only lets `yolo` read files inside the directory the user named. Walking upward lets a manifest inside `/a/b/pack` pull files from `/a` via `//...` without the user ever naming `/a` in config.
-   - **Accidental `$HOME` or parent-repo capture:** If a user tracks dotfiles in `~/.git` (or drops a scratch pack inside another Git repo), walking upward resolves `//` to `$HOME` or the wrong enclosing repo — risking leaking unrelated files (or secrets) into the staged pack tree or staging from the wrong root.
-   - **Symlink / ancestor surprises:** On machines where a local pack path traverses a symlinked parent, walking upward can land on a different physical ancestor than the user expected.
-
-   - **A — Explicit boundary only (no upward `.git` walk).** Repo-relative `//...` sources work for `git+...`, Git `local` clones, and `file://` with `subdir`. Bare `file://` fails closed with the exact `source` + `subdir` fix, never reading above the configured path.
-   - **B — Upward `.git` discovery for bare `file://`.** Bare `file:///repo/packs/demo` works without config changes, refusing only when no `.git` ancestor exists or the root is `$HOME`.
-
-   <!-- vantage: question id=OQ-RSM2 leaning="A (Explicit boundary only) — never reads above the user's configured source directory and gives a one-line source + subdir fix." -->
-
-   _Leaning:_ A (Explicit boundary only) — never reads above the user's configured source directory and gives a one-line `source` + `subdir` fix.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
-## 7. Decision Ledger
-
-[`OQ-RSM1`](#OQ-RSM1) is an owner ruling; `RSM-D1` through `RSM-D5` below are designer decisions grounded in [`item-idea-8e8368206f.txt`](../intake/item-idea-8e8368206f.txt) and standing repository rulings (reversible by the owner).
+[`OQ-RSM1`](#OQ-RSM1) and [`OQ-RSM2`](#OQ-RSM2) are owner rulings; `RSM-D1` through `RSM-D5` below are designer decisions grounded in [`item-idea-8e8368206f.txt`](../intake/item-idea-8e8368206f.txt) and standing repository rulings (reversible by the owner).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="OQ-RSM1"></a>[`OQ-RSM1`](#OQ-RSM1) | **Option B — `//` prefix on existing `from`.** Authors spell repo-relative paths as `from = "//tools/demo-cli"` in `pack.toml` and `pack.json`, echoing `git+...//subpath` instead of adding a separate `from_repo` field. | 2026-12-24 | [§2](#2-pure-vs-effectful-architecture-and-one-writer-rules) | No |
+| <a id="OQ-RSM2"></a>[`OQ-RSM2`](#OQ-RSM2) | **Option A — Explicit boundary only (no upward `.git` walk).** Repo-relative `//...` sources work for `git+...`, Git `local` clones, and `file://` with `subdir`. Bare `file://` without `subdir` fails closed with the exact `source` + `subdir` fix, never reading above the user's configured directory. | 2026-12-24 | [§4](#4-confinement-invariants-failure-modes-and-bounds) | No |
 | <a id="RSM-D1"></a>`RSM-D1` | *Designer decision (reversible by the owner).* Scope v1 repo-relative sources to ordinary `[[files]]` content (`into`/`agents`/`to`) and `[[program]]` (`via = "pack"`) across `pack.toml`, `pack.jsonc`, and `pack.json`; keep `[[skills]]`, `[[briefing]]`, `[[loophole]]`, `[[hook]]`, `provenance`, and embedded official packs unchanged. | 2026-12-24 | [§1](#1-problem-terms-and-scope) | No |
 | <a id="RSM-D2"></a>`RSM-D2` | *Designer decision (reversible by the owner).* Split pure manifest parsing (`Contribution.SourceSpec()`) and path collapsing/filtering (`PlanRepoSources`) from effectful Git materialization and staging, with `packsrc.Store` sole writer of commit trees and `packstage.Stage` sole writer of staged pack trees. | 2026-12-24 | [§2](#2-pure-vs-effectful-architecture-and-one-writer-rules) | No |
 | <a id="RSM-D3"></a>`RSM-D3` | *Designer decision (reversible by the owner).* Materialize all declared repo-relative sources into `<staged-pack-root>/.yolo-repo-sources/<repo-rel-path>`, refuse pre-existing `.yolo-repo-sources` in any source pack root (accepting it only from `StagedFrom` / `YOLO_PACK_ROOT`), and set `ProcessStage = true` in `ResolvePackForProcess` when any repo-relative source is present. | 2026-12-24 | [§2](#2-pure-vs-effectful-architecture-and-one-writer-rules) | No |
@@ -260,6 +236,6 @@ uvx vantage-check index
 
 <!-- tillr: item id="item-design-pack-repo-relative-sources" seat="design" paths="docs/design/pack-repo-relative-sources.md,docs/design/pack-repo-relative-sources-plan.md,docs/plans/roadmap.md" from="item-idea-8e8368206f" prose="2" -->
 
-- **c1:** Fold the owner's [OQ-RSM1](#OQ-RSM1) Option B ruling (`from = "//..."`) and [OQ-RSM2](#OQ-RSM2) ruling into the normative body and [Decision Ledger](#7-decision-ledger) of [`pack-repo-relative-sources.md`](pack-repo-relative-sources.md), remove the answered question scaffold, and set frontmatter `status: accepted` and `stage: DECIDED`.
+- **c1:** Fold the owner's [OQ-RSM1](#OQ-RSM1) Option B ruling (`from = "//..."`) and [OQ-RSM2](#OQ-RSM2) Option A ruling (explicit `source` + `subdir` boundary only) into the companion plan and keep the [Decision Ledger](#6-decision-ledger) aligned.
 - **c2:** Author the companion implementation plan (`docs/design/pack-repo-relative-sources-plan.md`) with ordered build items covering `internal/packdecl` validation (`pack.toml`/`pack.json`), sparse Git and `local`-clone repo-source materialization (`internal/packsrc`), `.yolo-repo-sources/` staging and reserved-directory refusal (`internal/packstage`, `internal/config`), launch and process snapshot format versioning (`internal/cli/run/packfastpath.go`, `internal/packload/processtree.go`), `[[files]]` and `via = "pack"` `[[program]]` delivery + lint/footprint (`internal/packload`, `internal/cli/run`), and confinement/upgrade regression tests.
 - **c3:** Update [`roadmap.md`](../plans/roadmap.md) to link the settled design and companion plan, and verify `uvx vantage-check check --strict` and `uvx vantage-check index` pass with zero errors and zero open questions remaining on the design.

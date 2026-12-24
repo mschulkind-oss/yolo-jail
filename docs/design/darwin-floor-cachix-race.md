@@ -297,7 +297,7 @@ older profile.
 
 1. 💬 **OQ-FC1: When a macOS launch sees the new toolchain update isn't cached yet and would take ~18–27 minutes to compile, what should `yolo` do?**
 
-   You pull `main`, run `just install`, and start `yolo` right after a `flake.lock` update while CI is still uploading the prebuilt macOS toolchain to Cachix. Today `yolo` silently starts an 18–27 minute local build even though yesterday's compatible toolchain is already on disk. Silent fallback is off the table ([`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1)), so the question is how `yolo` should ask or proceed.
+   **Who hits this and what their day-to-day is:** This is **not** a Homebrew/release user — tagged releases wait for CI to finish uploading to Cachix before publishing, so release users always get prebuilt binaries. The people who hit this are **you (and any Mac contributor) running `yolo` directly from a git checkout of `yolo-jail` `main`** (`git pull && just install` on a Mac) right after a commit bumps `flake.lock`, during the ~20-minute window while GitHub Actions (`darwin-floor-cache`) is still compiling and pushing the new `mise` binary to `yolo-jail.cachix.org` (or if the user isn't in Nix `trusted-users`, or Cachix is temporarily down). Today, launching `yolo` in that window silently starts an 18–27 minute local Rust/mise compile even though yesterday's compatible toolchain is already on disk. Silent fallback is off the table ([`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1)), so the question is how `yolo` should handle it — or whether to keep it minimal since it only affects raw-`main` Mac installs and cache misses.
 
    - **A — Ask in plain English, including a "use the previous toolchain now and build the update in the background" choice (default: use previous for now).** When running interactively with a compatible previous toolchain on disk, show a plain-English prompt:
      - *1) Keep using the previous toolchain for now* (default — starts immediately; next launch picks up the prebuilt cache once CI finishes)
@@ -306,12 +306,13 @@ older profile.
      - *4) Cancel*
      In scripts or when no previous toolchain exists, print a clear one-line warning naming `YOLO_HOLD_DARWIN_FLOOR=1` and build.
    - **B — Same plain-English interactive prompt, without the background build option.** Offer *Keep using the previous toolchain for now* (default), *Build the update now (~18–27 min)*, or *Cancel* — relying on Cachix to finish in CI rather than running a local background compile.
-   - **C — Print a warning and start building anyway.** Never prompt; print a notice naming the ~18–27 min build and `YOLO_HOLD_DARWIN_FLOOR=1` so you can Ctrl-C and relaunch on the previous toolchain.
+   - **C — Print a warning and start building anyway (minimal).** Never prompt; print a clear notice naming the ~18–27 min build (and `trusted-users` fix if misconfigured) plus `YOLO_HOLD_DARWIN_FLOOR=1` so a raw-`main` Mac developer can Ctrl-C and relaunch on the previous toolchain.
    - **D — Stop and refuse before building.** Refuse both interactively and in scripts, printing the two explicit override flags (`YOLO_HOLD_DARWIN_FLOOR=1` to keep the previous toolchain, or `YOLO_ALLOW_SOURCE_DARWIN_FLOOR=1` to compile it locally).
+   - **E — Close / won't-fix (not worth the complexity for raw-`main` Mac checkouts).** Leave launch behavior unchanged and only diagnose `trusted-users` misconfiguration if needed.
 
-   <!-- vantage: question id=OQ-FC1 leaning="A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel." -->
+   <!-- vantage: question id=OQ-FC1 leaning="A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel (or C/E if raw-main Mac checkouts don't warrant an interactive prompt)." -->
 
-   _Leaning:_ A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel.
+   _Leaning:_ A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel (or C/E if raw-`main` Mac checkouts don't warrant an interactive prompt).
 
    **Answer:**
    > _(empty — fill in when decided)_

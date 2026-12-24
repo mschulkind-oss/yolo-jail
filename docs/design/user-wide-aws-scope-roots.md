@@ -1,9 +1,9 @@
 ---
 title: "User-scope always-allowed scopes can supply default broker roots without workspace boilerplate"
 date: 2026-12-24
-status: in-review
-stage: DESIGN
-next: "Rule OQ-AR1 and OQ-AR2 — relaxing RC-D73 and read-only vs. ordinary default-root admission wait on the owner"
+status: accepted
+stage: DECIDED
+next: "Cut the companion implementation plan and build items (OQ-AR1 Option A, OQ-AR2 Option A)"
 tags: [design, aws, brokers, config, scopes, authority]
 summary: "Proposes deriving default call-broker admission roots from user-scope [scopes.<alias>] entries whose allow.always grants read, removing per-workspace [call_roots] boilerplate while preserving the workspace-request ceiling for on_request scopes, SBP-D26 active-declaration approval, pack-level offline root grammar, and workspace-root precedence across S3, EC2, and CloudWatch."
 vantage:
@@ -23,8 +23,6 @@ vantage:
 **Cost.** Relaxes the workspace-only root rule in [RC-D73](../reference/config/rulings.md#RC-D73), activates the broker in any workspace that selects the pack when the user has matching default roots (prompting once per workspace for the active pack declaration per [`SBP-D26`](../reference/scoped-broker-policy/README.md#SBP-D26)), and updates `packs/aws`'s `CallBrokerDeclarationHash` when `root_patterns` is added to its manifest (triggering one standard workspace gate re-confirmation).
 
 **Start at [§2](#2-proposed-shape-and-boundaries)** — the root-derivation boundary, manifest root grammar, and precedence rules.
-
-**Needs your ruling:** [OQ-AR1](#OQ-AR1), [OQ-AR2](#OQ-AR2).
 
 **Reads with:** [`authority.md`](../reference/aws-operation-broker/authority.md) (AWS root grammar, coverage, and service isolation `P1`–`P3`), [`rulings.md`](../reference/config/rulings.md#RC-D73) (`RC-D73`), [`scoped-broker-policy/README.md`](../reference/scoped-broker-policy/README.md) (`SBP-D1`, `SBP-D26`), and [`policy-and-scopes.md`](../reference/scoped-broker-policy/policy-and-scopes.md) (rule layers and `ScopeMatcher`).
 
@@ -201,45 +199,12 @@ An operator can verify the shipped behavior directly without reading internal te
 
 ---
 
-## 5. Open questions
-
-1. 💬 **OQ-AR1: Should user-scope `[scopes.<alias>]` entries with `allow.always` read grants supply default broker roots (relaxing [RC-D73](../reference/config/rulings.md#RC-D73)), and should that be automatic or opt-in?**
-
-   An operator configures `[scopes.team_bucket]` in user config with `source = "aws"`, `resource = "s3://demo-bucket/team/"`, and `allow.always = ["read"]`, then launches a workspace that selects `aws`. Today the broker stays inactive until every workspace repeats `[call_roots] aws = ["s3://demo-bucket/team/"]` and approves it, because [RC-D73](../reference/config/rulings.md#RC-D73) forbids user-authored roots. Relaxing that rule saves boilerplate, but activates the broker from user config alone.
-
-   - **A — Automatic for valid `allow.always` read scopes.** Any user scope with `allow.always` read whose resource matches `[call_broker.scope].root_patterns` becomes a default root; `on_request` scopes still require workspace `[call_roots]` and non-root scopes stay policy-only.
-   - **B — Explicit `default_root = true` on the user scope.** Same relaxation of [RC-D73](../reference/config/rulings.md#RC-D73), but only marked scopes become default roots; marking a non-root resource is a config-load error.
-   - **C — Keep [RC-D73](../reference/config/rulings.md#RC-D73) strict.** Every workspace continues declaring and approving `[call_roots]`.
-
-   <!-- vantage: question id=OQ-AR1 leaning="A (Automatic for valid allow.always read scopes) — removes per-workspace boilerplate directly while keeping on_request scopes workspace-gated and non-root scopes unpromoted." -->
-
-   _Leaning:_ A (Automatic for valid `allow.always` read scopes) — removes per-workspace boilerplate directly while keeping `on_request` scopes workspace-gated and non-root scopes unpromoted.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-AR2: Should a user-derived default root admit reads only, or act as an ordinary admission root for writes too?**
-
-   An operator has a broad user write ceiling `[allow.aws] on_request = ["all.put_objects"]` and adds a user read scope `[scopes.logs]` with `resource = "s3://logs-bucket/"` and `allow.always = ["read"]`. In a workspace with no `[call_roots]`, the agent attempts `aws s3 cp` to write an object into `s3://logs-bucket/`. Because scope policy inherits source-scope write rules unless `never` blocks them, promoting `s3://logs-bucket/` as an ordinary root would also admit write-approval prompts (or silent writes under `always`) in every workspace.
-
-   **Nested-root interaction:** Because S3 selects the longest covering root for both reads and writes ([`classifier.go`](../../internal/awsclassify/classifier.go#L382-L395)), a naive union where a workspace approves `s3://b/` and the user adds a narrower default root `s3://b/team/` would resolve calls under `team/` to `s3://b/team/` — refusing writes there under Option A despite the workspace's approval, and changing the terminal resource chain (invalidating timed approvals bound to `s3://b/`) under either option ([`authority.md`](../reference/aws-operation-broker/authority.md#coverage)). [`AR-D4`](#AR-D4) mitigates this by suppressing user-derived default roots that are already covered by a workspace-approved root, so Option A's read-only restriction applies only to prefixes admitted *solely* by a user-derived default root (including sibling prefixes when a user default `s3://b/` is broader than a workspace root `s3://b/team/`).
-
-   - **A — Read-only admission.** User-derived default roots admit read operations only (on resources not already covered by a workspace-approved root); any write still requires an explicit workspace-approved `[call_roots]` entry.
-   - **B — Ordinary admission root.** User-derived default roots admit both reads and writes, with existing ceiling/ask policy governing writes (still suppressing workspace-covered nested defaults per [`AR-D4`](#AR-D4) so timed approvals on broader workspace roots stay valid).
-
-   <!-- vantage: question id=OQ-AR2 leaning="A (Read-only admission) — matches standing read intent, prevents a broad write ceiling from making every read-default bucket writable across all workspaces, and avoids breaking workspace writes thanks to AR-D4 nested-root suppression." -->
-
-   _Leaning:_ A (Read-only admission) — matches standing read intent, prevents a broad write ceiling from making every read-default bucket writable across all workspaces, and avoids breaking workspace writes thanks to AR-D4 nested-root suppression.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
-## 6. Decision ledger
+## 5. Decision ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-AR1"></a>[`OQ-AR1`](#OQ-AR1) | **Option A — Automatic for valid `allow.always` read scopes.** Relax [RC-D73](../reference/config/rulings.md#RC-D73) so any user-scope `[scopes.<alias>]` entry with `allow.always` read whose resource matches `[call_broker.scope].root_patterns` becomes a default admission root; `on_request` scopes still require workspace `[call_roots]` and non-root scopes stay policy-only. | 2026-12-24 | [§2](#2-proposed-shape-and-boundaries) | No |
+| <a id="OQ-AR2"></a>[`OQ-AR2`](#OQ-AR2) | **Option A — Read-only admission.** User-derived default roots admit read operations only (on resources not already covered by a workspace-approved root per [`AR-D4`](#AR-D4)); any write still requires an explicit workspace-approved `[call_roots]` entry. | 2026-12-24 | [§2](#2-proposed-shape-and-boundaries) | No |
 | <a id="AR-D1"></a>AR-D1 | *Designer's decision (reversible by the owner).* Implement default-root derivation generically for any `[call_broker]` pack in `scope.roots = "declared"` mode rather than hardcoding `source == "aws"` in core; remote-derived sources stay unaffected. | 2026-12-24 | [§2](#2-proposed-shape-and-boundaries) | No |
 | <a id="AR-D2"></a>AR-D2 | *Designer's decision (reversible by the owner).* Add optional `[call_broker.scope].root_patterns` (`[]string`, `json:",omitempty"`) anchored RE2 patterns to pack manifests so core validates default-root candidates offline without running classifiers or hardcoding AWS rules; adding `root_patterns` to `packs/aws` intentionally updates its `CallBrokerDeclarationHash`, pinned by classifier parity tests in `internal/awsclassify/scopeparity_test.go`; never silently widen or repair non-root resources. | 2026-12-24 | [§2](#2-proposed-shape-and-boundaries) | No |
 | <a id="AR-D3"></a>AR-D3 | *Designer's decision (reversible by the owner).* Both broad `allow.always = ["read"]` and explicit read-cell tokens (`allow.always = ["read.<cell>"]`) qualify when not overridden by a covering `never` at that scope; `on_request`-only and `never`-only scopes never produce default roots. | 2026-12-24 | [§2](#2-proposed-shape-and-boundaries) | No |
@@ -267,6 +232,6 @@ When an operator grants standing read access to a shared AWS resource in their u
 
 <!-- tillr: item id="item-design-user-wide-aws-scope-roots" seat="design" paths="docs/design/user-wide-aws-scope-roots.md,docs/design/user-wide-aws-scope-roots-plan.md,docs/plans/roadmap.md" from="item-idea-1e24d80ea5" prose="2" -->
 
-- **c1:** Compact the owner's rulings on [OQ-AR1](#OQ-AR1) and [OQ-AR2](#OQ-AR2) into the normative body and [Decision ledger](#6-decision-ledger) of [`user-wide-aws-scope-roots.md`](user-wide-aws-scope-roots.md), remove the answered question scaffolds, and set frontmatter `status: accepted` and `stage: DECIDED`.
+- **c1:** Keep the settled [OQ-AR1](#OQ-AR1) (Option A) and [OQ-AR2](#OQ-AR2) (Option A) rulings aligned with the [Decision ledger](#5-decision-ledger) and normative body.
 - **c2:** If [OQ-AR1](#OQ-AR1) relaxes [RC-D73](../reference/config/rulings.md#RC-D73), author a companion implementation plan beside this design (`docs/design/user-wide-aws-scope-roots-plan.md`) with ordered build items covering `[call_broker.scope].root_patterns` decoding and `packs/aws` parity/hash updates (`internal/loopholedecl`, `packs/aws`, `internal/awsclassify`), pure default-root projection and `SBP-D26` active-declaration gating (`internal/config`), nested-root suppression and launch-input/scope-file wiring (`internal/cli/run`), admission, generic `CLIInput` root-origin forwarding, single-fence EC2 precedence, and CloudWatch workspace-root preference (`internal/callbroker`, `internal/awsclassify`), disclosure/inspection (`yolo check`, `yolo config why`, `yolo access`), and reference-doc updates; if Option C is ruled, record the refusal and close without build items.
 - **c3:** Update [`roadmap.md`](../plans/roadmap.md) to reflect the settled design and companion plan, and verify `uvx vantage-check check --strict` and `uvx vantage-check index` pass with zero errors and zero unanswered questions on this design.

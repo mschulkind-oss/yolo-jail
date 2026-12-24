@@ -13,48 +13,49 @@ vantage:
 
 Prioritize active consumer bugs and high-leverage daily ergonomics first, then finish the remaining verification gates on the current release before starting the next bounded theme. This page owns release grouping and relative priority; each linked document owns its stage, open questions, decisions, and verification criteria. Shipped v0.23.0 and v0.24.0 work lives in git history.
 
-## v0.25.0: Consumer tickets, pack ergonomics, and browser-approval sign-off
+## v0.25.0: Warm/attach launch speed, consumer tickets, pack ergonomics, and browser-approval sign-off
 
-Close the active consumer tickets (credential reload, startup noise, Mac Cachix race, and Wave 2 pack/store/scope ergonomics) and finish the remaining verification gates for pack-free HTTP proxies and browser approval trust boundaries.
+Make warm launches, attaches to running jails, and `yolo host` launches nearly instant across core and packs, close the active consumer tickets (credential reload, startup noise, Mac Cachix race, and Wave 2 pack/store/scope ergonomics), and finish the remaining verification gates for pack-free HTTP proxies and browser approval trust boundaries.
 
-1. [Close the Claude `--access-only` broker credential-reload ticket (`YOLO-JAIL-152`)](../design/access-only-broker-credential-reload.md) — active consumer bug; decide the minimal closure now that neither `--access-only` broker caches credentials in memory.
-2. [Quiet the per-startup Pi unenforced model-list warning](../design/pi-unenforceable-model-list-warning.md) — removes routine startup noise from `yolo-model-lists.js` while keeping strict enforcement on multi-API providers.
-3. [Guard Mac launches against compiling the Darwin floor while Cachix is filling (`YOLO-JAIL-75`)](../design/darwin-floor-cachix-race.md) — prevents 18-minute `mise` source builds right after a `flake.lock` bump.
-4. [Support repo-relative source paths in `pack.toml`/`pack.json` (`YOLO-JAIL-155`)](../design/pack-repo-relative-sources.md) — lets repositories declare pack files and programs from canonical paths without `pack-sync` mirrors.
-5. [Derive default AWS broker roots from user-scope always-allowed scopes (`YOLO-JAIL-108`)](../design/user-wide-aws-scope-roots.md) — eliminates per-workspace `call_roots` boilerplate for user-wide read grants.
-6. [Add per-store advisory budgets and owner-attributed low-headroom warnings to `yolo stores` (`YOLO-JAIL-133`)](../design/stores-budget-headroom-warning.md) — warns before host storage fills and names which store owns the growth.
-7. [Finish live `yolo pack upgrade` coherence (`YOLO-JAIL-88`)](../design/live-pack-upgrade-coherence.md) — closes companion-files skew, host `--all` fan-out, and `forks.lock.json` repair on top of the shipped base upgrade path.
-8. [Surface pack-declared stale worktrees and settle safe opt-in cleanup (`YOLO-JAIL-82`)](../design/pack-worktree-visibility-and-pruning.md) — advisory visibility is ready to build; opt-in cleanup resumes once its boundary ruling lands.
-9. [Support live in-jail rebuild/override of source-built pack programs (`YOLO-JAIL-105`)](../design/in-jail-source-program-dev-override.md) — lets developers iterate on source-built pack programs without launch shims clobbering local builds.
-10. [Prove pack-free HTTP proxies in a real jail (`t3`)](../design/pack-free-http-proxy-plan.md#task-t3-add-real-jail-end-to-end-integration-test-integrationpackfreehttpproxy_testgo) — final open verification task for the `v0.25.0` pack-free proxy slice (`t1`, `t2`, and `t4` are landed).
-11. [Complete real-host and macOS browser-approval trust-boundary sign-off (`bt3`, `bt4`, `bt7`, `bt8`)](../design/approval-experience/browser-trust-boundary-plan.md) — backend (`bt5`) and UI (`bt6`) are landed; real desktop opener and boundary witnesses finish the slice.
+1. [Warm and attach launch speed: near-instant attach, async housekeeping, parallel loopholes, and O(1) pack/Lua/host fast paths](../design/warm-and-attach-launch-speed.md) — trace-backed `v0.25.0` speed sweep covering all attach (A1–A5), warm-fresh (W1–W5), and pack/algorithmic/`yolo host` (P1–P6) wins (`18.0 s` attach → `< 0.5 s`, `8.5 s` warm → `~1.5–2.0 s`, `2.9 s` host → `< 0.5 s`).
+2. [Wire and test the concurrent startup DAG](../design/concurrent-startup-dag.md) — overlaps independent host launch phases (Region A/B) on the landed `startupDAG` engine.
+3. [Cache unchanged container boot artifacts, parallelize entrypoint boot, and move housekeeping post-ready](../design/container-boot-and-teardown-perf.md) ([copier cache handoff](../design/copier-cache-and-housekeeping-handoff.md)) — single pack-tree load, parallel boot lanes, and fail-closed shim/launcher/CA cache.
+4. [Close the Claude `--access-only` broker credential-reload ticket (`YOLO-JAIL-152`)](../design/access-only-broker-credential-reload.md) — decided (`OQ-ACR1` Option A); pin existing per-request disk reload with regression tests.
+5. [Quiet the per-startup Pi unenforced model-list warning](../design/pi-unenforceable-model-list-warning.md) — decided (`OQ-PML1` Option A); drop Pi startup toast and disclose statically in `yolo check`.
+6. [Guard Mac launches against compiling the Darwin floor while Cachix is filling (`YOLO-JAIL-75`)](../design/darwin-floor-cachix-race.md) — prevents 18-minute `mise` source builds on raw-`main` Mac checkouts right after a `flake.lock` bump.
+7. [Support repo-relative source paths in `pack.toml`/`pack.json` (`YOLO-JAIL-155`)](../design/pack-repo-relative-sources.md) — decided (`OQ-RSM1` Option B `//`, `OQ-RSM2` Option A); lets repositories declare pack files and programs from canonical paths without `pack-sync` mirrors.
+8. [Derive default AWS broker roots from user-scope always-allowed scopes (`YOLO-JAIL-108`)](../design/user-wide-aws-scope-roots.md) — decided (`OQ-AR1` Option A, `OQ-AR2` Option A); removes per-workspace `call_roots` boilerplate for user-wide read grants.
+9. [Add per-store advisory budgets and owner-attributed low-headroom warnings to `yolo stores` (`YOLO-JAIL-133`)](../design/stores-budget-headroom-warning.md) — warns before host storage fills and names which store owns the growth.
+10. [Finish live `yolo pack upgrade` coherence (`YOLO-JAIL-88`)](../design/live-pack-upgrade-coherence.md) — closes companion-files skew, host `--all` fan-out, and `forks.lock.json` repair on top of the shipped base upgrade path.
+11. [Surface pack-declared stale worktrees and settle safe opt-in cleanup (`YOLO-JAIL-82`)](../design/pack-worktree-visibility-and-pruning.md) — advisory visibility is ready to build; opt-in cleanup resumes once its boundary ruling lands.
+12. [Support live in-jail rebuild/override of source-built pack programs (`YOLO-JAIL-105`)](../design/in-jail-source-program-dev-override.md) — lets developers iterate on source-built pack programs without launch shims clobbering local builds.
+13. [Prove pack-free HTTP proxies in a real jail (`t3`)](../design/pack-free-http-proxy-plan.md#task-t3-add-real-jail-end-to-end-integration-test-integrationpackfreehttpproxy_testgo) — final open verification task for the `v0.25.0` pack-free proxy slice (`t1`, `t2`, and `t4` are landed).
+14. [Complete real-host and macOS browser-approval trust-boundary sign-off (`bt3`, `bt4`, `bt7`, `bt8`)](../design/approval-experience/browser-trust-boundary-plan.md) — backend (`bt5`) and UI (`bt6`) are landed; real desktop opener and boundary witnesses finish the slice.
 
-## v0.26.0: Live operation, startup speed, and daily UX polish
+## v0.26.0: Live operation and daily UX polish
 
-Select one bounded theme after v0.25.0 ships: zero-restart live operation and JIT pack resolution, launch concurrency and caching, or daily wrapper/config/mise ergonomics.
+Select one bounded theme after v0.25.0 ships: zero-restart live operation and JIT pack resolution, or daily wrapper/config/mise ergonomics.
 
-1. [Wire and test the concurrent startup DAG](../design/concurrent-startup-dag.md) — overlaps independent host launch phases and settles how the concurrency test item tracks the wiring item.
-2. [Eliminate `yolo pack install` with JIT pack resolution](../design/jit-pack-resolution.md) — settles offline/missing-commit behavior so launches resolve packs on demand.
-3. [Audit and enable zero-restart live operation](../design/zero-restart-live-operation.md) — decides how live brokers, config applies, and new packs reach running jails without a restart.
-4. [Silence routine host-wrapper diagnostics while keeping mandatory disclosures](../design/host-wrapper-diagnostics-silence.md) — keeps `yolo host -- <bin>` stderr quiet when nothing changed.
-5. [Settle workspace backup placement for `yolo config migrate`](../design/config-migration-backup-location.md) — decides whether workspace migration backups stay beside the file or move under `.yolo/`.
-6. [Isolate active `mise` tools from inactive shims](../design/mise-shim-isolation.md) — prevents other workspaces' shims from leaking into a jail's `PATH`.
-7. [Refine non-btrfs Tier-2 local scratch mount (`YOLO-JAIL-32`)](../design/tier2-local-scratch-mount.md) — builds on shipped `scratch_dir` to settle device/filesystem verification and restart-surviving scratch policy.
-8. [Shorten serial npm and native provisioning lanes on shared prefixes](../design/shared-prefix-launcher-install-concurrency.md) — reduces cold provisioning wall time where lanes still serialize.
-9. [Design `yolo` generation and launch-state rollback](../design/yolo-version-rollback.md) — settles how far back rollback reaches and whether agents or individual projects roll back together.
-10. [Finalize agent event watcher doorbell and sidecar lifecycle](../design/agent-event-watchers.md) — settles doorbell scope, multi-notch routing, and hot-enabling sidecars on a running keeper.
-11. [Build fine-grained per-workspace external MCP tool filtering](../design/external-tool-filtering.md) ([implementation plan](../design/external-tool-filtering-plan.md)) — decided; tasks 1–8 add per-workspace tool/write filtering and mandatory proxy routing.
-12. [Add read-only GitHub broker view for public or uncreated repositories](../design/github-broker-public-repo-view.md) ([implementation plan](../design/github-broker-public-repo-view-plan.md)) — decided; tasks `gpr1` and `gpr2`.
-13. [Finish default-on idle CPU priority (`yolo-jails.slice`)](../design/background-cpu-priority-plan.md) — decided; tasks `bcp2`–`bcp6` wire Linux slice placement, `yolo check`, and `resource_groups` composition.
-14. [Retire baked Neovim default and reconcile docs](../design/baked-editor-preference-plan.md) — decided; tasks `t2`–`t3` remove `VISUAL=nvim` and `vi`/`vim` aliases.
-15. [Complete Claude login without TLS interception](../design/claude-login-without-interception-plan.md) — decided; tasks `t1`–`t4` make the managed credential view unconditional and delete interception code.
-16. [Finish cross-jail MCP auth sharing (`m1`–`m7`)](../design/mcp-auth-sharing-plan.md) — decided; live Codex sync, refresh scheduler, Linux host sharing, and adapter expansion.
-17. [Add keyed sealed-build tool caches and pruning](../design/circleci-style-build-caches.md) — decided; adds pnpm, uv, and Cargo sealed caches plus `yolo stores`/`yolo prune` support.
-18. [Build declarative cross-workspace shared data artifacts (`t1`–`t3`)](../design/shared-data-artifacts-plan.md) — decided; hardened extraction, private grants, and native Mac wiring.
-19. [Cache unchanged container boot artifacts and move housekeeping post-ready](../design/container-boot-and-teardown-perf.md) ([copier cache handoff](../design/copier-cache-and-housekeeping-handoff.md)) — decided; trims repeated container startup work.
-20. [Finish computed pack briefings (`t4`–`t5`)](../design/computed-briefings-plan.md) — decided; composition callers, fatal publication, and live scope refresh.
-21. [Finish unified workspace home alias slice and graduate (`u16`, `u20`)](../design/unified-workspace-home-plan.md) — decided; closes the last alias slice and retires stale prose.
-22. [Complete startup message gallery and ratchet (`smg3`–`smg8`)](../design/startup-message-gallery-plan.md) — decided; captures contrast sets and AST emit-site coverage.
+1. [Eliminate `yolo pack install` with JIT pack resolution](../design/jit-pack-resolution.md) — settles offline/missing-commit behavior so launches resolve packs on demand.
+2. [Audit and enable zero-restart live operation](../design/zero-restart-live-operation.md) — decides how live brokers, config applies, and new packs reach running jails without a restart.
+3. [Silence routine host-wrapper diagnostics while keeping mandatory disclosures](../design/host-wrapper-diagnostics-silence.md) — keeps `yolo host -- <bin>` stderr quiet when nothing changed.
+4. [Settle workspace backup placement for `yolo config migrate`](../design/config-migration-backup-location.md) — decides whether workspace migration backups stay beside the file or move under `.yolo/`.
+5. [Isolate active `mise` tools from inactive shims](../design/mise-shim-isolation.md) — prevents other workspaces' shims from leaking into a jail's `PATH`.
+6. [Refine non-btrfs Tier-2 local scratch mount (`YOLO-JAIL-32`)](../design/tier2-local-scratch-mount.md) — builds on shipped `scratch_dir` to settle device/filesystem verification and restart-surviving scratch policy.
+7. [Shorten serial npm and native provisioning lanes on shared prefixes](../design/shared-prefix-launcher-install-concurrency.md) — reduces cold provisioning wall time where lanes still serialize.
+8. [Design `yolo` generation and launch-state rollback](../design/yolo-version-rollback.md) — settles how far back rollback reaches and whether agents or individual projects roll back together.
+9. [Finalize agent event watcher doorbell and sidecar lifecycle](../design/agent-event-watchers.md) — settles doorbell scope, multi-notch routing, and hot-enabling sidecars on a running keeper.
+10. [Build fine-grained per-workspace external MCP tool filtering](../design/external-tool-filtering.md) ([implementation plan](../design/external-tool-filtering-plan.md)) — decided; tasks 1–8 add per-workspace tool/write filtering and mandatory proxy routing.
+11. [Add read-only GitHub broker view for public or uncreated repositories](../design/github-broker-public-repo-view.md) ([implementation plan](../design/github-broker-public-repo-view-plan.md)) — decided; tasks `gpr1` and `gpr2`.
+12. [Finish default-on idle CPU priority (`yolo-jails.slice`)](../design/background-cpu-priority-plan.md) — decided; tasks `bcp2`–`bcp6` wire Linux slice placement, `yolo check`, and `resource_groups` composition.
+13. [Retire baked Neovim default and reconcile docs](../design/baked-editor-preference-plan.md) — decided; tasks `t2`–`t3` remove `VISUAL=nvim` and `vi`/`vim` aliases.
+14. [Complete Claude login without TLS interception](../design/claude-login-without-interception-plan.md) — decided; tasks `t1`–`t4` make the managed credential view unconditional and delete interception code.
+15. [Finish cross-jail MCP auth sharing (`m1`–`m7`)](../design/mcp-auth-sharing-plan.md) — decided; live Codex sync, refresh scheduler, Linux host sharing, and adapter expansion.
+16. [Add keyed sealed-build tool caches and pruning](../design/circleci-style-build-caches.md) — decided; adds pnpm, uv, and Cargo sealed caches plus `yolo stores`/`yolo prune` support.
+17. [Build declarative cross-workspace shared data artifacts (`t1`–`t3`)](../design/shared-data-artifacts-plan.md) — decided; hardened extraction, private grants, and native Mac wiring.
+18. [Finish computed pack briefings (`t4`–`t5`)](../design/computed-briefings-plan.md) — decided; composition callers, fatal publication, and live scope refresh.
+19. [Finish unified workspace home alias slice and graduate (`u16`, `u20`)](../design/unified-workspace-home-plan.md) — decided; closes the last alias slice and retires stale prose.
+20. [Complete startup message gallery and ratchet (`smg3`–`smg8`)](../design/startup-message-gallery-plan.md) — decided; captures contrast sets and AST emit-site coverage.
 
 ## Icebox
 
