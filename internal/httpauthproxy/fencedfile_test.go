@@ -1,10 +1,13 @@
 package httpauthproxy
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 )
 
 func realTempDir(t *testing.T) string {
@@ -221,5 +224,54 @@ func TestReadFencedTokenFileRejectsBadModeTypeSizeAndContent(t *testing.T) {
 		} else if rel != "" && strings.Contains(err.Error(), rel) {
 			t.Fatalf("error leaked path %q: %v", rel, err)
 		}
+	}
+}
+
+func TestLoadPolicyFromSettingsRefusesUnfencedTokenFile(t *testing.T) {
+	dir := realTempDir(t)
+	const secret = "pfhp-fenced-host-secret-token"
+
+	writeSettings := func(t *testing.T, name, tokenPath string) string {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{
+			loopholedecl.SettingKeyHTTPProxyURL:       "http://127.0.0.1:18320",
+			loopholedecl.SettingKeyHTTPProxyTokenFile: tokenPath,
+		})
+		if err != nil {
+			t.Fatalf("Marshal settings: %v", err)
+		}
+		p := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(p, raw, 0o600); err != nil {
+			t.Fatalf("WriteFile settings: %v", err)
+		}
+		return p
+	}
+
+	okToken := filepath.Join(dir, "ok.token")
+	if err := os.WriteFile(okToken, []byte(secret+"\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile ok token: %v", err)
+	}
+	if _, err := LoadPolicyFromSettings(writeSettings(t, "ok", okToken), PolicyOverrides{}); err != nil {
+		t.Fatalf("LoadPolicyFromSettings(0600): %v", err)
+	}
+
+	wideToken := filepath.Join(dir, "wide.token")
+	if err := os.WriteFile(wideToken, []byte(secret+"\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile 0644 token: %v", err)
+	}
+	if _, err := LoadPolicyFromSettings(writeSettings(t, "wide", wideToken), PolicyOverrides{}); err == nil {
+		t.Fatal("LoadPolicyFromSettings accepted 0644 token_file, want refusal")
+	} else if strings.Contains(err.Error(), secret) {
+		t.Fatalf("LoadPolicyFromSettings(0644) leaked secret: %v", err)
+	}
+
+	linkToken := filepath.Join(dir, "link.token")
+	if err := os.Symlink(okToken, linkToken); err != nil {
+		t.Fatalf("Symlink token: %v", err)
+	}
+	if _, err := LoadPolicyFromSettings(writeSettings(t, "link", linkToken), PolicyOverrides{}); err == nil {
+		t.Fatal("LoadPolicyFromSettings accepted symlink token_file, want refusal")
+	} else if strings.Contains(err.Error(), secret) {
+		t.Fatalf("LoadPolicyFromSettings(symlink) leaked secret: %v", err)
 	}
 }

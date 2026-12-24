@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/httpauthproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
@@ -77,6 +78,21 @@ func (o *Options) prepareLoopholeSettings(discovered []*loopholes.Loophole, cfg 
 		}
 		values, _ := loopholes.ResolveSettings(lp, supplied)
 		o.discloseLoopholeSettingsResolved(lp, values)
+		if lp.HTTPProxy != nil && values != nil {
+			if rawTokenFile, ok := values.Get(loopholedecl.SettingKeyHTTPProxyTokenFile); ok {
+				if tokenFile, ok := rawTokenFile.(string); ok && strings.TrimSpace(tokenFile) != "" {
+					if err := httpauthproxy.ValidateFencedTokenFile(tokenFile); err != nil {
+						o.startupRefusal = &hostStartupRefusal{
+							name:   lp.Name,
+							class:  "configuration",
+							reason: err.Error(),
+							remedy: LoopholeSettingsFixStep(lp),
+						}
+						return nil
+					}
+				}
+			}
+		}
 		checked := lp.HostDaemon != nil && len(lp.HostDaemon.SettingsCheck) > 0
 		if checked {
 			result := loopholes.RunSettingsCheck(lp, frozen)
