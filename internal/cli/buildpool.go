@@ -1014,6 +1014,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 		answer(f.Bin, d)
 	}
 
+	var scanCache forkBuildScanCache
 	for index, pin := range req.Pins {
 		p, f := pin, pin.Fork
 		if f.Patched() {
@@ -1051,7 +1052,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 
 		b := forkBuild{Fork: f, Commit: p.Commit, Platform: req.Platform}
 		lookup := pool.report.perf.Span("launch.fork_builds.exact_lookup")
-		entry, _, cached, missErr := resolveForkBuildMarked(store, f.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
+		entry, _, cached, missErr := resolveForkBuildMarkedWithCache(store, &scanCache, f.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
 		lookup.EndWith(perf.Attr{Key: "outcome", Value: exactLookupOutcome(cached, missErr)})
 		if missErr == nil {
 			actions = append(actions, poolAction{index, func() {

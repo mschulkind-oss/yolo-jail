@@ -173,6 +173,15 @@ func Select(s *Store, read Records) (map[Program]Selected, error) {
 	return selectFrom(scan), nil
 }
 
+// SelectFrom chooses the newest entry per program from an already-read Scan, avoiding a second store scan.
+func SelectFrom(scan []Scanned) map[Program]Selected {
+	entries := make([]entryRecords, len(scan))
+	for i, s := range scan {
+		entries[i] = entryRecords(s)
+	}
+	return selectFrom(entries)
+}
+
 // Program is the program r answers for: (bin, platform, source), or for a PATCHED fork's build
 // (bin, platform, fork) — the one key both selection and its complement, the reap, file r under.
 func (r Record) Program() Program {

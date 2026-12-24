@@ -572,9 +572,73 @@ func newerSelection(a, b capture.Selected) bool {
 // resolveForkBuild answers a FORK's query of the store (FP-D8): the entry selection names for
 // (bin, platform, source) — newest wins, as for every program — and a HIT only when that entry was
 // built at the revision and from the recipe asked for. A newer entry of another revision is a miss,
+// forkBuildScanFunc is a package-level seam for tests pinning how many store scans a launch runs.
+var forkBuildScanFunc = capture.Scan
+
+type forkBuildExactKey struct {
+	bin      string
+	platform string
+	source   string
+	revision string
+	recipe   string
+}
+
+type forkBuildExactMatch struct {
+	key string
+	rec capture.Record
+}
+
+type forkBuildScanCache struct {
+	loaded   bool
+	err      error
+	exact    map[forkBuildExactKey]forkBuildExactMatch
+	selected map[capture.Program]capture.Selected
+}
+
+func (c *forkBuildScanCache) load(store *capture.Store) error {
+	if c.loaded {
+		return c.err
+	}
+	c.loaded = true
+	scan, err := forkBuildScanFunc(store, capturerecords.Read)
+	if err != nil {
+		c.err = err
+		return err
+	}
+	c.exact = make(map[forkBuildExactKey]forkBuildExactMatch)
+	for _, e := range scan {
+		for i := range e.Records {
+			r := e.Records[i]
+			k := forkBuildExactKey{
+				bin:      r.Bin,
+				platform: r.Platform,
+				source:   packsrc.BuildSource(r.Source),
+				revision: r.Revision,
+				recipe:   r.Recipe,
+			}
+			cur, ok := c.exact[k]
+			if !ok || r.Time.After(cur.rec.Time) || (r.Time.Equal(cur.rec.Time) && e.Key > cur.key) {
+				c.exact[k] = forkBuildExactMatch{key: e.Key, rec: r}
+			}
+		}
+	}
+	c.selected = capture.SelectFrom(scan)
+	return nil
+}
+
+// resolveForkBuild is the host's exact lookup for a plain fork at a launch: by its inputs, never
+// newest-then-compare, and never a fallback. A miss returns a forkBuildMissError explaining why
+// (nothing built yet, built at another revision, or built with a changed recipe) so a subsequent
+// launch failure can show a human why. A prebuilt or patched fork does NOT fall back to an older
+// commit: exact means exact.
+//
 // not a substitution (§9: never serve a near-miss), and the error says which revision is there.
 func resolveForkBuild(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, error) {
-	entry, rec, ob, err := resolveForkBuildGuarded(store, bin, platform, source, revision, recipe)
+	return resolveForkBuildWithCache(store, nil, bin, platform, source, revision, recipe)
+}
+
+func resolveForkBuildWithCache(store *capture.Store, cache *forkBuildScanCache, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, error) {
+	entry, rec, ob, err := resolveForkBuildGuardedWithCache(store, cache, bin, platform, source, revision, recipe)
 	if ob != nil {
 		_ = ob.Release()
 	}
@@ -586,6 +650,10 @@ func resolveForkBuild(store *capture.Store, bin, platform, source, revision, rec
 // still names a complete entry; cached reports that. Otherwise it runs the full scan and marks its
 // answer. Only a plain fork's build is marked: a patched build keeps its own exact lookup.
 func resolveForkBuildMarked(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, bool, error) {
+	return resolveForkBuildMarkedWithCache(store, nil, bin, platform, source, revision, recipe)
+}
+
+func resolveForkBuildMarkedWithCache(store *capture.Store, cache *forkBuildScanCache, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, bool, error) {
 	markID := capture.ExactMarkID(bin, platform, packsrc.BuildSource(source), revision, recipe)
 	if m, ok := store.ReadExactMark(markID); ok && exactMarkMatches(m.Record, bin, platform, source, revision, recipe) {
 		if ob, err := store.BeginRead(context.Background(), m.Key, "resolve-fork-build"); err == nil {
@@ -601,7 +669,7 @@ func resolveForkBuildMarked(store *capture.Store, bin, platform, source, revisio
 		}
 		// A mark whose entry no longer resolves is no answer: the full scan below decides.
 	}
-	entry, rec, err := resolveForkBuild(store, bin, platform, source, revision, recipe)
+	entry, rec, err := resolveForkBuildWithCache(store, cache, bin, platform, source, revision, recipe)
 	if err == nil && rec != nil && rec.Fork == "" {
 		// A failed write leaves no mark, which only costs the next launch its scan.
 		_ = store.WriteExactMark(markID, capture.ExactMark{Key: entry.Key, Record: *rec})
@@ -655,61 +723,53 @@ func (e *forkBuildMissError) Error() string {
 }
 
 func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, *capture.Obligation, error) {
+	return resolveForkBuildGuardedWithCache(store, nil, bin, platform, source, revision, recipe)
+}
+
+func resolveForkBuildGuardedWithCache(store *capture.Store, cache *forkBuildScanCache, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, *capture.Obligation, error) {
 	if recipe == "" {
 		// NO RECIPE IS NO BUILD: a patched fork's recipe until step 2 gives it one (forkBuild.recipe),
 		// never a wildcard over a receipt that recorded none.
 		return nil, nil, nil, fmt.Errorf("no build of %s from %s is asked for by a recipe this yolo reads", bin, source)
 	}
-	scan, err := capture.Scan(store, capturerecords.Read)
-	if err != nil {
+	if cache == nil {
+		cache = &forkBuildScanCache{}
+	}
+	if err := cache.load(store); err != nil {
 		return nil, nil, nil, err
 	}
-	// FBD-D1: the newest exact match on content, ref-stripped, wherever it was built from.
-	var exact *capture.Record
-	exactKey := ""
-	for _, e := range scan {
-		for i := range e.Records {
-			r := &e.Records[i]
-			if r.Bin != bin || r.Platform != platform || r.Revision != revision || r.Recipe != recipe ||
-				packsrc.BuildSource(r.Source) != packsrc.BuildSource(source) {
-				continue
-			}
-			if exact == nil || r.Time.After(exact.Time) || (r.Time.Equal(exact.Time) && e.Key > exactKey) {
-				exact, exactKey = r, e.Key
-			}
-		}
+	key := forkBuildExactKey{
+		bin:      bin,
+		platform: platform,
+		source:   packsrc.BuildSource(source),
+		revision: revision,
+		recipe:   recipe,
 	}
-	if exact == nil {
-		selected, err := capture.Select(store, capturerecords.Read)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		best, ok := selected[capture.Program{Bin: bin, Platform: platform, Source: source}]
+	match, ok := cache.exact[key]
+	if !ok {
+		best, ok := cache.selected[capture.Program{Bin: bin, Platform: platform, Source: source}]
 		if !ok {
 			return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissNoPrior, storeDir: store.Dir, bin: bin, platform: platform, source: source}
 		}
 		if best.Record.Revision != revision {
-			return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissRevision, bin: bin, platform: platform, source: source,
+			return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissRevision, storeDir: store.Dir, bin: bin, platform: platform, source: source,
 				oldRevision: best.Record.Revision, newRevision: revision}
 		}
-		return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissRecipe, bin: bin, platform: platform, source: source,
+		return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissRecipe, storeDir: store.Dir, bin: bin, platform: platform, source: source,
 			newRevision: revision, oldRecipe: best.Record.Recipe, newRecipe: recipe}
 	}
-	best := struct {
-		Key    string
-		Record capture.Record
-	}{exactKey, *exact}
-	ob, err := store.BeginRead(context.Background(), best.Key, "resolve-fork-build")
+	ob, err := store.BeginRead(context.Background(), match.key, "resolve-fork-build")
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	entry, err := store.Resolve(best.Key)
+	entry, err := store.Resolve(match.key)
 	if err != nil {
 		_ = ob.Release()
 		return nil, nil, nil, err
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
-	return entry, &best.Record, ob, nil
+	rec := match.rec
+	return entry, &rec, ob, nil
 }
 
 // exactLookupOutcome names how a plain fork's exact lookup answered, for its launch.fork_builds span:
