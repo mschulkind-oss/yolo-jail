@@ -1,0 +1,241 @@
+package packsrc
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// materializeRepoPaths checks source's pack out with repoPaths, as a caller that declares them would,
+// and returns the resolved tree.
+func materializeRepoPaths(t *testing.T, store *Store, source string, repoPaths []string) *Resolved {
+	t.Helper()
+	if o := refreshOne(t, store, source, time.Unix(1_800_000_000, 0)); o.Err != nil {
+		t.Fatalf("refreshing %s: %v", source, o.Err)
+	}
+	a := mustParse(t, source)
+	res, err := store.Resolve(a, "p")
+	if err != nil {
+		t.Fatalf("resolving %s: %v", source, err)
+	}
+	b, cancel := store.newBudget()
+	defer cancel()
+	unlock, err := store.lockMirror(a.Repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	got, err := store.materializeRepo(b, a, res.Commit, repoPaths)
+	if err != nil {
+		t.Fatalf("materializing %s with repo paths %v: %v", source, repoPaths, err)
+	}
+	return got
+}
+
+func TestMaterializeRepoPathsKeysADistinctTree(t *testing.T) {
+	repo := gitRepo(t, map[string]string{
+		"packs/p/pack.json": `{"name":"p"}`,
+		"tools/x.txt":       "tool",
+		"other/y.txt":       "other",
+	})
+	source := "git+file://" + repo + "//packs/p?ref=main"
+	store := &Store{Dir: t.TempDir(), Getenv: noStagedTree}
+	plain := materializeRepoPaths(t, store, source, nil)
+	withRepo := materializeRepoPaths(t, store, source, []string{"tools"})
+
+	if plain.RepoRoot == withRepo.RepoRoot {
+		t.Fatalf("a checkout with repo paths shares the tree %s of one without them", plain.RepoRoot)
+	}
+	if !exists(filepath.Join(withRepo.RepoRoot, "tools", "x.txt")) {
+		t.Errorf("the repo path tools/ was not checked out in %s", withRepo.RepoRoot)
+	}
+	if exists(filepath.Join(withRepo.RepoRoot, "other")) {
+		t.Errorf("a directory no repo path names was checked out")
+	}
+	if !exists(filepath.Join(withRepo.RepoRoot, "packs", "p", "pack.json")) {
+		t.Errorf("the pack subdirectory was not checked out alongside the repo path")
+	}
+}
+
+func TestTreeDirPathsIsUnchangedWithoutRepoPaths(t *testing.T) {
+	store := &Store{Dir: t.TempDir()}
+	a := Addr{Kind: KindGit, Repo: "https://example.test/r.git", Path: "packs/p"}
+	if got, want := store.treeDirPaths(a, "abc", nil), store.treeDir(a, "abc"); got != want {
+		t.Errorf("an empty repo path list moved the key: %s, want %s", got, want)
+	}
+	if got, want := store.treeDirPaths(a, "abc", []string{"tools", "shared"}),
+		store.treeDirPaths(a, "abc", []string{"shared", "tools", "tools"}); got != want {
+		t.Errorf("the key depends on the order or repetition of repo paths: %s and %s", got, want)
+	}
+	if store.treeDirPaths(a, "abc", []string{"tools"}) == store.treeDir(a, "abc") {
+		t.Errorf("a checkout with a repo path shares the key of one without")
+	}
+}
+
+func TestResolvedRepoRootIsEmptyForABareFileSource(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pack.json"), []byte(`{"name":"p"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := mustParse(t, "file://"+dir)
+	store := &Store{Dir: t.TempDir(), Getenv: noStagedTree}
+	res, err := store.Materialize(a, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RepoRoot != "" {
+		t.Errorf("a bare file:// source names repository root %q; it must name none (OQ-RSM2)", res.RepoRoot)
+	}
+}
+
+func TestPlanCommittedTreeIncludesARepoPath(t *testing.T) {
+	f := newLocalCopyFixture(t)
+	write(t, filepath.Join(f.clone, "packs", "p", "pack.json"), `{"name":"p"}`)
+	write(t, filepath.Join(f.clone, "tools", "x.txt"), "tool")
+	write(t, filepath.Join(f.clone, "other", "y.txt"), "other")
+	gitIn(t, f.clone, "add", "-A")
+	gitIn(t, f.clone, "commit", "-qm", "repo paths")
+	b, cancel := f.store.newBudget()
+	defer cancel()
+
+	with, err := f.store.planCommittedTree(b, f.clone, "packs/p", "", "main", true, []string{"tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := committedRels(with)
+	if !slices.Contains(got, "tools/x.txt") || !slices.Contains(got, "pack.json") {
+		t.Errorf("committed plan = %v; want the pack file and tools/x.txt", got)
+	}
+	if slices.Contains(got, "other/y.txt") {
+		t.Errorf("committed plan includes a path no repo path names: %v", got)
+	}
+
+	without, err := f.store.planCommittedTree(b, f.clone, "packs/p", "", "main", true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(committedRels(without), "tools/x.txt") {
+		t.Errorf("a plan with no repo paths includes tools/x.txt")
+	}
+}
+
+func TestPlanCommittedTreeRefusesARepoLinkThatLeavesTheClone(t *testing.T) {
+	f := newLocalCopyFixture(t)
+	write(t, filepath.Join(f.clone, "packs", "p", "pack.json"), `{"name":"p"}`)
+	write(t, filepath.Join(f.clone, "tools", "x.txt"), "tool")
+	if err := os.Symlink("../../../outside", filepath.Join(f.clone, "tools", "escape")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../x.txt", filepath.Join(f.clone, "tools", "inside")); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, f.clone, "add", "-A")
+	gitIn(t, f.clone, "commit", "-qm", "links")
+	b, cancel := f.store.newBudget()
+	defer cancel()
+
+	plan, err := f.store.planCommittedTree(b, f.clone, "packs/p", "", "main", true, []string{"tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.escapes) != 1 || !containsSub(plan.escapes[0], "tools/escape") {
+		t.Errorf("escapes = %v; want exactly tools/escape refused", plan.escapes)
+	}
+	if !slices.Contains(committedRels(plan), "tools/inside") {
+		t.Errorf("a link inside the clone was refused: %v", committedRels(plan))
+	}
+}
+
+func TestPlanCommittedTreeSkipsARepoGitlink(t *testing.T) {
+	f := newLocalCopyFixture(t)
+	write(t, filepath.Join(f.clone, "packs", "p", "pack.json"), `{"name":"p"}`)
+	write(t, filepath.Join(f.clone, "tools", "x.txt"), "tool")
+	gitIn(t, f.clone, "add", "packs/p/pack.json", "tools/x.txt")
+	sha := gitIn(t, f.clone, "rev-parse", "HEAD")
+	gitIn(t, f.clone, "update-index", "--add", "--cacheinfo", "160000,"+sha+",tools/sub")
+	gitIn(t, f.clone, "commit", "-qm", "gitlink")
+	write(t, filepath.Join(f.clone, "tools", "sub", "inner.md"), "inner")
+	b, cancel := f.store.newBudget()
+	defer cancel()
+
+	plan, err := f.store.planCommittedTree(b, f.clone, "packs/p", "", "main", true, []string{"tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := committedRels(plan)
+	if slices.Contains(got, "tools/sub/inner.md") {
+		t.Errorf("a repo path staged the contents of a submodule: %v", got)
+	}
+	if !slices.Contains(got, "tools/x.txt") {
+		t.Errorf("control: tools/x.txt must stage: %v", got)
+	}
+}
+
+func TestPlanWorkingTreeIncludesARepoPath(t *testing.T) {
+	f := newLocalCopyFixture(t)
+	write(t, filepath.Join(f.clone, "packs", "p", "pack.json"), `{"name":"p"}`)
+	gitIn(t, f.clone, "add", "-A")
+	gitIn(t, f.clone, "commit", "-qm", "pack")
+	write(t, filepath.Join(f.clone, "tools", "x.txt"), "tool")
+	write(t, filepath.Join(f.clone, "other", "y.txt"), "other")
+	b, cancel := f.store.newBudget()
+	defer cancel()
+
+	plan, err := f.store.planWorkingTree(b, f.clone, "packs/p", "", []string{"tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := workingRels(plan)
+	if !slices.Contains(got, "tools/x.txt") {
+		t.Errorf("working plan = %v; want the untracked repo path tools/x.txt", got)
+	}
+	if slices.Contains(got, "other/y.txt") {
+		t.Errorf("working plan includes a path no repo path names: %v", got)
+	}
+}
+
+func TestPlanWorkingTreeRefusesARepoLinkThatLeavesTheClone(t *testing.T) {
+	f := newLocalCopyFixture(t)
+	write(t, filepath.Join(f.clone, "packs", "p", "pack.json"), `{"name":"p"}`)
+	gitIn(t, f.clone, "add", "-A")
+	gitIn(t, f.clone, "commit", "-qm", "pack")
+	write(t, filepath.Join(f.clone, "tools", "x.txt"), "tool")
+	if err := os.Symlink("../../../outside", filepath.Join(f.clone, "tools", "escape")); err != nil {
+		t.Fatal(err)
+	}
+	b, cancel := f.store.newBudget()
+	defer cancel()
+
+	plan, err := f.store.planWorkingTree(b, f.clone, "packs/p", "", []string{"tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.escapes) != 1 || !containsSub(plan.escapes[0], "tools/escape") {
+		t.Errorf("escapes = %v; want exactly tools/escape refused", plan.escapes)
+	}
+}
+
+func committedRels(p committedPlan) []string {
+	var out []string
+	for _, f := range p.files {
+		out = append(out, f.rel)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func workingRels(p wtPlan) []string {
+	var out []string
+	for _, f := range p.files {
+		out = append(out, f.rel)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func containsSub(s, sub string) bool {
+	return strings.Contains(s, sub)
+}

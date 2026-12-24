@@ -467,11 +467,11 @@ func (s *Store) readLocalClone(b budget, a Addr, f *localFacts) {
 	f.Changed, f.Untracked = countStatus(status)
 	// The file count is the staged file set's; a count that cannot be read leaves the line without one.
 	if f.LocalDirty {
-		if plan, perr := s.planWorkingTree(b, f.Path, a.Path, f.Subdir); perr == nil {
+		if plan, perr := s.planWorkingTree(b, f.Path, a.Path, f.Subdir, nil); perr == nil {
 			f.Files = len(plan.files)
 		}
 	} else {
-		if plan, perr := s.planCommittedTree(b, f.Path, a.Path, f.Subdir, f.Ref, false); perr == nil {
+		if plan, perr := s.planCommittedTree(b, f.Path, a.Path, f.Subdir, f.Ref, false, nil); perr == nil {
 			f.Files = len(plan.files)
 		}
 	}

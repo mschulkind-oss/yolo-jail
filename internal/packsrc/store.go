@@ -154,6 +154,9 @@ type Resolved struct {
 	// host-side source, and would otherwise have to re-derive the answer it was just
 	// given, which is the second implementation this field exists to prevent.
 	StagedFrom string
+	// RepoRoot is the repository the pack's repo-relative sources resolve against: the materialized
+	// tree for a fetched Git pack, and "" for a bare file:// path, which names no repository (OQ-RSM2).
+	RepoRoot string
 }
 
 // mirrorSlug is a filesystem-safe, collision-free name for a repo URL. Hashed rather
@@ -948,7 +951,13 @@ func (s *Store) Materialize(a Addr, commit string) (*Resolved, error) {
 // way into it. A tree already complete for this commit is never written again, because a
 // commit is immutable and another launch may be staging from it.
 func (s *Store) materialize(b budget, a Addr, commit string) (*Resolved, error) {
-	tree := s.treeDir(a, commit)
+	return s.materializeRepo(b, a, commit, nil)
+}
+
+// materializeRepo is materialize for a checkout that also holds repoPaths, the repository-relative
+// sources a pack declares. With none it is materialize's checkout, under the same key.
+func (s *Store) materializeRepo(b budget, a Addr, commit string, repoPaths []string) (*Resolved, error) {
+	tree := s.treeDirPaths(a, commit, repoPaths)
 	marker := filepath.Join(tree, treeCompleteMarker)
 	if _, err := os.Stat(marker); err != nil {
 		mirror := s.mirrorPath(a.Repo)
@@ -965,7 +974,7 @@ func (s *Store) materialize(b budget, a Addr, commit string) (*Resolved, error) 
 		if err := os.MkdirAll(tree, 0o755); err != nil {
 			return nil, err
 		}
-		if err := s.checkoutTree(b, mirror, tree, commit, a.Path); err != nil {
+		if err := s.checkoutTree(b, mirror, tree, commit, a.Path, repoPaths); err != nil {
 			_ = os.RemoveAll(tree)
 			return nil, fmt.Errorf("checking out %s: %w", commit[:min(8, len(commit))], err)
 		}
@@ -1004,6 +1013,19 @@ func (s *Store) treeDir(a Addr, commit string) string {
 	return filepath.Join(s.Dir, "trees", commit+"-"+subdirKey(a.Path))
 }
 
+// treeDirPaths is treeDir for a checkout that also holds repoPaths. With none it is treeDir, so an
+// existing checkout keeps its key. With some, the key hashes the subdirectory and the sorted paths
+// together, so a checkout holding them never shares a tree with one that does not.
+func (s *Store) treeDirPaths(a Addr, commit string, repoPaths []string) string {
+	if len(repoPaths) == 0 {
+		return s.treeDir(a, commit)
+	}
+	sorted := slices.Sorted(slices.Values(repoPaths))
+	sorted = slices.Compact(sorted)
+	sum := sha256.Sum256([]byte(a.Path + "\x00" + strings.Join(sorted, "\x00")))
+	return filepath.Join(s.Dir, "trees", commit+"-"+hex.EncodeToString(sum[:6]))
+}
+
 // wholeCommitTree is where a checkout of the whole of commit lives: a repository-root pack's
 // tree, and the tree an earlier yolo made for every git pack, a subdirectory pack's included.
 func (s *Store) wholeCommitTree(commit string) string {
@@ -1031,16 +1053,31 @@ func literalPathspec(sub string) string {
 // commit in it, and a later checkout would read and rewrite them all for one small
 // subdirectory. Starting each checkout from an empty index means the only entries it knows
 // are the ones this commit and this pathspec put there.
-func (s *Store) checkoutTree(b budget, mirror, tree, commit, sub string) error {
+func (s *Store) checkoutTree(b budget, mirror, tree, commit, sub string, repoPaths []string) error {
 	idx, err := paths.MkdirTemp("yolo-pack-index-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(idx)
+	specs := []string{literalPathspec(sub)}
 	s.prefetchBlobs(b, mirror, commit, sub)
+	for _, p := range repoPaths {
+		p = repoPathSub(p)
+		specs = append(specs, literalPathspec(p))
+		s.prefetchBlobs(b, mirror, commit, p)
+	}
 	_, err = s.runEnv(b, mirror, []string{"GIT_INDEX_FILE=" + filepath.Join(idx, "index")},
-		withFsck("--work-tree="+tree, "checkout", "--force", commit, "--", literalPathspec(sub))...)
+		withFsck(append([]string{"--work-tree=" + tree, "checkout", "--force", commit, "--"}, specs...)...)...)
 	return err
+}
+
+// repoPathSub is a repo-relative source path as a subdirectory name: "." is the repository root,
+// which is "" to literalPathspec and prefetchBlobs.
+func repoPathSub(p string) string {
+	if p == "." {
+		return ""
+	}
+	return p
 }
 
 // prefetchBlobs fetches, in ONE request, every file's contents the checkout of sub at commit
@@ -1339,7 +1376,7 @@ func treeResolved(a Addr, tree, commit string) (*Resolved, error) {
 			return nil, subdirNotFound(a, commit)
 		}
 	}
-	return &Resolved{Root: root, Commit: commit}, nil
+	return &Resolved{Root: root, Commit: commit, RepoRoot: tree}, nil
 }
 
 // Resolve materializes an address using ONLY what is already in the store — no

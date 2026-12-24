@@ -25,6 +25,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -101,7 +102,7 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 	b, cancel := s.localCopyBudget()
 	defer cancel()
 	if !spec.LocalDirty {
-		plan, err := s.planCommittedTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, ref, true)
+		plan, err := s.planCommittedTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, ref, true, nil)
 		if err != nil {
 			return fail(oneLine(err))
 		}
@@ -118,7 +119,7 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 		}
 		return wt, ""
 	}
-	plan, err := s.planWorkingTree(b, spec.Clone, spec.Addr.Path, spec.Subdir)
+	plan, err := s.planWorkingTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, nil)
 	if err != nil {
 		return fail(oneLine(err))
 	}
@@ -142,8 +143,9 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 	return wt, ""
 }
 
-// planWorkingTree reads the file set of the clone limited to addrPath/subdir, each file checked on disk.
-func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string) (wtPlan, error) {
+// planWorkingTree reads the file set of the clone limited to addrPath/subdir plus repoPaths, each file checked on disk.
+// A file under repoPaths but outside addrPath/subdir is a repo-relative source: a link in it may not leave the clone.
+func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string, repoPaths []string) (wtPlan, error) {
 	var plan wtPlan
 	env := []string{"GIT_OPTIONAL_LOCKS=0"}
 	topOut, err := s.runEnv(b, "", env, "-C", clone, "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel")
@@ -153,10 +155,7 @@ func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string) (wtPla
 	}
 	top = filepath.Clean(top)
 	scope := scopeOf(addrPath, subdir)
-	spec := []string{"--"}
-	if scope != "" {
-		spec = append(spec, ":(literal)"+scope)
-	}
+	spec := pathspecArgs(scope, repoPaths)
 	base := []string{"-C", top, "-c", "core.fsmonitor=false", "ls-files", "-z"}
 	tracked, err := s.runEnv(b, "", env, append(append(append([]string{}, base...), "-s"), spec...)...)
 	if err != nil {
@@ -211,7 +210,7 @@ func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string) (wtPla
 				return plan, err
 			}
 			f.isLink, f.link = true, target
-			if leavesPack(rel, target, subdir) {
+			if leavesPackOrRepo(c.p, scope, rel, target, subdir) {
 				plan.escapes = append(plan.escapes, fmt.Sprintf("%s is a link that leaves the pack (-> %s)", rel, target))
 				continue
 			}
@@ -241,9 +240,9 @@ type committedPlan struct {
 	escapes []string
 }
 
-// planCommittedTree reads the committed tree at refs/heads/<ref> limited to addrPath/subdir,
+// planCommittedTree reads the committed tree at refs/heads/<ref> limited to addrPath/subdir plus repoPaths,
 // skipping submodules (160000) and checking symlinks when checkLinks is true.
-func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string, checkLinks bool) (committedPlan, error) {
+func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string, checkLinks bool, repoPaths []string) (committedPlan, error) {
 	var plan committedPlan
 	env := []string{"GIT_OPTIONAL_LOCKS=0"}
 	topOut, err := s.runEnv(b, "", env, "-C", clone, "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel")
@@ -254,10 +253,7 @@ func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string,
 	top = filepath.Clean(top)
 	plan.top = top
 	scope := scopeOf(addrPath, subdir)
-	spec := []string{"--"}
-	if scope != "" {
-		spec = append(spec, ":(literal)"+scope)
-	}
+	spec := pathspecArgs(scope, repoPaths)
 	lsArgs := append([]string{"-C", top, "-c", "core.fsmonitor=false", "ls-tree", "-r", "-z", "refs/heads/" + ref}, spec...)
 	lsOut, err := s.runEnv(b, "", env, lsArgs...)
 	if err != nil {
@@ -319,7 +315,7 @@ func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string,
 		if f.isLink && checkLinks {
 			target := linkTargets[f.oid]
 			f.link = target
-			if leavesPack(f.rel, target, subdir) {
+			if leavesPackOrRepo(c.p, scope, f.rel, target, subdir) {
 				plan.escapes = append(plan.escapes, fmt.Sprintf("%s is a link that leaves the pack (-> %s)", f.rel, target))
 				continue
 			}
@@ -467,6 +463,33 @@ func underAny(p string, links []string) bool {
 		}
 	}
 	return false
+}
+
+// pathspecArgs are the git arguments limiting a listing to scope (the pack's own directory) plus repoPaths,
+// each anchored at the clone's top. A scope of "" or a repo path of "." is the whole clone.
+func pathspecArgs(scope string, repoPaths []string) []string {
+	spec := []string{"--"}
+	if scope == "" || slices.Contains(repoPaths, ".") {
+		return spec
+	}
+	spec = append(spec, ":(literal)"+scope)
+	for _, p := range repoPaths {
+		spec = append(spec, ":(literal)"+p)
+	}
+	return spec
+}
+
+// leavesPackOrRepo reports whether the link at p (repo-relative, rel its path in the pack) pointing at target
+// escapes its bound: the pack directory for a file under scope, the clone's top for a repo-relative source.
+func leavesPackOrRepo(p, scope, rel, target, subdir string) bool {
+	if scope == "" || p == scope || strings.HasPrefix(p, scope+"/") {
+		return leavesPack(rel, target, subdir)
+	}
+	if filepath.IsAbs(target) || strings.HasPrefix(target, "/") {
+		return true
+	}
+	resolved := path.Clean(path.Join(path.Dir(p), target))
+	return resolved == ".." || strings.HasPrefix(resolved, "../")
 }
 
 // leavesPack reports whether the link at rel (below the address's directory) pointing at target leaves the pack
