@@ -1,0 +1,4 @@
+[YOLO-JAIL-82] Pack-declared stale worktree visibility in yolo stores and opt-in pruning for .claude/worktrees/agent-*
+
+Design and implement YOLO-JAIL-82-prune-stale-claude-agent-worktrees:
+Per core/pack boundary and docs/design/good-citizen-storage-management.md (YOLO-JAIL-39), add pack-declared worktree-root visibility in `yolo stores` (labeled non-yolo/advisory) and explicit opt-in age-based cleanup with dirty-tree checks for stale `.claude/worktrees/agent-*` worktrees.
