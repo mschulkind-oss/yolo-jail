@@ -102,7 +102,40 @@ func writeDevgateFixture(t *testing.T, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
+	// Its own repository, so package selection never reads an enclosing checkout.
+	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
 	return root
+}
+
+// A gate may mint TMPDIR under an ignored directory of an enclosing checkout. The
+// fixture must not be read through that checkout, which lists none of its files.
+func TestDevgateFixtureUnderIgnoredDirOfACheckout(t *testing.T) {
+	outer := t.TempDir()
+	if out, err := exec.Command("git", "-C", outer, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(outer, ".gitignore"), []byte("ignored/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(outer, "ignored")
+	if err := os.Mkdir(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("GOTMPDIR", "")
+	// A subtest, because t.TempDir reuses the parent directory it first made.
+	t.Run("fixture", func(t *testing.T) {
+		root := writeDevgateFixture(t, map[string]string{
+			"go.mod":     "module example.com/fixture\n\ngo 1.22\n",
+			"pkg/pkg.go": "package pkg\n",
+		})
+		got, err := packagePatterns(root, nil)
+		if err != nil || !reflect.DeepEqual(got, []string{"./pkg"}) {
+			t.Fatalf("packagePatterns = (%v, %v), want ([./pkg], nil)", got, err)
+		}
+	})
 }
 
 func TestSelectAffectedTestOnlyAndProduction(t *testing.T) {
@@ -198,10 +231,6 @@ func TestPackagesRunLeakGate(t *testing.T) {
 		"c/c.go":   "package c\n",
 		"sentinel": "fixture root\n",
 	})
-	// Exercise selected batches, rather than the source-bundle ./... fallback.
-	if out, err := exec.Command("git", "-C", root, "init").CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v\n%s", err, out)
-	}
 	for _, flags := range [][]string{
 		{"--leak-gate", "--batch-size", "1"},
 		{"--batch-size", "1", "--leak-gate"},
