@@ -130,15 +130,29 @@ func modelGapProblem(gap ProviderModelGap, ctx *editValidationContext) string {
 	return modelGapProblemFromSources(gap, ctx.userOrigins, ctx.workspaceOrigins)
 }
 
+// modelGapProblemFromSources names the provider that defines the model: the gap's own provider
+// when it declares the model, else its parent (an inherited model is the parent's row). The fix
+// points there, at the file:line the model is declared in when a layer states it.
 func modelGapProblemFromSources(gap ProviderModelGap, userOrigins, workspaceOrigins *Sources) string {
-	message := fmt.Sprintf("provider %s model %q: %s", gap.Provider, gap.Model, gap.Problem)
-	for _, sources := range []*Sources{workspaceOrigins, userOrigins} {
-		if where := modelDeclaredAt(sources, gap.Provider, gap.Model); where != "" {
-			return where + ": " + message + ". Add it to that model's table there. A launch still works without it, " +
-				"but an edit that writes such a model is refused."
+	providers := []string{gap.Provider}
+	if gap.Inherits != "" {
+		providers = append(providers, gap.Inherits)
+	}
+	for _, provider := range providers {
+		message := fmt.Sprintf("provider %s model %q: %s", provider, gap.Model, gap.Problem)
+		for _, sources := range []*Sources{workspaceOrigins, userOrigins} {
+			if where := modelDeclaredAt(sources, provider, gap.Model); where != "" {
+				return where + ": " + message + ". Add it to that model's table there. A launch still works without it, " +
+					"but an edit that writes such a model is refused."
+			}
 		}
 	}
-	return message + ". Add it under [providers." + gap.Provider + ".models] in your user config. " +
+	definer := gap.Provider
+	if gap.Inherits != "" {
+		definer = gap.Inherits
+	}
+	return fmt.Sprintf("provider %s model %q: %s", definer, gap.Model, gap.Problem) +
+		". Add it under [providers." + definer + ".models] in your user config. " +
 		"A launch still works without it, but an edit that writes such a model is refused."
 }
 

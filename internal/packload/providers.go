@@ -69,7 +69,7 @@ func ComposeProviders(user *jsonx.OrderedMap, packs []*Pack, opts ...ComposeOpti
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	out, _, providerSupplied, err := composeProviderTable(user, packs, cfg, shippedProviderEntry)
+	out, _, providerSupplied, _, err := composeProviderTable(user, packs, cfg, shippedProviderEntry)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func ComposeProviders(user *jsonx.OrderedMap, packs []*Pack, opts ...ComposeOpti
 // model-fact lowering used by runtime provider consumers. It shares pack selection, model
 // contribution placement, and the exact per-entry override fold with ComposeProviders.
 func ComposeProviderDeclarations(user *jsonx.OrderedMap, packs []*Pack) ([]packdecl.ProviderContribution, error) {
-	composition, _, _, err := composeProviderTable(user, packs, composeOpts{}, canonicalProviderEntry)
+	composition, _, _, _, err := composeProviderTable(user, packs, composeOpts{}, canonicalProviderEntry)
 	if err != nil {
 		return nil, err
 	}
@@ -155,8 +155,16 @@ func ComposeProviderDeclarations(user *jsonx.OrderedMap, packs []*Pack) ([]packd
 	return decoded.Declarations, nil
 }
 
+// composeProviderTable also returns each inheriting child's parent (providerinherits.go).
+// InheritedParents maps each provider that inherits to the parent it starts from, as the
+// composition resolves `inherits` (PI-D1..PI-D7). A provider with no parent is absent.
+func InheritedParents(user *jsonx.OrderedMap, packs []*Pack) (map[string]string, error) {
+	_, _, _, parents, err := composeProviderTable(user, packs, composeOpts{}, canonicalProviderEntry)
+	return parents, err
+}
+
 func composeProviderTable(user *jsonx.OrderedMap, packs []*Pack, cfg composeOpts,
-	encode func(packdecl.ProviderContribution) *jsonx.OrderedMap) (*jsonx.OrderedMap, map[string]string, map[string]bool, error) {
+	encode func(packdecl.ProviderContribution) *jsonx.OrderedMap) (*jsonx.OrderedMap, map[string]string, map[string]bool, map[string]string, error) {
 	out := jsonx.NewOrderedMap()
 	shipper := map[string]string{}
 	pinned := map[string]bool{}
@@ -185,7 +193,7 @@ func composeProviderTable(user *jsonx.OrderedMap, packs []*Pack, cfg composeOpts
 	// docs/reference/providers.md#a-provider-may-inherit-anothers-settings), so it starts from its parent's finished entry.
 	inh, err := resolveInherits(out, user)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	// THE `models` CONTRIBUTIONS remain between the packs' own providers and the user's entries.
 	contributed := applyModelContributions(out, user, packs, cfg.modelNote, inh.children, nil)
@@ -207,7 +215,7 @@ func composeProviderTable(user *jsonx.OrderedMap, packs []*Pack, cfg composeOpts
 				continue
 			}
 			if err := mergeUserEntry(out, name, value, pinned, shipper); err != nil {
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 		}
 	}
@@ -216,11 +224,11 @@ func composeProviderTable(user *jsonx.OrderedMap, packs []*Pack, cfg composeOpts
 	applyAgentModelViews(out, user, packs, cfg.modelNote, inh.children, nil)
 	for _, child := range inh.order {
 		if err := inh.compose(child, out, user, packs, cfg, pinned, shipper, providerSupplied); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 	}
 	stripInherits(out)
-	return out, shipper, providerSupplied, nil
+	return out, shipper, providerSupplied, inh.parent, nil
 }
 
 // mergeUserEntry folds one non-null user `providers` entry into out, the one fold both the user

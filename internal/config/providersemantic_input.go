@@ -103,6 +103,14 @@ func BuildReadableSemanticInputs(source ReadableSemanticInputSource) (ReadableSe
 		}
 	}
 
+	parents, err := packload.InheritedParents(authoredProviders, packs)
+	if err != nil {
+		return ReadableSemanticInputs{}, err
+	}
+	for i := range modelGaps {
+		modelGaps[i].Inherits = parents[modelGaps[i].Provider]
+	}
+
 	allowanceInput := ReadableAllowanceInput{
 		User:             cloneReadableMap(source.User),
 		Workspace:        cloneReadableMap(source.Workspace),

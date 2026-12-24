@@ -108,11 +108,13 @@ type ProviderSemanticInput struct {
 }
 
 // ProviderModelGap is one selected provider's model whose maker or price no layer states
-// (packload.ModelGap), named with its provider.
+// (packload.ModelGap), named with its provider. Inherits is the parent the provider starts from
+// ("" for none): a model the parent defines is the parent's to fix, so the warning names it.
 type ProviderModelGap struct {
 	Provider string
 	Model    string
 	Problem  string
+	Inherits string
 }
 
 // ProviderSemanticResult contains validated selections and the fully composed canonical model facts.
