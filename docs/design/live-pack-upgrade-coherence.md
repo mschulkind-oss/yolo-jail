@@ -10,6 +10,11 @@ tags: [design, packs, live-apply, files, programs, tcb]
 summary: "Reconciles YOLO-JAIL-88 against the already-landed `yolo pack upgrade` binary-swap mechanism and designs the remaining gaps blocking live `mschulkind-oss/tillr` upgrades in running consumer jails: companion read-only `files` coherence, host multi-jail fan-out, the source-fork lockfile defect, and multi-file `produces` publication."
 vantage:
   status-chip: true
+design-audit:
+  content-sha256: "93d8f0aeb50649968e5c3d57fe6fecebf32227277f638e4f0d2ac8f5acfa25df"
+  open-oqs:
+    - OQ-LPU1
+    - OQ-LPU2
 ---
 
 # Live pack upgrade coherence: companion files, multi-jail fan-out, and fork-lock repair
@@ -130,28 +135,28 @@ If [OQ-LPU1](#OQ-LPU1) chooses live-swapping companion read-only `files` trees:
 
 1. 💬 **OQ-LPU1: When a pack's companion read-only `files` change alongside its `[[program]]` binaries, should `yolo pack upgrade` live-swap them or fail closed?**
 
-   An operator runs `yolo pack upgrade tillr` inside a running consumer jail after `mschulkind-oss/tillr` bumps both its binary and `~/.local/share/tillr/support-revision`. Today [`LPU-D2`](live-pack-program-upgrade.md#LPU-D2) swaps only the binary into `~/.yolo/bin/live`, leaving `~/.local/share/tillr` on the launch-time pack tree and breaking `tillr-drain` until `yolo stop && yolo`. Live-swapping `files` relaxes `LPU-D2`'s binary-only rule for pre-existing read-only `files` mounts (with a brief millisecond window between the per-pack `files` symlink flip and the subsequent binary renames); refusing preserves `LPU-D2` but keeps relaunches for `files`-coupled packs.
+   An operator runs `yolo pack upgrade tillr` inside a running consumer jail after `mschulkind-oss/tillr` bumps both its binary and `~/.local/share/tillr/support-revision`. Today [`LPU-D2`](live-pack-program-upgrade.md#LPU-D2) swaps only the binary into `~/.yolo/bin/live`, leaving `~/.local/share/tillr` on the launch-time pack tree and breaking `tillr-drain` until `yolo stop && yolo`. This collides two accepted rulings in [`live-pack-program-upgrade.md`](live-pack-program-upgrade.md): [`LPU-D1`](live-pack-program-upgrade.md#LPU-D1) (unprompted-relaunch trust equivalence) favors live-swapping pre-existing read-only `files` mounts because an unprompted relaunch would pull them in without widening host trust, whereas [`LPU-D2`](live-pack-program-upgrade.md#LPU-D2) restricts live staging to `[[program]]` binaries only. Live-swapping `files` relaxes `LPU-D2` for pre-existing read-only `files` mounts (adding a `:ro` `/run/yolo/live-files` anchor and a brief millisecond mismatch window between the per-pack `files` symlink flip and the subsequent binary renames); refusing preserves `LPU-D2` but keeps relaunches for `files`-coupled packs.
 
    - **A — Live-swap existing companion read-only `files` trees via a `:ro` live-files anchor.** `yolo pack upgrade tillr` flips `<pack>/current` atomically and then renames each upgraded binary into `~/.yolo/bin/live`, updating both surfaces without relaunch (with a short millisecond mismatch window between the two steps) while `pack-trees/.live` stays immutable and new `files` mountpoints or other non-binary surfaces still require relaunch.
    - **B — Keep `LPU-D2` binary-only and fail closed on `files` drift.** `yolo pack upgrade` compares booted vs. upgraded `files` digests and refuses the binary swap with `yolo stop && yolo` (overridable with `--force`) whenever companion `files` changed.
 
-   <!-- vantage: question id=OQ-LPU1 leaning="A (Live-swap existing companion read-only files trees via a :ro live-files anchor) — delivers true no-relaunch upgrades for tillr while keeping pack-trees/.live immutable and refusing new mountpoints or trust widening." -->
+   <!-- vantage: question id=OQ-LPU1 leaning="A (Live-swap existing companion read-only files trees via a :ro live-files anchor) — resolves the LPU-D1 vs. LPU-D2 tension for tillr while keeping pack-trees/.live immutable and refusing new mountpoints or trust widening." -->
 
-   _Leaning:_ A (Live-swap existing companion read-only `files` trees via a `:ro` live-files anchor) — delivers true no-relaunch upgrades for `tillr` while keeping `pack-trees/.live` immutable and refusing new mountpoints or trust widening.
+   _Leaning:_ A (Live-swap existing companion read-only `files` trees via a `:ro` live-files anchor) — resolves the `LPU-D1` vs. `LPU-D2` tension for `tillr` while keeping `pack-trees/.live` immutable and refusing new mountpoints or trust widening.
 
    **Answer:**
    > _(empty — fill in when decided)_
 
 2. 💬 **OQ-LPU2: Should host-side `yolo pack upgrade` add an explicit `--all` flag to fan out across all running consumer jails?**
 
-   An operator has three workspaces with running jails that all selected `mschulkind-oss/tillr`, and runs `yolo pack upgrade` on the host after pushing a fix. Today host-side `yolo pack upgrade` updates only the single running jail for the current working directory, forcing the operator to `cd` into every consumer workspace and repeat the command. Fanning out by default would surprise single-workspace callers, whereas an explicit flag adds host-side jail enumeration and per-jail reporting.
+   An operator has three workspaces with running jails that all selected `mschulkind-oss/tillr`, and runs `yolo pack upgrade` on the host after pushing a fix. Today host-side `yolo pack upgrade` updates only the single running jail for the current working directory, forcing the operator to `cd` into every consumer workspace and repeat the command. Fanning out by default would surprise single-workspace callers, whereas an explicit `--all` flag adds host-side jail enumeration, per-jail serialization, and per-setup reporting as a new CLI surface.
 
    - **A — Add explicit `--all` on the host (single-workspace default, refused in-jail).** `yolo pack upgrade --all <pack>` builds once into `capture.Store` and atomically swaps every eligible running consumer jail selecting `<pack>`, reporting unsupported setups like Apple Container honestly.
    - **B — Keep host-side `yolo pack upgrade` strictly single-workspace (`cwd` only).** Operators run the command per workspace or inside each jail; no cross-jail fan-out code is added.
 
-   <!-- vantage: question id=OQ-LPU2 leaning="A (Add explicit --all on the host, single-workspace default, refused in-jail) — builds once and updates every running consumer jail cleanly without changing bare-command blast radius or cross-jail isolation." -->
+   <!-- vantage: question id=OQ-LPU2 leaning="A (Add explicit --all on the host, single-workspace default, refused in-jail) — builds once into capture.Store and updates every eligible running consumer jail without changing bare-command blast radius or cross-jail isolation." -->
 
-   _Leaning:_ A (Add explicit `--all` on the host, single-workspace default, refused in-jail) — builds once and updates every running consumer jail cleanly without changing bare-command blast radius or cross-jail isolation.
+   _Leaning:_ A (Add explicit `--all` on the host, single-workspace default, refused in-jail) — builds once into `capture.Store` and updates every eligible running consumer jail without changing bare-command blast radius or cross-jail isolation.
 
    **Answer:**
    > _(empty — fill in when decided)_
