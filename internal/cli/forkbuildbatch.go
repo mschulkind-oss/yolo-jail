@@ -514,7 +514,7 @@ func classifyBatchJailResult(prepared *preparedForkBuildWorkspace, mode buildMod
 	if status, ok := capture.ReadInstallerStatus(filepath.Join(prepared.staging, capture.InstallerStatusLeaf)); ok {
 		line = status
 	}
-	return forkBuildLineFailed{exit: exit, line: line, started: true}
+	return newForkBuildLineFailed(exit, line, true, buildRuntimeOf(mode, prepared.staging), tail.recent())
 }
 
 func attributeBatchFailure(member goBatchMember, members []goBatchMember, indexes []int, output string,

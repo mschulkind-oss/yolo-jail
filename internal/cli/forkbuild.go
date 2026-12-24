@@ -653,18 +653,74 @@ type forkBuildLineFailed struct {
 	exit    captureJailExit
 	line    int
 	started bool // the pack-tree placement script reached its program's build block
+	// oom is a build jail killed for running out of memory (buildKilledForMemory), and runtime is the
+	// runtime it ran on, which says what to raise: a Podman machine's memory, or the container's.
+	oom     bool
+	runtime string
 }
 
-// Error says which failed and the status that says so, one line with no dash.
+// newForkBuildLineFailed is the failure of a build jail that exited with exit, its line's status
+// line, and said is the last output the jail printed.
+func newForkBuildLineFailed(exit captureJailExit, line int, started bool, rt string, said []string) forkBuildLineFailed {
+	e := forkBuildLineFailed{exit: exit, line: line, started: started}
+	if buildKilledForMemory(exit.rc, said) {
+		e.oom, e.runtime = true, rt
+	}
+	return e
+}
+
+// buildRuntimeOf is the runtime a build jail ran on: the launch's when it names one, else the one the
+// build's staging recorded before its jail started.
+func buildRuntimeOf(mode buildMode, staging string) string {
+	if mode.runtime != "" {
+		return mode.runtime
+	}
+	rt, _ := readForkBuildRuntime(staging)
+	return rt
+}
+
+// buildKillLine matches the output of a build that was killed for running out of memory: the kernel's
+// OOM killer, a runtime's OOMKilled, a SIGKILL a shell names, and a shell's own "Killed".
+var buildKillLine = regexp.MustCompile(`(?i)out of memory|oom-?killer|oomkilled|sigkill|signal: killed|exit status 137|(?-i:\bKilled\b)`)
+
+// buildKilledForMemory reports whether a build jail that exited rc was killed, which on a container
+// runtime is the out-of-memory killer's doing: exit 137 (128 + SIGKILL), or the jail's last output says
+// it was killed.
+func buildKilledForMemory(rc int, said []string) bool {
+	if rc == 137 {
+		return true
+	}
+	for _, l := range said {
+		if buildKillLine.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// Error says which failed and the status that says so, one line with no dash; for a build killed for
+// running out of memory, what the Podman machine or the container needs, as the next step.
 func (e forkBuildLineFailed) Error() string {
+	var msg string
 	switch {
 	case e.line > 0:
-		return fmt.Sprintf("the build line ran and failed with exit status %d", e.line)
+		msg = fmt.Sprintf("the build line ran and failed with exit status %d", e.line)
 	case e.line == 0:
-		return fmt.Sprintf("the build line succeeded, then capturing its output failed; its build jail exited %d",
+		msg = fmt.Sprintf("the build line succeeded, then capturing its output failed; its build jail exited %d",
 			e.exit.rc)
+	default:
+		msg = fmt.Sprintf("the build line started, and its build jail exited %d", e.exit.rc)
 	}
-	return fmt.Sprintf("the build line started, and its build jail exited %d", e.exit.rc)
+	if !e.oom {
+		return msg
+	}
+	if e.runtime == "podman" {
+		return msg + "; the build was killed for running out of memory (OOM): the Podman machine is too small " +
+			"for it, so run `podman machine stop && podman machine set --memory 8192 && podman machine start`, " +
+			"then build again"
+	}
+	return msg + "; the build was killed for running out of memory (OOM): give the container runtime more " +
+		"memory, then build again"
 }
 
 func (e forkBuildLineFailed) Unwrap() error { return e.exit }
@@ -843,6 +899,18 @@ func (t *jailTail) endLine(s *jailTailStream) {
 	}
 	t.seq++
 	s.seq = t.seq
+}
+
+// recent is every line the tail kept, on all four streams, for a failure that reads the build's output
+// once its jail has booted (said is only for a jail that stopped before).
+func (t *jailTail) recent() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []string
+	for i := range t.streams {
+		out = append(out, t.streams[i].lines...)
+	}
+	return out
 }
 
 // said is the last lines of the stream that printed last, an unterminated line included: of the
@@ -1378,7 +1446,8 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 		if st, ok := capture.ReadInstallerStatus(filepath.Join(staging, capture.InstallerStatusLeaf)); ok {
 			line = st
 		}
-		return nil, forkBuildLineFailed{exit: exit, line: line, started: fileExists(filepath.Join(staging, capture.BuildStartedLeaf))}
+		return nil, newForkBuildLineFailed(exit, line, fileExists(filepath.Join(staging, capture.BuildStartedLeaf)),
+			buildRuntimeOf(mode, staging), tail.recent())
 	}
 	if err != nil {
 		return nil, err
