@@ -45,7 +45,10 @@ type ScopeInput struct {
 	ScopeError     error
 }
 
-// PrepareScopeInput resolves the selected-pack readable plan before a collector seam runs.
+// PrepareScopeInput resolves the selected-pack readable plan before a collector seam runs, but
+// only when an enabled call broker will consume it (WithCallBrokerDeclarations). Any other launch
+// has no default roots to carry, and resolving its readable allowance would refuse user allow
+// tables for packs this launch does not select.
 // This keeps launch, early approval, live apply and yolo check from observing different scopes.
 func PrepareScopeInput(in ScopeInput) ScopeInput {
 	if in.ScopesResolved || in.Scopes != nil || in.ScopeError != nil {
@@ -54,9 +57,13 @@ func PrepareScopeInput(in ScopeInput) ScopeInput {
 	set := loopholes.NewHostSet(loopholes.LaunchBlock(in.Merged))
 	var settings []config.ReadablePackDeclaration
 	var declarations []config.ReadableBrokerDeclaration
+	needsCallBroker := false
 	for _, lp := range set.All() {
 		if lp.Source != loopholes.SourcePack {
 			continue
+		}
+		if lp.CallBroker != nil && lp.Enabled {
+			needsCallBroker = true
 		}
 		setting := config.ReadablePackDeclaration{Pack: lp.Pack, Settings: lp.Settings, Loophole: lp.Name, Grants: lp.Grants, CallBroker: lp.CallBroker}
 		settings = append(settings, setting)
@@ -66,6 +73,10 @@ func PrepareScopeInput(in ScopeInput) ScopeInput {
 		if lp.Brokered != nil && lp.Brokered.ReadCapability != "" {
 			declarations = append(declarations, config.ReadableBrokerDeclarationFor(lp.Pack, lp.Name, *lp.Brokered))
 		}
+	}
+	if !needsCallBroker {
+		in.ScopesResolved = true
+		return in
 	}
 	in.Scopes, in.ScopeError = config.GateReadableScopes(in.Workspace, in.Read, settings, declarations)
 	in.ScopesResolved = true
