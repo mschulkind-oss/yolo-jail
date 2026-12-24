@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -75,6 +76,35 @@ type CallBrokerScope struct {
 	Nesting      string   `json:",omitempty"`
 	Separator    string   `json:",omitempty"`
 	Anchors      []string `json:",omitempty"`
+	// RootPatterns are the anchored RE2 patterns a declared root candidate must match when
+	// non-empty (AdmitsRootCandidate). Each decode checks them; the matcher compiles per call.
+	RootPatterns []string `json:",omitempty"`
+}
+
+// maxCallRootPatterns and maxCallRootPatternBytes bound a manifest's root_patterns list so a
+// declaration cannot grow an unbounded offline matcher.
+const (
+	maxCallRootPatterns     = 16
+	maxCallRootPatternBytes = 512
+)
+
+// AdmitsRootCandidate reports whether root is a safe declared root under this scope's offline
+// grammar: a safe root string that is not a bare declared anchor, and, when root_patterns is
+// declared, that matches one of them. A candidate that fails is policy-only, never a default root.
+func (s CallBrokerScope) AdmitsRootCandidate(root string) bool {
+	if !ValidCallBrokerRoot(root) || slices.Contains(s.Anchors, root) {
+		return false
+	}
+	if len(s.RootPatterns) == 0 {
+		return true
+	}
+	for _, pattern := range s.RootPatterns {
+		// A pattern that does not compile matches nothing: fail closed, never admit.
+		if re, err := regexp.Compile(pattern); err == nil && re.MatchString(root) {
+			return true
+		}
+	}
+	return false
 }
 
 // CallBrokerContext declares nonsecret environment selectors for routed CLI calls.
@@ -131,6 +161,9 @@ var callNameRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
 var callBrokerKeys = []string{"source", "front", "program", "classifier", "executor", "credential_paths", "env_from_host", "scope", "http", "resource", "cell", "lookup", "read_over_post", "joins_working_set"}
 var callScopeKeys = []string{"roots", "remote_host", "root_template"}
+
+// callScopeManifestKeys are the keys only a non-legacy declaration may set.
+var callScopeManifestKeys = []string{"nesting", "separator", "anchors", "root_patterns"}
 var callResourceKeys = []string{"type", "parent"}
 var callCellKeys = []string{"name", "tables", "default", "max_for"}
 var callLookupKeys = []string{"name", "cli", "http_method", "http_path", "http_resource", "http_id_pointer", "http_parent_pointer"}
@@ -445,7 +478,7 @@ func callObject(path, name string, raw any, keys []string) (*jsonx.OrderedMap, e
 func parseCallBrokerScope(path string, raw any, legacy ...bool) (CallBrokerScope, error) {
 	keys := callScopeKeys
 	if len(legacy) == 0 || !legacy[0] {
-		keys = append(append([]string(nil), keys...), "nesting", "separator", "anchors")
+		keys = append(append([]string(nil), keys...), callScopeManifestKeys...)
 	}
 	m, err := callObject(path, "scope", raw, keys)
 	if err != nil {
@@ -471,6 +504,24 @@ func parseCallBrokerScope(path string, raw any, legacy ...bool) (CallBrokerScope
 			return s, Errorf("%s: call_broker.scope.anchors must be a nonempty string list", path)
 		}
 		s.Anchors = values
+	}
+	if _, has := m.Get("root_patterns"); has {
+		if roots == "remotes" {
+			return s, Errorf("%s: call_broker.scope.root_patterns applies only to declared roots; remove it or set roots = \"declared\"", path)
+		}
+		patterns, ok := stringSliceField(m, "root_patterns")
+		if !ok || len(patterns) == 0 || len(patterns) > maxCallRootPatterns {
+			return s, Errorf("%s: call_broker.scope.root_patterns must be a list of 1 to %d anchored patterns", path, maxCallRootPatterns)
+		}
+		for _, pattern := range patterns {
+			if len(pattern) > maxCallRootPatternBytes || !strings.HasPrefix(pattern, "^") || !strings.HasSuffix(pattern, "$") {
+				return s, Errorf("%s: call_broker.scope.root_patterns entry %q must be an anchored pattern beginning with ^ and ending with $, at most %d bytes", path, pattern, maxCallRootPatternBytes)
+			}
+			if _, err := regexp.Compile(pattern); err != nil {
+				return s, Errorf("%s: call_broker.scope.root_patterns entry %q does not compile: %s", path, pattern, err)
+			}
+		}
+		s.RootPatterns = patterns
 	}
 	if _, err := brokerpolicy.NewScopeMatcher(s.Nesting, s.Separator, s.Anchors); err != nil {
 		return s, Errorf("%s: call_broker.scope: %s", path, err)

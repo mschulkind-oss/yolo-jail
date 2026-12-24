@@ -42,6 +42,14 @@ roots = "declared"
 nesting = "segment"
 separator = "/"
 anchors = ["s3://", "ce://", "ec2://", "cloudwatch://"]
+# Offline root grammar mirroring internal/awsclassify (parseRoots, classifyCE, parseEC2FenceRoot,
+# cwMatchRoot). A user-scope read scope becomes a default root only when its resource matches one.
+root_patterns = [
+  "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/([A-Za-z0-9._-]+/)*)?$",
+  "^ce://host-login$",
+  "^ec2://[A-Za-z0-9._-]+$",
+  "^cloudwatch://(?:host-login|[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*)$",
+]
 
 # A route in user config (`[scopes.<alias>] context = "<name>"`) runs a call in a context:
 # `profile` sets AWS_PROFILE, and the three static credential names are unset on that call

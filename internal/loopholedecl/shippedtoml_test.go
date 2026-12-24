@@ -127,6 +127,14 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.CallBroker.Scope.Nesting = "segment"
 				want.CallBroker.Scope.Separator = "/"
 				want.CallBroker.Scope.Anchors = []string{"s3://", "ce://"}
+				// root_patterns (AR-D2) is a post-legacy addition: the offline root grammar the
+				// user-scope default roots are validated against.
+				want.CallBroker.Scope.RootPatterns = []string{
+					"^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/([A-Za-z0-9._-]+/)*)?$",
+					"^ce://host-login$",
+					"^ec2://[A-Za-z0-9._-]+$",
+					"^cloudwatch://(?:host-login|[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*)$",
+				}
 				for _, name := range []string{"list_objects", "get_objects", "head_objects", "get_cost_and_usage", "get_cost_forecast", "get_dimension_values", "get_tags", "get_metric_statistics", "get_metric_data", "list_metrics"} {
 					want.CallBroker.Cells = append(want.CallBroker.Cells, loopholedecl.CallBrokerCell{Name: name, Kind: "read"})
 				}
