@@ -401,3 +401,36 @@ func TestStagePacksReusesTheConfigGatesResolvedEntries(t *testing.T) {
 		t.Errorf("digest sidecar missing: %v", err)
 	}
 }
+
+// TestWritePackTreeDigestsReusesSnapshotDigest pins P2: a staged pack with a recorded snapshot
+// digest takes that digest and never hashes its root, while a pack without one falls back to
+// hashing the root. The snapshot case uses a root that cannot be read, so a hash would fail and
+// leave the entry empty.
+func TestWritePackTreeDigestsReusesSnapshotDigest(t *testing.T) {
+	tree := t.TempDir()
+	snapped := filepath.Join(t.TempDir(), "snapped")
+	snapshotDigests.Store(snapped, packTreeDigestEntry{ContentDigest: "sha256:snapshot"})
+	t.Cleanup(func() { snapshotDigests.Delete(snapped) })
+
+	plain := t.TempDir()
+	if err := os.WriteFile(filepath.Join(plain, "f.txt"), []byte("body"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want, err := packload.ContentDigest(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packs := []*packload.Pack{
+		{Name: "snapped", Root: snapped},
+		{Name: "plain", Root: plain},
+	}
+	writePackTreeDigests(tree, packs, map[string]packStageMeta{})
+
+	got := readPackTreeDigests(tree)
+	if e := got["snapped"]; e.ContentDigest != "sha256:snapshot" {
+		t.Errorf("snapshot pack digest = %q, want the recorded snapshot digest", e.ContentDigest)
+	}
+	if e := got["plain"]; e.ContentDigest != want {
+		t.Errorf("pack without a snapshot digest = %q, want the hashed root %q", e.ContentDigest, want)
+	}
+}

@@ -1012,3 +1012,32 @@ func TestDiffPackSetsConcurrentMultiPackDeterminism(t *testing.T) {
 		}
 	}
 }
+
+// TestDiffPackSetsIdenticalRecordedTreesShortCircuit pins the whole-tree short circuit: two trees
+// whose digest records are byte-identical diff to nothing, without reading the packs' roots. The
+// roots here are missing, so a diff that fell through to the per-pack path would report them
+// unreadable; the second case shows the same packs fall through once the records differ.
+func TestDiffPackSetsIdenticalRecordedTreesShortCircuit(t *testing.T) {
+	staged := filepath.Join(t.TempDir(), "staged")
+	booted := filepath.Join(t.TempDir(), "booted")
+	missingRoot := filepath.Join(t.TempDir(), "gone-pack")
+	record := []byte(`{"gone":{"content_digest":"sha256:aaa"}}`)
+	for _, root := range []string{staged, booted} {
+		if err := os.WriteFile(packTreeDigestsPath(root), record, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := stagedPacks{root: staged, packs: []*packload.Pack{{Name: "gone", Root: missingRoot}}}
+	bootedPacks := []*packload.Pack{{Name: "gone", Root: filepath.Join(t.TempDir(), "other-gone")}}
+
+	if d := diffPackSetsWithMeta(fresh, booted, bootedPacks); !d.empty() {
+		t.Fatalf("identical records: want an empty diff without reading the roots, got %+v", d)
+	}
+
+	if err := os.WriteFile(packTreeDigestsPath(booted), []byte(`{"gone":{"content_digest":"sha256:bbb"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if d := diffPackSetsWithMeta(fresh, booted, bootedPacks); len(d.Unreadable) == 0 {
+		t.Fatalf("differing records must fall through to the per-pack diff, got %+v", d)
+	}
+}

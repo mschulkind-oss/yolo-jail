@@ -19,11 +19,15 @@ package packload
 // derive.lua carries is inert there.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/luahook"
 	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/manifest"
@@ -216,7 +220,7 @@ func AgentEnv(packs []*Pack, providers *jsonx.OrderedMap, useProfiles map[string
 func deriveAgentEnv(script string, owner *Pack, packs []*Pack, providers *jsonx.OrderedMap,
 	table map[string]any, useProfiles map[string]string, agent, profile, selected string,
 	cfg agentEnvOpts) (map[string]any, error) {
-	out, err := (luahook.GopherLuaVM{}).Derive(script, &luahook.DeriveCtx{
+	out, err := memoizedEnvDerive(owner.Root, script, &luahook.DeriveCtx{
 		Agent:            agent,
 		Env:              true,
 		ProfileName:      profile,
@@ -476,4 +480,53 @@ func plainProfiles(t map[string]string) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// envDeriveRun runs a pack's yolo.env producer. A variable so tests can count Lua runs.
+var envDeriveRun = func(script string, ctx *luahook.DeriveCtx) (map[string]any, error) {
+	return (luahook.GopherLuaVM{}).Derive(script, ctx)
+}
+
+// envDeriveMemo holds env producer outputs keyed by memoKey. Only successful runs are stored.
+var envDeriveMemo sync.Map // string (memoKey) -> map[string]any
+
+// memoizedEnvDerive runs the env producer of the pack rooted at root, reusing an earlier output
+// when the same root, the same script bytes, and the same ctx were already evaluated. The
+// producer is a pure function of those three inputs, so a hit cannot differ from a fresh run.
+// The returned map is shared with the memo and must not be mutated.
+func memoizedEnvDerive(root, script string, ctx *luahook.DeriveCtx) (map[string]any, error) {
+	// A callback is behavior no encoding captures, so a ctx that sets one runs uncached. The
+	// tables and the sign-in launch are encoded by content (encoding/json follows pointers and
+	// never prints an address, so a freed pointer cannot stand in for a different value); a
+	// value that will not encode runs uncached. The remaining fields are strings, bools and
+	// string maps, which %+v renders deterministically (fmt sorts map keys).
+	if ctx.UnknownAPI != nil || ctx.Warn != nil {
+		return envDeriveRun(script, ctx)
+	}
+	content, err := json.Marshal([]any{ctx.Tables, ctx.MCPSignIn})
+	if err != nil {
+		return envDeriveRun(script, ctx)
+	}
+	plain := *ctx
+	plain.Tables, plain.MCPSignIn = nil, nil
+	key := memoKey(root, script, fmt.Sprintf("%+v|%s", plain, content))
+	if v, ok := envDeriveMemo.Load(key); ok {
+		return v.(map[string]any), nil
+	}
+	out, err := envDeriveRun(script, ctx)
+	if err != nil {
+		return nil, err
+	}
+	envDeriveMemo.Store(key, out)
+	return out, nil
+}
+
+// memoKey digests the three inputs of one derive evaluation, length-prefixed so a separator
+// inside one field cannot make two different inputs collide.
+func memoKey(root, script, ctxRendering string) string {
+	h := sha256.New()
+	for _, part := range []string{root, script, ctxRendering} {
+		fmt.Fprintf(h, "%d:%s", len(part), part)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

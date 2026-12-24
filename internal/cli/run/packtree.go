@@ -37,6 +37,7 @@ package run
 // name retires it (retireLegacyPackStaging).
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -488,6 +489,18 @@ func writePackTreeDigests(root string, packs []*packload.Pack, meta map[string]p
 	_ = os.WriteFile(packTreeDigestsPath(root), data, 0o644)
 }
 
+// identicalRecordedPackTrees reports whether the staged tree and the booted tree both carry a
+// digest record and the records are byte-identical. An unreadable or missing record is not
+// identical: the caller then diffs pack by pack.
+func identicalRecordedPackTrees(stagedRoot, bootedRoot string) bool {
+	if stagedRoot == "" || bootedRoot == "" {
+		return false
+	}
+	staged, errS := os.ReadFile(packTreeDigestsPath(stagedRoot))
+	booted, errB := os.ReadFile(packTreeDigestsPath(bootedRoot))
+	return errS == nil && errB == nil && bytes.Equal(staged, booted)
+}
+
 func readPackTreeDigests(root string) map[string]packTreeDigestEntry {
 	if root == "" {
 		return nil
@@ -513,6 +526,11 @@ func diffPackSets(configured, booted []*packload.Pack) packSetDiff {
 // the running jail's booted packs, using recorded digests and immutable source identities in
 // bootedRoot/.pack-tree-digests.json when available to avoid redundant full-tree hashing.
 func diffPackSetsWithMeta(fresh stagedPacks, bootedRoot string, booted []*packload.Pack) packSetDiff {
+	// Two trees whose recorded digests are byte-identical hold the same packs at the same content,
+	// so there is nothing to diff: one comparison of two small records, not a pass over each pack.
+	if identicalRecordedPackTrees(fresh.root, bootedRoot) {
+		return packSetDiff{}
+	}
 	byName := func(ps []*packload.Pack) map[string]*packload.Pack {
 		m := map[string]*packload.Pack{}
 		for _, p := range ps {
