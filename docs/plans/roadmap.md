@@ -226,6 +226,7 @@ Choose one bounded theme after v0.24.0 experience. This is a parking order, not 
 132. [go-affected gate overruns its declared budget](milestone-reset-audit-2026-12-19.md#item-request-5ecdab97cb) · `item-request-5ecdab97cb`.
 133. [go-affected budget (120s) cannot hold a Go-touching selection](milestone-reset-audit-2026-12-19.md#item-request-28e3199e26) · `item-request-28e3199e26`.
 134. [Git shim refuses ls-remote in lane test runs, failing three pool tests on base](milestone-reset-audit-2026-12-19.md#item-request-fcdb36ad32) · `item-request-fcdb36ad32`.
+135. [Pack files and programs from canonical repo paths, without pack-sync mirrors](../design/pack-repo-relative-sources.md) · `item-design-pack-repo-relative-sources`.
 
 ### Additional source packets and external witnesses
 

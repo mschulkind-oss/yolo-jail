@@ -1,0 +1,4 @@
+[YOLO-JAIL-155] Support repo-relative source paths in pack.toml/pack.json files and programs without pack-sync mirrors
+
+Design and implement YOLO-JAIL-155-pack-files-repo-relative-source-mapping:
+Support repo-relative source paths in pack declarations so repositories can declare files/programs directly from their canonical paths without maintaining byte-for-byte pack-sync mirror copies. Respect workspace-skill and local-pack confinement invariants.
