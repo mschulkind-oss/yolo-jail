@@ -954,6 +954,37 @@ func (s *Store) materialize(b budget, a Addr, commit string) (*Resolved, error) 
 	return s.materializeRepo(b, a, commit, nil)
 }
 
+// MaterializeWithRepoPaths is Materialize for a pack that also reads repoPaths, its repository-relative
+// sources: the checkout holds them beside the pack's own directory, keyed apart from a checkout without them.
+// With none it is Materialize.
+func (s *Store) MaterializeWithRepoPaths(a Addr, commit string, repoPaths []string) (*Resolved, error) {
+	if len(repoPaths) == 0 {
+		return s.Materialize(a, commit)
+	}
+	if a.IsLocal() {
+		return nil, fmt.Errorf("local pack %s names no repository to read its repository sources from", a.Path)
+	}
+	if commit == "" {
+		return nil, fmt.Errorf("no resolved commit for %s", a.Raw)
+	}
+	tree := s.treeDirPaths(a, commit, repoPaths)
+	if _, err := os.Stat(filepath.Join(tree, treeCompleteMarker)); err == nil {
+		res, err := treeResolved(a, tree, commit)
+		if err == nil {
+			s.touchTreeMeta(tree, a)
+		}
+		return res, err
+	}
+	b, cancel := s.newBudget()
+	defer cancel()
+	unlock, err := s.lockMirror(a.Repo, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	return s.materializeRepo(b, a, commit, repoPaths)
+}
+
 // materializeRepo is materialize for a checkout that also holds repoPaths, the repository-relative
 // sources a pack declares. With none it is materialize's checkout, under the same key.
 func (s *Store) materializeRepo(b budget, a Addr, commit string, repoPaths []string) (*Resolved, error) {

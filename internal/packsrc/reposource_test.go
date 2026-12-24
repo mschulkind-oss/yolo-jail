@@ -106,8 +106,8 @@ func TestPlanCommittedTreeIncludesARepoPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := committedRels(with)
-	if !slices.Contains(got, "tools/x.txt") || !slices.Contains(got, "pack.json") {
-		t.Errorf("committed plan = %v; want the pack file and tools/x.txt", got)
+	if !slices.Contains(got, ".yolo-repo-sources/tools/x.txt") || !slices.Contains(got, "pack.json") {
+		t.Errorf("committed plan = %v; want the pack file and .yolo-repo-sources/tools/x.txt", got)
 	}
 	if slices.Contains(got, "other/y.txt") {
 		t.Errorf("committed plan includes a path no repo path names: %v", got)
@@ -117,8 +117,8 @@ func TestPlanCommittedTreeIncludesARepoPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(committedRels(without), "tools/x.txt") {
-		t.Errorf("a plan with no repo paths includes tools/x.txt")
+	if slices.Contains(committedRels(without), ".yolo-repo-sources/tools/x.txt") {
+		t.Errorf("a plan with no repo paths includes the repo path")
 	}
 }
 
@@ -144,7 +144,7 @@ func TestPlanCommittedTreeRefusesARepoLinkThatLeavesTheClone(t *testing.T) {
 	if len(plan.escapes) != 1 || !containsSub(plan.escapes[0], "tools/escape") {
 		t.Errorf("escapes = %v; want exactly tools/escape refused", plan.escapes)
 	}
-	if !slices.Contains(committedRels(plan), "tools/inside") {
+	if !slices.Contains(committedRels(plan), ".yolo-repo-sources/tools/inside") {
 		t.Errorf("a link inside the clone was refused: %v", committedRels(plan))
 	}
 }
@@ -169,7 +169,7 @@ func TestPlanCommittedTreeSkipsARepoGitlink(t *testing.T) {
 	if slices.Contains(got, "tools/sub/inner.md") {
 		t.Errorf("a repo path staged the contents of a submodule: %v", got)
 	}
-	if !slices.Contains(got, "tools/x.txt") {
+	if !slices.Contains(got, ".yolo-repo-sources/tools/x.txt") {
 		t.Errorf("control: tools/x.txt must stage: %v", got)
 	}
 }
@@ -189,8 +189,8 @@ func TestPlanWorkingTreeIncludesARepoPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := workingRels(plan)
-	if !slices.Contains(got, "tools/x.txt") {
-		t.Errorf("working plan = %v; want the untracked repo path tools/x.txt", got)
+	if !slices.Contains(got, ".yolo-repo-sources/tools/x.txt") {
+		t.Errorf("working plan = %v; want the untracked repo path at .yolo-repo-sources/tools/x.txt", got)
 	}
 	if slices.Contains(got, "other/y.txt") {
 		t.Errorf("working plan includes a path no repo path names: %v", got)
@@ -238,4 +238,27 @@ func workingRels(p wtPlan) []string {
 
 func containsSub(s, sub string) bool {
 	return strings.Contains(s, sub)
+}
+
+func TestStagedRelPlacesARepoSourceBesideThePackFiles(t *testing.T) {
+	cases := []struct {
+		name, p, addr, scope, want string
+	}{
+		{"pack file under the address", "packs/p/pack.json", "packs/p", "packs/p", "pack.json"},
+		{"repo source outside the scope", "tools/x.txt", "packs/p", "packs/p", ".yolo-repo-sources/tools/x.txt"},
+		{"no address and no scope", "pack.json", "", "", "pack.json"},
+	}
+	for _, c := range cases {
+		if got := stagedRel(c.p, c.addr, c.scope); got != c.want {
+			t.Errorf("%s: stagedRel(%q) = %q; want %q", c.name, c.p, got, c.want)
+		}
+	}
+}
+
+func TestMaterializeWithRepoPathsRefusesALocalPack(t *testing.T) {
+	store := &Store{}
+	_, err := store.MaterializeWithRepoPaths(Addr{Path: t.TempDir()}, "abc", []string{"tools"})
+	if err == nil || !strings.Contains(err.Error(), "names no repository") {
+		t.Errorf("err = %v; want a local pack refused for naming no repository", err)
+	}
 }

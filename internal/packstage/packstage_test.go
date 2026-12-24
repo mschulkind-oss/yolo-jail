@@ -403,3 +403,27 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+func TestStageRefusesAPackThatCarriesTheRepoSourcesDir(t *testing.T) {
+	pack := t.TempDir()
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644, ".yolo-repo-sources/tools/x.go": 0o644})
+
+	_, err := Stage(Spec{Root: pack, Dest: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "reserved for repository sources") {
+		t.Fatalf("err = %v; want the pack refused for carrying %s", err, repoSourcesDir)
+	}
+}
+
+func TestStageAcceptsAPreStagedRepoSourcesDirOnlyWhenAllowed(t *testing.T) {
+	pack := t.TempDir()
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644, ".yolo-repo-sources/tools/x.go": 0o644})
+	dest := t.TempDir()
+
+	res, err := Stage(Spec{Root: pack, Dest: dest, AllowPreStagedRepoSources: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !contains(res.Staged, ".yolo-repo-sources/tools/x.go") {
+		t.Errorf("staged = %v; want the pre-staged repo source carried through", res.Staged)
+	}
+}

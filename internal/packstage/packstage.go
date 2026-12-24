@@ -78,6 +78,10 @@ type Spec struct {
 	// RepoSources are the clean repository-relative paths a pack reads (packdecl.PlanRepoSources).
 	// Each stages at <Dest>/.yolo-repo-sources/<path>, confined to RepoRoot's symlink rule.
 	RepoSources []string
+	// AllowPreStagedRepoSources lets Root already hold a .yolo-repo-sources directory: a local-clone
+	// snapshot whose caller placed the repo-relative files there itself. Only that caller sets it; a
+	// pack that carries the directory on its own is refused, so it cannot spoof a repository source.
+	AllowPreStagedRepoSources bool
 }
 
 // repoSourcesDir is the reserved directory of a staged tree holding the repo-relative sources. It
@@ -300,6 +304,10 @@ func (w *walker) dir(path, prefix string) error {
 		isDir := d.IsDir()
 		isSymlink := d.Type()&fs.ModeSymlink != 0
 
+		if w.destRoot == "" && rel == repoSourcesDir && !w.spec.AllowPreStagedRepoSources {
+			return fmt.Errorf("%s is reserved for repository sources staged at launch — remove the %s entry from the pack",
+				repoSourcesDir, repoSourcesDir)
+		}
 		// Skip the pack's own VCS metadata: it is never content, and copying it
 		// would put a whole second .git tree inside the jail.
 		if isDir && (rel == ".git" || strings.HasSuffix(rel, "/.git")) {

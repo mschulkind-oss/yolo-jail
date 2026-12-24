@@ -43,9 +43,16 @@ type WorkingTreeSpec struct {
 	// LocalDirty opts into staging uncommitted working-tree changes; false stages only the committed
 	// tree at refs/heads/<ref>.
 	LocalDirty bool
+	// RepoPaths are the repository-relative sources the pack reads outside its directory. Each stages at
+	// stagedRepoSourcesDir/<path>, beside the pack's own files, as a launch's materialized checkout holds them.
+	RepoPaths []string
 	// Dir returns a new, empty directory to snapshot into. It is called only when there is something to stage.
 	Dir func() (string, error)
 }
+
+// stagedRepoSourcesDir is the reserved directory of a staged tree holding the repo-relative sources. It
+// mirrors packdecl.StagedRepoSourcesDir; packsrc cannot import packdecl, which imports it.
+const stagedRepoSourcesDir = ".yolo-repo-sources"
 
 // WorkingTree is a staged working-tree copy.
 type WorkingTree struct {
@@ -68,6 +75,18 @@ type wtFile struct {
 type wtPlan struct {
 	files   []wtFile
 	escapes []string
+}
+
+// stagedRel is where a clone's file at p lands in the staged tree: relative to the address's directory when
+// it lies in the pack's scope, else a repository source at stagedRepoSourcesDir/<p>.
+func stagedRel(p, addrPath, scope string) string {
+	if scope == "" || p == scope || strings.HasPrefix(p, scope+"/") {
+		if ap := strings.Trim(addrPath, "/"); ap != "" {
+			return strings.TrimPrefix(p, ap+"/")
+		}
+		return p
+	}
+	return path.Join(stagedRepoSourcesDir, p)
 }
 
 // scopeOf is the in-repo directory the file set is limited to: the address's directory, then `subdir`.
@@ -102,7 +121,7 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 	b, cancel := s.localCopyBudget()
 	defer cancel()
 	if !spec.LocalDirty {
-		plan, err := s.planCommittedTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, ref, true, nil)
+		plan, err := s.planCommittedTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, ref, true, spec.RepoPaths)
 		if err != nil {
 			return fail(oneLine(err))
 		}
@@ -119,7 +138,7 @@ func (s *Store) ResolveWorkingTree(spec WorkingTreeSpec) (*WorkingTree, string) 
 		}
 		return wt, ""
 	}
-	plan, err := s.planWorkingTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, nil)
+	plan, err := s.planWorkingTree(b, spec.Clone, spec.Addr.Path, spec.Subdir, spec.RepoPaths)
 	if err != nil {
 		return fail(oneLine(err))
 	}
@@ -193,10 +212,7 @@ func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string, repoPa
 			continue
 		}
 		seen[c.p] = true
-		rel := c.p
-		if ap := strings.Trim(addrPath, "/"); ap != "" {
-			rel = strings.TrimPrefix(c.p, ap+"/")
-		}
+		rel := stagedRel(c.p, addrPath, scope)
 		abs := filepath.Join(top, filepath.FromSlash(c.p))
 		fi, err := os.Lstat(abs)
 		if err != nil {
@@ -283,10 +299,7 @@ func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string,
 		if typ != "blob" {
 			continue
 		}
-		rel := p
-		if ap := strings.Trim(addrPath, "/"); ap != "" {
-			rel = strings.TrimPrefix(p, ap+"/")
-		}
+		rel := stagedRel(p, addrPath, scope)
 		f := committedFile{rel: rel, oid: oid, mode: 0o644}
 		switch mode {
 		case "120000":

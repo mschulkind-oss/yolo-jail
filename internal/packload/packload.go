@@ -1291,7 +1291,7 @@ func OverrideSkewTolerance(tolerant bool) (restore func()) {
 }
 
 func LoadDir(root, name string) (*Pack, []string) {
-	return loadDir(root, name, false, false)
+	return loadDir(root, name, false, false, false)
 }
 
 // LoadDirForUse is LoadDir for a USE READ on the host (packdecl.DecodeForUse): a read whose
@@ -1308,7 +1308,7 @@ func LoadDir(root, name string) (*Pack, []string) {
 // yolo ships), which refuses the same manifest by name. In the jail both read tolerantly
 // (TolerateSkew).
 func LoadDirForUse(root, name string) (*Pack, []string) {
-	return loadDir(root, name, true, false)
+	return loadDir(root, name, true, false, false)
 }
 
 // LoadDirForLocalUse is a host use read for a pack whose origin the caller has already
@@ -1316,10 +1316,28 @@ func LoadDirForUse(root, name string) (*Pack, []string) {
 // host use-read decoder and validation behavior as LoadDirForUse. It does not mark the returned
 // pack Local or grant it any execution authority; the caller remains responsible for origin.
 func LoadDirForLocalUse(root, name string) (*Pack, []string) {
-	return loadDir(root, name, true, true)
+	return loadDir(root, name, true, true, false)
 }
 
-func loadDir(root, name string, forUse, followLocalLinks bool) (*Pack, []string) {
+// LoadDirStagedForUse is LoadDirForUse for a staged tree: a launch's own copy of a pack, whose
+// repository sources sit under StagedRepoSourcesDir. Only a caller that staged the tree itself may use
+// it; a pack directory the user wrote is still refused for carrying that entry.
+func LoadDirStagedForUse(root, name string) (*Pack, []string) {
+	return loadDir(root, name, true, false, true)
+}
+
+// PlanRepoSourcesFromRoot returns the repo-relative paths the pack at root reads (packdecl.PlanRepoSources),
+// sorted. It reads the manifest only and reports no problems; LoadDir reports them.
+func PlanRepoSourcesFromRoot(root string) []string {
+	data, manifestFound, discoveryProblem := discoverManifest(root)
+	if discoveryProblem != "" {
+		return nil
+	}
+	decl, _, _ := decodeManifest(data, manifestFound, "", true)
+	return packdecl.PlanRepoSources(decl.Contributions())
+}
+
+func loadDir(root, name string, forUse, followLocalLinks, allowStagedRepoSources bool) (*Pack, []string) {
 	decl := &packdecl.Manifest{}
 	data, manifestFound, discoveryProblem := discoverManifest(root)
 	if discoveryProblem != "" {
@@ -1337,7 +1355,7 @@ func loadDir(root, name string, forUse, followLocalLinks bool) (*Pack, []string)
 	_, conventionProblems := finishPackMetadata(name, decl, manifestFound, homeFiles, homeProblems, overlayFiles,
 		overlayProblems, packDescription(root, decl, manifestFound), reservedBriefingFiles(root, name))
 	problems = append(problems, conventionProblems...)
-	if _, err := os.Lstat(filepath.Join(root, packdecl.StagedRepoSourcesDir)); err == nil {
+	if _, err := os.Lstat(filepath.Join(root, packdecl.StagedRepoSourcesDir)); err == nil && !allowStagedRepoSources {
 		problems = append(problems, fmt.Sprintf("pack %s: %s is reserved for repository sources staged at launch — "+
 			"remove the %s entry from the pack directory", name, packdecl.StagedRepoSourcesDir, packdecl.StagedRepoSourcesDir))
 	}
