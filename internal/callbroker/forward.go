@@ -13,6 +13,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
@@ -80,6 +81,10 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, refuse func() int) int {
 	endpoint := getenv(paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug(name) + paths.ServiceEnvVarSuffix)
 	if endpoint == "" {
+		if refusal, ok := ungrantedRefusal(name, getenv); ok {
+			fmt.Fprint(stderr, refusal.Text())
+			return loopholegrant.RefusedExit
+		}
 		return refuse()
 	}
 	body := map[string]any{"op": op}
@@ -326,4 +331,15 @@ func (s *localOutputSink) abort() {
 	if s.tmpPath != "" {
 		_ = os.Remove(s.tmpPath)
 	}
+}
+
+// ungrantedRefusal is the §5 refusal the launch named for this loophole when it holds no grant
+// (YOLO_LOOPHOLE_NO_GRANT_<SLUG>, loopholegrant.Refusal.MarshalEnv). Its absence means the
+// broker's endpoint is missing for another reason, so the caller keeps the not-running text.
+func ungrantedRefusal(name string, getenv func(string) string) (loopholegrant.Refusal, bool) {
+	raw := getenv(paths.LoopholeNoGrantEnv(name))
+	if raw == "" {
+		return loopholegrant.Refusal{}, false
+	}
+	return loopholegrant.ParseEnvRefusal(raw, loopholegrant.Refusal{Client: name, Pack: name, Access: name}), true
 }

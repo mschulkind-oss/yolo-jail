@@ -87,6 +87,13 @@ func zeroGrantSkippable(lp *loopholes.Loophole) bool {
 		lp.Brokered == nil
 }
 
+// callBrokerUngranted reports whether lp is a pack call broker that declares grants. Its host
+// daemon is omitted at launch when it holds no approved scope (brokeredscope.go), so an
+// ungranted call broker publishes no endpoint and needs the no-grant refusal to say why.
+func callBrokerUngranted(lp *loopholes.Loophole) bool {
+	return lp != nil && lp.Source == loopholes.SourcePack && lp.CallBroker != nil && len(lp.Grants) > 0
+}
+
 // skippedForZeroGrants reports whether lp's host daemon is omitted for this launch because lp is
 // zeroGrantSkippable and this launch holds zero granted kinds for it.
 func (o *Options) skippedForZeroGrants(lp *loopholes.Loophole, rt string, cfg *jsonx.OrderedMap) bool {
@@ -311,7 +318,7 @@ func (o *Options) loopholeNoGrantEnv(rt string, cfg *jsonx.OrderedMap) map[strin
 	standings := o.loopholeGrantStandings(rt, cfg)
 	out := map[string]string{}
 	for _, lp := range grantDeclaring(loopholes.NewHostSet(loopholes.LaunchBlock(cfg))) {
-		if !zeroGrantSkippable(lp) {
+		if !zeroGrantSkippable(lp) && !callBrokerUngranted(lp) {
 			continue
 		}
 		if !allow(lp.Name) {
