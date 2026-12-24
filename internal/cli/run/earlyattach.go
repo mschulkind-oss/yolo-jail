@@ -1,0 +1,92 @@
+package run
+
+import (
+	"sync"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+)
+
+// earlyAttachHit is the early gate's answer for a running jail: the container's ID, and the one
+// inspect the attach reads (env and mounts), taken before the attach decision so that attach does
+// not inspect it again (attachInspect).
+type earlyAttachHit struct {
+	cid         string
+	envLines    []string
+	mountsJSON  string
+	mountsKnown bool
+	envKnown    bool
+}
+
+// tryEarlyAttach is the early attach gate (design warm-and-attach-launch-speed.md, A1). It runs
+// right after the setup is chosen, before the runtime readiness probe: when this workspace's
+// podman jail is already running, the launch attaches to it, so the readiness loop is skipped and
+// the runtime is taken from the setup. It returns ("", false) on a miss, and the caller resolves
+// the runtime as it always has. The launch's perf span records early_attach=hit or miss, and on a
+// miss the reason.
+func (o *Options) tryEarlyAttach() (rt string, hit bool) {
+	sp := o.Perf.Span("launch.early_attach")
+	miss := func(reason string) (string, bool) {
+		sp.EndWith(perf.Attr{Key: "early_attach", Value: "miss"}, perf.Attr{Key: "reason", Value: reason})
+		return "", false
+	}
+	if o.Exec == nil {
+		return miss("no-exec")
+	}
+	rt = o.Setup.Backend()
+	if rt != "podman" || !o.usesReadinessGate(rt) {
+		return miss("not-podman")
+	}
+	if o.NeverAttach || o.FreshHome || o.Update || o.DryRun || o.TrialLayer != nil {
+		return miss("mutating-flag")
+	}
+	cname := o.jailName()
+	cid, known := o.probeRunningContainer(cname, rt, attachProbeTimeout)
+	if !known {
+		return miss("probe-unknown")
+	}
+	if cid == "" {
+		return miss("not-running")
+	}
+	// The running jail's facts come from two reads that do not depend on each other: podman's own
+	// answer (the podman facts) and the container's inspect (the attach's one read).
+	var (
+		wg      sync.WaitGroup
+		info    ExecResult
+		fromIns earlyAttachHit
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		info = o.Exec(runtime.PodmanInfoArgv(rt), "", nil, attachProbeTimeout)
+	}()
+	go func() {
+		defer wg.Done()
+		fromIns.envLines, fromIns.mountsJSON, fromIns.mountsKnown, fromIns.envKnown = o.inspectContainerEnvAndMounts(rt, cname)
+	}()
+	wg.Wait()
+	if info.Ran && !info.Timeout && info.RC == 0 {
+		o.acceptPodmanFacts(info.Stdout)
+	}
+	fromIns.cid = cid
+	o.earlyAttach = &fromIns
+	sp.EndWith(perf.Attr{Key: "early_attach", Value: "hit"})
+	return rt, true
+}
+
+// takeEarlyAttach hands the early gate's hit to the attach path exactly once, so a restarted
+// launch probes and inspects again rather than trusting a jail that has since gone.
+func (o *Options) takeEarlyAttach() *earlyAttachHit {
+	hit := o.earlyAttach
+	o.earlyAttach = nil
+	return hit
+}
+
+// attachInspect is the attach's one container inspect: the early gate's read when it hit, else a
+// fresh one.
+func (o *Options) attachInspect(rt, cname string) (envLines []string, mountsJSON string, mountsKnown, envKnown bool) {
+	if hit := o.takeEarlyAttach(); hit != nil && hit.cid != "" {
+		return hit.envLines, hit.mountsJSON, hit.mountsKnown, hit.envKnown
+	}
+	return o.inspectContainerEnvAndMounts(rt, cname)
+}

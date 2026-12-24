@@ -309,9 +309,14 @@ func Run(opts Options) (rc int) {
 	if refusedNet {
 		return 1
 	}
-	rtSp := o.Perf.Span("launch.probe.runtime")
-	rt, ok := o.resolveRuntime(cfg)
-	rtSp.End()
+	// THE EARLY ATTACH (earlyattach.go, A1): a running podman jail of this workspace is attached to
+	// without the readiness loop, and its runtime is the setup's.
+	rt, ok := o.tryEarlyAttach()
+	if !ok {
+		rtSp := o.Perf.Span("launch.probe.runtime")
+		rt, ok = o.resolveRuntime(cfg)
+		rtSp.End()
+	}
 	if !ok {
 		if o.readinessInterrupted() {
 			return 130 // a Ctrl-C during the podman readiness wait (podmanready.go)
@@ -2175,7 +2180,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			var cid string
 			var known bool
 			probeCached := false
-			if reapSnap.known && !reapSnap.reaped[cname] && strings.HasPrefix(cname, "yolo-") {
+			if o.earlyAttach != nil {
+				// The early attach gate found this jail running (earlyattach.go): its answer stands.
+				known = true
+				cid = o.earlyAttach.cid
+			} else if reapSnap.known && !reapSnap.reaped[cname] && strings.HasPrefix(cname, "yolo-") {
 				known = true
 				probeCached = true
 				if _, ok := reapSnap.live[cname]; ok {
@@ -4143,7 +4152,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// ONE inspect serves the banner's baked version, the contract gate's tags, and the
 	// live /mise mount source — the container's whole frozen env and mounts, read once.
 	sp := o.Perf.Span("attach.inspect_container_env")
-	envLines, mountsJSON, mountsKnown, envKnown := o.inspectContainerEnvAndMounts(rt, cname)
+	envLines, mountsJSON, mountsKnown, envKnown := o.attachInspect(rt, cname)
 	sp.End()
 
 	sp = o.Perf.Span("attach.check_grant_and_setup")

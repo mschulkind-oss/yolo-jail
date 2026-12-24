@@ -709,6 +709,9 @@ type Options struct {
 	// readiness is the gate's whole result, success or not, for the refusal's exit code and
 	// the machine-wide launch line. nil when no gate ran.
 	readiness *runtime.ReadyResult
+	// earlyAttach is the early attach gate's hit (earlyattach.go): the running jail's ID and its one
+	// inspect, consumed by the attach. nil on a miss and once the attach has taken it.
+	earlyAttach *earlyAttachHit
 	// launchRecord is this launch's machine-wide launch line (launchrecord.go), armed by Run
 	// and written once. nil in a caller that never ran Run's top, which records nothing.
 	launchRecord *launchRecord
