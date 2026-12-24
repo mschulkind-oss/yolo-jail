@@ -1,0 +1,4 @@
+[YOLO-JAIL-88] Live yolo pack upgrade for source-built pack programs (e.g. tillr) in consumer jails without relaunch
+
+Design YOLO-JAIL-88-live-tillr-pack-upgrade-without-relaunch:
+Make `yolo pack upgrade <pack>` (e.g. `mschulkind-oss/tillr`) apply live in running consumer jails without `yolo stop && yolo`, preserving pack-tree immutability/isolation, TCB invariants, and attach semantics (`pack-trees/.live`).

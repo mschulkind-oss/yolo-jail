@@ -294,6 +294,7 @@ These are source routes, not additional counted release records. Every document 
 63. [Shared `/home/agent/.cache` across separate container PID namespaces](../design/cache-pid-namespace.md) · [R028 scope](milestone-reset-audit-2026-12-19.md#r028).
 64. [Shared `/home/agent/.cache` across separate container PID namespaces : implementation plan seed](../design/cache-pid-namespace-plan.md) · [R028 scope](milestone-reset-audit-2026-12-19.md#r028).
 65. [Live in-jail pack program upgrades (`yolo pack upgrade`)](../design/live-pack-program-upgrade.md) · [R030 scope](milestone-reset-audit-2026-12-19.md#r030).
+    - [Live pack upgrade coherence: companion files, multi-jail fan-out, and fork-lock repair](../design/live-pack-upgrade-coherence.md) · follow-on design for `YOLO-JAIL-88` (`R030` companion-files skew, host `--all`, `forks.lock.json` repair, and multi-file `produces` fidelity).
 66. [Implementation plan: live in-jail pack program upgrades (`yolo pack upgrade`)](../design/live-pack-program-upgrade-plan.md) · [R030 scope](milestone-reset-audit-2026-12-19.md#r030).
 67. [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces) · [R030 scope](milestone-reset-audit-2026-12-19.md#r030).
 68. [Verify published asset catalog live delivery](BACKLOG.md#catalog-acceptance) · [R031 scope](milestone-reset-audit-2026-12-19.md#r031).
