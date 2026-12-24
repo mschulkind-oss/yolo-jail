@@ -548,6 +548,9 @@ func generateAgentLaunchers(e *Env) error {
 	if err != nil {
 		return err
 	}
+	// The source-built bins this boot wrote a launcher for, each with its owner pack: a dev override
+	// of any other bin, or of one whose owner changed, is pruned after the loop (ReconcileDevOverrides).
+	sourceEligible := map[string]string{}
 	// The yolo-INSTALLED MCP server set, computed ONCE for the same reason the probe
 	// path is: it is jail-global, not per-pack. §3.5 phrases the scope per agent ("an agent
 	// whose config names that server"), and in this tree that narrowing is the identity —
@@ -727,7 +730,13 @@ func generateAgentLaunchers(e *Env) error {
 			if err := writeExecutable(launcherPath, launcher); err != nil {
 				return err
 			}
+			if inst.Kind == packdecl.InstallKindSource {
+				sourceEligible[inst.Bin] = sourceOwner(inst, sourceDeliveryFor(forks, inst, p.Name))
+			}
 		}
+	}
+	if err := ReconcileDevOverrides(e, sourceEligible); err != nil {
+		return err
 	}
 	return privateLaunchersWritten(launcherDir, e.PrivateClientDir(), privateClients)
 }

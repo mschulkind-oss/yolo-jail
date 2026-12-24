@@ -407,3 +407,46 @@ func ResolveDevOverride(e *Env, bin, owner string) (string, int, error) {
 	}
 	return rec.Target, DevOverrideResolveValid, nil
 }
+
+// ReconcileDevOverrides runs at boot, after the source launchers are written. eligible maps each bin
+// a source launcher was written for this boot to its owner pack. It removes a record whose bin is no
+// longer eligible or whose owner pack changed, but only when the record's bytes still match what was
+// planned. A corrupt record is warned about and left in place for the user to clear.
+func ReconcileDevOverrides(e *Env, eligible map[string]string) error {
+	entries, err := ReadDevOverrideEntries(e.Home)
+	if err != nil {
+		return err
+	}
+	plan := PlanDevOverrideReconcile(entries, eligible)
+	for _, c := range plan.Corrupt {
+		bin := strings.TrimSuffix(c.File, devOverrideRecordSuffix)
+		e.warn(fmt.Sprintf("Warning: dev override %s is corrupt (%v); it was left in place. Run 'yolo programs override clear %s' to remove it.", c.File, c.Err, bin))
+	}
+	for _, p := range plan.Prune {
+		path := DevOverrideFile(e.Home, p.Bin)
+		planned := entryData(entries, p.Bin+devOverrideRecordSuffix)
+		current, readErr := readDevOverrideRecordFile(path)
+		if errors.Is(readErr, fs.ErrNotExist) {
+			continue
+		}
+		if readErr != nil || !bytes.Equal(current, planned) {
+			e.warn(fmt.Sprintf("Warning: dev override %s changed while yolo reconciled it, so it was left in place.", p.Bin))
+			continue
+		}
+		if err := RemoveDevOverride(e.Home, p.Bin); err != nil {
+			return err
+		}
+		e.warn(fmt.Sprintf("Note: dev override for %s was removed (%s); run 'yolo programs override set %s <path>' to set it again.", p.Bin, p.Reason, p.Bin))
+	}
+	return nil
+}
+
+// entryData is the bytes ReadDevOverrideEntries read for file, or nil when there is none.
+func entryData(entries []DevOverrideDiskEntry, file string) []byte {
+	for _, entry := range entries {
+		if entry.File == file {
+			return entry.Data
+		}
+	}
+	return nil
+}
