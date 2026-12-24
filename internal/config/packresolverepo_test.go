@@ -103,3 +103,28 @@ func TestResolvePackBareFileSourceRefusesARepoSourceNamingSourceAndSubdir(t *tes
 		t.Fatalf("err = %v, want a refusal naming source and subdir", err)
 	}
 }
+
+func TestResolvePackFileSourceWithSubdirStagesItsRepoSourcesFromTheRepository(t *testing.T) {
+	useProfileKeysHome(t)
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "packs", "foo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFileIn(t, filepath.Join(repo, "packs", "foo", "pack.toml"), "name = \"foo\"\ndescription = \"d\"\n\n[[files]]\nfrom = \"//shared/note.txt\"\nto = \"note.txt\"\n")
+	writeFileIn(t, filepath.Join(repo, "shared", "note.txt"), "shared text\n")
+	entry := PackEntry{Source: "file://" + filepath.ToSlash(repo), Name: "foo", Subdir: "packs/foo"}
+	dest := filepath.Join(t.TempDir(), "foo")
+	res, err := ResolvePack(entry, ResolvePackSpec{Dest: dest, Getenv: noPackRoot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RepoRoot != repo || len(res.RepoSources) != 1 || res.RepoSources[0] != "shared/note.txt" || res.PreStagedRepoSources {
+		t.Fatalf("RepoRoot %q RepoSources %v PreStaged %v, want %q and shared/note.txt", res.RepoRoot, res.RepoSources, res.PreStagedRepoSources, repo)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, ".yolo-repo-sources", "shared", "note.txt")); err != nil || string(b) != "shared text\n" {
+		t.Errorf("the repository source did not reach the staged tree: %q, %v", b, err)
+	}
+}

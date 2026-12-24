@@ -402,6 +402,16 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 				out.RepoRoot, out.RepoSources = repoRes.RepoRoot, repoPaths
 			}
 		}
+		if addr.IsLocal() && wt == nil && entry.Subdir != "" && out.StagedFrom == "" {
+			// A file:// pack named with its repository (source = the repo, subdir = the pack directory)
+			// reads its repo-relative sources from that repository in place (OQ-RSM2 Option A); nothing is
+			// copied, so packstage stages them from addr.Path. An unconfinable subdir is reported below.
+			if confined, cerr := confinedPackRoot(root, entry.Subdir, true); cerr == nil {
+				if repoPaths := packload.PlanRepoSourcesFromRoot(confined); len(repoPaths) > 0 {
+					out.RepoRoot, out.RepoSources = addr.Path, repoPaths
+				}
+			}
+		}
 	}
 	// A bare file:// pack has no repository above its own directory to read a repo-relative source
 	// from (OQ-RSM2 Option A): the launch refuses it and names the two fields that place the pack
