@@ -57,6 +57,7 @@ func referenceFactSheets() map[string]BriefingInput {
 	podman.ContextMounts = []ContextMount{{Path: "/ctx/host-yolo-logs", Host: "/home/someone/.local/share/yolo-jail/logs", Optional: true}}
 	podman.HostNix = true
 	podman.SharedGoCache = true
+	podman.LivePackUpgrade = true
 
 	ac := common("apple-container-self")
 	ac.Mechanism, ac.IsMacOS, ac.AppliedNetMode = "container", true, "bridge"
@@ -74,6 +75,7 @@ func referenceFactSheets() map[string]BriefingInput {
 		in.ContextDir = in.Home + "/ctx"
 		in.ContextMounts = []ContextMount{{Path: in.ContextDir + "/notes", Host: "/Users/someone/notes"}}
 		in.ForwardHostPorts = nil
+		in.LivePackUpgrade = true
 		return in
 	}
 	return map[string]BriefingInput{
@@ -223,5 +225,23 @@ func TestRepoAgentsMDBudget(t *testing.T) {
 		t.Errorf("AGENTS.md is %d lines, %d over its %d-line budget (YOLO-JAIL-149). "+
 			"Trim per the managing-briefings skill.",
 			lines, lines-maxLines, maxLines)
+	}
+}
+
+func TestBriefingCorePackUpgradeLine(t *testing.T) {
+	live := referenceFactSheets()["podman-self"]
+	if got := BriefingContent(live); !strings.Contains(got, "yolo pack upgrade <pack>") {
+		t.Fatalf("live podman core lacks pack upgrade pointer:\n%s", got)
+	}
+
+	ac := referenceFactSheets()["apple-container-self"]
+	if got := BriefingContent(ac); strings.Contains(got, "yolo pack upgrade <pack>") {
+		t.Fatalf("apple-container core promised live pack upgrade:\n%s", got)
+	}
+
+	sealed := live
+	sealed.Sealed = true
+	if got := BriefingContent(sealed); strings.Contains(got, "yolo pack upgrade <pack>") {
+		t.Fatalf("sealed core promised live pack upgrade:\n%s", got)
 	}
 }

@@ -353,6 +353,7 @@ func sealedBriefingInput(in jailcontent.BriefingInput) jailcontent.BriefingInput
 	in.CaptureBuilds = nil
 	in.HostNix = false
 	in.SharedGoCache = false
+	in.LivePackUpgrade = false
 	return in
 }
 

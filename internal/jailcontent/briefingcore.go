@@ -45,14 +45,17 @@ func coreLines(in BriefingInput, v briefingView, topics []BriefingTopic) []strin
 	if goCache := coreGoCacheLine(in); goCache != "" {
 		lines = append(lines, goCache)
 	}
+	if pkgUp := corePackUpgradeLine(in); pkgUp != "" {
+		lines = append(lines, pkgUp)
+	}
 	return append(lines, "", corePointer(in, topics), "")
 }
 
 func coreWorkspaceLine(in BriefingInput, v briefingView) string {
 	if v.native {
-		return "- **Workspace**: `" + in.Workspace + "` (host dir; no `/workspace`; docs naming it mean this path)."
+		return "- **Workspace**: `" + in.Workspace + "` (host dir; no `/workspace`)."
 	}
-	return "- **Workspace**: `/workspace` is the host dir `" + in.Workspace + "`, bind-mounted live (same files, no sync step)."
+	return "- **Workspace**: `/workspace` is the host dir `" + in.Workspace + "`, bind-mounted live (same files)."
 }
 
 // coreSurvivesLine answers where work that must outlive a restart goes, from the same durable dir
@@ -80,7 +83,7 @@ func coreSurvivesLine(in BriefingInput, v briefingView) string {
 	}
 	switch {
 	case d != nil && d.Path != "":
-		s := "the workspace," + home + " and `$" + durable.EnvVar + "` (`" + dir + "`) for scratch/clones/worktrees."
+		s := "the workspace," + home + " and `$" + durable.EnvVar + "` (`" + dir + "`) for scratch/worktrees."
 		if d.Caveat != "" {
 			s += " ⚠ " + d.Caveat
 		}
@@ -99,7 +102,7 @@ func coreSurvivesLine(in BriefingInput, v briefingView) string {
 			parts = append(parts, "`/tmp` does not.")
 		}
 		if m.HomeIsDurable(v.home) {
-			parts = append(parts, "Your home is writable and kept for this workspace.")
+			parts = append(parts, "Home is writable and kept.")
 		} else {
 			parts = append(parts, "Most of home is read-only.")
 		}
@@ -119,7 +122,7 @@ func coreNetworkLine(in BriefingInput, v briefingView) string {
 	case in.Sealed:
 		return "- **Network**: the runtime's own bridge, with nothing of the host's forwarded in; outbound works, for dependencies."
 	}
-	s := "- **Network**: `localhost` is the jail's own. The host is `host.containers.internal`."
+	s := "- **Network**: `localhost` is the jail's own. Host: `host.containers.internal`."
 	var fwd []string
 	for _, entry := range in.ForwardHostPorts {
 		lp, hp, kind := portEntry(entry)
@@ -132,7 +135,7 @@ func coreNetworkLine(in BriefingInput, v briefingView) string {
 	}
 	switch {
 	case len(fwd) > corePortListMax:
-		s += " " + strconv.Itoa(len(fwd)) + " host ports are forwarded to `localhost` here; the network topic lists them."
+		s += " " + strconv.Itoa(len(fwd)) + " host ports are forwarded (network topic)."
 	case len(fwd) > 0:
 		s += " Host ports forwarded to `localhost` here: " + strings.Join(fwd, ", ") + "."
 	}
@@ -144,7 +147,7 @@ func coreNetworkLine(in BriefingInput, v briefingView) string {
 	}
 	switch {
 	case len(pub) > corePortListMax:
-		s += " " + strconv.Itoa(len(pub)) + " of your ports are published to the host; the network topic lists them."
+		s += " " + strconv.Itoa(len(pub)) + " jail ports are published (network topic)."
 	case len(pub) > 0:
 		s += " Your ports published to the host (jail→host, bind `0.0.0.0`): " + strings.Join(pub, ", ") + "."
 	}
@@ -245,6 +248,13 @@ func coreGoCacheLine(in BriefingInput) string {
 	}
 	return "- **Go cache**: keep shared `GOCACHE` and owner overrides; no repo/worktree/agent/version caches or " +
 		"routine `go env -w`/`go clean -cache` (tell workers). If unwritable, read the storage topic."
+}
+
+func corePackUpgradeLine(in BriefingInput) string {
+	if !in.LivePackUpgrade || in.Sealed {
+		return ""
+	}
+	return "- **Pack updates**: `yolo pack upgrade <pack>` swaps binaries; skills/config need relaunch."
 }
 
 // corePointer is the core's last line: the one place it names the skill that holds the rest

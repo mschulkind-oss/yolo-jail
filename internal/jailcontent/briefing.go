@@ -110,7 +110,8 @@ type BriefingInput struct {
 	// asked for (FP-D13), so the bridge paragraph says that instead of telling the build that
 	// host services are forwarded in. The caller leaves out the rest the seal withholds itself:
 	// the port lists, the loopholes, the context mounts and HostNix.
-	Sealed bool
+	Sealed          bool
+	LivePackUpgrade bool
 	// PublishPorts and ForwardHostPorts are the two DIRECTIONS, and they are
 	// rendered as separate sections on purpose: a jail that showed only the
 	// second one let an agent see which host ports had been imported while
@@ -410,10 +411,10 @@ func setupHeader(s setup.Setup, description, mechanism string, isMacOS bool) []s
 			"`/tmp` is this machine's own: it survives an agent restart but may not survive a reboot; put worktrees you need later inside the repository or beside it.",
 		}, enforcementLines(prof, false)...), toolingLine, "")
 	case setup.KindGuest:
-		return append([]string{title, "", intro, "This setup runs on the real machine, not in a disposable container."}, enforcementLines(prof, true)...)
+		return append([]string{title, "", intro, "Runs on the real machine, not a container."}, enforcementLines(prof, true)...)
 	case setup.KindJail:
 		if MechanismHasNoContainer(mechanism) {
-			return append([]string{title, "", intro, "This setup runs on the real machine, not in a container."}, enforcementLines(prof, true)...)
+			return append([]string{title, "", intro, "Runs on the real machine, not a container."}, enforcementLines(prof, true)...)
 		}
 		return []string{title, "", intro, "You are running inside a container.", ""}
 	default:
@@ -452,7 +453,7 @@ func enforcementLines(prof render.Profile, compact bool) []string {
 	}
 	switch {
 	case compact && prof.AgentAutonomy:
-		lines = append(lines, "", "Agent autonomy is **ON**: no permission prompts, safe only because the boundary above contains you.")
+		lines = append(lines, "", "Agent autonomy is **ON**: no prompts; safe because the boundary contains you.")
 	case compact:
 		lines = append(lines, "", "Agent autonomy is **OFF**: permission prompts stay on, because nothing above contains you. Do not try to disable them.")
 	case prof.AgentAutonomy:
