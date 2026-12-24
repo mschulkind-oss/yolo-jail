@@ -76,6 +76,14 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 	if len(git) == 0 {
 		return
 	}
+	lockPath := packsrc.LockPath(paths.UserConfigPath())
+	if launchStore().LaunchFrozenHeld(git, lockPath) {
+		// Every pack is pinned to a full commit that is held: nothing to fetch, nothing to record.
+		if perfLog != nil {
+			perfLog.SpanWith("launch.pack_refresh_outcome", fastpathAttr("noop")).End()
+		}
+		return
+	}
 	waiting, end := say, func() {}
 	var tail packsrc.TailOpener
 	if during != nil {
@@ -83,7 +91,7 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 	}
 	check, cancelCheck := packCheckStart()
 	outcomes, err := launchStore().Refresh(git, packsrc.RefreshOptions{
-		LockPath: packsrc.LockPath(paths.UserConfigPath()),
+		LockPath: lockPath,
 		Waiting:  waiting,
 		Check:    check,
 		Tail:     tail,
@@ -92,6 +100,10 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 	})
 	cancelCheck()
 	end()
+	launchStore().RecordLaunchFrozen(git, lockPath, outcomes, err)
+	if perfLog != nil {
+		perfLog.SpanWith("launch.pack_refresh_outcome", fastpathAttr("refreshed")).End()
+	}
 	sayOutcomes(outcomes, say, warn)
 	if err != nil {
 		warn("packs: could not record the refreshed packs in the lockfile: " + err.Error())
