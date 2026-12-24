@@ -227,7 +227,7 @@ func TestReadFencedTokenFileRejectsBadModeTypeSizeAndContent(t *testing.T) {
 	}
 }
 
-func TestLoadPolicyFromSettingsRefusesUnfencedTokenFile(t *testing.T) {
+func TestLoadPolicyFromSettingsDefersFencedFileCheckToPerRequestRead(t *testing.T) {
 	dir := realTempDir(t)
 	const secret = "pfhp-fenced-host-secret-token"
 
@@ -251,27 +251,33 @@ func TestLoadPolicyFromSettingsRefusesUnfencedTokenFile(t *testing.T) {
 	if err := os.WriteFile(okToken, []byte(secret+"\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile ok token: %v", err)
 	}
-	if _, err := LoadPolicyFromSettings(writeSettings(t, "ok", okToken), PolicyOverrides{}); err != nil {
-		t.Fatalf("LoadPolicyFromSettings(0600): %v", err)
-	}
-
 	wideToken := filepath.Join(dir, "wide.token")
 	if err := os.WriteFile(wideToken, []byte(secret+"\n"), 0o644); err != nil {
 		t.Fatalf("WriteFile 0644 token: %v", err)
 	}
-	if _, err := LoadPolicyFromSettings(writeSettings(t, "wide", wideToken), PolicyOverrides{}); err == nil {
-		t.Fatal("LoadPolicyFromSettings accepted 0644 token_file, want refusal")
-	} else if strings.Contains(err.Error(), secret) {
-		t.Fatalf("LoadPolicyFromSettings(0644) leaked secret: %v", err)
-	}
-
 	linkToken := filepath.Join(dir, "link.token")
 	if err := os.Symlink(okToken, linkToken); err != nil {
 		t.Fatalf("Symlink token: %v", err)
 	}
-	if _, err := LoadPolicyFromSettings(writeSettings(t, "link", linkToken), PolicyOverrides{}); err == nil {
-		t.Fatal("LoadPolicyFromSettings accepted symlink token_file, want refusal")
-	} else if strings.Contains(err.Error(), secret) {
-		t.Fatalf("LoadPolicyFromSettings(symlink) leaked secret: %v", err)
+
+	// Pack-owned HTTP auth-proxy daemons validate token_file syntax at startup and
+	// enforce fenced-file permissions/symlinks per request (returning HTTP 502).
+	for _, tc := range []struct {
+		name string
+		path string
+	}{
+		{"wide_0644", wideToken},
+		{"symlink", linkToken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := LoadPolicyFromSettings(writeSettings(t, tc.name, tc.path), PolicyOverrides{}); err != nil {
+				t.Fatalf("LoadPolicyFromSettings(%s) unexpectedly refused daemon startup: %v", tc.name, err)
+			}
+			if err := ValidateFencedTokenFile(tc.path); err == nil {
+				t.Fatalf("ValidateFencedTokenFile(%s) accepted unfenced file", tc.name)
+			} else if strings.Contains(err.Error(), secret) {
+				t.Fatalf("ValidateFencedTokenFile(%s) leaked secret: %v", tc.name, err)
+			}
+		})
 	}
 }

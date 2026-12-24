@@ -78,7 +78,7 @@ func (o *Options) prepareLoopholeSettings(discovered []*loopholes.Loophole, cfg 
 		}
 		values, _ := loopholes.ResolveSettings(lp, supplied)
 		o.discloseLoopholeSettingsResolved(lp, values)
-		if lp.HTTPProxy != nil && values != nil {
+		if lp.Source == loopholes.SourceCoreHTTPProxy && lp.HTTPProxy != nil && values != nil {
 			if rawTokenFile, ok := values.Get(loopholedecl.SettingKeyHTTPProxyTokenFile); ok {
 				if tokenFile, ok := rawTokenFile.(string); ok && strings.TrimSpace(tokenFile) != "" {
 					if err := httpauthproxy.ValidateFencedTokenFile(tokenFile); err != nil {

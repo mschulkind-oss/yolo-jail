@@ -137,7 +137,7 @@ func LoadPolicyFromSettings(settingsPath string, overrides PolicyOverrides) (Pol
 		if !isValidAuthServiceName(authService) {
 			return Policy{}, fmt.Errorf("auth_service %q is not a valid [auth_services.<name>] identifier", authService)
 		}
-	} else if err := ValidateFencedTokenFile(tokenFile); err != nil {
+	} else if err := ValidateTokenFilePath(tokenFile); err != nil {
 		return Policy{}, err
 	}
 

@@ -83,6 +83,17 @@ func TestPrepareLoopholeSettingsRefusesUnfencedHTTPProxyTokenFile(t *testing.T) 
 			}
 		})
 	}
+
+	t.Run("pack_owned_http_proxy_defers_to_per_request_502", func(t *testing.T) {
+		lp := httpProxyTestLoophole(t, "demo-fenced-proxy", "http://127.0.0.1:18320", wideToken)
+		cfg := httpProxyTestConfig("demo-fenced-proxy", "http://127.0.0.1:18320", wideToken, nil, nil)
+		var stderr bytes.Buffer
+		o := &Options{Workspace: ws, Stderr: &stderr, Stdout: &stderr}
+		plan := o.prepareLoopholeSettings([]*loopholes.Loophole{lp}, cfg)
+		if plan == nil || o.startupRefusal != nil {
+			t.Fatalf("pack-owned http_proxy should defer unfenced token_file to per-request 502, got refusal=%v stderr=%s", o.startupRefusal, stderr.String())
+		}
+	})
 }
 
 func TestJailDaemonsForIncludesPackFreeHTTPProxyAndExportsClientEnv(t *testing.T) {
