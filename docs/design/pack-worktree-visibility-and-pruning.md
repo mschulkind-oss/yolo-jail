@@ -1,13 +1,17 @@
 ---
 title: "Packs declare their workspace worktree roots so yolo can surface stale ones and settle safe opt-in cleanup"
 date: 2026-12-24
-status: in-review
+status: draft
 stage: DESIGN
 next: "Rule OQ-PW1 — opt-in pack-worktree cleanup boundary and DS-D3 / disk-footprint policy wait on it"
 tags: [design, storage, packs, worktrees, claude, stores, prune]
 summary: "Adds a generic pack-wide worktree_roots manifest declaration (used by packs/claude for .claude/worktrees/agent-*), read-only non-yolo advisory visibility in yolo stores, and an open owner ruling (OQ-PW1) on how opt-in cleanup respects DS-D3, container /workspace paths, internal/worktreereap, and disk-footprint policy."
 vantage:
   status-chip: true
+design-audit:
+  content-sha256: "f41b68a0b49cb680cb030997a5b5c1efb6222b16f86bb35eea61cf5bf86646d4"
+  open-oqs:
+    - OQ-PW1
 ---
 
 # Packs declare their workspace worktree roots so yolo can surface stale ones and settle safe opt-in cleanup
@@ -308,30 +312,39 @@ Under the leaning (Option A — in-jail opt-in cleanup reusing `internal/worktre
 
 ## 4. Open questions
 
-1. 💬 **OQ-PW1: Where should opt-in pack-worktree cleanup run, given `DS-D3` and container `/workspace` paths?**
+1. 💬 **OQ-PW1: Where should opt-in pack-worktree cleanup run, given `DS-D3`, container `/workspace` paths, and the standing "never reclaim agent worktrees" policy?**
 
-   Sam sees 8 GiB of stale `.claude/worktrees/agent-*` trees in `yolo stores` and wants an
-   explicit opt-in command to prune clean ones older than 14 days. Today
-   [`disk-footprint.md`](../reference/disk-footprint.md#two-tiers) says yolo never reclaims agent
-   worktrees, [`DS-D3`](../reference/jail-home.md#DS-D3) forbids host `git` in jail-writable
-   workspaces, and container worktrees record `/workspace/...` paths the host cannot open with
-   `git`. Meanwhile [`internal/worktreereap`](../../internal/worktreereap/reap.go) already reaps
-   worktrees safely inside the jail.
+   The filed request ([`item-idea-357e79df5a.txt`](../intake/item-idea-357e79df5a.txt),
+   `YOLO-JAIL-82`) asks for explicit opt-in age-based cleanup with dirty-tree checks for stale
+   `.claude/worktrees/agent-*` trees. Sam sees 8 GiB of stale `.claude/worktrees/agent-*` trees
+   in `yolo stores` and wants an explicit opt-in command to prune clean ones older than 14 days.
+   That collides with three standing rulings:
+   [`disk-footprint.md`](../reference/disk-footprint.md#two-tiers) and
+   [`what-this-does-not-license`](../reference/disk-footprint.md#what-this-does-not-license)
+   (with [`jail-home.md`](../reference/jail-home.md#what-the-durable-dir-does-not-cover)) say
+   yolo never reclaims agent worktrees outside `.yolo/`;
+   [`DS-D3`](../reference/jail-home.md#DS-D3) forbids host `git` in jail-writable workspaces; and
+   container worktrees record `/workspace/...` paths the host cannot open with `git`. Meanwhile
+   [`internal/worktreereap`](../../internal/worktreereap/reap.go) already reaps worktrees safely
+   inside the jail.
 
    - **A — In-jail opt-in cleanup via `internal/worktreereap`.** Sam runs
      `yolo prune --pack-worktrees-age 14 [--apply]` inside the jail; host invocations refuse and
-     name the in-jail command. Keeps `DS-D3`, handles `/workspace` paths natively, and amends
-     `disk-footprint.md` / `jail-home.md` for explicit opt-in pruning.
+     name the in-jail command. Keeps `DS-D3`, handles `/workspace` paths natively, reuses every
+     `internal/worktreereap` safety gate, and amends `disk-footprint.md` / `jail-home.md` for
+     explicit opt-in in-jail pruning.
    - **B — Visibility only in `yolo stores`; no `yolo prune` deletion.** Sam sees the advisory row
-     and runs `git worktree remove` manually inside the jail. Keeps `DS-D3` and `disk-footprint.md`
-     untouched.
+     and runs `git worktree remove` manually inside the jail. Keeps `DS-D3`, `disk-footprint.md`,
+     and `jail-home.md` untouched, and declines the cleanup half of `YOLO-JAIL-82`.
    - **C — Host-side `yolo prune` with a `DS-D3` exception.** Sam prunes stopped workspaces from
-     the host, weakening `DS-D3` and failing on container `/workspace` trees without path rewriting.
+     the host, weakening `DS-D3` (jail-writable `.git/config` code execution) and failing on
+     container `/workspace` trees without path rewriting.
 
-   <!-- vantage: question id=OQ-PW1 leaning="A (In-jail opt-in cleanup via internal/worktreereap) — preserves DS-D3, resolves container /workspace paths natively, and reuses all existing worktreereap safety checks." -->
+   <!-- vantage: question id=OQ-PW1 leaning="A (In-jail opt-in cleanup via internal/worktreereap) — preserves DS-D3, resolves container /workspace paths natively, reuses all existing worktreereap safety checks, and explicitly amends disk-footprint.md/jail-home.md for opt-in pruning." -->
 
    _Leaning:_ A (In-jail opt-in cleanup via `internal/worktreereap`) — preserves `DS-D3`, resolves
-   container `/workspace` paths natively, and reuses all existing `worktreereap` safety checks.
+   container `/workspace` paths natively, reuses all existing `worktreereap` safety checks, and
+   explicitly amends `disk-footprint.md` / `jail-home.md` for opt-in pruning.
 
    **Answer:**
    > _(empty — fill in when decided)_
