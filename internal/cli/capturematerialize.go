@@ -581,6 +581,40 @@ func resolveForkBuild(store *capture.Store, bin, platform, source, revision, rec
 	return entry, rec, err
 }
 
+// resolveForkBuildMarked is resolveForkBuild for a PLAIN fork at a launch. It answers from the exact
+// mark a full scan left for these inputs (capture.ExactMark), without the store scan, when that mark
+// still names a complete entry; cached reports that. Otherwise it runs the full scan and marks its
+// answer. Only a plain fork's build is marked: a patched build keeps its own exact lookup.
+func resolveForkBuildMarked(store *capture.Store, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, bool, error) {
+	markID := capture.ExactMarkID(bin, platform, packsrc.BuildSource(source), revision, recipe)
+	if m, ok := store.ReadExactMark(markID); ok && exactMarkMatches(m.Record, bin, platform, source, revision, recipe) {
+		if ob, err := store.BeginRead(context.Background(), m.Key, "resolve-fork-build"); err == nil {
+			entry, rerr := store.Resolve(m.Key)
+			if rerr == nil {
+				_ = store.RecordVerifiedUse(context.Background(), entry.Key)
+			}
+			_ = ob.Release()
+			if rerr == nil {
+				rec := m.Record
+				return entry, &rec, true, nil
+			}
+		}
+		// A mark whose entry no longer resolves is no answer: the full scan below decides.
+	}
+	entry, rec, err := resolveForkBuild(store, bin, platform, source, revision, recipe)
+	if err == nil && rec != nil && rec.Fork == "" {
+		// A failed write leaves no mark, which only costs the next launch its scan.
+		_ = store.WriteExactMark(markID, capture.ExactMark{Key: entry.Key, Record: *rec})
+	}
+	return entry, rec, false, err
+}
+
+// exactMarkMatches is true when a marked record is the exact lookup for these inputs.
+func exactMarkMatches(r capture.Record, bin, platform, source, revision, recipe string) bool {
+	return r.Bin == bin && r.Platform == platform && r.Revision == revision && r.Recipe == recipe &&
+		r.Fork == "" && packsrc.BuildSource(r.Source) == packsrc.BuildSource(source)
+}
+
 type forkBuildMissKind int
 
 const (
@@ -676,4 +710,17 @@ func resolveForkBuildGuarded(store *capture.Store, bin, platform, source, revisi
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	return entry, &best.Record, ob, nil
+}
+
+// exactLookupOutcome names how a plain fork's exact lookup answered, for its launch.fork_builds span:
+// cached from an exact mark, scanned from the store, or missed (no exact build).
+func exactLookupOutcome(cached bool, err error) string {
+	switch {
+	case cached:
+		return "cached"
+	case err == nil:
+		return "scanned"
+	default:
+		return "missed"
+	}
 }

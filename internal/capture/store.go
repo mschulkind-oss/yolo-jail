@@ -465,6 +465,11 @@ func (s *Store) admit(ctx context.Context, staged, digestOf string, whole bool, 
 			return nil, nil, err
 		}
 	}
+	// An admit can change which complete entry is the newest exact match, so every mark goes.
+	if err := s.clearExactMarks(); err != nil {
+		_ = pub.Release()
+		return nil, nil, err
+	}
 	return entry, pub, nil
 }
 

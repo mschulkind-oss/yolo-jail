@@ -1050,7 +1050,9 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 		}
 
 		b := forkBuild{Fork: f, Commit: p.Commit, Platform: req.Platform}
-		entry, _, missErr := resolveForkBuild(store, f.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
+		lookup := pool.report.perf.Span("launch.fork_builds.exact_lookup")
+		entry, _, cached, missErr := resolveForkBuildMarked(store, f.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
+		lookup.EndWith(perf.Attr{Key: "outcome", Value: exactLookupOutcome(cached, missErr)})
 		if missErr == nil {
 			actions = append(actions, poolAction{index, func() {
 				pool.addReusedFork(f)
