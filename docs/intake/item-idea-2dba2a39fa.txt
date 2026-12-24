@@ -1,0 +1,3 @@
+Serve adopted sign_in='once' MCP auth tokens back to host agents (YOLO-JAIL-159)
+
+When yolo adopts a sign_in='once' remote OAuth MCP server's refresh token into its canonical mcp-auth store, host agents (yolo host -- claude, yolo host -- pi) show the server as signed out once the original short-lived access token expires because yolo does not serve the live canonical token back to the host (no host headersHelper rendered and yolo host apply skips mcp-auth). Serve live canonical tokens back to host agents (via host-side headersHelper / yolo mcp-auth header or safe native-store refresh) without breaking cross-jail sharing. See Flapboard YOLO-JAIL-159 and docs/design/mcp-auth-sharing-plan.md.

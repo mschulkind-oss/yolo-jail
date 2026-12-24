@@ -28,8 +28,9 @@ Make warm launches, attaches to running jails, and `yolo host` launches nearly i
 9. [Finish live `yolo pack upgrade` coherence (`YOLO-JAIL-88`)](../design/live-pack-upgrade-coherence.md) — closes companion-files skew, host `--all` fan-out, and `forks.lock.json` repair on top of the shipped base upgrade path.
 10. [Surface pack-declared stale worktrees and settle safe opt-in cleanup (`YOLO-JAIL-82`)](../design/pack-worktree-visibility-and-pruning.md) — advisory visibility is ready to build; opt-in cleanup resumes once its boundary ruling lands.
 11. [Support live in-jail rebuild/override of source-built pack programs (`YOLO-JAIL-105`)](../design/in-jail-source-program-dev-override.md) — lets developers iterate on source-built pack programs without launch shims clobbering local builds.
-12. [Prove pack-free HTTP proxies in a real jail (`t3`)](../design/pack-free-http-proxy-plan.md#task-t3-add-real-jail-end-to-end-integration-test-integrationpackfreehttpproxy_testgo) — final open verification task for the `v0.25.0` pack-free proxy slice (`t1`, `t2`, and `t4` are landed).
-13. [Complete real-host and macOS browser-approval trust-boundary sign-off (`bt3`, `bt4`, `bt7`, `bt8`)](../design/approval-experience/browser-trust-boundary-plan.md) — backend (`bt5`) and UI (`bt6`) are landed; real desktop opener and boundary witnesses finish the slice.
+12. [Serve adopted `sign_in = "once"` MCP auth tokens back to host agents (`YOLO-JAIL-159`)](../design/host-mcp-auth-delivery.md) — closes macOS host header routing, non-source and uncapturable-store host refresh sessions, and durable pre-launch renewal; standalone host refresh and bare-agent usability wait on [`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1).
+13. [Prove pack-free HTTP proxies in a real jail (`t3`)](../design/pack-free-http-proxy-plan.md#task-t3-add-real-jail-end-to-end-integration-test-integrationpackfreehttpproxy_testgo) — final open verification task for the `v0.25.0` pack-free proxy slice (`t1`, `t2`, and `t4` are landed).
+14. [Complete real-host and macOS browser-approval trust-boundary sign-off (`bt3`, `bt4`, `bt7`, `bt8`)](../design/approval-experience/browser-trust-boundary-plan.md) — backend (`bt5`) and UI (`bt6`) are landed; real desktop opener and boundary witnesses finish the slice.
 
 ## v0.26.0: Live operation and daily UX polish
 
