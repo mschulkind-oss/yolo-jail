@@ -293,6 +293,30 @@ func buildDoneContext(root string) (map[string]any, error) {
 	}, nil
 }
 
+// docsOnlySteps plans the document checks for HEAD when no verified baseline exists, but only if
+// HEAD changes nothing except Markdown. It returns false for any other change or when the parent
+// commit cannot be read, so such a range still runs the full gate.
+func docsOnlySteps(root string) ([]doneStep, bool) {
+	parent, err := gitTrimmed(root, "rev-parse", "--verify", "HEAD~1^{commit}")
+	if err != nil || parent == "" {
+		return nil, false
+	}
+	entries, err := diffEntries(root, parent)
+	if err != nil || len(entries) == 0 {
+		return nil, false
+	}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.path, ".md") || e.status == "D" {
+			return nil, false
+		}
+	}
+	steps, full := planSelectiveDone(root, entries)
+	if len(full) > 0 {
+		return nil, false
+	}
+	return steps, len(steps) > 0
+}
+
 func runDoneCmd(_ []string, outw, errw io.Writer) int {
 	root, err := gitTrimmed(".", "rev-parse", "--show-toplevel")
 	if err != nil {
@@ -379,8 +403,13 @@ func runDoneCmd(_ []string, outw, errw io.Writer) int {
 	var fullReasons []string
 	var steps []doneStep
 	var entries []changedEntry
+	docsOnly := false
 	if baseRec == nil {
-		fullReasons = append(fullReasons, "no verified ancestor of HEAD with this toolchain")
+		if docsSteps, ok := docsOnlySteps(root); ok {
+			steps, docsOnly = docsSteps, true
+		} else {
+			fullReasons = append(fullReasons, "no verified ancestor of HEAD with this toolchain")
+		}
 	} else {
 		entries, err = diffEntries(root, baseRec.Commit)
 		if err != nil {
@@ -392,6 +421,9 @@ func runDoneCmd(_ []string, outw, errw io.Writer) int {
 
 	var results []doneStepResult
 	route := "selective"
+	if docsOnly {
+		route = "docs"
+	}
 	origin := commit
 	logPath := filepath.Join(privateDir, "last.log")
 	var logBuf bytes.Buffer
@@ -429,7 +461,11 @@ func runDoneCmd(_ []string, outw, errw io.Writer) int {
 		} else if baseRec != nil {
 			origin = baseRec.Commit
 		}
-		fmt.Fprintf(outw, "just done: %d path(s) changed since %s; checking only what they reach:\n", len(entries), baseRec.Commit[:12])
+		if docsOnly {
+			fmt.Fprintf(outw, "just done: no verified baseline; checking the document checks %s reaches:\n", commit[:12])
+		} else {
+			fmt.Fprintf(outw, "just done: %d path(s) changed since %s; checking only what they reach:\n", len(entries), baseRec.Commit[:12])
+		}
 		results = runDoneSteps(root, steps, outw, &logBuf)
 	}
 	_ = os.WriteFile(logPath, logBuf.Bytes(), 0o644)
@@ -439,6 +475,11 @@ func runDoneCmd(_ []string, outw, errw io.Writer) int {
 			fmt.Fprintf(outw, "\njust done: FAILED (%s). Full output: %s\n", r.Label, logPath)
 			return 1
 		}
+	}
+
+	if docsOnly {
+		fmt.Fprintf(outw, "just done: %s verified for documents only; no baseline recorded, so the next code change still runs the full gate.\n", commit[:12])
+		return 0
 	}
 
 	_ = os.MkdirAll(verifiedDir, 0o755)

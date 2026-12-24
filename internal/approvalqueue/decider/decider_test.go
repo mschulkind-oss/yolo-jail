@@ -63,15 +63,29 @@ func TestExitCodesMapOnceEach_T18(t *testing.T) {
 // is killed, so a grandchild the fake started does not survive.
 func TestTimeoutKillsTheWholeProcessGroup_T18(t *testing.T) {
 	bin, dir := fakeYolo(t, "sleep 300 &\necho $! > \"$(dirname \"$0\")/child.pid\"\nwait")
-	r := &Runner{Yolo: bin, Home: t.TempDir(), Timeout: 300 * time.Millisecond}
-	out := r.Decide(context.Background(), idA, "allow-once", nil)
+	pidFile := filepath.Join(dir, "child.pid")
+	r := &Runner{Yolo: bin, Home: t.TempDir(), Timeout: time.Hour}
+	// The timeout is driven from the grandchild's pid file, not a timer race: once the pid is
+	// written the child is running, so cancelling the caller's context takes the same kill path.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for {
+			if data, err := os.ReadFile(pidFile); err == nil && len(strings.TrimSpace(string(data))) > 0 {
+				cancel()
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	out := r.Decide(ctx, idA, "allow-once", nil)
 	if out.Kind != "timeout" {
 		t.Fatalf("got %+v, want timeout", out)
 	}
 	if !strings.Contains(out.Message, "outcome is unknown") {
 		t.Fatalf("timeout message %q does not say the outcome is unknown", out.Message)
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(readLines(t, filepath.Join(dir, "child.pid"))[0]))
+	pid, err := strconv.Atoi(strings.TrimSpace(readLines(t, pidFile)[0]))
 	if err != nil {
 		t.Fatal(err)
 	}

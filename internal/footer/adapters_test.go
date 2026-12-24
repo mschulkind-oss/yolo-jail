@@ -1138,14 +1138,13 @@ func TestClaudePluginAdapter(t *testing.T) {
 }
 
 // findRealClaude locates the real `claude` binary on PATH, skipping yolo's own lazy launcher
-// under `/.yolo/bin/launch` (whose prepended `--dangerously-skip-permissions` flag `claude
-// plugin test` refuses, and which would try to materialize into a test's blank HOME).
+// (whose prepended `--dangerously-skip-permissions` flag `claude plugin test` refuses, and which
+// would try to materialize into a test's blank HOME). A launcher is recognized by its content, a
+// `#!` script that names the yolo launch directory, so one installed outside `/.yolo/bin/launch`
+// is still skipped.
 func findRealClaude() (string, bool) {
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if dir == "" {
-			continue
-		}
-		if strings.HasSuffix(filepath.ToSlash(filepath.Clean(dir)), "/.yolo/bin/launch") {
 			continue
 		}
 		candidate := filepath.Join(dir, "claude")
@@ -1153,9 +1152,25 @@ func findRealClaude() (string, bool) {
 		if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
 			continue
 		}
+		if isYoloLauncher(candidate) {
+			continue
+		}
 		return candidate, true
 	}
 	return "", false
+}
+
+// isYoloLauncher reports whether path is a shell script that routes through yolo's lazy launch
+// directory, as opposed to a real binary.
+func isYoloLauncher(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	if !strings.HasPrefix(string(data), "#!") {
+		return false
+	}
+	return strings.Contains(string(data), "/.yolo/bin/launch")
 }
 
 // TestClaudeFooterPluginValidateAndTest runs Claude Code's own offline validator and mod test

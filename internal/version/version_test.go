@@ -1,10 +1,12 @@
 package version
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 )
@@ -146,10 +148,19 @@ func TestBuildVersionPrecedenceStartsNoFsmonitorDaemon(t *testing.T) {
 	// pass this test without testing anything, so first see one start the way the describe's did.
 	probe := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"status", "--porcelain"}} {
-		cmd := exec.Command("git", args...)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir = probe
 		cmd.Env = packsrc.CleanGitEnv(os.Environ())
-		if out, err := cmd.CombinedOutput(); err != nil {
+		// A daemon the probe started keeps the output pipe open, so WaitDelay bounds the wait after the kill.
+		cmd.WaitDelay = 5 * time.Second
+		out, err := cmd.CombinedOutput()
+		hung := ctx.Err() == context.DeadlineExceeded
+		cancel()
+		if hung {
+			t.Fatalf("git %v in the probe hung past 30s, waiting on an fsmonitor daemon\n%s", args, out)
+		}
+		if err != nil {
 			t.Fatalf("git %v in the probe: %v\n%s", args, err, out)
 		}
 	}

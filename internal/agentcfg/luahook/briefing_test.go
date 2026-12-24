@@ -110,7 +110,8 @@ yolo.derive("pi", "settings", function(ctx) return {a = 1} end)`
 }
 
 func TestBriefingTimeoutAtRegistrationAndInvocation(t *testing.T) {
-	vm := GopherLuaVM{Timeout: 100 * time.Millisecond}
+	// The budget is generous enough for a trivial registration to finish on a loaded machine.
+	vm := GopherLuaVM{Timeout: 500 * time.Millisecond}
 	if _, err := vm.NewBriefingSession(`while true do end`); err == nil {
 		t.Error("registration loop did not time out")
 	}

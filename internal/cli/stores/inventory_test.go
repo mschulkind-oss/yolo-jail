@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -25,6 +26,8 @@ func testOptions(t *testing.T) (Options, string) {
 		Now:             func() time.Time { return time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC) },
 		InJail:          func() bool { return false },
 		SelectedRuntime: func() string { return "podman" },
+		// No test reads the developer's podman: an empty state is a machine with no yolo-workloads VM.
+		PodmanWorkloads: func() macosuser.PodmanWorkloadsState { return macosuser.PodmanWorkloadsState{} },
 		Sources:         []Source{podmanListed()},
 		GlobalStorage:   func() string { return state },
 		GlobalCache:     func() string { return filepath.Join(state, "cache") },
@@ -574,5 +577,14 @@ func TestSealedKeyedCacheRowIsYolosOwn(t *testing.T) {
 	wantTrigger := "yolo prune --apply"
 	if row.Reclaimer.Trigger != wantTrigger {
 		t.Errorf("build-cache-keyed row Reclaimer.Trigger = %q, want %q", row.Reclaimer.Trigger, wantTrigger)
+	}
+}
+
+// An empty podman-workloads state must not reach the developer's real podman: testOptions
+// stubs it, so the inventory's absent-machine view is the test's own.
+func TestTestOptionsStubsPodmanWorkloads(t *testing.T) {
+	o, _ := testOptions(t)
+	if got := o.PodmanWorkloads(); got.Conflict != nil || got.Missing || got.Err != nil {
+		t.Fatalf("testOptions PodmanWorkloads() = %+v; want the empty state", got)
 	}
 }
