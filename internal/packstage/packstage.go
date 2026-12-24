@@ -71,7 +71,18 @@ type Spec struct {
 	// delivered as content. A fetched or embedded pack never gets it, so rule 1 still holds for
 	// the case it was written for. A dangling link and a link loop are refused either way.
 	FollowSymlinks bool
+	// RepoRoot is the repository the repo-relative sources resolve against. It is required when
+	// RepoSources is non-empty; a pack reached without one (a bare file:// path names no repository)
+	// fails closed rather than searching upward for one.
+	RepoRoot string
+	// RepoSources are the clean repository-relative paths a pack reads (packdecl.PlanRepoSources).
+	// Each stages at <Dest>/.yolo-repo-sources/<path>, confined to RepoRoot's symlink rule.
+	RepoSources []string
 }
+
+// repoSourcesDir is the reserved directory of a staged tree holding the repo-relative sources. It
+// mirrors packdecl.StagedRepoSourcesDir; this package takes no internal imports.
+const repoSourcesDir = ".yolo-repo-sources"
 
 // Result reports what a Stage call did, for `yolo pack ls`/`lint` and for the
 // no-silent-caps rule: a pack whose filters excluded everything is a likely
@@ -199,6 +210,9 @@ func walk(spec Spec, write bool) (*Result, error) {
 	}
 
 	walkErr := w.dir(rootAbs, "")
+	if walkErr == nil {
+		walkErr = w.repoSources()
+	}
 	if write {
 		close(w.jobs)
 		wg.Wait()
@@ -229,11 +243,14 @@ type walker struct {
 	write        bool
 	rootAbs      string
 	rootResolved string
-	res          *Result
-	following    map[string]bool
-	createdDirs  map[string]bool
-	jobs         chan copyJob
-	abortCh      chan struct{}
+	// destRoot is the staged directory a walk copies under: "" for the pack, repoSourcesDir for
+	// the repo-relative sources.
+	destRoot    string
+	res         *Result
+	following   map[string]bool
+	createdDirs map[string]bool
+	jobs        chan copyJob
+	abortCh     chan struct{}
 }
 
 func (w *walker) aborted() bool {
@@ -394,12 +411,16 @@ func (w *walker) file(path, rel string, mode os.FileMode) error {
 }
 
 func (w *walker) stageFile(path, rel string, mode os.FileMode) error {
+	stagedRel := rel
+	if w.destRoot != "" {
+		stagedRel = w.destRoot + "/" + rel
+	}
 	// The exec bit rides through — copyFileWithBuf below preserves it — and that IS the
 	// feature: a skill that tells an agent to run references/check.sh must be able to
 	// ship references/check.sh runnable. See the package doc for the gate this replaced
 	// and why it was the wrong instrument.
 	if w.write {
-		dst := filepath.Join(w.spec.Dest, filepath.FromSlash(rel))
+		dst := filepath.Join(w.spec.Dest, filepath.FromSlash(stagedRel))
 		if err := w.ensureDir(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("staging %s: %w", rel, err)
 		}
@@ -409,7 +430,61 @@ func (w *walker) stageFile(path, rel string, mode os.FileMode) error {
 			return filepath.SkipAll
 		}
 	}
-	w.res.Staged = append(w.res.Staged, rel)
+	w.res.Staged = append(w.res.Staged, stagedRel)
+	return nil
+}
+
+// repoSources stages each repo-relative source (RSM-D3/RSM-D4). A source is read from RepoRoot at its
+// path and staged under repoSourcesDir; its symlinks are confined to RepoRoot unless spec.FollowSymlinks,
+// and a missing source is an error, never a skip. Its only/exclude filters see the repository-relative path.
+func (w *walker) repoSources() error {
+	if len(w.spec.RepoSources) == 0 {
+		return nil
+	}
+	if w.spec.RepoRoot == "" {
+		return fmt.Errorf("repo-relative source %s has no repository to read from: name the repository "+
+			"with source and subdir (a bare file:// path names no repository)", w.spec.RepoSources[0])
+	}
+	rootAbs, err := filepath.Abs(w.spec.RepoRoot)
+	if err != nil {
+		return err
+	}
+	rootResolved, err := filepath.EvalSymlinks(rootAbs)
+	if err != nil {
+		return fmt.Errorf("repository root %s: %w", w.spec.RepoRoot, err)
+	}
+	w.rootResolved = rootResolved
+	w.destRoot = repoSourcesDir
+	defer func() { w.destRoot = "" }()
+	for _, p := range w.spec.RepoSources {
+		abs := filepath.Join(rootAbs, filepath.FromSlash(p))
+		real, err := filepath.EvalSymlinks(abs)
+		if err != nil {
+			return fmt.Errorf("repo-relative source %s is missing from the repository %s: %w", p, rootAbs, err)
+		}
+		if !w.spec.FollowSymlinks {
+			ok, err := targetInsideResolvedRoot(rootResolved, abs)
+			if err != nil {
+				return fmt.Errorf("repo-relative source %s: %w", p, err)
+			}
+			if !ok {
+				return fmt.Errorf("repo-relative source %s is a symlink pointing outside the repository "+
+					"(refusing: an escaping symlink could stage a host secret into the jail)", p)
+			}
+		}
+		fi, err := os.Stat(real)
+		if err != nil {
+			return fmt.Errorf("repo-relative source %s: %w", p, err)
+		}
+		if fi.IsDir() {
+			err = w.dir(real, p)
+		} else {
+			err = w.file(real, p, fi.Mode())
+		}
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

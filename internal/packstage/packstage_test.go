@@ -338,3 +338,68 @@ func BenchmarkStageLargePackTree(b *testing.B) {
 		}
 	}
 }
+
+func TestStageRepoSourcesLandUnderTheReservedDir(t *testing.T) {
+	pack, repo, dest := t.TempDir(), t.TempDir(), t.TempDir()
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644, "tools/other/x.go": 0o644})
+
+	res, err := Stage(Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{"tools/demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ".yolo-repo-sources/tools/demo/main.go"
+	if !contains(res.Staged, want) {
+		t.Errorf("staged = %v, want %s", res.Staged, want)
+	}
+	if _, err := os.Stat(filepath.Join(dest, filepath.FromSlash(want))); err != nil {
+		t.Errorf("repo source not staged: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".yolo-repo-sources", "tools", "other")); err == nil {
+		t.Errorf("an undeclared repo path was staged")
+	}
+}
+
+func TestStageRepoSourceMissingFailsClosed(t *testing.T) {
+	pack, repo := t.TempDir(), t.TempDir()
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	_, err := Stage(Spec{Root: pack, Dest: t.TempDir(), RepoRoot: repo, RepoSources: []string{"tools/gone"}})
+	if err == nil || !strings.Contains(err.Error(), "tools/gone") {
+		t.Fatalf("err = %v, want a refusal naming tools/gone", err)
+	}
+}
+
+func TestStageRepoSourceWithoutRepoRootFailsClosed(t *testing.T) {
+	pack := t.TempDir()
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	_, err := Stage(Spec{Root: pack, Dest: t.TempDir(), RepoSources: []string{"tools/demo"}})
+	if err == nil || !strings.Contains(err.Error(), "no repository") {
+		t.Fatalf("err = %v, want a refusal naming the missing repository", err)
+	}
+}
+
+func TestStageRepoSourceRefusesEscapingSymlink(t *testing.T) {
+	pack, repo, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/ok.go": 0o644})
+	secret := filepath.Join(outside, "secret")
+	if err := os.WriteFile(secret, []byte("s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(repo, "tools", "demo", "key")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Stage(Spec{Root: pack, Dest: t.TempDir(), RepoRoot: repo, RepoSources: []string{"tools/demo"}})
+	if err == nil || !strings.Contains(err.Error(), "outside the pack") && !strings.Contains(err.Error(), "outside the repository") {
+		t.Fatalf("err = %v, want a refusal of the escaping symlink", err)
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
