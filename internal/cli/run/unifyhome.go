@@ -448,11 +448,12 @@ func (o *Options) mergeOtherHomes(unified *os.Root, dirs []string, stay map[stri
 		root.Close()
 	}
 	if len(waiting) > 0 {
-		why := "a jail of this project is running"
+		why := "a jail of this project is running. Run `yolo stop` and launch again to merge it."
 		if state == projectJailsUnknown {
-			why = "yolo could not ask the container runtime whether a jail of this project is running"
+			why = "yolo could not ask the container runtime whether a jail of this project is running. " +
+				"Check that the runtime is up, then launch again to merge it."
 		}
-		say("The %s home waits to merge into this workspace's shared home: %s. Run `yolo stop` and launch again to merge it.",
+		say("The %s home waits to merge into this workspace's shared home: %s",
 			strings.Join(waiting, " and "), why)
 	}
 }

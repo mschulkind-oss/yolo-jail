@@ -32,6 +32,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
@@ -572,13 +573,38 @@ func (o *Options) jailStatus(cname string) jailAnswer {
 		switch id, known := o.probeExistingContainer(cname, rt, trackingProbeTimeout); {
 		case id != "":
 			return jailAnswer{Answer: projectJailsRunning, How: rt, Class: peerClassContainer}
-		case !known:
+		case !known && !o.runtimeProvablyStopped(rt):
 			st.Answer = projectJailsUnknown
 			st.Unasked = append(st.Unasked, rt)
 		}
 	}
 	st.RuntimeOnly = st.Answer == projectJailsUnknown && !st.KeeperUnknown
 	return st
+}
+
+// runtimeProvablyStopped reports whether rt is known to run no jail, though its container probe could
+// not answer: a stopped runtime holds no container of the workspace, so it must not block a merge
+// forever (YOLO-JAIL-86). Only a clean answer proves it, and any doubt is not proof:
+//
+//   - podman: `podman machine list` names at least one machine and none runs or starts
+//     (yoloruntime.PodmanMachinesStopped). A Podman without machines answers no rows, so is not proof.
+//   - container: `container system status` reports the service is not running, and the API then
+//     refuses `container image ls` too. A status that fails for another reason is not proof.
+func (o *Options) runtimeProvablyStopped(rt string) bool {
+	switch rt {
+	case "podman":
+		res := o.Exec([]string{"podman", "machine", "list", "--format", "json"}, "", nil, trackingProbeTimeout)
+		return res.Ran && !res.Timeout && res.RC == 0 && yoloruntime.PodmanMachinesStopped(res.Stdout)
+	case "container":
+		status := o.Exec([]string{"container", "system", "status"}, "", nil, trackingProbeTimeout)
+		if !status.Ran || status.Timeout || status.RC == 0 ||
+			!strings.Contains(strings.ToLower(status.Stdout+status.Stderr), "not running") {
+			return false
+		}
+		images := o.Exec([]string{"container", "image", "ls"}, "", nil, trackingProbeTimeout)
+		return images.Ran && !images.Timeout && images.RC != 0
+	}
+	return false
 }
 
 // projectContainerRuntimes are the container runtimes a jail of a project can run in: podman's
