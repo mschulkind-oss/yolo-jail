@@ -37,6 +37,13 @@ func (o *Options) offlineApprovalPacks() ([]*packload.Pack, map[string]bool, boo
 		return nil, nil, false, err
 	}
 	entries = o.narrowedPackEntries(entries)
+	for _, e := range entries {
+		if e.Local != "" {
+			// The clone's launch decision is recorded by refresh (packsrc.LocalCopyDecision), so only
+			// the post-refresh gate reads the declarations staging will run. Ask there, once.
+			return nil, nil, false, nil
+		}
+	}
 	missing := false
 	localNames := map[string]bool{}
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{

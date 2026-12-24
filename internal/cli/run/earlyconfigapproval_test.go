@@ -181,3 +181,29 @@ func TestPackGateSignaturesIncludeSelectedCallBrokerProgramIdentity(t *testing.T
 		t.Fatal("a classifier executable changed without changing the gate signature")
 	}
 }
+
+// A git pack with a `local` clone defers the pre-refresh approval read: the clone's launch decision
+// (LocalCopyDecision) is recorded by refresh, so the early read cannot see the declarations staging
+// runs. The gate is then asked once, after refresh, with the declarations that will run.
+func TestLocalClonePackDefersTheEarlyApprovalRead(t *testing.T) {
+	home := packHome(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "packs = [{ git = \"https://github.com/example/tillr\", ref = \"main\", local = \"" + clone + "\" }]\n"
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &stdout, &stderr, nil)
+	_, _, ready, err := o.offlineApprovalPacks()
+	if err != nil {
+		t.Fatalf("a local clone pack failed the early read: %v", err)
+	}
+	if ready {
+		t.Fatal("a local clone pack read its pre-refresh declarations; the approval must defer to after refresh")
+	}
+}
