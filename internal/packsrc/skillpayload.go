@@ -375,7 +375,13 @@ func (s *Store) skillObjectRead(mirror string, limit int, args ...string) ([]byt
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	if !mirrorExists(mirror) {
+		return nil, fmt.Errorf("%w: local copy of the repository at %s is missing", errSkillObjectsMissing, mirror)
+	}
 	if err = cmd.Start(); err != nil {
+		if errors.Is(err, os.ErrNotExist) && !mirrorExists(mirror) {
+			return nil, fmt.Errorf("%w: local copy of the repository at %s is missing", errSkillObjectsMissing, mirror)
+		}
 		return nil, fmt.Errorf("%w: %v", errSkillObjectsMissing, err)
 	}
 	data, readErr := io.ReadAll(io.LimitReader(stdout, int64(limit)+1))
@@ -948,7 +954,13 @@ func (s *Store) readSkillBlobs(mirror string, entries []SkillEntry) error {
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	if !mirrorExists(mirror) {
+		return fmt.Errorf("%w: local copy of the repository at %s is missing", errSkillObjectsMissing, mirror)
+	}
 	if err = cmd.Start(); err != nil {
+		if errors.Is(err, os.ErrNotExist) && !mirrorExists(mirror) {
+			return fmt.Errorf("%w: local copy of the repository at %s is missing", errSkillObjectsMissing, mirror)
+		}
 		return fmt.Errorf("%w: %v", errSkillObjectsMissing, err)
 	}
 	r := bufio.NewReader(stdout)

@@ -2,6 +2,7 @@ package packsrc
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,4 +151,30 @@ func unsealSkillFixture(t *testing.T, root string) {
 		}
 		return nil
 	})
+}
+
+// A missing mirror directory causes Go to report cmd.Start ENOENT as `fork/exec <git>: no such
+// file or directory`. Both skillObjectRead and readSkillBlobs must report the missing local copy
+// (preserving errSkillObjectsMissing) rather than blaming git.
+func TestSkillPayloadReadMissingMirrorReportsMissingLocalCopy(t *testing.T) {
+	store := &Store{Dir: t.TempDir(), Getenv: noStagedTree}
+	mirror := filepath.Join(t.TempDir(), "gone.git")
+
+	wantSub := "local copy of the repository at " + mirror + " is missing"
+	_, err := store.skillObjectRead(mirror, skillListingLimit, "ls-tree", "-r", "-t", "-l", "-z", "HEAD")
+	if !errors.Is(err, errSkillObjectsMissing) {
+		t.Fatalf("skillObjectRead error = %v, want errSkillObjectsMissing", err)
+	}
+	if strings.Contains(err.Error(), "fork/exec") || !strings.Contains(err.Error(), wantSub) {
+		t.Errorf("skillObjectRead error = %q, want %q without fork/exec git blame", err, wantSub)
+	}
+
+	entries := []SkillEntry{{Mode: "100644", OID: "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", Size: 0, Path: "SKILL.md"}}
+	err = store.readSkillBlobs(mirror, entries)
+	if !errors.Is(err, errSkillObjectsMissing) {
+		t.Fatalf("readSkillBlobs error = %v, want errSkillObjectsMissing", err)
+	}
+	if strings.Contains(err.Error(), "fork/exec") || !strings.Contains(err.Error(), wantSub) {
+		t.Errorf("readSkillBlobs error = %q, want %q without fork/exec git blame", err, wantSub)
+	}
 }
