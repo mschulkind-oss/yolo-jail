@@ -75,3 +75,28 @@ Top measured bottlenecks driving every win below:
 4. **Item 4 (`W3` + `W4` + `P4`) — Parallel `start_loopholes` and digest-gated warm skill/fork-build/pack-tree reuse:** Parallelize loophole startup, digest-gate warm skill/fork-build/artifact no-ops, and avoid full-tree relink walks on unchanged snapshots.
 5. **Item 5 (`P6`) — Fast warm `yolo host` launches (`< 500 ms`):** Avoid redundant pack refresh and re-render on unchanged `yolo host` invocations.
 6. **Companion `v0.25.0` items already tracked in sibling designs:** Host `startupDAG` Region A/B wiring ([`concurrent-startup-dag.md`](concurrent-startup-dag.md)) and entrypoint single-load/parallel-boot/artifact-cache ([`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md)).
+
+---
+
+## 6. Implementation Status
+
+Status as of `97a96892b` on `main`. Each item below names the landed commit(s) or the reason it is not landed. Items not listed are not started.
+
+| Item | Status | Evidence |
+| :--- | :--- | :--- |
+| `W1` | Already satisfied | `internal/cli/run/run.go` runs `housekeeping.slot` as a detached post-ready handoff (`housekeepingSlots.Go`) after `child.spawned`. |
+| `A1` | In flight | Early single-`inspect` running-jail gate at the top of `Run()` has not landed. |
+| `A2` | Landed | `b6884d01c`: `tryFastWarmAttachPacks()` fallthrough diagnostics and `packStageMeta` comparison. |
+| `A3` | Landed | `82ecdb5f1`: `recordLaunchContext` reuses the persisted `.pack-tree-digests.json`. |
+| `A4` | Landed | `28e7a38aa`: `WriteBriefing` returns `(changed bool, err error)`. `c804d9704`: `deliverChannel` Podman digest gate; Apple Container always delivers. |
+| `A5` | Dropped | Real Podman already performs a single `env+mounts` inspect, so there is nothing to deduplicate. |
+| `P1` | Landed | `0e8f4798d`: `derive.lua` memoization. |
+| `P2` | Landed | `0e8f4798d`: snapshot content-digest carry-through. |
+| `P3` | Landed | `d04517d18`: O(1) commit and local-edit snapshot keys in `packfastpath.go`. |
+| `P4` | Landed | `e7b163113`: Option b. Manifest-driven warm snapshot population with `WalkDir` fallback, preserving [`OQ-PK2`](../reference/pack-system.md#oq-pk2) (one immutable tree per launch). |
+| `P5` | Landed | `0e8f4798d`: O(1) identical-root short-circuit in `diffPackSetsWithMeta`. |
+| `P6` | Landed | `6565d1512`: Option B. `stamps/launch-frozen.json` gives an O(1) skip for held 40-hex commit-pinned git packs. Branch and tag packs keep `LPC-D1`. |
+| `W2` | In flight (companion) | Host `startupDAG` Region A/B wiring, tracked in [`concurrent-startup-dag.md`](concurrent-startup-dag.md). |
+| `W3` | Landed | `29e5ed669`: parallel `startLoopholesMatching` with deterministic canonical-index refusal order. |
+| `W4` | Landed | `26db39840`: `FBD-D1`-safe exact-mark cache in `internal/capture/exactmarks.go` skips the full `capture.Scan` on warm plain-fork hits. `launch.prepare_fresh_skills` intentionally has no serialized `SkillRowPlan` cache. |
+| `W5` | In flight (companion) | Entrypoint single-load, parallel boot lanes, and boot-artifact cache, tracked in [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md). |
