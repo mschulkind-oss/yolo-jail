@@ -19,6 +19,11 @@ func (o *Options) reportAWSCredentialBypass(r *reporter, merged *jsonx.OrderedMa
 	if !operations || !auth {
 		return
 	}
+	// A launch that keeps aws-auth off (`[allow.aws-auth] off = true`) hands over no credentials,
+	// so there is no bypass to report either.
+	if offSwitchedByLaunch(merged, "aws-auth") {
+		return
+	}
 	settings := loopholes.SettingsFromConfig(loopholeConfigBlock(merged), "aws-auth")
 	if settings == nil {
 		return

@@ -21,7 +21,8 @@ func providerModelAllowlistReport(r *reporter, prediction protocolPrediction, me
 	}
 	launchBlock := loopholes.LaunchBlock(merged)
 	for _, lp := range loopholes.NewHostSet(launchBlock).All() {
-		if lp == nil || lp.HostDaemon == nil || lp.HostDaemon.LaunchInput != providerallowlist.ProducerName {
+		if lp == nil || lp.HostDaemon == nil || lp.HostDaemon.LaunchInput != providerallowlist.ProducerName ||
+			(lp.Name == "aws-auth" && offSwitchedByLaunch(merged, lp.Name)) {
 			continue
 		}
 		snap := providerallowlist.Compute(providerallowlist.Input{

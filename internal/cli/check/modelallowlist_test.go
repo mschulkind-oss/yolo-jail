@@ -108,6 +108,26 @@ func TestProviderModelAllowlistReport(t *testing.T) {
 		}
 	})
 
+	t.Run("off switch on reports nothing for aws-auth", func(t *testing.T) {
+		out := runReport(t, `{
+			"providers": {"bedrock": {"region": "us-east-1"}},
+			"allow": {"aws-auth": {"off": true, "profile": "dev", "role_arn": "arn:aws:iam::111122223333:role/r"}}
+		}`)
+		if strings.Contains(out, "Credential model allowlist") {
+			t.Errorf("aws-auth is switched off but its model allowlist was reported:\n%s", out)
+		}
+	})
+
+	t.Run("off switch off still reports aws-auth", func(t *testing.T) {
+		out := runReport(t, `{
+			"providers": {"bedrock": {"region": "us-east-1"}},
+			"allow": {"aws-auth": {"off": false, "profile": "dev", "role_arn": "arn:aws:iam::111122223333:role/r"}}
+		}`)
+		if !strings.Contains(out, "admits 1 model(s)") {
+			t.Errorf("aws-auth is on but its model allowlist was not reported:\n%s", out)
+		}
+	})
+
 	t.Run("unnarrowed warns naming role_arn", func(t *testing.T) {
 		out := runReport(t, `{
 			"providers": {"bedrock": {"region": "us-east-1"}},

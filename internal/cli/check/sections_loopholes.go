@@ -139,7 +139,7 @@ func (o *Options) checkLoopholes(r *reporter) {
 				r.warn(title, config.WorkspaceSwitchDisclosure(lp.Name, sw.File, sw.Enabled))
 			}
 		}
-		if !lp.Enabled {
+		if !lp.Enabled || (lp.Name == "aws-auth" && offSwitchedByLaunch(settingsCfg, lp.Name)) {
 			r.ok("loophole " + lp.Name + ": disabled")
 			continue
 		}
@@ -373,6 +373,28 @@ func inertReason(lp *loopholes.Loophole) (string, bool) {
 	on := *lp
 	on.Enabled = true
 	return on.InactiveReason()
+}
+
+// offSwitchedByLaunch reports whether the launch keeps the off-switch loophole name off under cfg:
+// `[allow.<pack>] off = true` or a legacy `enabled: false`, as LaunchBlock reads them (LC-D3). The
+// manifest's own `enabled` says nothing about the user's switch, so every check of an off-switch
+// loophole asks this too, and a loophole it keeps off runs no host code and is not graded.
+func offSwitchedByLaunch(cfg *jsonx.OrderedMap, name string) bool {
+	if cfg == nil || !loopholedecl.HasOffSwitch(name) {
+		return false
+	}
+	block := loopholes.LaunchBlock(cfg)
+	if block == nil {
+		return false
+	}
+	v, _ := block.Get(name)
+	spec, _ := v.(*jsonx.OrderedMap)
+	if spec == nil {
+		return false
+	}
+	ev, _ := spec.Get("enabled")
+	enabled, isBool := ev.(bool)
+	return isBool && !enabled
 }
 
 // loopholeConfigBlock returns cfg's merged (user + workspace) `loopholes` block, or nil
