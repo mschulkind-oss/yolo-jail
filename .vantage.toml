@@ -5,8 +5,9 @@ roadmap = "docs/plans/roadmap.md"
 exclude = ["vendor/**", ".claude/**", ".yolo/**", "swarf/**", "scratch/**", "node_modules/**", "dist-go/**", "result/**"]
 
 # Stage words: what each frontmatter `stage` value means to the planning index.
-# CURRENT is evergreen, not a proposal; it maps to built rather than done so a
-# reference doc's live questions stay in the queue.
+# CURRENT is evergreen, not a proposal: it maps to evergreen, so a reference doc's
+# live open questions stay in the queue without counting as Ready to graduate,
+# Not marked built, or Stage conflict.
 [planning.stages]
 SKETCH = "open"
 DESIGN = "open"
@@ -14,4 +15,4 @@ DECIDED = "ready"
 BUILT = "built"
 GRADUATED = "done"
 SUPERSEDED = "done"
-CURRENT = "built"
+CURRENT = "evergreen"

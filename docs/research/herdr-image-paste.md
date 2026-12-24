@@ -2,7 +2,7 @@
 title: "herdr image paste in a jail: herdr types a host path the jail cannot see"
 date: 2026-11-30
 status: accepted
-stage: DECIDED
+stage: CURRENT
 tags: [research, herdr, paste, images, mounts]
 summary: "When herdr bridges an image paste, its server saves the image to its own temporary folder on the host and types that file's path into the pane. A jailed agent gets a path to a folder the jail cannot see, so the paste does nothing. Herdr has no clipboard protocol that reaches the program in the pane, and the agents read images with host clipboard tools a jail cannot reach, so the kitty protocol is not a way through. The smallest fix is a read-only mount of herdr's folder at the same path in the jail. Designer decision HIP-D1 (2026-12-02, reversible by the owner) settles OQ-HIP1 for Option B: the user adds the mount via user config and the user guide documents it once M1–M3 confirm it, with no yolo or herdr code change."
 next: "Run M1–M3 in a real herdr pane; once confirmed, add the herdr mount recipe to userguide/guides/image-paste.md per HIP-D1"

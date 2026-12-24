@@ -334,7 +334,7 @@ These are source routes, not additional counted release records. Every document 
 105. [Diagnostics past the boundary : jail-side diagnostic tier, boot snapshot, and `YOLO_JAIL_DIAG`](../reference/diagnostics-past-the-boundary.md) · [R101 scope](milestone-reset-audit-2026-12-19.md#r101).
 106. [Workspace event record, launch id, and `yolo history`](../reference/jail-history.md) · [R102 scope](milestone-reset-audit-2026-12-19.md#r102).
 107. [Agent directory maps : classifying every path under an agent's directory](../reference/agent-directory-map.md) · [R103 scope](milestone-reset-audit-2026-12-19.md#r103).
-108. [Pack-declared file diagnostics: detecting bypassed dotfiles without core agent knowledge](../design/pack-declared-file-diagnostics.md) · [R103 scope](milestone-reset-audit-2026-12-19.md#r103).
+108. [Pack-declared file diagnostics: detecting bypassed dotfiles without core agent knowledge](../reference/agent-directory-map.md#AM-D28) · [R103 scope](milestone-reset-audit-2026-12-19.md#r103).
 109. [Agent credentials : what crosses the jail boundary, and how](../reference/agent-credentials.md) · [R105 scope](milestone-reset-audit-2026-12-19.md#r105).
 110. [landing-gate flakes](BACKLOG.md#landing-gate-flakes-2026-11-12) · [R107 scope](milestone-reset-audit-2026-12-19.md#r107).
 111. [Image paste in a jail : the keypress fetches the image, and the agent gets a path](../reference/image-paste.md) · [R109 scope](milestone-reset-audit-2026-12-19.md#r109).

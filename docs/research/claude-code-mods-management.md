@@ -2,7 +2,7 @@
 title: "Installing and managing Claude Code mods in yolo, compared with what yolo built for pi extensions"
 date: 2026-10-03
 status: accepted
-stage: DECIDED
+stage: CURRENT
 next: "Build MOD-D2 (G5: generic optional/same_platform mount and when_mount env gates, plus packs/claude/pack.toml host plugins seed mounts and guide update), then confirm the relocated read-only seed in one post-build human live Claude session. Steps 1 to 4 and 6 (G1, G2, G10, MOD-D1/G3+G4, MOD-D3) are built; G6 is owned by the claude directory-map rollout in agent-directory-map.md (AM-D28, AM-D30)"
 tags: [research, claude, mods, plugins, hooks-modules, marketplaces, packs, pi, extensions, seed-directory]
 summary: "yolo needs much less for Claude Code mods than it built for pi extensions. Claude installs, pins, updates and cleans up its own plugins, and a mod installs as a plugin. So yolo should carry Claude's settings, not build a second installer. Steps 1 to 4 and 6 (G1 hooks-module disclosure, G2 user-guide page, G10 jail root-plugin delivery, MOD-D1 manifest-less root-plugin delivery + --from-plugin generated-types skip, and MOD-D3 config-overlay plugin disclosure + guide update) are built. Remaining in this doc's scope: MOD-D2 (ready to build via generic optional/same_platform mount and when_mount env gates plus packs/claude/pack.toml seed declarations, with a post-build human live relocated-seed check); G6 (policy notice) is owned by the claude directory-map rollout under agent-directory-map.md AM-D28/AM-D30."
@@ -405,7 +405,7 @@ organization's admin is who can change it.
 
 - **Cost:** small, once packs can declare such a check at all. The `directory` kind shipped in
   [the agent directory map](../reference/agent-directory-map.md) (whose [AM-D28](../reference/agent-directory-map.md#AM-D28)
-  absorbed [pack-declared file diagnostics](../design/pack-declared-file-diagnostics.md), now superseded); G6 waits on the `claude` map slice.
+  absorbed [pack-declared file diagnostics](../reference/agent-directory-map.md#AM-D28), now superseded); G6 waits on the `claude` map slice.
 - **Rejected: switching to `CLAUDE_CODE_PLUGIN_DIRS`**, which an allowlist does not cover
   ([plan for what managed settings can't enforce](https://code.claude.com/docs/en/plugins/org#plan-for-what-managed-settings-cant-enforce)).
   Choosing a route because a policy misses it works against the organization's stated choice.

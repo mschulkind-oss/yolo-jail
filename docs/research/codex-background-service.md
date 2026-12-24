@@ -2,7 +2,7 @@
 title: "Codex's background service: what it is, why it hid GPT-6.1 Sol, and what it means for yolo"
 date: 2026-09-29
 status: accepted
-stage: DECIDED
+stage: CURRENT
 next: "Implement OQ-CDX3 Option B: declare --no-daemon as an autonomous launch flag in packs/codex/pack.toml"
 tags: [research, codex, daemon, lifecycle, updates, models, credentials, host]
 summary: "Since Codex 0.157.0 every interactive `codex` starts, or connects to, a long-lived second copy of Codex that serves the model list, runs turns and refreshes the login. It runs from its own copied package, never follows a CLI upgrade on its own, and updates itself only when it was seeded from a plain release version (npm, Homebrew or the latest-channel standalone installer), never from a distro build such as Arch's or a pinned standalone release. A copy seeded from the Arch package never updates, which is one possible reason the maintainer's new CLI still showed an old model list; launch-day account rollout is the other, and a paired test tells them apart. Every yolo-launched Codex started one too: in a jail it went stale after each yolo update, and at `yolo host` it outlived the launch and kept that launch's refresh-doorway address. Ruled and built 2026-09-29: it is off wherever yolo launches Codex, and a Codex the user runs directly is never touched. Ruled 2026-12-07 (OQ-CDX3, Option B, not yet built): the codex pack also declares `--no-daemon` as an autonomous launch flag so `codex agents` cannot start a daemon in jails or on macos-user."

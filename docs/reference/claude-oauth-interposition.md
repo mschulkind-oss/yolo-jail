@@ -1,6 +1,6 @@
 ---
 status: current
-stage: DECIDED
+stage: CURRENT
 next: "When the credential-view measures pass (docs/plans/runbooks/claude-credential-view-measures.md, Parts A to D and H), make the view the default for yolo host -- claude, notch-convergence.md row 31; the view itself is built behind YOLO_CLAUDE_CREDENTIAL_VIEW=1 (CL-D27, CL-D28)"
 verified: 2026-09-23
 verified_commit: 7ad8358c

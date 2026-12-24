@@ -2,7 +2,7 @@
 title: "Why file work is slow in an Apple Container jail, and what it means for a large Python monorepo"
 date: 2026-10-03
 status: accepted
-stage: DECIDED
+stage: CURRENT
 next: "The maintainer files the ready drafts in §6.1 and §6.2 and dispatches the completed §5 probe workflow (.github/workflows/ac-volume-probe.yml) on a runner with container 1.5.0 or later; record that external evidence in §5 and in docs/design/vm-local-volumes.md. No further repository-owned preparation is owed by this research."
 tags: [research, macos, apple-container, virtiofs, performance, python, postgres]
 summary: "A follow-up to the macOS backend benchmark. File work in an Apple Container jail is slow because every file costs a round trip to the Mac through virtiofs, not because bytes move slowly: 20,000 small files take 12 to 115 times as long to create, stat, read or delete on the shared workspace as on the VM's own ext4 disk, which beats even native APFS. A large Python and Django monorepo keeps its virtualenv, node_modules and build caches in the workspace, so it pays that cost on every import and every test run. The fix that the numbers point to is keeping those trees on a VM-local disk; yolo has no key for that today."

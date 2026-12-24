@@ -6009,12 +6009,12 @@ Later: six agent directory maps and retirement of prune/agentlogs.go. Existing d
 ````text
 38. [Agent directory map (`AM-D1`–`AM-D30`)](../reference/agent-directory-map.md#follow-on-rollout) —
     `directory` kind, evaluator, all five CLI call sites, and pi's measured map are built and graduated
-    (superseding [pack-declared-file-diagnostics.md](../design/pack-declared-file-diagnostics.md) per
+    (superseding [pack-declared-file-diagnostics.md](../reference/agent-directory-map.md#AM-D28) per
     [AM-D28](../reference/agent-directory-map.md#AM-D28)); follow-on maps for `opencode`, `claude`,
     `codex`, `copilot`, `agy`, and `omp` plus `internal/prune/agentlogs.go` retirement remain.
 ````
 
-Sources: [Agent directory map (`AM-D1`–`AM-D30`)](../reference/agent-directory-map.md#follow-on-rollout); [pack-declared-file-diagnostics.md](../design/pack-declared-file-diagnostics.md); [AM-D28](../reference/agent-directory-map.md#AM-D28).
+Sources: [Agent directory map (`AM-D1`–`AM-D30`)](../reference/agent-directory-map.md#follow-on-rollout); [pack-declared-file-diagnostics.md](../reference/agent-directory-map.md#AM-D28); [AM-D28](../reference/agent-directory-map.md#AM-D28).
 
 ### R104
 

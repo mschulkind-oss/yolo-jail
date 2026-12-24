@@ -2,7 +2,7 @@
 title: "Running yolo on OrbStack without a Docker backend: podman inside an OrbStack Linux machine"
 date: 2026-10-06
 status: accepted
-stage: DECIDED
+stage: CURRENT
 next: "Build component A under designer decision ORB-D9 (first-party OrbStack setup command and read-only yolo check endpoint diagnosis in orbstack-as-a-podman-host-plan.md); independently, the maintainer dispatches .github/workflows/orbstack.yml on the self-hosted Mac for the native proof of B0, C and D (ORB-D8)"
 tags: [research, macos, orbstack, podman, backend]
 summary: "Checked post-release build handoff for yolo's environment on OrbStack: keep Podman, split setup, jail I/O, daemon reachability and native CI, and require an OrbStack-specific Mac proof."
