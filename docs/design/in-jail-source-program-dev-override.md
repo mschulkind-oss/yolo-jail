@@ -3,7 +3,7 @@ title: "Support live in-jail dev overrides for source-built pack programs withou
 date: 2026-12-24
 status: accepted
 stage: DECIDED
-next: "Build Tasks t1 through t4 in in-jail-source-program-dev-override-plan.md"
+next: "Build Tasks t1 through t5 in in-jail-source-program-dev-override-plan.md"
 tags: [design, programs, fork-build, pack-build, launch-shims, dev-workflow]
 summary: "Settled design for per-setup in-jail dev overrides of source-built pack programs (`via = \"source\"` and `via = \"pack\"`), letting a workspace rebuild and run a local binary across all tabs and sessions via `yolo programs override` without `~/.yolo/bin/launch/<prog>` reverting it to the cached fork build."
 vantage:
@@ -26,7 +26,7 @@ vantage:
 
 **Needs your ruling:** None.
 
-**Reads with:** [`in-jail-source-program-dev-override-plan.md`](in-jail-source-program-dev-override-plan.md) (the ready-to-build implementation plan, Tasks `t1`–`t4`), [`pack-buildable-programs.md`](pack-buildable-programs.md) (host-side `programs.overrides` checkout overrides ruled by [`OQ-BG3`](pack-buildable-programs.md#decision-ledger), which remain distinct and unchanged), [`live-pack-upgrade-coherence.md`](live-pack-upgrade-coherence.md) (host-side `yolo pack upgrade` and `~/.yolo/bin/live` precedence).
+**Reads with:** [`in-jail-source-program-dev-override-plan.md`](in-jail-source-program-dev-override-plan.md) (the ready-to-build implementation plan, Tasks `t1`–`t5`), [`pack-buildable-programs.md`](pack-buildable-programs.md) (host-side `programs.overrides` checkout overrides ruled by [`OQ-BG3`](pack-buildable-programs.md#decision-ledger), which remain distinct and unchanged), [`live-pack-upgrade-coherence.md`](live-pack-upgrade-coherence.md) (host-side `yolo pack upgrade` and `~/.yolo/bin/live` precedence).
 
 ---
 
@@ -153,12 +153,15 @@ Resolver exit codes (contract between `internal/cli` and `sourceLauncherTemplate
 | `10` | No override file present (race with `clear`) | Empty | Empty |
 | `11` | Valid record, but target is missing, a directory, or not executable (**stale**) | Empty | One-line diagnostic naming `<target>` |
 | `12` | Unreadable, symlink, oversized, invalid JSON, schema error, target under `~/.yolo/bin`, or `owner_pack` mismatch (**corrupt**) | Empty | One-line diagnostic naming the failure |
+| Any other status, or `0` with empty stdout | The resolver itself failed: `yolo` is not on `PATH` (`127`), or it is a build without this verb | Ignored | The launcher adds its own line: the override could not be read |
+
+The launcher treats that last row exactly as corrupt (`12`) in every mode of [SDO-D4](#SDO-D4). It captures the status explicitly, because the script runs under `set -euo pipefail` and a bare failing command substitution would end it before the mode rules apply.
 
 **Preserved pre-exec contract on normal execution (exit `0`):**
 
 1. **Skipped:** the empty-`$KEY` refusal and `_yolo_needs_materialize` / `capture-materialize` (so local development works even when the host fork build failed or is behind, and `PRODUCES` is never clobbered).
 2. **Preserved:** `treeGateShell` (patched-extension gate), `_refresh_servers` (skipped on `_YOLO_PROBE=1` as today), `prelaunchRefreshCallShell`, `agentEnvShellFn`, `agentAuthPrelaunchShellFn`, `compileCacheShellFn`, `sandboxTmpdirEnvShellFn`, `_yolo_launch_argv "$@"` (`LAUNCH_FLAGS`), and `__YOLO_EXEC_PREFIX__`.
-3. **Re-entry guard (`_YOLO_LAUNCHER_ACTIVE`):** if an overridden binary spawns itself recursively via `PATH`, the re-entry branch (`forklauncher.go:279-287`) also checks `$OVERRIDE_FILE` via `dev-override-resolve` and execs `$OVERRIDE_TARGET` (or fails closed with exit `1` on stale/corrupt), so recursive invocation never silently drops back to `$REAL_BIN`.
+3. **Re-entry guard (`_YOLO_LAUNCHER_ACTIVE`):** if an overridden binary spawns itself recursively via `PATH`, the re-entry branch (`forklauncher.go:279-287`) also checks `$OVERRIDE_FILE` via `dev-override-resolve` and execs `$OVERRIDE_TARGET` (or fails closed with exit `1` on stale/corrupt), so recursive invocation never silently drops back to `$REAL_BIN`. While an override file is present, the mode rules of [SDO-D4](#SDO-D4) apply in this branch too, so an update or install-only call made from inside the overridden program still exits `0` and runs nothing. With no override file the branch is unchanged. A target that is a wrapper script calling `<bin>` by name therefore reaches itself again: a wrapper must name the binary it wraps by absolute path.
 4. **Clean stdio on successful exec:** normal `exec` prints no extra banner to stdout or stderr so TUIs (like `pi-native-tui`) and machine-parsed CLI output stay intact; loudness lives at `set`, boot reconciliation, `_yolo_ready`, `ls`, and every failure path.
 
 ### 2.4 <a id="SDO-D4"></a>SDO-D4: Invocation mode precedence (`YOLO_PACK_UPDATE=1` vs `YOLO_INSTALL_ONLY=1`) and fail-closed execution
@@ -234,7 +237,7 @@ yolo programs override clear --all           # remove all override files in this
 
 - **`~/.yolo/bin/launch/<bin>`:** single writer is `GenerateAgentLaunchers(e)` at boot. `yolo programs override` never mutates `LaunchDir()`.
 - **`~/.local/state/yolo/fork-keys/<bin>` and `PRODUCES`:** single writer is `~/.yolo/bin/launch/<bin>` under `_MAT_LOCK`, only when no override file is present.
-- **`~/.local/state/yolo/dev-overrides/<bin>.json`:** written atomically by `yolo programs override set` (temp file in the same directory + `os.Rename`), removed by `yolo programs override clear` and by `ReconcileDevOverrides(e)` at boot (valid stale/owner-mismatched records only). Because boot completes before user tabs start, boot reconciliation and user CLI do not race; concurrent `set` and launcher invocation see either the previous complete file or the new complete file, never partial JSON. A `clear` racing with launcher invocation yields `ENOENT` in `dev-override-resolve` (exit `10`), and the launcher falls through cleanly to normal pack execution.
+- **`~/.local/state/yolo/dev-overrides/<bin>.json`:** written atomically by `yolo programs override set` (temp file in the same directory + `os.Rename`), removed by `yolo programs override clear` and by `ReconcileDevOverrides(e)` at boot (valid records whose program is no longer eligible or whose owner pack changed; never a stale or corrupt one). In a container, boot completes before user tabs start. On `macos-user` it does not: every new session of a setup runs the boot generators while earlier sessions of that setup keep running ([`UHG-D11`](../reference/jail-home.md#UHG-D11)). Reconciliation therefore re-reads a record immediately before pruning it and leaves it alone if its bytes changed since planning. The remaining window, between that read and the unlink, is accepted: its worst result is a just-set override that is pruned with a printed notice and can be set again. Concurrent `set` and launcher invocation see either the previous complete file or the new complete file, never partial JSON. A `clear` racing with launcher invocation yields `ENOENT` in `dev-override-resolve` (exit `10`), and the launcher falls through cleanly to normal pack execution.
 
 ### Degenerate inputs, bounds, existing state, and forbidden behavior
 
