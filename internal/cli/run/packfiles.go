@@ -113,7 +113,7 @@ func packFilesTargets(packs []*packload.Pack, trees map[string]string) []packFil
 				continue
 			}
 			out = append(out, packFilesTarget{
-				Pack: p.Name, Src: filepath.Join(p.Root, filepath.FromSlash(c.From)),
+				Pack: p.Name, Src: filepath.Join(p.Root, filepath.FromSlash(packdecl.StagedSourcePath(c.From))),
 				Dest: c.Into, Root: p.Root, From: c.From,
 			})
 		}

@@ -199,7 +199,7 @@ func (f Fork) SourceDir() string {
 	if f.Checkout != "" {
 		return f.Checkout
 	}
-	return filepath.Join(f.Root, filepath.FromSlash(f.From))
+	return filepath.Join(f.Root, filepath.FromSlash(packdecl.StagedSourcePath(f.From)))
 }
 
 // PackTreePrograms lists every pack-tree program the packs carry, in pack order and then

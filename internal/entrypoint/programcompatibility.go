@@ -42,7 +42,8 @@ func selectedProgramCompatibility(p *packload.Pack, inst *packdecl.Install) (*pa
 	if inst.Kind != "native" {
 		return nil, fmt.Errorf("pack %s: compatibility data for %s requires a native installer program — use a native installer or remove this compatibility files contribution, then restart", p.Name, inst.Bin)
 	}
-	if !fs.ValidPath(declaration.From) || declaration.From == "." {
+	staged := packdecl.StagedSourcePath(declaration.From)
+	if !fs.ValidPath(staged) || staged == "." {
 		return nil, fmt.Errorf("pack %s: invalid compatibility source path %q — correct the files contribution's from path and restart", p.Name, declaration.From)
 	}
 	root, err := os.OpenRoot(p.Root)
@@ -50,7 +51,7 @@ func selectedProgramCompatibility(p *packload.Pack, inst *packdecl.Install) (*pa
 		return nil, fmt.Errorf("pack %s: open compatibility source root: %w — repair the selected pack tree and restart", p.Name, err)
 	}
 	defer root.Close()
-	file, err := root.Open(declaration.From)
+	file, err := root.Open(staged)
 	if err != nil {
 		return nil, fmt.Errorf("pack %s: open compatibility source %q: %w — restore the declared source file and restart", p.Name, declaration.From, err)
 	}

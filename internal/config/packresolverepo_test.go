@@ -89,3 +89,17 @@ func TestResolvePackLocalCloneStagesItsRepoSourcesFromTheSnapshot(t *testing.T) 
 		t.Errorf("the local clone's repo source did not reach the staged tree: %q, %v", b, err)
 	}
 }
+
+func TestResolvePackBareFileSourceRefusesARepoSourceNamingSourceAndSubdir(t *testing.T) {
+	useProfileKeysHome(t)
+	dir := t.TempDir()
+	writeFileIn(t, filepath.Join(dir, "pack.toml"), "name = \"bare\"\ndescription = \"d\"\n\n[[files]]\nfrom = \"//shared/note.txt\"\nto = \"agent/note.txt\"\n")
+	if err := os.MkdirAll(filepath.Join(dir, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFileIn(t, filepath.Join(dir, "shared", "note.txt"), "shared text\n")
+	_, err := ResolvePack(PackEntry{Source: "file://" + dir, Name: "bare"}, ResolvePackSpec{Dest: filepath.Join(t.TempDir(), "bare"), Getenv: noPackRoot})
+	if err == nil || !strings.Contains(err.Error(), "source") || !strings.Contains(err.Error(), "subdir") {
+		t.Fatalf("err = %v, want a refusal naming source and subdir", err)
+	}
+}

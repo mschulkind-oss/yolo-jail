@@ -95,7 +95,7 @@ func ExpectsNotes(of, set []*Pack) []TreeNote {
 		if len(m.slot.Expects) == 0 {
 			return
 		}
-		entries, err := os.ReadDir(filepath.Join(p.Root, filepath.FromSlash(src.From)))
+		entries, err := os.ReadDir(filepath.Join(p.Root, filepath.FromSlash(packdecl.StagedSourcePath(src.From))))
 		if err != nil {
 			return
 		}
@@ -183,7 +183,7 @@ func (p *Pack) filesSourceDelivered(src packdecl.Contribution) bool {
 	if src.From == "" {
 		return false
 	}
-	fi, err := os.Stat(filepath.Join(p.Root, filepath.FromSlash(src.From)))
+	fi, err := os.Stat(filepath.Join(p.Root, filepath.FromSlash(packdecl.StagedSourcePath(src.From))))
 	return err == nil && (fi.IsDir() || fi.Mode().IsRegular())
 }
 

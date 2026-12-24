@@ -403,6 +403,15 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			}
 		}
 	}
+	// A bare file:// pack has no repository above its own directory to read a repo-relative source
+	// from (OQ-RSM2 Option A): the launch refuses it and names the two fields that place the pack
+	// inside its repository, rather than leaving the source unstaged.
+	if entry.IsLocal() && entry.Subdir == "" && out.StagedFrom == "" &&
+		len(packload.PlanRepoSourcesFromRoot(root)) > 0 {
+		return fail(fmt.Errorf("pack %s: from \"//...\" names a repository path, but source is a bare file:// directory with no repository above it — "+
+			"set source to the repository's file:// address and subdir to the pack's directory inside it, "+
+			"or spell from as a path inside the pack", entry.Name))
+	}
 	// Store provenance distinguishes source roots from launcher-delivered copies,
 	// whose import root was already selected before staging.
 	if entry.Subdir != "" && out.StagedFrom == "" {

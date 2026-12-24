@@ -191,7 +191,8 @@ func PackTreeWarnings(contributions []Contribution, present func(dir string) boo
 		if c.Kind != KindProgram || c.Via != ViaPack || c.Prebuilt != nil {
 			continue
 		}
-		if path.Clean(c.From) == "." || present(path.Clean(c.From)) {
+		staged := c.SourceSpec().StagedRelPath()
+		if path.Clean(staged) == "." || present(path.Clean(staged)) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("program %q: \"from\" %q holds no file in this pack, and no \"prebuilt\" "+

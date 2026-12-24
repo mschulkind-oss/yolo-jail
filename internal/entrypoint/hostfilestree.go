@@ -118,7 +118,7 @@ func RenderHostFiles(p *packload.Pack, homeDir string, req HostFilesRequest, obs
 			}
 			fp = loaded
 		}
-		src := filepath.Join(p.Root, filepath.FromSlash(c.From))
+		src := filepath.Join(p.Root, filepath.FromSlash(packdecl.StagedSourcePath(c.From)))
 		srcInfo, err := os.Stat(src)
 		if err != nil {
 			// A missing source is a pack-authoring problem (an `only`/`exclude` filter that

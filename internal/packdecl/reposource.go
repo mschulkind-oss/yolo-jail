@@ -55,6 +55,13 @@ func (s SourceSpec) StagedRelPath() string {
 	return s.Path
 }
 
+// StagedSourcePath is where a `from` spelling sits inside a staged pack tree: the spelling's
+// SourceSpec().StagedRelPath(). Every reader of a files or program source goes through it, so a
+// `from = "//..."` is read from .yolo-repo-sources and never from the pack-relative path it names.
+func StagedSourcePath(from string) string {
+	return Contribution{From: from}.SourceSpec().StagedRelPath()
+}
+
 // readsRepoSource reports whether a contribution may spell its source repo-relative: an ordinary
 // `files` entry (not a destination) or a program built from its pack's own tree.
 func (c Contribution) readsRepoSource() bool {

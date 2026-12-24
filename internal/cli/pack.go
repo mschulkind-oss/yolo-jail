@@ -809,7 +809,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 		if c.Kind != packdecl.KindFiles || c.From == "" {
 			continue
 		}
-		if !stagedAtOrUnder(res.Staged, c.From) {
+		if !stagedAtOrUnder(res.Staged, packdecl.StagedSourcePath(c.From)) {
 			missingFilesSource = true
 			problems = append(problems, fmt.Sprintf(
 				"files `from` is %q, but nothing stages at that path — the entry into "+
@@ -1249,7 +1249,7 @@ func stagedContent(staged []string, pack *packload.Pack, delivered []string) (cl
 		// `from` that delivers nothing (absent, blank) is not "claimed" by being named.
 		case packdecl.KindFiles, packdecl.KindLoophole:
 			if c.From != "" {
-				sources = append(sources, c.From)
+				sources = append(sources, packdecl.StagedSourcePath(c.From))
 			}
 			if c.Provenance != "" {
 				sources = append(sources, c.Provenance)
@@ -1258,7 +1258,7 @@ func stagedContent(staged []string, pack *packload.Pack, delivered []string) (cl
 			// A program built from its pack's own tree (packtree.go): its `from` directory is the
 			// source its build reads, so that content is shipped for a reason, not unread.
 			if c.Via == packdecl.ViaPack && c.From != "" {
-				sources = append(sources, c.From)
+				sources = append(sources, packdecl.StagedSourcePath(c.From))
 			}
 		}
 		// A PATCHED fork's or extension's series directory is read by every check and advance
