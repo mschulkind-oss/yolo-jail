@@ -247,6 +247,7 @@ func TestStagedRelPlacesARepoSourceBesideThePackFiles(t *testing.T) {
 		{"pack file under the address", "packs/p/pack.json", "packs/p", "packs/p", "pack.json"},
 		{"repo source outside the scope", "tools/x.txt", "packs/p", "packs/p", ".yolo-repo-sources/tools/x.txt"},
 		{"no address and no scope", "pack.json", "", "", "pack.json"},
+		{"repo source beside a subdirectory pack", "tools/x.txt", "packs/p", "packs/p/sub", "sub/.yolo-repo-sources/tools/x.txt"},
 	}
 	for _, c := range cases {
 		if got := stagedRel(c.p, c.addr, c.scope); got != c.want {

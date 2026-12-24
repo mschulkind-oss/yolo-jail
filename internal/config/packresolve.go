@@ -133,6 +133,16 @@ type ResolvedPack struct {
 	// WorkingTreeFallback is why a clone that was to run was not staged and origin's held copy runs instead
 	// (§6.5); "" when nothing fell back. A launch prints it as a warning.
 	WorkingTreeFallback string
+	// RepoRoot is the repository the pack's repo-relative sources (RepoSources) resolve against: the
+	// materialized checkout of a fetched pack, the clone's working tree for a `local` clone. "" when the
+	// pack reads no repository (a bare file:// path, or a pack with no repo-relative sources).
+	RepoRoot string
+	// RepoSources are the clean repository-relative paths the pack reads outside its directory
+	// (packload.PlanRepoSourcesFromRoot), each staged under .yolo-repo-sources/ in the pack's tree.
+	RepoSources []string
+	// PreStagedRepoSources is set when the working-tree snapshot already holds .yolo-repo-sources/
+	// (WorkingTreeSpec.RepoPaths staged it), so packstage must not stage them again.
+	PreStagedRepoSources bool
 }
 
 // PackResolveError is a resolution the resolver could not complete: the address, the store, the
@@ -299,10 +309,18 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 					return filepath.Join(tmp, entry.Slug()), nil
 				}
 			}
+			// The repo-relative sources come from the clone's pack directory: the snapshot that
+			// stages them is built from the same working tree, so a manifest's edit counts here too.
+			cloneRepoPaths := packload.PlanRepoSourcesFromRoot(filepath.Join(entry.Local,
+				filepath.FromSlash(wtAddr.Path), filepath.FromSlash(entry.Subdir)))
 			wt, out.WorkingTreeFallback = store.ResolveWorkingTree(packsrc.WorkingTreeSpec{
 				Name: entry.Name, Clone: entry.Local, Addr: wtAddr, Subdir: entry.Subdir,
-				LocalDirty: entry.LocalDirty, Dir: wtDir,
+				LocalDirty: entry.LocalDirty, Dir: wtDir, RepoPaths: cloneRepoPaths,
 			})
+			if wt != nil && len(cloneRepoPaths) > 0 {
+				// The snapshot holds them beside the pack (.yolo-repo-sources/), so packstage must not stage them again.
+				out.RepoRoot, out.RepoSources, out.PreStagedRepoSources = entry.Local, cloneRepoPaths, true
+			}
 			if wtTempRoot != "" {
 				// Declaration mode removes the snapshot on return, so the digest the attach diff
 				// compares is taken here, from the same staged-copy algorithm a running jail's tree
@@ -360,6 +378,30 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		root, out.StagedFrom, commit = res.Root, res.StagedFrom, res.Commit
 		out.Commit = commit
 		cacheable = wt == nil && !entry.IsLocal() && entry.Local == "" && commit != "" && out.StagedFrom == ""
+		if wt == nil && out.StagedFrom == "" && commit != "" && !addr.IsLocal() {
+			// A fetched pack reads its repo-relative sources from the checkout of its commit, which
+			// holds them only when materialized with their paths (the plain checkout has none). The
+			// plan reads the manifest of the pack directory the launch stages, so a subdirectory
+			// pack is planned from its subdirectory; a path the pack cannot be confined to is left
+			// for the subdirectory step below to report.
+			planRoot := root
+			if entry.Subdir != "" {
+				if confined, cerr := confinedPackRoot(root, entry.Subdir, entry.IsLocal()); cerr == nil {
+					planRoot = confined
+				}
+			}
+			if repoPaths := packload.PlanRepoSourcesFromRoot(planRoot); len(repoPaths) > 0 {
+				if spec.ReadOnlyStore {
+					return fail(fmt.Errorf("%w: the pack's repository sources are not materialized; the next host launch resolves them", packsrc.ErrNotFetched))
+				}
+				repoRes, err := store.MaterializeWithRepoPaths(addr, commit, repoPaths)
+				if err != nil {
+					return fail(err)
+				}
+				root = repoRes.Root
+				out.RepoRoot, out.RepoSources = repoRes.RepoRoot, repoPaths
+			}
+		}
 	}
 	// Store provenance distinguishes source roots from launcher-delivered copies,
 	// whose import root was already selected before staging.
@@ -398,7 +440,11 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	}
 
 	stage := packstage.Spec{Root: root, Only: entry.Only, Exclude: entry.Exclude,
-		FollowSymlinks: followsSymlinks(entry)}
+		FollowSymlinks: followsSymlinks(entry), RepoRoot: out.RepoRoot,
+		AllowPreStagedRepoSources: out.PreStagedRepoSources}
+	if !out.PreStagedRepoSources {
+		stage.RepoSources = out.RepoSources
+	}
 	loadFrom := root
 	packName := entry.Name
 	if entry.EmbeddedName != "" {
@@ -406,7 +452,7 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	}
 	var err error
 	switch {
-	case spec.ProcessStage || (spec.processReader && out.WorkingTree != nil):
+	case spec.ProcessStage || (spec.processReader && out.WorkingTree != nil) || (len(out.RepoSources) > 0 && spec.Dest == "" && !inspection):
 		identity := ""
 		if cacheable {
 			identity = commit

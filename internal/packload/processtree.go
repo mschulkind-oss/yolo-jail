@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packstage"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -131,7 +132,7 @@ func ProcessPackDir(spec packstage.Spec, slug, sourceID, immutableID string) (st
 		if err != nil {
 			return "", nil, err
 		}
-		content, err := selectedContentHash(spec.Root, result.Staged)
+		content, err := hashSelectedFiles(result.Staged, stagedSourcePath(spec))
 		if err != nil {
 			return "", nil, err
 		}
@@ -316,12 +317,32 @@ func verifyProcessPackPayload(root string, expected []string, content string) er
 	return nil
 }
 
+// stagedSourcePath is where each staged path's bytes are read from: a repo-relative source
+// (.yolo-repo-sources/<p>) that packstage will read from spec.RepoRoot, and any other path from
+// spec.Root. A pre-staged source is already in Root, so it is read from there like the pack.
+func stagedSourcePath(spec packstage.Spec) func(rel string) string {
+	return func(rel string) string {
+		if spec.RepoRoot != "" && !spec.AllowPreStagedRepoSources && strings.HasPrefix(rel, repoSourcesStagedPrefix) {
+			return filepath.Join(spec.RepoRoot, filepath.FromSlash(strings.TrimPrefix(rel, repoSourcesStagedPrefix)))
+		}
+		return filepath.Join(spec.Root, filepath.FromSlash(rel))
+	}
+}
+
+// repoSourcesStagedPrefix prefixes each repo-relative source's staged path.
+const repoSourcesStagedPrefix = packdecl.StagedRepoSourcesDir + "/"
+
 // selectedContentHash follows only paths already accepted by packstage.Check, including
 // local symlink targets. Exec bits affect delivery; other source permission bits do not.
 func selectedContentHash(root string, files []string) (string, error) {
+	return hashSelectedFiles(files, func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) })
+}
+
+// hashSelectedFiles is selectedContentHash with each file's bytes read from pathOf(rel).
+func hashSelectedFiles(files []string, pathOf func(rel string) string) (string, error) {
 	h := sha256.New()
 	for _, rel := range files {
-		f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+		f, err := os.Open(pathOf(rel))
 		if err != nil {
 			return "", err
 		}

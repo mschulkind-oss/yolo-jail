@@ -78,15 +78,19 @@ type wtPlan struct {
 }
 
 // stagedRel is where a clone's file at p lands in the staged tree: relative to the address's directory when
-// it lies in the pack's scope, else a repository source at stagedRepoSourcesDir/<p>.
+// it lies in the pack's scope, else a repository source at <pack dir>/stagedRepoSourcesDir/<p>. The pack dir
+// is the scope below the address (the snapshot keeps the subdirectory), so a repository source sits in the
+// tree packstage walks from the pack's directory.
 func stagedRel(p, addrPath, scope string) string {
+	ap := strings.Trim(addrPath, "/")
 	if scope == "" || p == scope || strings.HasPrefix(p, scope+"/") {
-		if ap := strings.Trim(addrPath, "/"); ap != "" {
+		if ap != "" {
 			return strings.TrimPrefix(p, ap+"/")
 		}
 		return p
 	}
-	return path.Join(stagedRepoSourcesDir, p)
+	packDir := strings.Trim(strings.TrimPrefix(strings.Trim(scope, "/"), ap), "/")
+	return path.Join(packDir, stagedRepoSourcesDir, p)
 }
 
 // scopeOf is the in-repo directory the file set is limited to: the address's directory, then `subdir`.

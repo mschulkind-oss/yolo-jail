@@ -262,7 +262,8 @@ func loadPackTreeEntries(root string, hydrateSkills bool) ([]*packload.Pack, err
 				return nil, err
 			}
 			var problems []string
-			p, problems = packload.LoadDirForUse(filepath.Join(root, filepath.FromSlash(e.Dir)), e.Name)
+			// A staged tree holds its repo-relative sources in .yolo-repo-sources, which only the staging launch may write.
+			p, problems = packload.LoadDirStagedForUse(filepath.Join(root, filepath.FromSlash(e.Dir)), e.Name)
 			if len(problems) > 0 {
 				return nil, errors.New(problems[0])
 			}
@@ -308,7 +309,7 @@ func loadUnrecordedPackTree(root string) ([]*packload.Pack, error) {
 			if err := packload.RefuseUnrecordedScopedPack(filepath.Join(dir, ent.Name())); err != nil {
 				return nil, err
 			}
-			p, problems := packload.LoadDirForUse(filepath.Join(dir, ent.Name()), name)
+			p, problems := packload.LoadDirStagedForUse(filepath.Join(dir, ent.Name()), name)
 			if len(problems) > 0 {
 				return nil, errors.New(problems[0]) // LoadDir's problems already name the pack
 			}
