@@ -295,53 +295,23 @@ older profile.
 
 ## 6. Open questions
 
-1. 💬 **OQ-FC1: When a macOS launch sees the new Darwin floor will compile `mise` (or another real substitutable package) from source, should it prompt to hold the previous floor, warn and build, or refuse?**
+1. 💬 **OQ-FC1: When a macOS launch sees the new toolchain update isn't cached yet and would take ~18–27 minutes to compile, what should `yolo` do?**
 
-   A Mac user pulls `main`, runs `just install`, and launches `yolo` right after a `flake.lock`
-   bump while `darwin-floor-cache` is still building `mise`. Today `yolo` silently starts an
-   18–27 minute source build even when yesterday's compatible floor is still rooted on disk.
-   [`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1) rules out silent fallback, leaving
-   how loudly to stop.
+   You pull `main`, run `just install`, and start `yolo` right after a `flake.lock` update while CI is still uploading the prebuilt macOS toolchain to Cachix. Today `yolo` silently starts an 18–27 minute local build even though yesterday's compatible toolchain is already on disk. Silent fallback is off the table ([`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1)), so the question is how `yolo` should ask or proceed.
 
-   - **A — Prompt on a TTY; warn-and-build non-interactively.** On a TTY with a compatible
-     previous floor, offer `[H]old previous floor / [b]uild from source / [a]bort` (default Hold;
-     naming `~18–27 min` when `mise` is planned). Non-interactively (or with no previous floor),
-     print a loud warning naming `YOLO_HOLD_DARWIN_FLOOR=1` and build.
-   - **B — Warn-only and build, with an opt-in hatch.** Never prompt at launch; print a
-     persistent notice naming the planned source build and `YOLO_HOLD_DARWIN_FLOOR=1` so the user
-     can Ctrl-C and re-run on the previous floor.
-   - **C — Refuse before building on every planned floor source build.** Stop both interactively
-     and non-interactively and print both explicit hatches (`YOLO_HOLD_DARWIN_FLOOR=1` or
-     `YOLO_ALLOW_SOURCE_DARWIN_FLOOR=1`).
+   - **A — Ask in plain English, including a "use the previous toolchain now and build the update in the background" choice (default: use previous for now).** When running interactively with a compatible previous toolchain on disk, show a plain-English prompt:
+     - *1) Keep using the previous toolchain for now* (default — starts immediately; next launch picks up the prebuilt cache once CI finishes)
+     - *2) Use the previous toolchain now and build the update in the background* (starts immediately while a detached background build prepares the new toolchain locally)
+     - *3) Build the update now (~18–27 min)*
+     - *4) Cancel*
+     In scripts or when no previous toolchain exists, print a clear one-line warning naming `YOLO_HOLD_DARWIN_FLOOR=1` and build.
+   - **B — Same plain-English interactive prompt, without the background build option.** Offer *Keep using the previous toolchain for now* (default), *Build the update now (~18–27 min)*, or *Cancel* — relying on Cachix to finish in CI rather than running a local background compile.
+   - **C — Print a warning and start building anyway.** Never prompt; print a notice naming the ~18–27 min build and `YOLO_HOLD_DARWIN_FLOOR=1` so you can Ctrl-C and relaunch on the previous toolchain.
+   - **D — Stop and refuse before building.** Refuse both interactively and in scripts, printing the two explicit override flags (`YOLO_HOLD_DARWIN_FLOOR=1` to keep the previous toolchain, or `YOLO_ALLOW_SOURCE_DARWIN_FLOOR=1` to compile it locally).
 
-   <!-- vantage: question id=OQ-FC1 leaning="A (Prompt on a TTY; warn-and-build non-interactively) — prevents an accidental 18-minute source build for interactive Mac users while respecting PD-NF1 and keeping non-interactive scripts unblocked." -->
+   <!-- vantage: question id=OQ-FC1 leaning="A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel." -->
 
-   _Leaning:_ A (Prompt on a TTY; warn-and-build non-interactively) — prevents an accidental
-   18-minute source build for interactive Mac users while respecting
-   [`PD-NF1`](../reference/program-delivery/rulings.md#PD-NF1) and keeping non-interactive
-   scripts unblocked.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-FC2: Should `just install` on macOS also warn when Cachix is still filling, or should only launches check?**
-
-   A Mac user runs `just install` right after pulling a `flake.lock` bump on `main`, then opens
-   a workspace minutes later. Today `just install` stages the flake bundle without running `nix`
-   at all, so the first hint of a missing Cachix floor happens at launch. Checking at install
-   warns earlier but adds a Nix flake evaluation and `--dry-run` cache check to `just install`.
-
-   - **A — Launch-time (and macOS fork-build toolchain) only.** Keep `just install` fast,
-     offline-capable, and free of Nix evaluation; handle the Cachix race only where the floor is
-     actually realized.
-   - **B — Launch-time plus a non-blocking advisory warning in `just install` on macOS.** Run the
-     same two-phase probe at the end of `just install` on Darwin and print a one-line notice when
-     Cachix is still filling, without failing the install.
-
-   <!-- vantage: question id=OQ-FC2 leaning="A (Launch-time only) — keeps just install fast and offline-capable, and Cachix may already finish filling between install and the user's first launch." -->
-
-   _Leaning:_ A (Launch-time only) — keeps `just install` fast and offline-capable, and Cachix
-   may already finish filling between install and the user's first launch.
+   _Leaning:_ A — ask in plain English with options to use the previous toolchain now (wait for CI), use it now while building in the background, build now, or cancel.
 
    **Answer:**
    > _(empty — fill in when decided)_
@@ -350,11 +320,12 @@ older profile.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="FC-D1"></a>FC-D1 | *Designer's decision (reversible by the owner).* Only a previous floor record matching the exact `system`, declared `packages:`, and `NIXPKGS_*` (differing only in `flake.nix`/`flake.lock`) whose GC root still points at an existing store path is eligible to be held. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)–[OQ-FC2](#OQ-FC2)) |
-| <a id="FC-D2"></a>FC-D2 | *Designer's decision (reversible by the owner).* Separate the pre-build check into a two-phase effectful probe — Phase 1 floor `nix eval` input prefetch (10-minute budget matching `DefaultSkipEvalTimeout`, visible progress via `MaterializeObserver.OnStatus`, local `/nix/store` fast path) and Phase 2 `nix build --dry-run` + `nix derivation show` substituter plan (30-second budget, inputs already local) — paired with pure `ParseDryRunPlan` (reusing `nixdiag.ParseDryRunWillBuild`, excluding local-only `allowSubstitutes=false` derivations, distinguishing `MiseSourceBuild` vs `OtherFloorSourceBuild`, and detecting `UntrustedSubstituter` via `ignoring untrusted substituter` for `yolo-jail.cachix.org` / `CachixUnreachable` / `CachixMiss`) and pure `DecideFloorCacheMiss`; timeouts always emit a persistent disclosure and may offer a compatible held floor. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (awaits [OQ-FC1](#OQ-FC1)–[OQ-FC2](#OQ-FC2)) |
-| <a id="FC-D3"></a>FC-D3 | *Designer's decision (reversible by the owner).* Extend `floorRecord` with `config_key` and bump `floorRecordVersion` to `darwin-floor-record/2`; treat existing v1 records as ordinary cache misses with no migration script. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)–[OQ-FC2](#OQ-FC2)) |
-| <a id="FC-D4"></a>FC-D4 | *Designer's decision (reversible by the owner).* `MaterializeWithObserver` remains the sole writer of floor records and `ProfileRootLink`; holding a previous floor touches, locks (`holdRoot`), and points at `prevLink` and never writes a record under the new `flake.lock` key. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)–[OQ-FC2](#OQ-FC2)) |
-| <a id="FC-D5"></a>FC-D5 | *Designer's decision (reversible by the owner).* macOS fork-build toolchain materialization (`MaterializeFloorAtWithObserver`) honors the same held-floor decision when a compatible previous floor exists. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)–[OQ-FC2](#OQ-FC2)) |
+| <a id="OQ-FC2"></a>[`OQ-FC2`](#OQ-FC2) | Option A — launch-time (and macOS fork-build toolchain) check only; keep `just install` fast, offline-capable, and free of Nix evaluation. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (awaits [OQ-FC1](#OQ-FC1)) |
+| <a id="FC-D1"></a>FC-D1 | *Designer's decision (reversible by the owner).* Only a previous floor record matching the exact `system`, declared `packages:`, and `NIXPKGS_*` (differing only in `flake.nix`/`flake.lock`) whose GC root still points at an existing store path is eligible to be held. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
+| <a id="FC-D2"></a>FC-D2 | *Designer's decision (reversible by the owner).* Separate the pre-build check into a two-phase effectful probe — Phase 1 floor `nix eval` input prefetch (10-minute budget matching `DefaultSkipEvalTimeout`, visible progress via `MaterializeObserver.OnStatus`, local `/nix/store` fast path) and Phase 2 `nix build --dry-run` + `nix derivation show` substituter plan (30-second budget, inputs already local) — paired with pure `ParseDryRunPlan` (reusing `nixdiag.ParseDryRunWillBuild`, excluding local-only `allowSubstitutes=false` derivations, distinguishing `MiseSourceBuild` vs `OtherFloorSourceBuild`, and detecting `UntrustedSubstituter` via `ignoring untrusted substituter` for `yolo-jail.cachix.org` / `CachixUnreachable` / `CachixMiss`) and pure `DecideFloorCacheMiss`; timeouts always emit a persistent disclosure and may offer a compatible held floor. | 2026-12-24 | [§2](#2-detecting-an-imminent-source-build-before-running-nix-build) | — (awaits [OQ-FC1](#OQ-FC1)) |
+| <a id="FC-D3"></a>FC-D3 | *Designer's decision (reversible by the owner).* Extend `floorRecord` with `config_key` and bump `floorRecordVersion` to `darwin-floor-record/2`; treat existing v1 records as ordinary cache misses with no migration script. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
+| <a id="FC-D4"></a>FC-D4 | *Designer's decision (reversible by the owner).* `MaterializeWithObserver` remains the sole writer of floor records and `ProfileRootLink`; holding a previous floor touches, locks (`holdRoot`), and points at `prevLink` and never writes a record under the new `flake.lock` key. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
+| <a id="FC-D5"></a>FC-D5 | *Designer's decision (reversible by the owner).* macOS fork-build toolchain materialization (`MaterializeFloorAtWithObserver`) honors the same held-floor decision when a compatible previous floor exists. | 2026-12-24 | [§3](#3-holding-a-previous-floor-safely-without-silent-fallback) | — (awaits [OQ-FC1](#OQ-FC1)) |
 
 ## 8. Next work — settle this design and cut build items
 

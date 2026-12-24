@@ -1,26 +1,23 @@
 ---
 title: "Credential reload in long-lived `--access-only` Claude and Copilot auth brokers"
 date: 2026-12-23
-status: draft
-stage: DESIGN
-next: "Owner ruling on OQ-ACR1"
+status: accepted
+stage: DECIDED
+next: "Pin existing per-request disk reload in oauthbroker and copilotauth --access-only with regression tests"
 tags: [auth, oauth, claude, copilot, credentials, design]
-summary: "Audits live credential reload in `claude-oauth-broker --access-only` and `copilot-auth-broker --access-only` against the request's in-memory-staleness premise, identifies three real staleness boundaries in the tree, and asks the owner which behavior to build."
+summary: "Audits live credential reload in `claude-oauth-broker --access-only` and `copilot-auth-broker --access-only` against the request's in-memory-staleness premise and records OQ-ACR1 (Option A: pin existing per-request disk reload with regression tests while preserving store-isolation rulings)."
 design-audit:
   content-sha256: "780c202a4c2c0cd055dce6b68cbadc9aa023f482a41499e1b75ea7e7cc64037b"
-  open-oqs:
-    - OQ-ACR1
+  open-oqs: []
 ---
 
 # Credential reload in long-lived `--access-only` Claude and Copilot auth brokers
 
-**Status:** 2026-12-23. Draft design prompted by a filed request asking to reload host credentials in `claude-oauth-broker --access-only` (and check `internal/copilotauth/`). Verified against `648a4ff13`; no production or test change landed yet.
+**Status:** 2026-12-24. Decided ([`OQ-ACR1`](#OQ-ACR1) Option A); ready to implement live-reload regression tests. Verified against `648a4ff13`; no production or test change landed yet.
 
-> **In short.** Neither `claude-oauth-broker --access-only` nor `copilot-auth-broker --access-only` caches credentials in memory — both re-read their on-disk stores under `refresh.lock` on every request — so the request's stated mechanism does not exist in the tree. Three real staleness boundaries do exist (native host credential isolation, opt-in credential-view enrollment under `--no-background-refresh`, and the wire bridge's short-lived Copilot token cache), and choosing among them or closing with reload-pinning tests requires an owner call.
+> **In short.** Neither `claude-oauth-broker --access-only` nor `copilot-auth-broker --access-only` caches credentials in memory — both re-read their on-disk stores under `refresh.lock` on every request — so the request's stated mechanism does not exist in the tree. Per [OQ-ACR1](#OQ-ACR1), yolo keeps the standing canonical-store isolation and wire-bridge caching boundaries unchanged and closes the request by pinning per-request disk reload in both `--access-only` brokers with regression tests.
 
-**Why it matters.** Shipping a speculative fix without knowing which real-world sign-in path stayed stale risks either silently breaking canonical-store isolation rulings ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D27](claude-login-without-interception.md#CL-D27), [ULS-D1](../reference/agent-credentials.md#ULS-D1), [CWB-D6](../reference/agent-credentials.md#CWB-D6)) or weakening `syncLocked`'s timestamp guard against stale legacy writes ([CL-D9](claude-login-without-interception.md#CL-D9)).
-
-**Needs your ruling:** [OQ-ACR1](#OQ-ACR1).
+**Why it matters.** Preserving canonical-store isolation rulings ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D27](claude-login-without-interception.md#CL-D27), [ULS-D1](../reference/agent-credentials.md#ULS-D1), [CWB-D6](../reference/agent-credentials.md#CWB-D6)) and `syncLocked`'s timestamp guard ([CL-D9](claude-login-without-interception.md#CL-D9)) avoids speculative behavioral drift while proving live on-disk reload stays intact.
 
 **Reads with:** [`claude-login-without-interception.md`](claude-login-without-interception.md) ([CL-D2](claude-login-without-interception.md#CL-D2), [CL-D9](claude-login-without-interception.md#CL-D9), [CL-D27](claude-login-without-interception.md#CL-D27)), [`agent-credentials.md`](../reference/agent-credentials.md) ([ULS-D1](../reference/agent-credentials.md#ULS-D1), [CWB-D6](../reference/agent-credentials.md#CWB-D6)), [`claude-oauth-interposition.md`](../reference/claude-oauth-interposition.md) ([OQ-CI1](../reference/claude-oauth-interposition.md#OQ-CI1)), and [`openai-daemon-access.md`](../reference/openai-daemon-access.md) (the host-daemon `--access-only` capability pattern).
 
@@ -49,20 +46,15 @@ While neither `--access-only` broker caches credentials in memory, a user who sw
 
 Note also that `store.syncLocked` (`internal/oauthbroker/store.go`) intentionally requires `lfi.ModTime().After(cfi.ModTime())` before adopting a differing legacy shared file into canonical ([CL-D9](claude-login-without-interception.md#CL-D9)). Removing that timestamp guard would let a stale legacy file overwrite a newer canonical refresh whenever `writeLegacy` failed or lagged.
 
-## 3. Open questions
+## 3. Normative closure plan
 
-1. 💬 **OQ-ACR1: Since neither `--access-only` broker caches credentials in memory, what change should close the host credential-reload request?**
+Per [OQ-ACR1](#OQ-ACR1), keep all three standing store and caching boundaries in [§2](#2-three-real-staleness-boundaries-in-the-current-tree) unchanged and close the request by adding live-reload regression tests:
 
-   A user switches Claude or Copilot accounts on the host while a jail or `yolo host` capability daemon is running. Today both brokers already re-read their canonical stores from disk on every request, so no in-memory cache exists to remove.
+1. **`internal/oauthbroker/`:** pin `BuildAccessHandler` live on-disk reload across single-file, split legacy-adoption (`syncLocked`), and split canonical-replacement modes without restarting the handler.
+2. **`internal/copilotauth/`:** pin `NewAccessHandler` live on-disk reload after `Broker.Replace` without restarting the handler.
 
-   - **Option A — Pin existing disk reload with tests only:** Keep current store boundaries and wire-bridge caching unchanged; add live-reload regression tests for `internal/oauthbroker/` (`BuildAccessHandler` in single-file, split legacy-adoption, and split canonical-replacement modes) and `internal/copilotauth/` (`NewAccessHandler` after `Broker.Replace`).
-   - **Option B — Also enroll opt-in credential views on demand in `DoAccessToken`:** Keep native host stores separate, and have `DoAccessToken` run `maintainViewsLocked` before serving so a view-mode `/login` whose broker exited early is adopted immediately.
-   - **Option C — Also invalidate `wirebridged`'s Copilot token cache on canonical generation change:** Keep broker reload as-is, and make `internal/wirebridged/copilotroute.go` notice `credentials.json` generation changes after `yolo copilot-auth login` without waiting for token expiry or `401`.
-   - **Option D — Amend store isolation to import native host sign-ins:** Reverse [CL-D2](claude-login-without-interception.md#CL-D2), [CL-D27](claude-login-without-interception.md#CL-D27), [ULS-D1](../reference/agent-credentials.md#ULS-D1), and/or [CWB-D6](../reference/agent-credentials.md#CWB-D6) (supplying the exact host sign-in path and reproduction).
+## 4. Decision Ledger
 
-   <!-- vantage: question id=OQ-ACR1 leaning="Option A — pin existing per-request disk reload in both brokers with regression tests and preserve standing store-isolation rulings." -->
-
-   _Leaning:_ Option A — pin existing per-request disk reload in both brokers with regression tests and preserve standing store-isolation rulings.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+| ID | Decision | Date | Governing section |
+| :--- | :--- | :--- | :--- |
+| <a id="OQ-ACR1"></a>[`OQ-ACR1`](#OQ-ACR1) | Option A — pin existing per-request disk reload in both `--access-only` brokers (`internal/oauthbroker/` and `internal/copilotauth/`) with regression tests and preserve standing store-isolation and wire-bridge caching rulings. | 2026-12-24 | [§3](#3-normative-closure-plan) |
