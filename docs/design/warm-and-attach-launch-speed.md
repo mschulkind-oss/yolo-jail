@@ -49,10 +49,10 @@ Top measured bottlenecks driving every win below:
 ## 3. Warm fresh-launch wins (W1–W5)
 
 - **W1 — Evict `housekeeping.slot` (`3.91 s` p50, 40.2% wall) completely off the critical path:** Ensure `housekeeping.slot` never executes synchronously before `child.spawned` (true detached/post-ready handoff, verifying zero regression in trace timeline `invocation.start -> child.spawned`).
-- **W2 — Wire host `startupDAG` Region A and Region B (`concurrent-startup-dag.md`):** Overlap `probe.config`, `probe.runtime`, `refresh_configured_packs`, `fork_builds`, `auto_load_image`, `resolve_mise_store`, and `prepare_fresh_skills` on the already-landed `startupDAG` engine (`internal/cli/run/startupdag.go`).
+- **W2 — Wire host `startupDAG` Region A and Region B ([`concurrent-startup-dag.md`](./concurrent-startup-dag.md)):** Overlap `probe.config`, `probe.runtime`, `refresh_configured_packs`, `fork_builds`, `auto_load_image`, `resolve_mise_store`, and `prepare_fresh_skills` on the already-landed `startupDAG` engine (`internal/cli/run/startupdag.go`).
 - **W3 — Parallelize `launch.start_loopholes` (`internal/cli/run/loopholesruntime.go`):** Start independent per-jail loophole daemons concurrently (traces show 31 sequential `launch.start_loophole` calls across 4 warm launches) while preserving deterministic refusal order and clean teardown on error.
 - **W4 — Skip warm no-op work in `launch.fork_builds`, `launch.prepare_fresh_skills`, and `write_config_artifacts`:** Gate warm fork-build checks (`585 ms`), skill resolution/staging (`827 ms`), and config/briefing artifact writes (`677 ms`) on a single O(1) input-digest check so unchanged warm starts reuse verified outputs without re-walking or re-staging.
-- **W5 — Land in-container entrypoint parallelism, single pack load, and fail-closed boot-artifact cache (`container-boot-and-teardown-perf.md`):** Land `CBT-D1` (single pack-tree load + Node-floor memo), `CBT-D3` (parallel boot lanes), and `CBT-D5` (fail-closed SHA-256 cache for shims, launchers, and CA bundle).
+- **W5 — Land in-container entrypoint parallelism, single pack load, and fail-closed boot-artifact cache ([`container-boot-and-teardown-perf.md`](./container-boot-and-teardown-perf.md)):** Land `CBT-D1` (single pack-tree load + Node-floor memo), `CBT-D3` (parallel boot lanes), and `CBT-D5` (fail-closed SHA-256 cache for shims, launchers, and CA bundle).
 
 ---
 
