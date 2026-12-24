@@ -3,7 +3,7 @@ title: "Running yolo on OrbStack without a Docker backend: podman inside an OrbS
 date: 2026-10-06
 status: accepted
 stage: CURRENT
-next: "Build component A under designer decision ORB-D9 (first-party OrbStack setup command and read-only yolo check endpoint diagnosis in orbstack-as-a-podman-host-plan.md); independently, the maintainer dispatches .github/workflows/orbstack.yml on the self-hosted Mac for the native proof of B0, C and D (ORB-D8)"
+next: "Promote docs/research/orbstack-as-a-podman-host-plan.md to status: accepted, stage: DECIDED with planning-actions: none, depends-on: [orbstack-as-a-podman-host.md], and ## Tasks re-mapped against the current tree for component A under ORB-D9; independently, the maintainer dispatches .github/workflows/orbstack.yml on the self-hosted Mac for the native proof of B0, C and D (ORB-D8)"
 tags: [research, macos, orbstack, podman, backend]
 summary: "Checked post-release build handoff for yolo's environment on OrbStack: keep Podman, split setup, jail I/O, daemon reachability and native CI, and require an OrbStack-specific Mac proof."
 vantage:
@@ -240,13 +240,34 @@ compliance; the maintainer remains responsible for that prerequisite.
 
 **What remains.** Components B0, C and D are built in the tree, and the two remaining tracks are
 independent: (1) component A (first-party setup command and read-only `yolo check` endpoint
-diagnosis) is unblocked for planning and implementation under designer decision [ORB-D9](#ORB-D9)
-(reversible by the owner), without waiting for CI dispatch; and (2) native verification of B0, C
-and D ([ORB-D8](#ORB-D8)) waits on the maintainer dispatching
+diagnosis) is unblocked under designer decision [ORB-D9](#ORB-D9) (reversible by the owner),
+without waiting for CI dispatch; and (2) native verification of B0, C and D ([ORB-D8](#ORB-D8))
+waits on the maintainer dispatching
 [`.github/workflows/orbstack.yml`](../../.github/workflows/orbstack.yml) on the self-hosted Mac
 against a manually prepared OrbStack connection, without waiting on component A. A Docker-API
 backend remains an alternative only if native Podman support cannot meet ORB-D1; it needs its own
 bounded design and complete coverage rather than an automatic reversion to the retired backend.
+
+**Companion-plan hand-off.** Promoting [the companion plan](orbstack-as-a-podman-host-plan.md)
+from `stage: SKETCH` to an executable build plan for component A requires YAML frontmatter
+carrying `status: accepted`, `stage: DECIDED`, `planning-actions: none`, and `depends-on` listing
+`orbstack-as-a-podman-host.md`, plus a `## Tasks` section re-mapped against the current tree for
+unbuilt component A (`ORB-D9`) whose headings use `### Task <local_id>: <Title>` with:
+
+- `- **After:**` (`none` or comma-separated prior task IDs),
+- `- **Seat:**` (for example `build`),
+- `- **Waits on questions:** none` — literally `none` with no trailing prose, because every
+  question in this document is settled ([ORB-D9](#ORB-D9)) and any non-`none` value must name a
+  backticked `` `<doc>#<id>` `` question reference; keep notes such as independent Mac CI dispatch
+  of `.github/workflows/orbstack.yml` in prose or criteria rather than on the `Waits on questions`
+  line, and
+- `- **Criteria:**` followed by 1 to 8 indented bullets labeled `- **c1:** <text>`,
+  `- **c2:** <text>`, … (never unlabeled bullets).
+
+Do not create build tasks for already-built components B0, C, or D or for the manual maintainer
+dispatch of `.github/workflows/orbstack.yml`. Verify the promoted plan passes
+`tillr-item sync --check-plan docs/research/orbstack-as-a-podman-host-plan.md` with zero findings
+before committing.
 
 ## Open questions
 

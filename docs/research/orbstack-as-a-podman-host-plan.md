@@ -1,11 +1,12 @@
 ---
 title: "OrbStack Podman host — checked build handoff"
 date: 2026-10-06
-status: accepted
-stage: DECIDED
-next: "Build component A under designer decision ORB-D9 (first-party OrbStack setup command and read-only yolo check endpoint diagnosis); independently, the maintainer dispatches orbstack.yml (component D) on the self-hosted Mac for the native proof of B0, C and D (ORB-D8)"
+status: draft
+stage: SKETCH
+planning-actions: none
+next: "Re-read the current tree seams for component A, keep planning-actions: none and depends-on: [orbstack-as-a-podman-host.md], promote to status: accepted and stage: DECIDED, and author ## Tasks for component A under ORB-D9"
 depends-on:
-  - orbstack-as-a-podman-host.md#ORB-D9
+  - orbstack-as-a-podman-host.md
 tags: [plan, macos, orbstack, podman]
 summary: "Source map, component boundaries, first buildable slice and native runner proof for OrbStack support."
 vantage:
@@ -14,11 +15,14 @@ vantage:
 
 # OrbStack Podman host — checked build handoff
 
-**Status:** 2026-12-21 (initial source map 2026-10-06 against
+**Status:** 2026-12-24 (initial source map 2026-10-06 against
 `d5bc7a4188badeb56e1a2cb5591916bf69249723`). B0 was built on 2026-10-08 in `d0feeb3b8`; C and D on
 2026-11-12 (`a55dad89d`). [OQ-ORB1](orbstack-as-a-podman-host.md#decision-ledger) is settled as
 designer decision [ORB-D9](orbstack-as-a-podman-host.md#ORB-D9) (2026-12-21, reversible by the
-owner), unblocking component A. The native OrbStack proof of B0, C and D is UNMEASURED:
+owner), unblocking component A. This handoff is held at `stage: SKETCH` until component A's
+current-tree seams are re-audited and authored as `## Tasks` that pass
+`tillr-item sync --check-plan docs/research/orbstack-as-a-podman-host-plan.md`. The native
+OrbStack proof of B0, C and D is UNMEASURED:
 [`orbstack.yml`](../../.github/workflows/orbstack.yml) is written and has not been dispatched.
 The runner contract below predates two removals: `YOLO_REPO_ROOT` is retired and `YOLO_RUNTIME`
 is refused, so the workflow uses `just load` and `YOLO_SETUP=podman-self` instead
@@ -241,12 +245,32 @@ backend.
 - **No new runtime, Docker backend, package dependency, public environment dial or config key** unless a
   separate ruling explicitly requires it.
 
-## Readiness
+## Complete before hand-off
 
-- **Design settled; two independent remaining tracks.** [OQ-ORB1](orbstack-as-a-podman-host.md#decision-ledger)
-  is settled as designer decision [ORB-D9](orbstack-as-a-podman-host.md#ORB-D9) (2026-12-21,
-  reversible by the owner), unblocking component A's setup command and read-only `yolo check`
-  endpoint diagnosis. Independently, native proof of already-built B0, C and D
-  ([ORB-D8](orbstack-as-a-podman-host.md#ORB-D8)) awaits the maintainer dispatching
-  [`.github/workflows/orbstack.yml`](../../.github/workflows/orbstack.yml) on the self-hosted Mac
-  against a manually prepared OrbStack connection.
+No design blocker remains: [OQ-ORB1](orbstack-as-a-podman-host.md#decision-ledger) is settled as
+designer decision [ORB-D9](orbstack-as-a-podman-host.md#ORB-D9) (2026-12-21, reversible by the
+owner), unblocking component A. Independently, native proof of already-built B0, C and D
+([ORB-D8](orbstack-as-a-podman-host.md#ORB-D8)) awaits the maintainer dispatching
+[`.github/workflows/orbstack.yml`](../../.github/workflows/orbstack.yml) on the self-hosted Mac
+against a manually prepared OrbStack connection.
+
+When promoting this sketch to `status: accepted` and `stage: DECIDED`, keep
+`planning-actions: none` and `depends-on: [orbstack-as-a-podman-host.md]` in the frontmatter,
+re-audit component A's source seams against the current tree (`internal/cli/check/sections_macos_platform.go`,
+CLI dispatch/help registration, `internal/cli/run/preflight.go`, `internal/runtime/machineshares.go`,
+and `internal/image/autoload.go`), and write `## Tasks` for unbuilt component A only (do not emit
+tasks for already-built B0, C, or D or for manual maintainer dispatch of `orbstack.yml`) using
+`### Task <local_id>: <Title>` headings with:
+
+- `- **After:**` (`none` or comma-separated prior task IDs),
+- `- **Seat:**` (for example `build`),
+- `- **Waits on questions:** none` — literally `none` with no trailing prose (every question in
+  [orbstack-as-a-podman-host.md](orbstack-as-a-podman-host.md) is settled; any non-`none` value
+  must name a backticked `` `<doc>#<id>` `` question reference, so keep notes such as independent
+  native Mac CI verification in task prose or a criterion, never on the `Waits on questions` line),
+  and
+- `- **Criteria:**` with 1 to 8 indented bullets labeled `- **c1:** <text>`, `- **c2:** <text>`,
+  … (unlabeled bullets fail `plan-task-invalid`).
+
+Run `tillr-item sync --check-plan docs/research/orbstack-as-a-podman-host-plan.md` after promoting
+to `DECIDED` and confirm zero findings before committing.
