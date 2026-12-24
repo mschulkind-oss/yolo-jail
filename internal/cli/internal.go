@@ -47,12 +47,15 @@ import (
 // rewrite semantics.
 func runInternal(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal <agy-usage|approval-notify|approval-notify-guard|background-advance|preparation-scheduler|capture-materialize|capture-run|claude-usage|codex-usage|config-dump|ctx-attach|daemon|darwin-bootstrap|dev-bundle-reap|discard-rm|fork-build-jail|footer|image-copy|installer-check|log-append|macos-user-profile|migrate-host|model-menu|no-terminal|node-floor-launchers|node-floor-satisfied|openai-auth|openai-auth-client|pack-tree-reap|probe-services|store-gc|refresh-programs|refresh-servers|bundle-dir|scratch-rm|tool-skills|update-check|validate-sandbox-tmpdir> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal <agy-usage|approval-notify|approval-notify-guard|background-advance|preparation-scheduler|capture-materialize|capture-run|claude-usage|codex-usage|config-dump|ctx-attach|daemon|darwin-bootstrap|dev-bundle-reap|dev-override-resolve|discard-rm|fork-build-jail|footer|image-copy|installer-check|log-append|macos-user-profile|migrate-host|model-menu|no-terminal|node-floor-launchers|node-floor-satisfied|openai-auth|openai-auth-client|pack-tree-reap|probe-services|store-gc|refresh-programs|refresh-servers|bundle-dir|scratch-rm|tool-skills|update-check|validate-sandbox-tmpdir> [args...]")
 		return 2
 	}
 	switch args[0] {
 	case "agy-usage":
 		return runAgyUsage(args[1:], os.Stdout, os.Stderr)
+	case "dev-override-resolve":
+		// The source launcher's resolver for a dev override (devoverride_internal.go).
+		return runDevOverrideResolve(args[1:], os.Stdout, os.Stderr)
 	case "claude-usage":
 		return runClaudeUsage(args[1:], os.Getenv, os.Stdout, os.Stderr)
 	case "codex-usage":

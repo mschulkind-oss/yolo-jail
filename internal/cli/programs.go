@@ -42,6 +42,8 @@ per-workspace home, and the declarations come from its staged pack tree.
                                     pack or MCP preset declares them) with their sizes,
                                     plus every place the install receipts disagree with
                                     what is on disk.
+  yolo programs override ...         set, clear, or list the dev override of a source-built
+                                    program (its launcher runs your own binary)
   yolo programs remove [NAME...]    remove orphans. WITHOUT --apply it is a DRY RUN: it
                                     prints every path it would unlink and exits.
   yolo programs remove --apply      actually remove them.
@@ -90,6 +92,8 @@ func programsMain(args []string, out, errw io.Writer, color bool) int {
 		return programsLs(args[1:], out, errw, color)
 	case "remove", "rm":
 		return programsRemove(args[1:], out, errw, color)
+	case "override":
+		return programsOverrideMain(args[1:], out, errw, color)
 	case "-h", "--help", "help":
 		fmt.Fprintln(out, programsUsage)
 		return 0
@@ -173,6 +177,7 @@ func programsLs(args []string, out, errw io.Writer, color bool) int {
 	for _, m := range rep.Malformed {
 		pr.Printf("  [yellow]unparseable install record:[/yellow] %s", m)
 	}
+	printDevOverrides(pr, e)
 	if builds := collectInJailCaptureBuildStatuses(); len(builds) > 0 {
 		pr.Printf("")
 		pr.Printf("[bold]Capture builds[/bold] — forks and patched/captured extensions in this jail")

@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 )
@@ -257,4 +259,151 @@ func devOverrideEntryRecord(entry DevOverrideDiskEntry) (DevOverrideRecord, erro
 		return DevOverrideRecord{}, fmt.Errorf("%s is not a <bin>.json record", entry.File)
 	}
 	return ParseDevOverrideRecord(entry.Data, bin)
+}
+
+// NewDevOverrideRecord is a version 1 record naming target as bin's dev override, bound to owner,
+// the pack whose source launcher reads it.
+func NewDevOverrideRecord(bin, owner, target string, setAt time.Time) DevOverrideRecord {
+	return DevOverrideRecord{
+		Version:   devOverrideRecordVersion,
+		Bin:       bin,
+		OwnerPack: owner,
+		Target:    target,
+		SetAt:     setAt.UTC().Format(time.RFC3339),
+	}
+}
+
+// Exit codes of `yolo internal dev-override-resolve`, the source launcher's contract: a valid target
+// on stdout, or why there is none. Any other status, or an empty target, is corrupt to the launcher.
+const (
+	DevOverrideResolveValid   = 0
+	DevOverrideResolveAbsent  = 10
+	DevOverrideResolveStale   = 11
+	DevOverrideResolveCorrupt = 12
+)
+
+// DevOverrideFile is bin's record path under home.
+func DevOverrideFile(home, bin string) string {
+	return filepath.Join(DevOverrideDir(home), bin+devOverrideRecordSuffix)
+}
+
+// readDevOverrideRecordFile reads one record file, refusing anything that is not a regular file of
+// at most devOverrideMaxRecordBytes (a symlink is refused, never followed).
+func readDevOverrideRecordFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	if info.Size() > devOverrideMaxRecordBytes {
+		return nil, fmt.Errorf("%s is %d bytes, over the %d-byte limit", path, info.Size(), devOverrideMaxRecordBytes)
+	}
+	return os.ReadFile(path)
+}
+
+// ReadDevOverrideFile reads and validates bin's record under home. A missing record is an error that
+// satisfies errors.Is(err, fs.ErrNotExist).
+func ReadDevOverrideFile(home, bin string) (DevOverrideRecord, error) {
+	if !packdecl.ValidBinName(bin) {
+		return DevOverrideRecord{}, fmt.Errorf("bin %q is not a valid binary name", bin)
+	}
+	data, err := readDevOverrideRecordFile(DevOverrideFile(home, bin))
+	if err != nil {
+		return DevOverrideRecord{}, err
+	}
+	return ParseDevOverrideRecord(data, bin)
+}
+
+// ReadDevOverrideEntries reads every file in DevOverrideDir(home) as a DevOverrideDiskEntry, for the
+// reconcile and the status table. A missing directory is no entries.
+func ReadDevOverrideEntries(home string) ([]DevOverrideDiskEntry, error) {
+	dir := DevOverrideDir(home)
+	dirEntries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var entries []DevOverrideDiskEntry
+	for _, de := range dirEntries {
+		data, readErr := readDevOverrideRecordFile(filepath.Join(dir, de.Name()))
+		entries = append(entries, DevOverrideDiskEntry{File: de.Name(), Data: data, ReadErr: readErr})
+	}
+	return entries, nil
+}
+
+// WriteDevOverrideAtomic writes rec as DevOverrideFile(home, rec.Bin), through a temporary file in the
+// same directory and a rename, so a launcher never reads a half-written record.
+func WriteDevOverrideAtomic(home string, rec DevOverrideRecord) error {
+	dir := DevOverrideDir(home)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, rec.Bin+devOverrideRecordSuffix+".tmp*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), DevOverrideFile(home, rec.Bin))
+}
+
+// RemoveDevOverride deletes bin's record under home. A missing record is not an error.
+func RemoveDevOverride(home, bin string) error {
+	err := os.Remove(DevOverrideFile(home, bin))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// CheckDevOverrideTarget validates a record's target as the host sees the launch: the target's own
+// file information, and its resolved path, against the generated bin directory.
+func CheckDevOverrideTarget(e *Env, target string) error {
+	resolved, resolveErr := filepath.EvalSymlinks(target)
+	if resolveErr != nil {
+		resolved = ""
+	}
+	info, statErr := os.Stat(target)
+	return ValidateDevOverrideTarget(target, e.GeneratedBinDir(), resolved, info, statErr)
+}
+
+// ResolveDevOverride answers the source launcher for bin, whose owner pack is owner. It returns the
+// target and DevOverrideResolveValid, or DevOverrideResolveAbsent when no record exists, or a stale or
+// corrupt code with the reason. A record that names another owner, or a target inside the generated bin
+// directory (directly or through a symlink), is corrupt; a target that no longer validates is stale.
+func ResolveDevOverride(e *Env, bin, owner string) (string, int, error) {
+	rec, err := ReadDevOverrideFile(e.Home, bin)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", DevOverrideResolveAbsent, nil
+	}
+	if err != nil {
+		return "", DevOverrideResolveCorrupt, err
+	}
+	if rec.OwnerPack != owner {
+		return "", DevOverrideResolveCorrupt, fmt.Errorf("the record names owner pack %s, but %s builds %s now", rec.OwnerPack, owner, bin)
+	}
+	if devOverridePathWithin(rec.Target, e.GeneratedBinDir()) {
+		return "", DevOverrideResolveCorrupt, fmt.Errorf("target %s is inside %s", rec.Target, e.GeneratedBinDir())
+	}
+	if resolved, resolveErr := filepath.EvalSymlinks(rec.Target); resolveErr == nil && devOverridePathWithin(resolved, e.GeneratedBinDir()) {
+		return "", DevOverrideResolveCorrupt, fmt.Errorf("target %s resolves to %s, inside %s", rec.Target, resolved, e.GeneratedBinDir())
+	}
+	if err := CheckDevOverrideTarget(e, rec.Target); err != nil {
+		return "", DevOverrideResolveStale, err
+	}
+	return rec.Target, DevOverrideResolveValid, nil
 }

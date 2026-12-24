@@ -195,6 +195,7 @@ func sourceAgentLauncherSegmentsWithTmpdir(inst *packdecl.Install, d ForkDeliver
 		"__YOLO_BUILT_BY__", shquote.Quote(sourceBuiltBy(inst, d)),
 		"__YOLO_SOURCE__", shquote.Quote(sourceDeclared(inst, d)),
 		"__YOLO_FORK_UPDATE_NOTE__", shquote.Quote(forkUpdateNote(inst)),
+		"__YOLO_OVERRIDE_OWNER__", shquote.Quote(sourceOwner(inst, d)),
 		"__YOLO_PRODUCES__", shquote.Join(inst.Produces),
 		"__YOLO_STAMP_DIR__", shquote.Quote(stampDir),
 		"__YOLO_RECEIPTS_FILE__", shquote.Quote(receiptsPath),
@@ -288,6 +289,37 @@ case ":${_YOLO_LAUNCHER_ACTIVE:-}:" in
         ;;
 esac
 export _YOLO_LAUNCHER_ACTIVE="${_YOLO_LAUNCHER_ACTIVE:-}:$BIN"
+
+# A DEV OVERRIDE (in-jail-source-program-dev-override.md): a record the user set with 'yolo programs
+# override set' makes this launch exec the target instead of the materialized build. The record is read
+# only when its file exists, so an ordinary launch never starts the resolver. A stale or corrupt record
+# fails the launch, except in update and install-only mode, where it only warns, so the readiness act
+# never bricks boot.
+OVERRIDE_FILE="$HOME/.local/state/yolo/dev-overrides/$BIN.json"
+if [ -e "$OVERRIDE_FILE" ] || [ -L "$OVERRIDE_FILE" ]; then
+    _yolo_override_rc=0
+    OVERRIDE_TARGET="$(YOLO_BYPASS_SHIMS=1 yolo internal dev-override-resolve --bin="$BIN" --owner=__YOLO_OVERRIDE_OWNER__ 2>/dev/null)" || _yolo_override_rc=$?
+    if [ "$_yolo_override_rc" = 0 ] && [ -n "$OVERRIDE_TARGET" ]; then
+        if [ "${YOLO_PACK_UPDATE:-}" = "1" ] || [ "${YOLO_INSTALL_ONLY:-}" = "1" ]; then
+            exit 0
+        fi
+        _yolo_launch_argv "$@"
+        exec "$OVERRIDE_TARGET" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}
+    fi
+    if [ "$_yolo_override_rc" != 10 ]; then
+        if [ "$_yolo_override_rc" = 11 ]; then
+            _yolo_override_why="its target no longer validates"
+        else
+            _yolo_override_why="the record is corrupt or names another owner"
+        fi
+        if [ "${YOLO_PACK_UPDATE:-}" = "1" ] || [ "${YOLO_INSTALL_ONLY:-}" = "1" ]; then
+            echo "  ⚠ $BIN: dev override ignored, because $_yolo_override_why; run 'yolo programs override clear $BIN' to remove it" >&2
+            exit 0
+        fi
+        echo "  ⚠ $BIN: dev override refused, because $_yolo_override_why; run 'yolo programs override clear $BIN' to remove it" >&2
+        exit 1
+    fi
+fi
 
 mkdir -p "$STAMP_DIR"
 ` + stampMtimeFn + updateBoundShellFn + prelaunchRefreshShellFn + `
