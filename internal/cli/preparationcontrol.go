@@ -286,6 +286,10 @@ const (
 // raise it to a generous failure guard rather than race a loaded machine against a second.
 var preparationControlTimeout = preparationControlBound
 
+// preparationEndpointBound bounds how long a start waits for a builder to publish control.endpoint
+// and record its identity. A builder that has taken worker.lock publishes both within milliseconds.
+var preparationEndpointBound = 10 * time.Second
+
 type preparationCommand struct{ Identity, Operation string }
 type preparationResponse struct{ Identity, Phase, Error string }
 
@@ -309,16 +313,47 @@ func probePreparationWorker(root string) (preparationWorker, preparationLiveness
 	if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 		return record, preparationUnknown, err
 	}
-	state, err := loadPreparationStateAt(root)
-	record = state.Worker
-	if err != nil || record.Identity == "" {
-		return record, preparationUnknown, fmt.Errorf("yolo could not tell which process owns the background builder. Run yolo pack prepare status, then try again: %v", err)
+	record, err = awaitPreparationRecord(root, "")
+	if err != nil {
+		return record, preparationUnknown, fmt.Errorf("yolo could not tell which process owns the background builder. Run yolo pack prepare status, then try again: %w", err)
 	}
 	err = controlPreparationWorker(context.Background(), root, record.Identity, "status")
 	if err != nil {
 		return record, preparationUnknown, err
 	}
 	return record, preparationAlive, nil
+}
+
+// awaitPreparationRecord waits for a builder that holds worker.lock to publish its control endpoint
+// and record its identity. The lease is taken before either exists, so a caller that finds the lease
+// held inside that window waits here instead of reporting the builder unreachable. stale is the
+// identity a previous builder recorded: it does not count as the new builder's record. The wait is
+// bounded by preparationEndpointBound; the lease is not probed, because probing it during start-up can
+// make the builder's own acquisition fail.
+func awaitPreparationRecord(root, stale string) (preparationWorker, error) {
+	endpoint := filepath.Join(root, "control.endpoint")
+	deadline := time.NewTimer(preparationEndpointBound)
+	defer deadline.Stop()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		state, err := loadPreparationStateAt(root)
+		if err != nil {
+			return state.Worker, err
+		}
+		_, statErr := os.Stat(endpoint)
+		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+			return state.Worker, statErr
+		}
+		if statErr == nil && state.Worker.Identity != "" && state.Worker.Identity != stale {
+			return state.Worker, nil
+		}
+		select {
+		case <-deadline.C:
+			return state.Worker, fmt.Errorf("the background builder did not publish %s and record its identity within %s", endpoint, preparationEndpointBound)
+		case <-ticker.C:
+		}
+	}
 }
 
 // The expected random lease incarnation, not a PID or build stamp, targets control.

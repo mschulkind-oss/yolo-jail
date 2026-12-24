@@ -201,7 +201,16 @@ func startPreparationScheduler() error {
 	}
 	cmd.Env = environment
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, f, f
-	return notty.StartDetached(cmd)
+	previous, err := loadPreparationStateAt(preparationRoot())
+	if err != nil {
+		return err
+	}
+	if err := notty.StartDetached(cmd); err != nil {
+		return err
+	}
+	// The spawned builder has not published its endpoint yet. Report a start only once it has.
+	_, err = awaitPreparationRecord(preparationRoot(), previous.Worker.Identity)
+	return err
 }
 
 func preparationSchedulerProcess() *exec.Cmd {
