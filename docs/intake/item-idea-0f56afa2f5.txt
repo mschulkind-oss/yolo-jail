@@ -1,0 +1,6 @@
+[YOLO-JAIL-133] yolo stores: per-store budgets, low-headroom warning naming store owners, and --json fields
+
+Design and implement YOLO-JAIL-133-stores-budget-headroom-warn:
+1. Configurable per-store budgets shown against current size and growth in `yolo stores` (e.g. `pants/lmdb_store 29.7 GiB, budget 10 GiB, over`).
+2. Low-headroom warning in the housekeeping slot when free space drops below a floor, naming the largest stores, their owners, and the one reclaim command for each (`yolo prune --apply` for yolo stores; owner's command for non-yolo stores — never deleting non-yolo bytes).
+3. Machine-readable headroom and over-budget fields in `yolo stores --json`.

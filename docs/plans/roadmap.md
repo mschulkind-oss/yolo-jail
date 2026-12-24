@@ -429,6 +429,7 @@ These are source routes, not additional counted release records. Every document 
 199. [Render pack files and docs from a Git repository or branch](milestone-reset-audit-2026-12-19.md#r029) · `R029`; size the remaining work separately.
 200. [Remaining launch, trace, credential, config, and sealed-build defects](milestone-reset-audit-2026-12-19.md#r016) · `R016`; size the remaining work separately.
 201. [Remaining gate-cost reductions and race attribution](milestone-reset-audit-2026-12-19.md#r017) · `R017`; size the remaining work separately.
+202. [Per-store advisory budgets and owner-attributed low-headroom warnings in `yolo stores`](../design/stores-budget-headroom-warning.md) · `item-design-stores-budget-headroom-warning` ([plan seed](../design/stores-budget-headroom-warning-plan.md), blocked on [OQ-SB1](../design/stores-budget-headroom-warning.md#OQ-SB1) and [OQ-SB2](../design/stores-budget-headroom-warning.md#OQ-SB2)).
 
 ## Reconciliation / Close-or-Defer
 
