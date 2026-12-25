@@ -103,6 +103,7 @@ func discardPackTree(cname, dir string) {
 	// live and die with it (forkhanded.go, patchedtrees.go, LPU-D4).
 	_ = os.Remove(handedForksPath(dir))
 	_ = os.Remove(packTreeDigestsPath(dir))
+	_ = os.Remove(attachReceiptPath(dir))
 	if launchID := readPackTreeLivePrograms(dir); launchID != "" && filepath.IsLocal(launchID) && filepath.Base(launchID) == launchID {
 		_ = os.RemoveAll(paths.LiveProgramsDir(cname, launchID))
 	}
