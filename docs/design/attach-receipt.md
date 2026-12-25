@@ -3,14 +3,14 @@ title: "An unchanged attach should reuse the last attach's answers"
 date: 2026-12-25
 status: accepted
 stage: DECIDED
-next: "Build task r3 of the implementation plan: finish the stamp and the pack codec, then reuse the packs on a match"
+next: "Build task r3 of the implementation plan: stamp shipped and simple local packs, and skip resolving the configured packs on a match"
 tags: [design, performance, attach, packs, config, v0.25]
 summary: "A fail-closed record, kept beside a running jail's pack tree, that lets an attach with exactly the same inputs reuse the last attach's validated config and loaded packs instead of working them out again."
 ---
 
 # An unchanged attach should reuse the last attach's answers
 
-**Status:** 2026-12-25. No attach uses a receipt yet. The spans, the file format, and the comparison of two stamps are built; gathering a stamp, storing packs, and both readers are not. Code read at `26d8bd076`, and the config loader and pack store again at `4918170ff`.
+**Status:** 2026-12-25. No attach uses a receipt yet. The spans, the file format, and the comparison of two stamps are built; gathering a stamp, storing packs, and both readers are not. The rest is [built in steps](#31-built-in-steps), each safe to ship alone. Code read at `26d8bd076`, and the config loader and pack store again at `4918170ff`.
 
 > **In short.** When the inputs of an attach have not changed since the last attach to the same running jail, record its config verdict and loaded packs once, with an exact stamp of those inputs, and reuse them only on an exact match. One kind of input stays unstamped, because today's config cache already ignores it ([§4.3](#43-host-facts-are-left-out)).
 
@@ -62,7 +62,7 @@ summary: "A fail-closed record, kept beside a running jail's pack tree, that let
 | Header | Format version and a SHA-256 checksum of the rest |
 | Stamp | Every identity in [§4.1](#41-the-rows) |
 | Verdict | The notices the config check printed, in order, and the config cache's key |
-| Pack results | The effective pack list, each pack's repo-relative source paths, booted packs, configured packs, the difference between them, and the workspace-pack outcomes |
+| Pack results | What the stamp needs from each entry of the effective pack list, each pack's repo-relative source paths, booted packs, each configured pack's name and loophole names, the difference between the two sets, and the workspace-pack outcomes |
 
 - **Location:** beside the running jail's pack tree, never inside it, because the jail mounts the tree. The tree's digest record already lives there.
 - **File:** mode 0600. A reader refuses a symlink, a non-regular file, a file another user owns, and a file over 8 MiB.
@@ -70,7 +70,9 @@ summary: "A fail-closed record, kept beside a running jail's pack tree, that let
 - **Secrets:** environment values and config contents are stored only as hashes. Notices are stored as printed, as the config cache already does.
 - **Existing jails:** a jail running when this ships has no receipt, so its next attach takes the full path and writes one. A jail on the old shared pack tree never gets one.
 
-**A pack must survive storage exactly.** At write time the writer decodes what it is about to store and compares it with the packs in memory, unexported fields included (`reflect.DeepEqual`). Any difference means no receipt.
+**Configured packs are not stored.** Once the two sets have been compared, the attach uses the configured packs for one thing only: the pack loophole record. That record reads each pack's name and the names of the loopholes it ships, and nothing from the pack's directory ([`loopholeretire.go`](../../internal/cli/run/loopholeretire.go)).
+
+**A booted pack must survive storage exactly.** At write time the writer decodes what it is about to store and compares it with the packs in memory, unexported fields included (`reflect.DeepEqual`). Any difference means no receipt.
 
 - **Manifest and contribution encoding (`internal/packdecl`):** plain JSON of [`Manifest`](../../internal/packdecl/packdecl.go) drops `json:"-"` fields across `Manifest`, `Contribution`, and nested types, cannot access `AutonomyPosture`'s unexported `configLocations` and `configReplaces` slices (`contributes.go`), and fails on `OptionDefault` (which defines `UnmarshalJSON` without `MarshalJSON`). A dedicated lossless wire codec in `internal/packdecl` encodes `Manifest` and `Contribution` with all of that state intact, without changing their authoring JSON schema.
 - **Unexported `Pack` state (`internal/packload`):**
@@ -78,8 +80,23 @@ summary: "A fail-closed record, kept beside a running jail's pack tree, that let
   - `sourcedSkills` (`map[int]SourcedSkill`) is encoded in full (including each row's `By` contribution via the lossless contribution codec), because booted packs with sourced or scoped skills carry hydrated rows.
   - `projectionSource` (`fs.FS`) is stored only when `nil`, or when `p.Root != ""` and `projectionSource` equals `os.DirFS(p.Root)` (the disk-backed view `ProjectSkills` attaches for local and embedded scoped-skills packs), reopened on decode with `os.DirFS(root)`. Any other non-nil `fs.FS` — including an `embed.FS`-backed `filteredSourceFS` from `ReadSelectedPackFS`, an `os.Root.FS()` from `os.OpenRoot`, or a synthetic `fs.FS` — is refused at encode time (no receipt).
   - `embeddedMetadata` (`*embeddedMetadataBinding`) is stored only when `nil`, or when it is the path-backed view from `ReadSelectedPackPath` (used on warm attach for legacy-filtered local and fetched whole packs): `selectedRoot != ""`, `fsys` equals `os.DirFS(selectedRoot)`, `selectedFS` is `*selectedPathFS`, and `loadedDecl == p.Decl`. Its scalar/slice fields and `*selectedPathFS` (`root`, `files`, `dirs`) are stored and reopened with `os.DirFS(selectedRoot)` and `loadedDecl = decoded.Decl`. Any other non-nil `embeddedMetadata` — including `ReadSelectedPackFS`'s `embed.FS` + `filteredSourceFS` binding — is refused at encode time.
-- **Refusing `embed.FS` costs no shipped pack its receipt.** `packload.Embedded()` writes every shipped pack to disk and loads it with `LoadDir`, which leaves `projectionSource` and `embeddedMetadata` nil. The receipt stores packs from two places only: `loadPackTree` (booted) and `configuredPacksForAttachDiff` (configured), which resolves each entry with `config.ResolvePack`. Neither calls `ReadSelectedPackFS`. Other code does, including `config.InspectPack`, edit validation, and the config check's own reading of pack declarations, but none of those packs are stored in a receipt.
-- **What the refusals do cost.** A fetched pack selected with `skills` is read through `os.OpenRoot`, so a jail that configures one never gets a receipt and always takes the full path. The skipped write records the reason `unstampable`. A shipped pack with a legacy `only` or `exclude` filter gets none either, because the attach already stages it in full.
+- **Refusing `embed.FS` costs no shipped pack its receipt.** `packload.Embedded()` writes every shipped pack to disk and loads it with `LoadDir`, which leaves `projectionSource` and `embeddedMetadata` nil. The receipt stores packs from one place only, `loadPackTree`, which does not call `ReadSelectedPackFS`. Other code does, including `config.InspectPack`, edit validation, and the config check's own reading of pack declarations, but none of those packs are stored in a receipt.
+- **What the refusals do cost.** A jail whose booted tree loads as a pack the codec refuses never gets a receipt and always takes the full path. The skipped write records the reason `unstampable`. A configured pack read through `os.OpenRoot`, as a fetched pack selected with `skills` is, does not cost the receipt, because configured packs are not stored. A shipped pack with a legacy `only` or `exclude` filter gets no receipt, because the attach already stages it in full.
+
+### 3.1 Built in steps
+
+A missing receipt only costs the full path, so the receipt can start small and cover more later. The [plan](attach-receipt-plan.md#tasks) builds it in this order:
+
+| Step | What a match skips | Which jails can get a receipt |
+| :--- | :--- | :--- |
+| r3 | Resolving the configured packs and comparing them. The booted packs are **loaded again** from the running jail's tree | Those selecting only shipped packs and `file://` packs with no repo-relative source |
+| r4 | Also the config check | The same |
+| r6 | The same | Also those with fetched packs, `local` clones, and repo-relative sources |
+| r7 | Also loading the booted packs, which the receipt now stores | The same |
+
+- **Loading the booted packs again is safe.** Nothing edits a pack tree after its launch, and `loadPackTree` is what the full path calls, so both give the same packs. If it fails on a match, the attach falls back as it does today.
+- **Until r6, a pack the step does not cover is `unstampable`.** That jail behaves exactly as it does now.
+- **Until r7, the receipt holds no pack.** The storage rules above and the skill-payload row in [§4.1](#41-the-rows) apply from r7 on, because loading a tree reads the payloads itself.
 
 ## 4. The stamp
 
@@ -87,7 +104,7 @@ The stamp must name every input of the pack check, and every input of the config
 
 ### 4.1 The rows
 
-A receipt matches only if every row below matches.
+A receipt matches only if every row below matches. The rows for clones and fetched packs, and the repo-relative part of the local-pack row, are [built in r6](#31-built-in-steps); the skill-payload row in r7.
 
 | Input | Identity |
 | :--- | :--- |
@@ -103,7 +120,7 @@ A receipt matches only if every row below matches.
 | `local` clones, when it says origin's copy runs | That answer. The next row covers the copy itself |
 | Fetched packs | The commit each ref names in the local mirror **now**, and that its checkout is complete |
 | Command line | Workspace path, and the `-p` profile selection as parsed |
-| Environment | Hash of `HOME`, the `XDG_*_HOME` variables, and every `YOLO_*` variable except the per-launch timing and trace carriers, which neither check reads and which would stop any match |
+| Environment | Hash of `HOME`, the `XDG_*_HOME` variables, and every `YOLO_*` variable except five that change on each launch and would stop any match: `YOLO_WRAPPER_START_NS`, `YOLO_TRACEPARENT`, `YOLO_LAUNCH_INVOCATION`, `YOLO_LAUNCH_ID` and `YOLO_SESSION_ID`. A search of `internal/config`, `internal/packload` and `internal/packsrc` found no read of any of them |
 
 **The effective pack list is stored, not compared.** It follows from the config, lock, local pack directory, command line, and environment rows, so when those match it is the same list. The rows for local packs, clones, and fetched packs are checked for each entry on the stored list. Working the list out again would repeat the loading a match is meant to avoid.
 
@@ -155,7 +172,7 @@ This list is not complete. **If one of these changes and nothing in the stamp do
 2. A config the cache cannot key gets no receipt.
 3. The verdict holds the config cache's key, and the config check matches only while that cache entry is still readable.
 
-**What a match skips beyond today's cache hit** is the capability check, the pack-switch check, and the emptied-list notices. The capability check and the notices read the config, the packs, the `-p` selection and the environment, all of which are rows. The plan checks the pack-switch check's inputs before skipping it.
+**What a match skips beyond today's cache hit** is the capability check, the pack-switch check, and the emptied-list notices. The capability check and the notices read the config, the packs, the `-p` selection and the environment, all of which are rows. So are the inputs of the pack-switch check: the user config and what the listed packs declare ([`AllowPackSwitchErrors`](../../internal/config/readableallow.go)).
 
 ### 4.4 How the config row is gathered
 
@@ -191,12 +208,12 @@ The check runs before the setup is resolved, and the jail's name depends on the 
 
 ### 5.2 The pack check
 
-The stamp is compared a second time here, because the launch may have waited on a lock in between. On a match the attach restores the stored packs and difference, then does everything the full path does after comparing:
+The stamp is compared a second time here, because the launch may have waited on a lock in between. On a match the attach takes the booted packs (loaded from the tree, or from r7 the [stored ones](#31-built-in-steps)) and the stored difference, then does everything the full path does after comparing:
 
 1. Maps skill payload targets for the running jail.
 2. Points the process-wide skill and loophole records at the booted packs.
 3. Prints one line per workspace-selected pack. These lines may not be suppressed ([`noteWorkspacePacks`](../../internal/cli/run/packs.go)).
-4. Updates the pack loophole record from the stored configured packs.
+4. Updates the pack loophole record from the stored names of the configured packs and their loopholes.
 5. Marks each fetched checkout as used, so cleanup does not treat it as idle.
 
 If the config changed after the jail started, the stored difference is not empty, and the attach prints the same restart notice as today.
@@ -204,7 +221,7 @@ If the config changed after the jail started, the stored difference is not empty
 ### 5.3 Writing
 
 - **Who:** only an attach that ran both checks in full, or ran one in full and matched the other. A fresh launch never writes one, because it never ran the attach's comparison. So the first attach to a jail takes the full path, and the second can match.
-- **When:** under the launch lock, once the attach has confirmed that the running jail's tree is the one it checked. That point exists on Podman and on Apple Container, so both get the same behavior.
+- **When:** under the launch lock, once the attach has confirmed that the running jail's tree is the one it checked. That point exists on Podman and on Apple Container, so both get the same behavior. A launch goes on without the lock when it cannot open the lock file; such an attach writes nothing.
 - **How:** write a temporary file in the same directory, then rename it. A reader sees the old receipt or the new one, never part of one.
 - **Failure:** a failed write is noted in the trace and otherwise ignored. It never fails or delays the attach with a retry.
 - **Two attaches at once:** the lock orders the writes and the later one wins. Each wrote a true record of its own inputs.
@@ -247,7 +264,7 @@ The receipt also costs something: it still loads the config and stamps files. Th
 
 **Done looks like this:**
 
-- A second unchanged attach reports `receipt=hit` on both spans. Its trace shows no booted-manifest load, no pack resolution, and no capability check.
+- A second unchanged attach reports `receipt=hit` on both spans. Its trace shows no pack resolution and no capability check, and once r7 is built, no booted-manifest load.
 - Its terminal output matches a full-path attach's.
 - Changing any one row of [§4.1](#41-the-rows), or damaging the file, reports `miss` with a reason, and the attach behaves as it does today.
 - A commit to a clone's repo-relative source gives a `miss` and the same restart notice as today.
@@ -262,7 +279,8 @@ The receipt also costs something: it still loads the config and stamps files. Th
 | Stamp a clone's whole commit instead of each path | Rejected. Every unrelated commit in the clone would cost a full path. |
 | Give no receipt to any pack with repo-relative sources | Rejected. It is safe, but one such pack would turn the receipt off for the whole jail. |
 | Skip loading the config on a match | Rejected. Later steps need the merged value and its file locations. |
-| Store only digests and reload the packs | Rejected. Reloading manifests is the cost being removed. |
+| Reload the booted packs on every match and never store them | Used as the first step ([§3.1](#31-built-in-steps)), not as the end. It needs no pack codec, but reloading manifests is part of the cost being removed. |
+| Build the codec, every stamp row and the reuse as one change | Rejected. It is too large to review or build in one piece, and the codec is not needed to skip pack resolution. |
 | Keep loaded packs in a long-lived host process | Rejected. It adds a daemon and its own staleness problem to save a file read. |
 | Let the fresh launch write the first receipt | Rejected for now. It saves one full attach per jail, and would need the launch to run the attach's comparison. |
 | Expire receipts after a time | Rejected. A stamp is right or wrong whatever its age. |
@@ -295,3 +313,4 @@ These are the designer's decisions, which the owner may overturn. The request it
 | AR-D10 | Host facts keep the config cache's existing gap, and a match never skips full validation where that cache would not | 2026-12-25 | [§4.3](#43-host-facts-are-left-out) | — |
 | AR-D11 | The pack codec encodes `origDecl`, `sourcedSkills`, path-backed `projectionSource`/`embeddedMetadata`, and lossless `packdecl` manifests (via `internal/packdecl`); `embed.FS` and other non-path `fs.FS` sources are explicitly refused | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | — |
 | AR-D12 | The config row lists the files each attach's own load read, not the files it missed; the writer's second stamp takes that list from a fresh load | 2026-12-25 | [§4.4](#44-how-the-config-row-is-gathered) | — |
+| AR-D13 | The receipt is built in steps: first it reloads the booted packs and covers shipped and simple local packs, then it covers every pack source, then it stores the booted packs. Configured packs are never stored, only their names and loophole names | 2026-12-25 | [§3.1](#31-built-in-steps) | — |
