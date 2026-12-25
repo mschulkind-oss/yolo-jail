@@ -16,8 +16,12 @@ import (
 )
 
 // shardedShortPackages lists packages whose compiled test binary runs as parallel shards.
-// internal/cli/run alone takes 10-20 minutes serially, past the PreToolUse offer-check deadline.
-var shardedShortPackages = map[string]int{"./internal/cli/run": 4}
+// internal/cli (3,800+ tests) and internal/cli/run (3,600+ tests) each run serially for
+// 10-20 minutes unsharded, blowing the PreToolUse offer-check deadline.
+var shardedShortPackages = map[string]int{
+	"./internal/cli":     4,
+	"./internal/cli/run": 4,
+}
 
 // shardsEnv overrides the shard count of every sharded package when it holds a positive integer.
 const shardsEnv = "YOLO_DEVGATE_RUN_SHARDS"
