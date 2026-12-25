@@ -461,6 +461,38 @@ func (s *Store) gitCmd(ctx context.Context, dir string, args ...string) *exec.Cm
 	return s.gitCmdWith(ctx, storeGitConfig, dir, args...)
 }
 
+// gitCmdOutsideRepo is the git command for a repo-less probe (`ls-remote` of an explicit remote
+// URL): no --git-dir, and a working directory that is a freshly created, empty directory of its
+// own, removed by cleanup once the command has finished. GIT_CEILING_DIRECTORIES names that
+// directory's parent (and its symlink-resolved parent when that differs), so git's discovery
+// stops before it ascends from the empty directory. Neither git nor a shim that resolves the
+// live repository can then find one, however the caller's TMPDIR, the store's dir or the process
+// working directory sits inside a repository, and a hostile .git/config there is never read.
+//
+// The caller must call cleanup (defer) after the command has run. On error there is nothing to
+// clean up.
+func (s *Store) gitCmdOutsideRepo(ctx context.Context, args ...string) (*exec.Cmd, func(), error) {
+	tmp, err := os.MkdirTemp("", "yolo-packsrc-ls-remote-*")
+	if err != nil {
+		return nil, nil, fmt.Errorf("yolo could not make a directory to run git in: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(tmp) }
+	dir, err := filepath.Abs(tmp)
+	if err != nil {
+		cleanup()
+		return nil, nil, fmt.Errorf("yolo could not resolve the directory to run git in: %w", err)
+	}
+	cmd := s.gitCmd(ctx, "", args...)
+	cmd.Dir = dir
+	parent := filepath.Dir(dir)
+	ceilings := []string{parent}
+	if resolved, err := filepath.EvalSymlinks(parent); err == nil && resolved != parent {
+		ceilings = append(ceilings, resolved)
+	}
+	cmd.Env = append(cmd.Env, "GIT_CEILING_DIRECTORIES="+strings.Join(ceilings, string(os.PathListSeparator)))
+	return cmd, cleanup, nil
+}
+
 // gitCmdWith is gitCmd with config in place of storeGitConfig: autoGC's one run, the only one
 // that may not carry gc.auto=0.
 func (s *Store) gitCmdWith(ctx context.Context, config []string, dir string, args ...string) *exec.Cmd {
@@ -558,6 +590,23 @@ func (s *Store) runEnv(b budget, dir string, env []string, args ...string) (stri
 func (s *Store) runWith(b budget, dir string, env []string, stdin string, args ...string) (string, error) {
 	cmd := s.gitCmd(b.ctx, dir, args...)
 	cmd.Env = append(cmd.Env, env...)
+	return s.runCmd(b, cmd, stdin, args...)
+}
+
+// runOutsideRepo runs git the way a repo-less probe (gitCmdOutsideRepo) does, with the budget and
+// output handling of runWith.
+func (s *Store) runOutsideRepo(b budget, args ...string) (string, error) {
+	cmd, cleanup, err := s.gitCmdOutsideRepo(b.ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+	return s.runCmd(b, cmd, "", args...)
+}
+
+// runCmd runs a git command built by the caller, with stdin fed to it when stdin is not "", and
+// turns its outcome into runWith's answer.
+func (s *Store) runCmd(b budget, cmd *exec.Cmd, stdin string, args ...string) (string, error) {
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

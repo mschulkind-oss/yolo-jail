@@ -555,7 +555,7 @@ func (s *Store) runHeld(repo string, items []refreshItem, outcomes []Outcome, er
 }
 
 func (s *Store) remoteDefaultBranch(b budget, repo string) (string, error) {
-	out, err := s.runIn(b, "", "ls-remote", "--symref", "--", repo, "HEAD")
+	out, err := s.runOutsideRepo(b, "ls-remote", "--symref", "--", repo, "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("yolo could not read the default branch of %s (%w). Add ?ref=<branch> (or a tag or commit) to the pack's address", repo, err)
 	}
@@ -984,7 +984,7 @@ func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int,
 		// An unreadable mirror's tags answer nothing, so every remote tag reads as new: a fetch, the safe side.
 		heldTags, _ = s.tagSnapshot(s.mirrorPath(repo))
 	}
-	out, err := s.runIn(b, "", args...)
+	out, err := s.runOutsideRepo(b, args...)
 	if err != nil {
 		return false, nil, fmt.Errorf("could not check %s: %w", repo, err)
 	}
