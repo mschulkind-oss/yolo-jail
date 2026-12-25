@@ -1025,7 +1025,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 						after := req.FreshBoundary[f.Key()]
 						boundaryErr := req.FreshBoundaryErr[f.Key()]
 						result := advancePatchedFork(f, advanceOptions{platform: req.Platform, runtime: req.Runtime,
-							workspace: req.Workspace, out: it.stream(), errw: it.stream(), color: color, launch: true,
+							workspace: req.Workspace, imagePackages: req.ImagePackages, out: it.stream(), errw: it.stream(), color: color, launch: true,
 							freshCheck: true, freshBoundary: after, freshBoundaryErr: boundaryErr,
 							freshIdentity: req.FreshIdentity[f.Key()], hand: req.Hand, act: req.Interrupt, report: pool.report, slot: it})
 						delivery := result.forkDelivery()
@@ -1050,7 +1050,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 			continue
 		}
 
-		b := forkBuild{Fork: f, Commit: p.Commit, Platform: req.Platform}
+		b := forkBuild{Fork: f, Commit: p.Commit, Platform: req.Platform, parentImagePackages: req.ImagePackages}
 		lookup := pool.report.perf.Span("launch.fork_builds.exact_lookup")
 		entry, _, cached, missErr := resolveForkBuildMarkedWithCache(store, &scanCache, f.Bin, req.Platform, b.selectSource(), p.Commit, b.recipe())
 		lookup.EndWith(perf.Attr{Key: "outcome", Value: exactLookupOutcome(cached, missErr)})

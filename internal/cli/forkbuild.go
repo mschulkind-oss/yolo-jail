@@ -340,6 +340,10 @@ type forkBuild struct {
 	Fork     packload.Fork
 	Commit   string
 	Platform string
+	// parentImagePackages is the launch's effective workspace packages, which the sealed build's
+	// image asks for (SealedImagePackages). Nil means the launch did not carry them, so the build
+	// keeps its own config's; an empty non-nil list means the launch has none.
+	parentImagePackages []any
 	// batchID overrides the ordinary single-build identity for one synthetic multi-program
 	// Go build workspace. Every workspace/lifecycle decision then uses the same batch identity.
 	batchID string
@@ -2023,7 +2027,8 @@ func forkBuildRunJail(workspace string, b forkBuild, s captureStreams, color boo
 		rt = on[0].runtime
 	}
 	line := b.buildLineFor(rt)
-	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: b.id(), nodeFloor: b.Fork.NodeFloor}
+	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: b.id(), nodeFloor: b.Fork.NodeFloor,
+		parentImagePackages: b.parentImagePackages}
 	if s.perf != nil {
 		act := captureAct{runtime: rt, perf: s.perf, parentSpan: s.parentSpan}
 		return runCaptureJail(workspace, b.Fork.Bin, buildJailArgv(b.Fork, line), seal, s, color, act)
@@ -2203,6 +2208,8 @@ type captureSeal struct {
 	build, id string
 	nodeFloor string
 	installer bool
+	// parentImagePackages is the launch's effective packages (forkBuild.parentImagePackages), nil when not carried.
+	parentImagePackages []any
 }
 
 // forkBuild reports whether s is a build's seal (a fork's or a patched extension's): not nil, and

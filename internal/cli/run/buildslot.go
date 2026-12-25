@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
@@ -80,6 +81,10 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, p
 	defer o.notePrebuiltDeliveries()
 	// And every one built, or reused, from the user's checkout (programoverrides.go, OQ-BG3).
 	defer o.noteCheckoutDeliveries()
+	// The launch's own packages, which every sealed build it plans asks its image for. This is read
+	// before planStorePackages (run.go), so an opt-in YOLO_STORE_PACKAGES, which sets the image's
+	// lean store, is not known here: a sealed build then keeps the non-store image, a divergence.
+	o.launchImagePackages = config.EffectivePackages(cfg, config.PlatformLinux)
 	if o.BuildSlot == nil {
 		forks, fReq := o.forkBuildPlan(rt)
 		if forks != nil {

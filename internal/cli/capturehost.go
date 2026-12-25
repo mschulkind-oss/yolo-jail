@@ -851,6 +851,7 @@ func runCaptureJail(workspace, bin string, argv []string, seal *captureSeal, s c
 		opts.Sealed = true
 		opts.OnlyPacks = seal.only
 		opts.SealedTree = seal.tree
+		opts.SealedImagePackages = seal.parentImagePackages
 	}
 	// The launch's own lines name the diagnostics it leaves in workspace by the file they are kept in
 	// once the workspace is gone (buildJailLogRewriter).

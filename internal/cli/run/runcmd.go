@@ -1034,6 +1034,10 @@ type Options struct {
 	// fork's build: the jail is told it (entrypoint.TreeBuildEnv), since its selection is the
 	// contributing pack alone (docs/reference/pi-extensions.md PPX-D5, PPX-D30).
 	SealedTree string
+	// SealedImagePackages, under the seal, is the parent launch's effective `packages:` (its
+	// platform-filtered list), so the build jail asks for the parent's image and not the one its
+	// scratch config would name. nil keeps the launch's own config's packages.
+	SealedImagePackages []any
 	// OnlyPacks, when non-nil, narrows this launch's `packs` entries to the ones named here, before
 	// the selection closure runs (so the packs those entries need or fork still join).
 	OnlyPacks []string
@@ -1112,6 +1116,9 @@ type Options struct {
 	// forkPinned is this launch's forks with what the fork lock says each is pinned to, read once
 	// above the backend dispatch (noteForkPins) and acted on by the fork build trigger.
 	forkPinned []packload.ForkPin
+	// launchImagePackages is this launch's effective `packages:` (nil when the slot has not read the
+	// config), carried to every sealed build the slot plans, so each build asks for this launch's image.
+	launchImagePackages []any
 	// cachedGoodOwner is the explicit, one-launch selector for a selected patched program, as typed
 	// (an attach's refusal repeats it); cachedGoodForks and cachedGoodTrees are the keys it covers
 	// (selectCachedGood).

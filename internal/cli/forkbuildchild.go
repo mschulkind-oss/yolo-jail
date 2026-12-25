@@ -32,6 +32,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -73,6 +74,10 @@ const forkBuildJailStreamsFlag = "--jail-streams"
 // forkBuildTraceContextFlag is the hidden self-exec argument carrying a canonical W3C traceparent.
 const forkBuildTraceContextFlag = "--trace-context"
 
+// forkBuildParentImagePackagesFlag carries the launch's effective workspace packages, as JSON, to the
+// sealed build jail, whose image asks for them (SealedImagePackages).
+const forkBuildParentImagePackagesFlag = "--parent-image-packages"
+
 // forkBuildChild runs b's build jail in a child process: a var so a test can stand in for the
 // child.
 var forkBuildChild = runForkBuildChild
@@ -111,6 +116,12 @@ func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string, trac
 	argv = append(argv, "--build-id="+b.id())
 	if b.Fork.NodeFloor != "" {
 		argv = append(argv, "--node-floor="+b.Fork.NodeFloor)
+	}
+	if b.parentImagePackages != nil {
+		// JSON, so a package given as a map and an explicitly empty list both survive the argv.
+		if pkgJSON, err := json.Marshal(b.parentImagePackages); err == nil {
+			argv = append(argv, forkBuildParentImagePackagesFlag+"="+string(pkgJSON))
+		}
 	}
 	if rt != "" {
 		argv = append(argv, "--runtime="+rt)
@@ -528,6 +539,7 @@ func exitStatus(err error) int {
 func runForkBuildJail(args []string, out, errw io.Writer) int {
 	var workspace, bin, build, tree, buildID, nodeFloor, rt, traceContext string
 	var only []string
+	var parentImagePackages []any
 	color, jailStreams := false, false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -549,6 +561,11 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 			rt = strings.TrimPrefix(a, "--runtime=")
 		case strings.HasPrefix(a, "--only="):
 			only = append(only, strings.TrimPrefix(a, "--only="))
+		case strings.HasPrefix(a, forkBuildParentImagePackagesFlag+"="):
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(a, forkBuildParentImagePackagesFlag+"=")), &parentImagePackages); err != nil {
+				fmt.Fprintf(errw, "fork-build-jail: invalid %s: %v\n", forkBuildParentImagePackagesFlag, err)
+				return 2
+			}
 		case strings.HasPrefix(a, forkBuildTraceContextFlag+"="):
 			if ctx, ok := perf.ParseContext(strings.TrimPrefix(a, forkBuildTraceContextFlag+"=")); ok {
 				traceContext = ctx.String()
@@ -598,7 +615,7 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 	// EVERY BUILD — a fork's, plain or patched, and a patched extension's, whose line may be "" —
 	// carries its line and id for the macos-user arm, as forkBuildRunJail's seal does in this process
 	// (FP-D24, PF-D97, PPX-D5).
-	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID, nodeFloor: nodeFloor}
+	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID, nodeFloor: nodeFloor, parentImagePackages: parentImagePackages}
 	var act captureAct
 	if rt != "" {
 		act.runtime = rt

@@ -108,6 +108,8 @@ type advanceOptions struct {
 	bypassCommand string
 	// platform is the build's platform: the jail's.
 	platform string
+	// imagePackages is the launch's effective `packages:`, which each sealed build asks for (nil: not carried).
+	imagePackages []any
 	// runtime is the backend the jail runs on ("" when not a launch), for the line a build jail the
 	// runtime would not start gets (Apple Container's, §9).
 	runtime string
@@ -2559,6 +2561,9 @@ func (a *advance) baseNext() string {
 // whose build fails or cannot be put in place sends the advance on to the series' base (PF-D23).
 func (a *advance) build(b forkBuild, base baseWhy, edited bool) advanceResult {
 	f := a.f
+	if b.parentImagePackages == nil {
+		b.parentImagePackages = a.o.imagePackages
+	}
 	// ONE CAUSE, ONCE (buildcauses.go): a build jail sealed as an earlier one of this act was, whose
 	// own config was refused, would be refused the same way, so it is not started.
 	if refused := a.o.report.refusedSeal(f); refused != nil {

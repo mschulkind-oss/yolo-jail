@@ -56,6 +56,9 @@ func (o *Options) imageLoadOptions(cfg *jsonx.OrderedMap, rt, repoRoot string, s
 	// The IMAGE is Linux whatever the host is, so a `platforms` filter here asks about
 	// the image's platform and not the machine's.
 	extra := config.EffectivePackages(cfg, config.PlatformLinux)
+	if o.Sealed && o.SealedImagePackages != nil {
+		extra = o.SealedImagePackages
+	}
 	if sp.Active {
 		// C4, AND THIS LINE IS THE WHOLE OF R2. "The baked path is retained" is per
 		// LAUNCH, never per package: a package both baked and staged silently runs the

@@ -74,6 +74,8 @@ func PatchedCopySlug(key string) string { return paths.KeySlug(key) }
 type TreeBuildRequest struct {
 	// FreshUpdate opts patched keys into explicit check-after-registration mode.
 	FreshUpdate bool
+	// ImagePackages is the launch's effective `packages:`, which each sealed build asks for (nil: not carried).
+	ImagePackages []any
 	// FreshBoundary and FreshBoundaryErr are keyed epoch/start boundaries captured before the pool starts.
 	FreshBoundary    map[string]packsrc.CheckStart
 	FreshBoundaryErr map[string]error
@@ -314,7 +316,7 @@ func (o *Options) treeBuildPlan(rt string) (map[string]TreeDelivery, *TreeBuildR
 		copyRoot, reuse = macosUserTreeCopyRoot(o.packTree), true
 	}
 	return out, &TreeBuildRequest{FreshUpdate: o.Update && !o.DryRun, Trees: trees, Platform: jailPlatform(rt), Runtime: rt,
-		Workspace: o.Workspace, Stdout: o.Stdout, Stderr: o.Stderr, Progress: o.progressConfigCovering(forkSlotSpans...),
+		Workspace: o.Workspace, ImagePackages: o.launchImagePackages, Stdout: o.Stdout, Stderr: o.Stderr, Progress: o.progressConfigCovering(forkSlotSpans...),
 		Build: floor == "", BuildFloor: floor,
 		CopyRoot: copyRoot, ReuseCopies: reuse, Interrupt: o.actInterrupt(), CachedGood: o.cachedGoodTrees}
 }
