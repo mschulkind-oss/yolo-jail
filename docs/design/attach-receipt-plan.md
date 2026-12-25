@@ -56,6 +56,7 @@ If one of these turns out to be an input that the [stamp table](attach-receipt.m
 | `internal/cli/run/packs.go` | Sub-span around resolution in `configuredPacksForAttachDiff`. TCB file | r1 |
 | `internal/cli/run/attachreceipt.go` | New: file format, stamp, comparison, read, write | r2–r4 |
 | `internal/cli/run/attachreceipt_test.go` | New: every test below | r1–r4 |
+| `internal/packdecl/receiptcodec.go` and its test | New: lossless wire codec for `Manifest` and `Contribution` (`json:"-"` fields, `AutonomyPosture` unexported fields, `OptionDefault`) | r2 |
 | `internal/packload/receiptcodec.go` and its test | New: encode and decode one loaded pack, unexported fields included | r2 |
 | `internal/cli/run/run.go` | Write the receipt under the launch lock | r3 |
 | [`warm-and-attach-launch-speed.md`](warm-and-attach-launch-speed.md) | Its *Measured attach* paragraph | r5 |
@@ -76,7 +77,8 @@ If one of these turns out to be an input that the [stamp table](attach-receipt.m
 - **`git rev-parse <ref>:<path>` hides a mode change.** For a single file it gives only the content's id, so a commit that makes the file executable looks equal. Use one `git ls-tree` call, run from the clone's top as `planCommittedTree` does, for the pack's directory and every repo-relative path, and keep mode, type and id. For the whole repository, use the root tree's id.
 - **`ls-tree` says nothing about a missing path.** Compare the paths it returned with the paths asked for. A missing one is `unstampable`.
 - **A clone's manifest is read from disk even when its committed copy runs.** Stamp the file on disk as well as the tree at the branch tip.
-- **Plain JSON loses pack data without an error.** `packdecl.Manifest` has `json:"-"` fields, and `packload.Pack` has unexported ones. That is why the codec lives in `internal/packload`.
+- **Plain JSON loses pack data without an error.** `packdecl.Manifest`, `packdecl.Contribution`, and nested types have `json:"-"` fields, `packdecl.AutonomyPosture` has unexported `configLocations`/`configReplaces` slices, `packdecl.OptionDefault` has custom `UnmarshalJSON` without `MarshalJSON`, and `packload.Pack` has four unexported fields (`projectionSource`, `sourcedSkills`, `origDecl`, `embeddedMetadata`). Split the codec across `internal/packdecl` (lossless `Manifest`/`Contribution` wire structs) and `internal/packload` (`Pack` and its unexported fields), and avoid `omitempty` on slice/map wire fields so `nil` vs empty stays `reflect.DeepEqual`.
+- **Some `packdecl` types change their own value in JSON.** Without `omitempty`, a nil `NameList` or `SlotTargets` is written as `null` and read back as a list holding one empty string. `EnvNames` refuses an empty list, `ContributionReads` turns an empty list into nil, and `DirectoryEntry` drops `UnknownFields`. Give the wire structs plain slices and fields instead of these types. Store `json.RawMessage` fields such as `AutonomyPosture.Config` and `PostureList.Add` as `[]byte`, because `encoding/json` compacts a raw message and turns a nil one into `null`.
 - **Test fixtures are seconds old.** The design's 2-second rule would refuse every receipt in a test. The clock is a seam, `receiptNow`; set it forward and never sleep.
 - **A hash of every environment variable never matches.** The wrapper's start time changes on each launch.
 - **`launch.probe.config` ends before the launch lock is taken.** Do not carry its match into the pack check. Compare again.
@@ -88,7 +90,7 @@ If one of these turns out to be an input that the [stamp table](attach-receipt.m
 
 ## Tasks
 
-Every code task runs its **Verify** command, then `gofmt -l internal/cli/run internal/packload`, commits, and runs `just done` once.
+Every code task runs its **Verify** command, then `gofmt -l internal/cli/run internal/packload internal/packdecl`, commits, and runs `just done` once.
 
 Suggested effort is medium for r1 and r2, and high for r3 to r5. Give r4 a separate review of the checks it skips.
 
@@ -182,8 +184,8 @@ If the fixture does not reach `outcome=fast`, stop and report: r3 depends on it.
 - **After:** r1
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`, `internal/packload/receiptcodec.go`, `internal/packload/receiptcodec_test.go`
-- **Verify:** `go test -short ./internal/cli/run ./internal/packload -run 'TestAttachReceipt|TestReceiptCodec'`
+- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`, `internal/packdecl/receiptcodec.go`, `internal/packdecl/receiptcodec_test.go`, `internal/packload/receiptcodec.go`, `internal/packload/receiptcodec_test.go`
+- **Verify:** `go test -short ./internal/cli/run ./internal/packload ./internal/packdecl -run 'TestAttachReceipt|TestReceiptCodec'`
 - **Criteria:**
   - **c1:** a written receipt reads back equal, and any damage gives a named reason and no receipt.
   - **c2:** comparing two stamps returns the first differing row's name, and is a pure function.
@@ -307,8 +309,8 @@ Also required, using each package's own fixtures:
 
 - `TestAttachReceiptVersionMismatch`: a well-formed receipt of another version gives `version`.
 - `TestAttachReceiptGoesWithItsTree`: `discardPackTree` leaves no receipt.
-- `TestReceiptCodecKeepsEveryEmbeddedPack`: every embedded pack decodes to a `reflect.DeepEqual` value.
-- `TestReceiptCodecRefusesWhatItCannotKeep`: a pack with an unsupported source is refused.
+- `TestReceiptCodecKeepsEveryEmbeddedPack`: every pack from `packload.Embedded()` (disk-materialized via `loadEmbeddedPack`, with nil `projectionSource` and `embeddedMetadata`) decodes to a `reflect.DeepEqual` value, plus cases covering `origDecl`, `sourcedSkills`, path-backed `projectionSource` (`os.DirFS(p.Root)`), and path-backed `embeddedMetadata` (`ReadSelectedPackPath`).
+- `TestReceiptCodecRefusesWhatItCannotKeep`: a pack with an unsupported `fs.FS` source — including an `embed.FS`-backed pack from `ReadSelectedPackFS`, a pack whose `projectionSource` comes from `os.OpenRoot` (as a fetched pack selected with `skills` has), and a synthetic `fstest.MapFS` `projectionSource` — is refused.
 - `FuzzAttachReceiptRead`: never panics and never accepts a changed body. Commit seeds under `testdata/fuzz/`.
 - `TestAttachReceiptStampCoversRepoRelativeSources`: gather a stamp, make one change, gather again. [`packresolverepo_test.go`](../../internal/config/packresolverepo_test.go) shows how to build both kinds of pack. The cases:
 
@@ -322,7 +324,7 @@ Also required, using each package's own fixtures:
   | `file://` with `subdir` | Edit a file in a `//` source outside `subdir` | differs |
   | `file://` with `subdir` | Delete a `//` source | `unstampable` |
 
-**Change.** Split gathering the stamp (reads files, runs git) from comparing it (pure). Gathering returns `unstampable` for every case the design lists. A pack source that is a filesystem value is stored as its root path and reopened. If one has no path, refuse it.
+**Change.** Split gathering the stamp (reads files, runs git) from comparing it (pure). Gathering returns `unstampable` for every case the design lists. Put lossless `Manifest` and `Contribution` wire encoding in `internal/packdecl/receiptcodec.go` (preserving every `json:"-"` field, `AutonomyPosture`'s unexported `configLocations`/`configReplaces`, and `OptionDefault` without changing authoring JSON tags), and `Pack` encoding in `internal/packload/receiptcodec.go`. For `Pack`'s four unexported fields, follow [§3](attach-receipt.md#3-what-the-receipt-holds-and-where-it-lives): encode `origDecl` and `sourcedSkills` in full; store `projectionSource` only when `nil` or `reflect.DeepEqual` to `os.DirFS(p.Root)` (reopened with `os.DirFS`), refusing any other `fs.FS`; store `embeddedMetadata` only when `nil` or a path-backed `ReadSelectedPackPath` binding (`selectedRoot != ""`, `fsys` equals `os.DirFS(selectedRoot)`, `selectedFS` is `*selectedPathFS`, `loadedDecl == p.Decl`), refusing any other binding (including `ReadSelectedPackFS`'s `embed.FS` + `filteredSourceFS`). `packload.Embedded()` loads disk-materialized packs with nil `projectionSource` and `embeddedMetadata`, so refusing `embed.FS` does not exclude shipped packs on warm attach.
 
 **Fence.** Nothing calls the reader or writer yet. In `packtree.go`, change only `discardPackTree`. Do not change `configCacheKey`.
 
