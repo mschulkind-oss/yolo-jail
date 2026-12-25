@@ -791,6 +791,12 @@ func Decode(data []byte) (*Manifest, []string) {
 	if err != nil {
 		return nil, []string{ManifestName + ": " + err.Error()}
 	}
+	return decodeStrictClean(clean)
+}
+
+// decodeStrictClean is Decode for a manifest already in the clean JSON cleanJSON5 returns. A
+// caller whose bytes came from json.Marshal skips the JSON5 pass, which is an identity on them.
+func decodeStrictClean(clean []byte) (*Manifest, []string) {
 	var m Manifest
 	dec := json.NewDecoder(bytes.NewReader(clean))
 	dec.DisallowUnknownFields()
@@ -937,8 +943,13 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 	if err != nil {
 		return nil, []string{ManifestName + ": " + err.Error()}, nil, nil
 	}
-	var man Manifest
-	if err := json.Unmarshal(clean, &man); err != nil {
+	return decodeTolerantClean(clean)
+}
+
+// decodeTolerantClean is decodeTolerantWithIndexes for a manifest already in clean JSON.
+func decodeTolerantClean(clean []byte) (m *Manifest, problems, skipped []string, retainedIndexes []int) {
+	man, fields, skipped, err := readManifest(clean)
+	if err != nil {
 		return nil, []string{ManifestName + ": " + err.Error()}, nil, nil
 	}
 	man.setLegacyOrigin()
@@ -949,7 +960,6 @@ func decodeTolerantWithIndexes(data []byte) (m *Manifest, problems, skipped []st
 	// kind only restricts the agent, which is kept without the field. It used to be ignored in
 	// silence here, which rendered a contribution with half its declaration, and that half could
 	// be one validation refuses, which failed the boot.
-	fields, skipped := unknownFields(clean)
 	skipped = append(skipped, stripDirectoryEntryUnknownFields(man.Contributes)...)
 	problems = append(man.validateAgent(), man.validateSkillsTier()...)
 	problems = append(problems, man.validateSupersedes()...)

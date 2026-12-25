@@ -185,7 +185,7 @@ func decodeTOMLSource(doc *tomlSource, mode manifestReadMode) (*Manifest, []stri
 	var retainedIndexes []int
 	switch mode {
 	case manifestStrict:
-		m, problems = Decode(encoded)
+		m, problems = decodeStrictClean(encoded)
 		if m != nil {
 			retainedIndexes = make([]int, len(m.Contributes))
 			for i := range retainedIndexes {
@@ -193,9 +193,9 @@ func decodeTOMLSource(doc *tomlSource, mode manifestReadMode) (*Manifest, []stri
 			}
 		}
 	case manifestUse:
-		m, problems, skipped, retainedIndexes = decodeForUseWithIndexes(encoded)
+		m, problems, skipped, retainedIndexes = decodeForUseClean(encoded)
 	case manifestTolerant:
-		m, problems, skipped, retainedIndexes = decodeTolerantWithIndexes(encoded)
+		m, problems, skipped, retainedIndexes = decodeTolerantClean(encoded)
 	}
 	if m == nil {
 		return nil, locateTOMLProblems(problems, groups, root, doc), append(preSkipped, locateTOMLProblems(skipped, groups, root, doc)...)

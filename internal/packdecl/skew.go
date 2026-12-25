@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -50,12 +51,16 @@ func decodeForUseWithIndexes(data []byte) (m *Manifest, problems, skipped []stri
 	if err != nil {
 		return nil, []string{ManifestName + ": " + err.Error()}, nil, nil
 	}
-	var man Manifest
-	if err := json.Unmarshal(clean, &man); err != nil {
+	return decodeForUseClean(clean)
+}
+
+// decodeForUseClean is decodeForUseWithIndexes for a manifest already in clean JSON.
+func decodeForUseClean(clean []byte) (m *Manifest, problems, skipped []string, retainedIndexes []int) {
+	man, fields, skipped, err := readManifest(clean)
+	if err != nil {
 		return nil, []string{ManifestName + ": " + err.Error()}, nil, nil
 	}
 	man.setLegacyOrigin()
-	fields, skipped := unknownFields(clean)
 	if len(man.Exposes) > 0 {
 		keptSlots := make([]Slot, 0, len(man.Exposes))
 		for i, s := range man.Exposes {
@@ -229,6 +234,37 @@ func fieldAt(fields []string, i int) string {
 		return fields[i]
 	}
 	return ""
+}
+
+// readManifest decodes a cleaned manifest the way json.Unmarshal does, and names the fields this
+// build does not know: fields by contribution index, and packWide notes, as unknownFields reports
+// them. A manifest with no unknown field, the common case, is decoded once. The strict pass that
+// proves there is none (DisallowUnknownFields, the same refusal unknownFields makes per field) is
+// the decode itself, so unknownFields runs only when that pass refuses the manifest.
+func readManifest(clean []byte) (man Manifest, fields, packWide []string, err error) {
+	if decodeStrictJSON(clean, &man) == nil {
+		return man, nil, nil, nil
+	}
+	man = Manifest{}
+	if err := json.Unmarshal(clean, &man); err != nil {
+		return man, nil, nil, err
+	}
+	fields, packWide = unknownFields(clean)
+	return man, fields, packWide, nil
+}
+
+// decodeStrictJSON decodes one JSON value into dst and refuses an unknown field. It also refuses
+// any data after the value, which json.Unmarshal would refuse too.
+func decodeStrictJSON(clean []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(clean))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return fmt.Errorf("invalid character after top-level value")
+	}
+	return nil
 }
 
 // unknownFields reads, from a cleaned manifest, the fields this build does not know: for each
