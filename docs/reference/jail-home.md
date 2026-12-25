@@ -1244,18 +1244,18 @@ yolo never deletes a worktree you made in the durable dir, so it makes them hard
   session-pass exclusion (`notSessionPass`), so an attach never repeats the line
   ([DS-D36](#DS-D36); measured 0.14 s on a boot pass over 100,000 files, about 1 µs on a session's).
 - **The figures.** Count, branch, lock and idle come from git's own admin files under
-  `.git/worktrees`, read beneath an `os.Root` with no link followed, never from running git on the
-  launch path, where the macos-user bootstrap's `/usr/bin/git` could be the stub that asks to
-  install the developer tools ([DS-D19](#DS-D19)). Idle is the newer of a worktree's admin `HEAD`
-  and `index` mtimes. Size is the `lstat` total of the whole dir, following no link, under a
-  wall-clock budget. A walk that finishes records its total in `.yolo/durable-size.json`, beside
-  the dir; a stopped one prints the last recorded total and its age, with its own `≥` floor
-  labeled as not the total, and starts `yolo-jaild durable-size` detached, a walk with no budget at
-  the lowest CPU priority that records the next total, so the boot never waits on it (a 410 GB dir
-  printed *"≥ 12.9 GB"* before). The record is written and read only in the jail; host reports
-  measure for themselves ([DS-D3](#DS-D3)). A workspace that is not a git
-  repository counts directories under `worktrees/`. None of this refuses or delays the launch past
-  the budget.
+  `.git/worktrees`, read beneath an `os.Root` with no link followed, never from running git on
+  the launch path, where the macos-user bootstrap's `/usr/bin/git` could be the stub that asks
+  to install the developer tools ([DS-D19](#DS-D19)). Idle is the newer of a worktree's admin
+  `HEAD` and `index` mtimes. Size is the `lstat` total of the whole dir, following no link. The
+  boot never walks the dir: it reads `.yolo/durable-size.json`, beside the dir, the last
+  complete count. A record measured less than 24 hours ago is shown as the total; a missing or
+  older one prints `size unknown`. Every launch that finds worktrees or other entries starts
+  `yolo-jaild durable-size` detached, one walk with no budget at the lowest CPU priority that
+  records the next total, so the boot never waits on it (a 410 GB dir printed *"≥ 12.9 GB"*
+  before). The record is written and read only in the jail; host reports measure for themselves
+  ([DS-D3](#DS-D3)). A workspace that is not a git repository counts directories under
+  `worktrees/`. None of this refuses or delays the launch past the budget.
 - **`yolo check`** adds a Durable dir section listing each worktree with size, idle, branch,
   **unique commits** (commits reachable from its `HEAD` and from no other local branch or
   remote-tracking ref: what deleting the worktree and its branch would lose) and changed files,
@@ -1831,7 +1831,7 @@ only place the values themselves are stated.
 | Vestigial mount | `~/.yolo-entrypoint.lock` — mounted, touched and reserved; nothing `flock`s it | `assemble_parts.go`, `paths.HomeFileMountpoints`, `config/writablehome.go` |
 | The real launch lock | one host-side `flock` per workspace, under the state dir's `locks/` | `internal/cli/run/flock.go` |
 | Durable dir and its variable | `<workspace>/.yolo/durable` (`/workspace/.yolo/durable` in a container jail), `YOLO_DURABLE_DIR`; worktrees under `worktrees/` | `durable.DirName`, `durable.EnvVar`, `durable.ContainerJailPath`, `durable.WorktreesDir` |
-| Durable-dir report budgets | size walk 2 s; `yolo check`'s section 10 s; at most 1000 registrations a scan; admin files read 4 KiB at most; directories read in batches of 256 | `durable.WalkBudget`, `durableCheckBudget`, `internal/durable/report.go` (`maxRegistrations`, `adminFileCap`, `readDirBatch`) |
+| Durable-dir report budgets | boot: no size walk (a warm `durable-size.json`, under 24 h, else `size unknown`); `yolo check`'s section 10 s; at most 1000 registrations a scan; admin files read 4 KiB at most; directories read in batches of 256 | `durableSizeMaxAge`, `durable.LastSize`, `durableCheckBudget`, `durable.WalkBudget` (`yolo check`'s size walks, 2 s each), `internal/durable/report.go` (`maxRegistrations`, `adminFileCap`, `readDirBatch`) |
 | pi-subagents' durable base | `$YOLO_DURABLE_DIR/worktrees/pi-subagents`, as `worktreeBaseDir` in `~/.pi/agent/extensions/subagent/config.json` | `packs/pi/home/.pi/agent/extensions/yolo-durable-worktrees.js` |
 | Its reaper | at most hourly, `pi-worktree-*` trees idle past 24 h; report `.yolo-reap.json` and rate limit `.yolo-reap.stamp` in that directory | `REAP_INTERVAL_MS` in the extension, `worktreereap.DefaultFloor`, `worktreereap.ReportName`, `worktreereap.StampName` |
 | Durable size record | `<workspace>/.yolo/durable-size.json`, the last complete count, jail-only | `durable.SizeRecordName`, `durable.CountMain` |

@@ -593,7 +593,7 @@ metadata field, or diagnostic value. Do not retain the rest of a raw source row 
 payload for this purpose. At most one at-most-64-byte matching spelling is stored per admitted
 source occurrence; the existing 2,000-occurrence trace ceiling therefore also bounds this state.
 All actual serialized spelling, association, and control bytes, including old/temporary copies
-at peak, remain charged under the 200,000-byte trace and 10,000,000-byte machine limits.
+at peak, remain charged under the 1,048,576-byte (1 MiB) trace and 10,000,000-byte machine limits.
 This is part of the existing committed ingestion state, not an unaccounted private cache.
 
 A spelling outside that alphabet or longer than 64 bytes is ineligible for pairing; truncating,
@@ -744,7 +744,7 @@ covering `journal` and `macos-log`) lands alone on its own fence, and sites 2–
 ### 5.7 Limits and failure
 
 **Store admission, not parser limits.** The retained store admits at most 50 traces, at most
-200,000 decimal content bytes attributable to any trace, and at most 10,000,000 retained content
+1,048,576 content bytes (1 MiB) attributable to any trace, and at most 10,000,000 retained content
 bytes machine-wide. Content bytes mean actual file lengths, not allocated filesystem blocks.
 The host admission owner serializes admission and accounting; pure admission decisions determine
 whether an effect may occur before any writer creates or extends content. Every host writer and
@@ -766,8 +766,8 @@ preserve the old snapshot. Previously admitted observations are not an expendabl
 A bounded diagnostic reserve is included in admission, with enough peak credit for every
 simultaneously present copy. Public/private/control content, metadata slots, diagnostic reserves,
 temporary or old copies, and crash-left content all count at physical peak, together with
-outstanding credit that could become content. The fixed caps remain 50 traces, 200000 decimal
-content bytes per trace, 10000000 machine-wide, 10000 events per process, eight attributes per
+outstanding credit that could become content. The fixed caps remain 50 traces, 1,048,576 content bytes (1 MiB)
+per trace, 10000000 machine-wide, 10000 events per process, eight attributes per
 span, 240 bytes per attribute value, and 2000 admitted jail occurrences. They are not knobs.
 The attribute allowance belongs to the span, not separately to each start/end or other record
 for that span. The top-level boolean `launcher_root` designation is not an attribute and grants
@@ -1112,7 +1112,7 @@ the ceiling is 600 host events and 400 jail lines, each one short append with no
 | :--- | :--- |
 | Wall time added to a launch's startup window, host side | 10 ms |
 | Wall time added to the container's boot | 5 ms |
-| Content bytes attributable to one trace, including temporary/control copies at peak | 200,000 bytes |
+| Content bytes attributable to one trace, including temporary/control copies at peak | 1,048,576 bytes (1 MiB) |
 | Retained content bytes machine-wide, including private/control content at peak | 10,000,000 bytes |
 | Admitted retained traces | 50 |
 
@@ -1277,7 +1277,7 @@ are tracked under [Remaining work to reach BUILT](#remaining-work-to-reach-built
 | TR-D8 | `host-perf.log` and `yolo-perf.log` keep their formats; the trace is a second sink | 2026-11-19 | [§5.3](#53-writers-files-and-trust) | Built (source): `invocationtrace.go` (`449c16ab6`) |
 | TR-D9 | Scheduler acts are traces of their own, shown to a launch as overlap by time | 2026-11-19 | [§5.5](#55-work-that-is-not-a-child-of-a-launch) | Built (source): `preparationtrace.go` (`5857bc490`) |
 | TR-D10 | The startup window ends at the `session.exec` mark | 2026-11-19 | [§4](#4-vocabulary) | Built (source); integration and native-Mac proof remain |
-| TR-D11 | Limits: 10,000 trace events per process, 8 attributes per span, 240 bytes per value, 2,000 admitted jail occurrences per trace, 200,000 content bytes per trace, 50 traces and 10,000,000 retained content bytes at physical peak; never prune a live trace | 2026-11-20 | [§5.7](#57-limits-and-failure) | Built (source): `tracestore.go`, `invocationtrace.go`, `jailsource_ingest.go` |
+| TR-D11 | Limits: 10,000 trace events per process, 8 attributes per span, 240 bytes per value, 2,000 admitted jail occurrences per trace, 1,048,576 content bytes (1 MiB) per trace, 50 traces and 10,000,000 retained content bytes at physical peak; never prune a live trace | 2026-11-20 | [§5.7](#57-limits-and-failure) | Built (source): `tracestore.go`, `invocationtrace.go`, `jailsource_ingest.go` |
 | TR-D12 | The reading verb is `yolo trace`, with list/show and explicit export | 2026-11-20 | [§6](#6-reading-a-trace) | Built (source): `internal/cli/trace.go`; quiet-line hint in `noteTimingLogLocation` remains |
 | TR-D13 | The time budgets are checked by a benchmark and one recorded comparison, never by a test's pass condition | 2026-11-19 | [§8](#8-gates-and-the-overhead-budget) | Partial: `BenchmarkWriterEvent` in `internal/jailtrace`; `internal/perf` sink benchmark and owner-host on/off comparison remain |
 | TR-D14 | Export preserves recorded identities and diagnostics; unparented OTLP events remain resource metadata, malformed graphs error, and no observed span is invented | 2026-11-19 | [§7](#7-the-viewer-decision) | Built (source): `chrome.go`, `otlp.go` |
