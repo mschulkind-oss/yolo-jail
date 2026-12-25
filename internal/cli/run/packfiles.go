@@ -1344,3 +1344,399 @@ func everyPatchedTree(packs []*packload.Pack) map[string]string {
 	}
 	return out
 }
+
+// CompanionFilesClass classifies how a newly resolved pack set's companion `files` surface differs
+// from the booted one (OQ-LPU1, LPUC-D2).
+type CompanionFilesClass string
+
+const (
+	// CompanionFilesUnchanged: every companion destination, built tree and non-files surface matches.
+	CompanionFilesUnchanged CompanionFilesClass = "unchanged"
+	// CompanionFilesExistingTargetsChanged: the same destinations exist with the same root kind and
+	// mode, but at least one one's bytes changed; ChangedDests names each one.
+	CompanionFilesExistingTargetsChanged CompanionFilesClass = "existing-targets-changed"
+	// CompanionFilesTopologyChanged: a destination was added or removed, a root kind or mode changed,
+	// a merged or shared-mount target changed, a built tree or non-files/non-program surface changed.
+	// Never activated live; Reasons says why.
+	CompanionFilesTopologyChanged CompanionFilesClass = "topology-changed"
+)
+
+// CompanionFilesDiff is the pure result of ClassifyCompanionFiles. It never touches disk.
+type CompanionFilesDiff struct {
+	Class CompanionFilesClass
+	// ChangedDests is the sorted list of destination paths (home-relative `into`) whose content
+	// changed while their shape stayed the same. Non-nil only meaningful for existing-targets-changed.
+	ChangedDests []string
+	// Reasons names every reason a topology-changed verdict was reached, sorted.
+	Reasons []string
+}
+
+// ClassifyCompanionFiles compares the booted companion `files` surface (booted packs, with their
+// per-launch built-tree copies bootedTrees) against a newly resolved scratch surface (scratch packs,
+// scratchTrees). It computes deterministic digests only: the staged pack bytes are read from the
+// trees and never written.
+//
+// Ordinary `from`-backed contributions are digested by destination, root shape (kind + mode) and
+// content (file bytes, symlink targets, and every entry's relative path and mode). Built extension
+// trees are digested from their declarations alone (into, extension name, source, patches,
+// patch_branch, plus the patch-series directory when one is declared), so trees copied per launch
+// are never omitted silently and an unchanged built tree stays unchanged. Non-files, non-program
+// contributions are digested per pack.
+func ClassifyCompanionFiles(booted, scratch []*packload.Pack, bootedTrees, scratchTrees map[string]string) CompanionFilesDiff {
+	var reasons []string
+	reason := func(r string) { reasons = append(reasons, r) }
+
+	bootedDests := companionDestDigests(booted, bootedTrees)
+	scratchDests := companionDestDigests(scratch, scratchTrees)
+
+	shared := map[string]bool{}
+	for _, d := range append(packload.SharedDirs(booted), packload.SharedDirs(scratch)...) {
+		shared[filepath.ToSlash(d)] = true
+	}
+
+	var changed []string
+	for dest := range unionKeys(bootedDests, scratchDests) {
+		b, bok := bootedDests[dest]
+		s, sok := scratchDests[dest]
+		if bok != sok {
+			reason("companion destination added or removed: " + dest)
+			continue
+		}
+		if b.shape != s.shape {
+			reason("companion destination kind or mode changed: " + dest)
+			continue
+		}
+		if b.content != s.content {
+			if b.merged || s.merged {
+				reason("merged companion destination changed: " + dest)
+				continue
+			}
+			if companionUnderShared(dest, shared) {
+				reason("shared-mount companion target changed: " + dest)
+				continue
+			}
+			changed = append(changed, dest)
+		}
+	}
+
+	for _, r := range companionNonFilesDiffs(booted, scratch) {
+		reason(r)
+	}
+
+	builtBooted := companionBuiltDigests(booted)
+	builtScratch := companionBuiltDigests(scratch)
+	for key := range unionKeys(builtBooted, builtScratch) {
+		b, bok := builtBooted[key]
+		s, sok := builtScratch[key]
+		switch {
+		case bok != sok:
+			reason("built extension tree added or removed: " + key)
+		case b != s:
+			reason("built extension tree modified: " + key)
+		}
+	}
+
+	sort.Strings(reasons)
+	if len(reasons) > 0 {
+		return CompanionFilesDiff{Class: CompanionFilesTopologyChanged, Reasons: reasons}
+	}
+	sort.Strings(changed)
+	if len(changed) > 0 {
+		return CompanionFilesDiff{Class: CompanionFilesExistingTargetsChanged, ChangedDests: changed}
+	}
+	return CompanionFilesDiff{Class: CompanionFilesUnchanged}
+}
+
+// companionDigest is one ordinary destination's digest: shape (root kind and mode) and content.
+type companionDigest struct {
+	shape, content string
+	merged         bool
+}
+
+// Planning without a staging directory is read-only. Digest a merged mount's virtual
+// file map using the same paths and executable-bit normalization as the mount planner.
+func companionDestDigests(packs []*packload.Pack, _ map[string]string) map[string]companionDigest {
+	out := map[string]companionDigest{}
+	// Built trees are classified separately, independent of per-launch copies.
+	plan := planPackFilesMounts(packs, nil, "")
+	for _, m := range plan.Mounts {
+		if len(m.Targets) == 1 || !m.IsDir {
+			shape, content, err := companionTreeDigest(m.Src)
+			if err != nil {
+				shape, content = "error", err.Error()
+			}
+			out[m.Dest] = companionDigest{shape: shape, content: content, merged: len(m.Targets) > 1}
+			continue
+		}
+		// The planner's merged tree has 0755 directories (including generated
+		// ancestors), normalized file modes, and dereferenced staged file links.
+		dirNode := fmt.Sprintf("%s:%o:", fs.ModeDir, 0o755)
+		entries := map[string]string{".": dirNode}
+		add := func(src, rel string) {
+			info, err := os.Stat(src)
+			if err != nil {
+				entries[rel] = "error:" + err.Error()
+				return
+			}
+			perm := fs.FileMode(0o644)
+			if info.Mode()&0o111 != 0 {
+				perm = 0o755
+			}
+			value := fmt.Sprintf("%s:%o:", fs.FileMode(0), perm) + fileSHA256(src)
+			if old, ok := entries[rel]; ok && old != value {
+				values := []string{old, value}
+				sort.Strings(values)
+				value = "conflict:" + strings.Join(values, "|")
+			}
+			entries[rel] = value
+			for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+				entries[filepath.ToSlash(parent)] = dirNode
+			}
+		}
+		for _, t := range m.Targets {
+			prefix, _ := filepath.Rel(m.Dest, t.Dest)
+			if isDir(t.Src) {
+				err := filepath.WalkDir(t.Src, func(p string, d fs.DirEntry, err error) error {
+					if err != nil {
+						return err
+					}
+					if d.IsDir() {
+						return nil
+					}
+					// Match the planner: only stat-able non-directory entries become files.
+					if info, err := os.Stat(p); err != nil || info.IsDir() {
+						return nil
+					}
+					rel, err := filepath.Rel(t.Src, p)
+					if err != nil {
+						return err
+					}
+					add(p, filepath.ToSlash(filepath.Join(prefix, rel)))
+					return nil
+				})
+				if err != nil {
+					entries["error:"+t.Dest] = err.Error()
+				}
+			} else {
+				add(t.Src, filepath.ToSlash(prefix))
+			}
+		}
+		out[m.Dest] = companionDigest{shape: fmt.Sprintf("%s:%o", fs.ModeDir, 0o755), content: companionEntriesDigest(entries), merged: true}
+	}
+	return out
+}
+
+func companionEntriesDigest(entries map[string]string) string {
+	raw, _ := json.Marshal(entries)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// companionTreeDigest walks without following symlinks. Root shape and all
+// entry paths, kinds, modes, bytes and link targets contribute deterministically.
+func companionTreeDigest(src string) (shape, content string, err error) {
+	src, err = filepath.EvalSymlinks(src)
+	if err != nil {
+		return "", "", err
+	}
+	root, err := os.Lstat(src)
+	if err != nil {
+		return "", "", err
+	}
+	shape = fmt.Sprintf("%s:%o", root.Mode().Type(), root.Mode().Perm())
+	entries := map[string]string{}
+	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		info, err := os.Lstat(p)
+		if err != nil {
+			return err
+		}
+		value := fmt.Sprintf("%s:%o:", info.Mode().Type(), info.Mode().Perm())
+		switch {
+		case info.Mode()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			value += "link:" + target
+		case info.Mode().IsRegular():
+			f, err := os.Open(p)
+			if err != nil {
+				return err
+			}
+			h := sha256.New()
+			_, err = io.Copy(h, f)
+			closeErr := f.Close()
+			if err != nil {
+				return err
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			value += hex.EncodeToString(h.Sum(nil))
+		}
+		entries[filepath.ToSlash(rel)] = value
+		return nil
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return shape, companionEntriesDigest(entries), nil
+}
+
+// companionBuiltDigests digests every built extension tree declaration by its key (pack, extension,
+// destination), from the declaration and, when it names a patch series, the series directory.
+func companionBuiltDigests(packs []*packload.Pack) map[string]string {
+	out := map[string]string{}
+	for _, p := range packs {
+		for _, c := range p.Decl.Contributions() {
+			if !c.IsBuiltTree() || c.Agent != "" || c.Into == "" || c.HostOnly {
+				continue
+			}
+			key := p.Name + "/" + c.ExtensionName() + " -> " + filepath.ToSlash(c.Into)
+			decl := struct {
+				Into, Ext, Source, Patches, PatchBranch string
+			}{c.Into, c.ExtensionName(), c.Source, c.Patches, c.PatchBranch}
+			raw, _ := json.Marshal(decl)
+			sum := sha256.Sum256(raw)
+			digest := hex.EncodeToString(sum[:])
+			if c.Patches != "" {
+				series := filepath.Join(p.Root, filepath.FromSlash(c.Patches))
+				_, content, err := companionTreeDigest(series)
+				if err != nil {
+					content = "missing: " + err.Error()
+				}
+				digest += "|" + content
+			}
+			out[key] = digest
+		}
+	}
+	return out
+}
+
+// companionNonFilesDiffs names each pack whose non-files, non-program contributions changed, and each
+// pack added or removed, since those surfaces are never swapped live.
+func companionNonFilesDiffs(booted, scratch []*packload.Pack) []string {
+	digest := func(packs []*packload.Pack) map[string]string {
+		out := map[string]string{}
+		for _, p := range packs {
+			var rest []packdecl.Contribution
+			for _, c := range p.Decl.Contributions() {
+				if c.Kind == packdecl.KindFiles || c.Kind == packdecl.KindProgram {
+					continue
+				}
+				rest = append(rest, c)
+			}
+			raw, _ := json.Marshal(rest)
+			sum := sha256.Sum256(raw)
+			out[p.Name] = hex.EncodeToString(sum[:])
+		}
+		return out
+	}
+	b, s := digest(booted), digest(scratch)
+	var out []string
+	for name := range unionKeys(b, s) {
+		bv, bok := b[name]
+		sv, sok := s[name]
+		switch {
+		case bok != sok:
+			out = append(out, "pack added or removed: "+name)
+		case bv != sv:
+			out = append(out, "non-files, non-program surface changed: "+name)
+		}
+	}
+	return out
+}
+
+// companionUnderShared reports whether dest is, or lies under, a shared mount or the machine cache.
+func companionUnderShared(dest string, shared map[string]bool) bool {
+	if dest == ".cache" || strings.HasPrefix(dest, ".cache/") {
+		return true
+	}
+	for s := range shared {
+		if dest == s || strings.HasPrefix(dest, s+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// unionKeys returns the keys of both maps, for a deterministic-by-sort walk by the caller.
+func unionKeys[V any](a, b map[string]V) map[string]struct{} {
+	out := make(map[string]struct{}, len(a)+len(b))
+	for k := range a {
+		out[k] = struct{}{}
+	}
+	for k := range b {
+		out[k] = struct{}{}
+	}
+	return out
+}
+
+// LiveFilesRoutesFilename names the immutable, host-owned boot routing record.
+const LiveFilesRoutesFilename = ".routes.json"
+
+// LiveFilesSlot maps a home-relative destination to one deterministic local path element.
+func LiveFilesSlot(dest string) string {
+	sum := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(dest)))))
+	return hex.EncodeToString(sum[:])
+}
+
+// LiveFilesRoute records a destination actually delivered through the read-only anchor.
+type LiveFilesRoute struct {
+	Pack  string `json:"pack"`
+	Dest  string `json:"dest"`
+	Slot  string `json:"slot"`
+	IsDir bool   `json:"is_dir"`
+}
+
+// LiveFilesRoutes is the versioned boot-time routing evidence used by live upgrades.
+type LiveFilesRoutes struct {
+	Version int              `json:"version"`
+	Routes  []LiveFilesRoute `json:"routes"`
+}
+
+// RouteFor finds the exact pack and home-relative destination recorded at boot.
+func (r *LiveFilesRoutes) RouteFor(pack, dest string) (LiveFilesRoute, bool) {
+	if r != nil {
+		for _, route := range r.Routes {
+			if route.Pack == pack && route.Dest == dest {
+				return route, true
+			}
+		}
+	}
+	return LiveFilesRoute{}, false
+}
+
+// ReadLiveFilesRoutes fails closed: no routing evidence means no companion-files swap.
+func ReadLiveFilesRoutes(dir string) (*LiveFilesRoutes, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, LiveFilesRoutesFilename))
+	if err != nil {
+		return nil, err
+	}
+	var routes LiveFilesRoutes
+	if err := json.Unmarshal(raw, &routes); err != nil {
+		return nil, err
+	}
+	if routes.Routes == nil {
+		return nil, fmt.Errorf("missing live-files routes array")
+	}
+	if routes.Version != 1 {
+		return nil, fmt.Errorf("unsupported live-files routes version %d", routes.Version)
+	}
+	seen := map[string]bool{}
+	for _, r := range routes.Routes {
+		key := r.Pack + "/" + r.Dest
+		if !filepath.IsLocal(r.Pack) || filepath.Base(r.Pack) != r.Pack || !filepath.IsLocal(r.Dest) || r.Dest == "." || filepath.ToSlash(filepath.Clean(r.Dest)) != r.Dest || r.Slot != LiveFilesSlot(r.Dest) || seen[key] {
+			return nil, fmt.Errorf("invalid live-files route for %q at %q", r.Pack, r.Dest)
+		}
+		seen[key] = true
+	}
+	return &routes, nil
+}
