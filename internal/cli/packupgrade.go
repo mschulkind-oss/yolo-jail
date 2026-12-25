@@ -19,11 +19,13 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -693,6 +695,14 @@ func atomicSwapProgramBinary(entry *capture.Entry, bin string, produces []string
 	if entry == nil || entry.Tree == "" {
 		return fmt.Errorf("capture entry for %s has no tree", bin)
 	}
+	if len(produces) > 0 {
+		if err := validateLiveProduces(bin, produces); err != nil {
+			return err
+		}
+	}
+	if multiFileProduces(bin, produces) {
+		return publishGeneration(entry, bin, produces, liveDir)
+	}
 	src, err := findCapturedBinary(entry.Tree, bin, produces)
 	if err != nil {
 		return err
@@ -732,6 +742,372 @@ func atomicSwapProgramBinary(entry *capture.Entry, bin string, produces []string
 	}
 	cleanup = false
 	return nil
+}
+
+// liveBinDirs are the tree-relative directories whose direct children a live swap publishes as
+// liveDir/<name>. They match findCapturedBinary's candidates.
+var liveBinDirs = []string{".local/bin/", ".npm-global/bin/", "go/bin/", "bin/"}
+
+// liveGenerationsKept is how many multi-file generations of one program stay on disk: the one just
+// published and the one it replaced, which a still-running process may be executing from (LPUC-D3).
+const liveGenerationsKept = 2
+
+// liveBinName reports the executable name a produces path publishes: a direct child of a bin
+// directory.
+func liveBinName(produce string) (string, bool) {
+	for _, dir := range liveBinDirs {
+		if name, ok := strings.CutPrefix(produce, dir); ok && name != "" && !strings.Contains(name, "/") {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// multiFileProduces reports whether a program's outputs need a generation directory: it declares
+// its program directory, or more than one executable.
+func multiFileProduces(bin string, produces []string) bool {
+	bins := 0
+	for _, p := range produces {
+		if p == packdecl.PackTreeProgramDir(bin) {
+			return true
+		}
+		if _, ok := liveBinName(p); ok {
+			bins++
+		}
+	}
+	return bins > 1
+}
+
+// validateLiveProduces refuses a produces path a live swap cannot publish (LPUC-D3): only bin-directory
+// executables and the program directory can move live. Anything else would be dropped silently.
+func validateLiveProduces(bin string, produces []string) error {
+	for _, p := range produces {
+		if p == packdecl.PackTreeProgramDir(bin) {
+			continue
+		}
+		if _, ok := liveBinName(p); ok {
+			continue
+		}
+		return fmt.Errorf("%s declares produces %q, which a live upgrade cannot publish (it moves only bin-directory executables and %s) — run `yolo stop && yolo` to relaunch",
+			bin, p, packdecl.PackTreeProgramDir(bin))
+	}
+	return nil
+}
+
+// publishGeneration publishes a multi-file program live (LPUC-D3). It first refuses when moving the
+// outputs would strand an absolute reference, so liveDir is untouched on every refusal. It then copies
+// the declared outputs into a fresh liveDir/.trees/<bin>/<key>-<nonce>/ generation and swaps each
+// bin-directory executable in as a relative symlink into it. Only the previous and current generations
+// survive the publication.
+func publishGeneration(entry *capture.Entry, bin string, produces []string, liveDir string) error {
+	if err := checkMovedOutputRefs(entry, bin, produces); err != nil {
+		return err
+	}
+	type liveOutput struct{ name, produce string }
+	var outputs []liveOutput
+	for _, p := range produces {
+		if name, ok := liveBinName(p); ok {
+			outputs = append(outputs, liveOutput{name: name, produce: p})
+		}
+	}
+	if !slices.ContainsFunc(outputs, func(o liveOutput) bool { return o.name == bin }) {
+		return fmt.Errorf("captured outputs of %s declare no executable %q — run `yolo stop && yolo` to relaunch", bin, bin)
+	}
+
+	treesDir := filepath.Join(liveDir, ".trees", bin)
+	if err := mkdirSharedUnder(liveDir, treesDir); err != nil {
+		return fmt.Errorf("preparing live generations for %s in %s: %w", bin, treesDir, err)
+	}
+	gen, err := os.MkdirTemp(treesDir, entry.Key+"-")
+	if err != nil {
+		return fmt.Errorf("creating live generation for %s in %s: %w", bin, treesDir, err)
+	}
+	// MkdirTemp makes a 0700 directory the sandbox account cannot traverse on macos-user (macosuser
+	// keeps the live overlay host-owned 0755), so widen it before anything is linked into it.
+	if err := os.Chmod(gen, 0o755); err != nil {
+		_ = os.RemoveAll(gen)
+		_ = os.Remove(treesDir)
+		_ = os.Remove(filepath.Dir(treesDir))
+		return fmt.Errorf("making live generation for %s readable: %w", bin, err)
+	}
+	if err := copyDeclaredOutputs(entry.Tree, gen, produces); err != nil {
+		// Leave liveDir as it was: drop this generation and the directories made only for it.
+		_ = os.RemoveAll(gen)
+		_ = os.Remove(treesDir)
+		_ = os.Remove(filepath.Dir(treesDir))
+		return fmt.Errorf("materializing %s: %w — run `yolo stop && yolo` to relaunch", bin, err)
+	}
+	genName := filepath.Base(gen)
+
+	// The generation the bin's link named before this publication is the one still in use: keep it.
+	previous := ""
+	for _, o := range outputs {
+		if previous = liveGenerationOf(liveDir, bin, o.name); previous != "" {
+			break
+		}
+	}
+
+	for _, o := range outputs {
+		tmp := filepath.Join(liveDir, ".upgrade-"+o.name+"-"+genName)
+		target := filepath.ToSlash(filepath.Join(".trees", bin, genName, filepath.FromSlash(o.produce)))
+		if err := os.Symlink(target, tmp); err != nil {
+			return fmt.Errorf("staging live link %s: %w", o.name, err)
+		}
+		if err := os.Rename(tmp, filepath.Join(liveDir, o.name)); err != nil {
+			_ = os.Remove(tmp)
+			return fmt.Errorf("swapping live executable %s: %w", o.name, err)
+		}
+	}
+	pruneGenerations(treesDir, genName, previous)
+	return nil
+}
+
+// liveGenerationOf returns the generation directory name that liveDir/<name> currently links into
+// for bin, or "" when it links nowhere under .trees/<bin>/.
+func liveGenerationOf(liveDir, bin, name string) string {
+	target, err := os.Readlink(filepath.Join(liveDir, name))
+	if err != nil {
+		return ""
+	}
+	rest, ok := strings.CutPrefix(filepath.ToSlash(target), ".trees/"+bin+"/")
+	if !ok {
+		return ""
+	}
+	gen, _, _ := strings.Cut(rest, "/")
+	return gen
+}
+
+// pruneGenerations removes every generation directory except current and keep. Best effort: a
+// generation that cannot be removed now is retried on the next publication.
+func pruneGenerations(treesDir, current, keep string) {
+	entries, err := os.ReadDir(treesDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || e.Name() == current || e.Name() == keep {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(treesDir, e.Name()))
+	}
+}
+
+// checkMovedOutputRefs refuses a multi-file publication before liveDir is touched when the outputs
+// would move and strand an absolute reference (LPUC-D3, c4). It refuses when the capture did not scan
+// file contents, when a recorded symlink target lies in a moved output, or when a recorded file's
+// bytes name one. A file that names only the home directory passes.
+func checkMovedOutputRefs(entry *capture.Entry, bin string, produces []string) error {
+	m, err := capture.ReadManifest(entry.Root)
+	if err != nil {
+		return fmt.Errorf("reading the capture manifest of %s: %w — run `yolo stop && yolo` to relaunch", bin, err)
+	}
+	if m.RefScan != capture.RefScanFull {
+		return fmt.Errorf("%s's capture scanned absolute references as %q, not %q, so a live move cannot prove it safe — run `yolo stop && yolo` to relaunch",
+			bin, m.RefScan, capture.RefScanFull)
+	}
+	if m.Home == "" {
+		return fmt.Errorf("%s's capture manifest records no home, so its references cannot be checked — run `yolo stop && yolo` to relaunch", bin)
+	}
+	home := filepath.ToSlash(filepath.Clean(m.Home))
+	moved := make([]string, 0, len(produces))
+	for _, p := range produces {
+		moved = append(moved, home+"/"+p)
+	}
+	for _, ref := range m.AbsoluteRefs {
+		switch ref.Kind {
+		case capture.RefSymlinkTarget:
+			for _, mv := range moved {
+				if ref.Value == mv || strings.HasPrefix(ref.Value, mv+"/") {
+					return movedOutputRefusal(bin, "symlink "+ref.Path+" targets "+ref.Value, mv)
+				}
+			}
+		case capture.RefFileContent:
+			body, err := readCapturedFile(entry.Tree, ref.Path)
+			if err != nil {
+				return fmt.Errorf("reading %s of %s: %w — run `yolo stop && yolo` to relaunch", ref.Path, bin, err)
+			}
+			for _, mv := range moved {
+				if containsPathRef(body, mv) {
+					return movedOutputRefusal(bin, "file "+ref.Path+" names", mv)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func movedOutputRefusal(bin, what, moved string) error {
+	return fmt.Errorf("%s's capture has %s, which a live move would strand — run `yolo stop && yolo` to relaunch (moved output %s)", bin, what, moved)
+}
+
+// containsPathRef reports whether body names the absolute path ref as a whole path. A match followed
+// by a letter, digit, '_' or '-' continues a longer name, so it does not count; every other match
+// does, which errs toward refusing.
+func containsPathRef(body []byte, ref string) bool {
+	rest := body
+	for {
+		i := bytes.Index(rest, []byte(ref))
+		if i < 0 {
+			return false
+		}
+		end := i + len(ref)
+		if end == len(rest) || !isRefNameByte(rest[end]) {
+			return true
+		}
+		rest = rest[end:]
+	}
+}
+
+func isRefNameByte(b byte) bool {
+	return b == '_' || b == '-' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+// readCapturedFile reads a regular file that the capture recorded inside tree.
+func readCapturedFile(tree, rel string) ([]byte, error) {
+	if _, ok := withinTree(tree, filepath.Join(tree, filepath.FromSlash(rel))); !ok {
+		return nil, fmt.Errorf("%s lies outside the captured tree", rel)
+	}
+	p := filepath.Join(tree, filepath.FromSlash(rel))
+	info, err := os.Lstat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", rel)
+	}
+	return os.ReadFile(p)
+}
+
+// withinTree returns p relative to tree, and whether p is tree itself or lies beneath it.
+func withinTree(tree, p string) (string, bool) {
+	rel, err := filepath.Rel(tree, filepath.Clean(p))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+// copyDeclaredOutputs copies each declared output of tree into gen at its tree-relative path. A symlink
+// is copied as its relative target, and its target must stay inside the tree and inside a declared
+// output: a link that reaches a sibling no output declares would otherwise be dropped silently (LPUC-D3).
+func copyDeclaredOutputs(tree, gen string, produces []string) error {
+	for _, p := range produces {
+		root := filepath.Join(tree, filepath.FromSlash(p))
+		if _, err := os.Lstat(root); err != nil {
+			return fmt.Errorf("captured tree lacks declared output %s: %w", p, err)
+		}
+		err := filepath.WalkDir(root, func(walked string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			rel, ok := withinTree(tree, walked)
+			if !ok {
+				return fmt.Errorf("%s lies outside the captured tree", walked)
+			}
+			dst := filepath.Join(gen, rel)
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			mode := info.Mode()
+			if mode.IsDir() {
+				return mkdirSharedUnder(gen, dst)
+			}
+			if err := mkdirSharedUnder(gen, filepath.Dir(dst)); err != nil {
+				return err
+			}
+			switch {
+			case mode.IsRegular():
+				return copyRegularFile(walked, dst, mode.Perm())
+			case mode&os.ModeSymlink != 0:
+				target, err := os.Readlink(walked)
+				if err != nil {
+					return err
+				}
+				if err := checkLinkStaysInOutputs(tree, rel, target, produces); err != nil {
+					return err
+				}
+				return os.Symlink(target, dst)
+			default:
+				return fmt.Errorf("%s is neither a regular file, a directory, nor a symlink", rel)
+			}
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkLinkStaysInOutputs refuses a symlink whose target leaves the tree or reaches a path no declared
+// output covers.
+func checkLinkStaysInOutputs(tree, rel, target string, produces []string) error {
+	resolved := target
+	if !filepath.IsAbs(target) {
+		resolved = filepath.Join(tree, filepath.Dir(rel), target)
+	}
+	inTree, ok := withinTree(tree, resolved)
+	if !ok {
+		return fmt.Errorf("symlink %s points outside the captured tree (%s) — run `yolo stop && yolo` to relaunch", rel, target)
+	}
+	for _, p := range produces {
+		want := filepath.FromSlash(p)
+		if inTree == want || strings.HasPrefix(inTree, want+string(filepath.Separator)) {
+			return nil
+		}
+	}
+	return fmt.Errorf("symlink %s points at %s, which no declared output covers — run `yolo stop && yolo` to relaunch", rel, inTree)
+}
+
+// mkdirSharedUnder creates dir and each missing parent strictly below root, and sets every one of them
+// to 0755. Mkdir's mode is filtered by the host umask, so a 077 umask would leave a directory the
+// macos-user sandbox account cannot traverse; root itself is left as the caller made it.
+func mkdirSharedUnder(root, dir string) error {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("%s lies outside %s", dir, root)
+	}
+	cur := root
+	if rel == "." {
+		return nil
+	}
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		cur = filepath.Join(cur, part)
+		if err := os.Mkdir(cur, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if err := os.Chmod(cur, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyRegularFile copies src to a new dst with 0755 when src is executable and 0644 otherwise, so a
+// read-only source still yields a tree the pruner can remove.
+func copyRegularFile(src, dst string, perm fs.FileMode) error {
+	mode := fs.FileMode(0o644)
+	if perm&0o111 != 0 {
+		mode = 0o755
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Chmod(mode); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 func findCapturedBinary(tree, bin string, produces []string) (string, error) {

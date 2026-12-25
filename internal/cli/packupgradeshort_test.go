@@ -98,11 +98,10 @@ func upgradeRunnerFor(t *testing.T, commits *[]string) *packUpgradeRunner {
 			if err != nil {
 				return nil, err
 			}
-			outTree := filepath.Join(staging, captureOutLeaf)
-			if err := os.MkdirAll(filepath.Join(outTree, ".local", "bin"), 0o755); err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(filepath.Join(outTree, ".local", "bin", b.Fork.Bin), []byte(b.Commit), 0o755); err != nil {
+			// Laid out as a real container capture: tree/ holds the outputs, and the entry root holds
+			// the manifest a live upgrade reads (RefScanFull, since the capture passes --scan-content-refs).
+			outTree := capture.TreeDir(staging)
+			if err := writeStubProgramOutputs(outTree, b.Fork, b.Commit); err != nil {
 				return nil, err
 			}
 			m, err := capture.ManifestForTree(outTree, "/home/agent", b.Platform)
@@ -110,10 +109,11 @@ func upgradeRunnerFor(t *testing.T, commits *[]string) *packUpgradeRunner {
 				return nil, err
 			}
 			m.Relocatable = true
-			if err := capture.WriteManifest(outTree, m); err != nil {
+			m.RefScan = capture.RefScanFull
+			if err := capture.WriteManifest(staging, m); err != nil {
 				return nil, err
 			}
-			return store.Admit(outTree)
+			return store.AdmitEntry(staging)
 		},
 	}
 }

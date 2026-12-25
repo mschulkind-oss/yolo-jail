@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -226,10 +228,7 @@ vars = { FX_ENV = "1" }
 				return nil, err
 			}
 			outTree := capture.TreeDir(staging)
-			if err := os.MkdirAll(filepath.Join(outTree, ".local", "bin"), 0o755); err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(filepath.Join(outTree, ".local", "bin", b.Fork.Bin), []byte("built-v1"), 0o755); err != nil {
+			if err := writeStubProgramOutputs(outTree, b.Fork, "built-v1"); err != nil {
 				return nil, err
 			}
 			m, err := capture.ManifestForTree(outTree, "/home/agent", b.Platform)
@@ -237,6 +236,8 @@ vars = { FX_ENV = "1" }
 				return nil, err
 			}
 			m.Relocatable = true
+			// A container capture passes --scan-content-refs (capturehost.go), so its manifest is the full scan.
+			m.RefScan = capture.RefScanFull
 			// The manifest is written beside tree/, at the entry root, where an admit reads it.
 			if err := capture.WriteManifest(staging, m); err != nil {
 				return nil, err
@@ -475,6 +476,298 @@ func TestPackUpgradeRepinsASourceForkInTheForkLock(t *testing.T) {
 		}
 	} else if !os.IsNotExist(err) {
 		t.Fatal(err)
+	}
+}
+
+// multiFileEntry lays out a captured entry: files and symlinks are tree-relative, and the manifest
+// records home /home/agent with the given scan label and absolute references.
+func multiFileEntry(t *testing.T, key string, files, links map[string]string, scan string, refs []capture.AbsoluteRef) *capture.Entry {
+	t.Helper()
+	root := t.TempDir()
+	tree := filepath.Join(root, "tree")
+	for rel, content := range files {
+		p := filepath.Join(tree, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for rel, target := range links {
+		p := filepath.Join(tree, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := capture.WriteManifest(root, &capture.Manifest{
+		Schema: capture.ManifestSchema, Home: "/home/agent", RefScan: scan, AbsoluteRefs: refs,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return &capture.Entry{Key: key, Root: root, Tree: tree}
+}
+
+// writeStubProgramOutputs lays out what a capture of fork leaves in outTree: a pack-tree program's
+// link and program directory (packdecl.PackTreeProduces), or a bare executable for any other fork.
+func writeStubProgramOutputs(outTree string, f packload.Fork, content string) error {
+	if !f.IsPackTree() {
+		bin := filepath.Join(outTree, ".local", "bin", f.Bin)
+		if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(bin, []byte(content), 0o755)
+	}
+	prog := filepath.Join(outTree, filepath.FromSlash(packdecl.PackTreeProgramDir(f.Bin)))
+	if err := os.MkdirAll(prog, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(prog, f.Run), []byte(content), 0o755); err != nil {
+		return err
+	}
+	link := filepath.Join(outTree, filepath.FromSlash(packdecl.PackTreeProgramLink(f.Bin)))
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return err
+	}
+	return os.Symlink(packdecl.PackTreeLinkTarget(f.Bin, f.Run), link)
+}
+
+// requireLiveDirUntouched fails when a refused upgrade left anything in liveDir.
+func requireLiveDirUntouched(t *testing.T, liveDir string) {
+	t.Helper()
+	entries, err := os.ReadDir(liveDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("refused upgrade mutated liveDir: %v", names)
+	}
+}
+
+func TestPackUpgradeSingleBinarySwapStaysRegularFile(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-single", map[string]string{".local/bin/mytool": "#!/bin/sh\necho v2\n"}, nil, capture.RefScanFull, nil)
+	if err := atomicSwapProgramBinary(entry, "mytool", nil, liveDir); err != nil {
+		t.Fatalf("atomicSwapProgramBinary: %v", err)
+	}
+	info, err := os.Lstat(filepath.Join(liveDir, "mytool"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Mode().IsRegular() {
+		t.Fatalf("single-binary swap left %v, want a regular file", info.Mode())
+	}
+	if _, err := os.Stat(filepath.Join(liveDir, ".trees")); !os.IsNotExist(err) {
+		t.Fatalf("single-binary swap created .trees: %v", err)
+	}
+}
+
+func TestPackUpgradeMultiFileProgramPublishesSiblingsAndPrunesGenerations(t *testing.T) {
+	liveDir := t.TempDir()
+	produces := packdecl.PackTreeProduces("tool")
+	for i, version := range []string{"v1", "v2", "v3"} {
+		entry := multiFileEntry(t, "k-"+version,
+			map[string]string{
+				".local/lib/yolo-programs/tool/run":           "#!/bin/sh\necho " + version + "\n",
+				".local/lib/yolo-programs/tool/lib/asset.txt": "asset " + version,
+			},
+			map[string]string{".local/bin/tool": "../lib/yolo-programs/tool/run"},
+			capture.RefScanFull, nil)
+		if err := atomicSwapProgramBinary(entry, "tool", produces, liveDir); err != nil {
+			t.Fatalf("swap %d: %v", i, err)
+		}
+	}
+
+	resolved, err := filepath.EvalSymlinks(filepath.Join(liveDir, "tool"))
+	if err != nil {
+		t.Fatalf("resolving liveDir/tool: %v", err)
+	}
+	run, err := os.ReadFile(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(run) != "#!/bin/sh\necho v3\n" {
+		t.Errorf("liveDir/tool runs %q, want the v3 program", run)
+	}
+	asset, err := os.ReadFile(filepath.Join(filepath.Dir(resolved), "lib", "asset.txt"))
+	if err != nil {
+		t.Fatalf("sibling asset missing beside the program: %v", err)
+	}
+	if string(asset) != "asset v3" {
+		t.Errorf("sibling asset = %q, want %q", asset, "asset v3")
+	}
+	gens, err := os.ReadDir(filepath.Join(liveDir, ".trees", "tool"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gens) != 2 {
+		t.Errorf("kept %d generations, want 2 (keep = 2)", len(gens))
+	}
+	if !strings.Contains(resolved, string(filepath.Separator)+"k-v3-") {
+		t.Errorf("liveDir/tool resolves to %s, want the newest generation (k-v3-<nonce>)", resolved)
+	}
+}
+
+// TestPackUpgradeMultiFileGenerationsStayReadableUnderRestrictiveUmask pins the macos-user contract:
+// the sandbox account runs the published program from a host-owned tree, so every directory from
+// liveDir/.trees down to the program and its sibling assets must be 0755 whatever the host umask.
+// os.MkdirTemp makes a 0700 generation and MkdirAll honours the umask, so both are chmodded explicitly.
+func TestPackUpgradeMultiFileGenerationsStayReadableUnderRestrictiveUmask(t *testing.T) {
+	old := syscall.Umask(0o077)
+	defer syscall.Umask(old)
+
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-umask",
+		map[string]string{
+			".local/lib/yolo-programs/tool/run":                "#!/bin/sh\necho hi\n",
+			".local/lib/yolo-programs/tool/lib/nested/one.txt": "asset",
+		},
+		map[string]string{".local/bin/tool": "../lib/yolo-programs/tool/run"},
+		capture.RefScanFull, nil)
+	if err := atomicSwapProgramBinary(entry, "tool", packdecl.PackTreeProduces("tool"), liveDir); err != nil {
+		t.Fatalf("atomicSwapProgramBinary: %v", err)
+	}
+
+	checked := 0
+	err := filepath.WalkDir(filepath.Join(liveDir, ".trees"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		info, err := os.Stat(p)
+		if err != nil {
+			return err
+		}
+		checked++
+		if perm := info.Mode().Perm(); perm != 0o755 {
+			t.Errorf("%s is mode %04o, want 0755 so the sandbox account can traverse it", p, perm)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 6 {
+		t.Fatalf("walked %d directories under .trees, want the generation chain down to the sibling assets", checked)
+	}
+}
+
+func TestPackUpgradeMultiBinForkPublishesEveryDeclaredBinary(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-multi",
+		map[string]string{".local/bin/alpha": "alpha-bytes", ".local/bin/beta": "beta-bytes"},
+		nil, capture.RefScanFull, nil)
+	if err := atomicSwapProgramBinary(entry, "alpha", []string{".local/bin/alpha", ".local/bin/beta"}, liveDir); err != nil {
+		t.Fatalf("atomicSwapProgramBinary: %v", err)
+	}
+	for name, want := range map[string]string{"alpha": "alpha-bytes", "beta": "beta-bytes"} {
+		got, err := os.ReadFile(filepath.Join(liveDir, name))
+		if err != nil {
+			t.Fatalf("liveDir/%s: %v", name, err)
+		}
+		if string(got) != want {
+			t.Errorf("liveDir/%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestPackUpgradeRefusesUndeclaredNonBinAssetBeforeMutation(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-asset",
+		map[string]string{".local/bin/tool": "tool-bytes", ".config/tool/settings.toml": "x = 1"},
+		nil, capture.RefScanFull, nil)
+	err := atomicSwapProgramBinary(entry, "tool", []string{".local/bin/tool", ".config/tool/settings.toml"}, liveDir)
+	if err == nil || !strings.Contains(err.Error(), "yolo stop && yolo") {
+		t.Fatalf("err = %v, want a refusal naming yolo stop && yolo", err)
+	}
+	requireLiveDirUntouched(t, liveDir)
+}
+
+func TestPackUpgradeRefusesUnscannedManifestBeforeMutation(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-unscanned",
+		map[string]string{".local/lib/yolo-programs/tool/run": "#!/bin/sh\n"},
+		map[string]string{".local/bin/tool": "../lib/yolo-programs/tool/run"},
+		capture.RefScanSymlinks, nil)
+	err := atomicSwapProgramBinary(entry, "tool", packdecl.PackTreeProduces("tool"), liveDir)
+	if err == nil || !strings.Contains(err.Error(), "yolo stop && yolo") {
+		t.Fatalf("err = %v, want a refusal naming yolo stop && yolo", err)
+	}
+	requireLiveDirUntouched(t, liveDir)
+}
+
+func TestPackUpgradeRefusesFileContentNamingMovedOutput(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-shebang",
+		map[string]string{".local/lib/yolo-programs/tool/run": "#!/home/agent/.local/lib/yolo-programs/tool/venv/bin/python\n"},
+		map[string]string{".local/bin/tool": "../lib/yolo-programs/tool/run"},
+		capture.RefScanFull,
+		[]capture.AbsoluteRef{{Path: ".local/lib/yolo-programs/tool/run", Kind: capture.RefFileContent, Value: "/home/agent"}})
+	err := atomicSwapProgramBinary(entry, "tool", packdecl.PackTreeProduces("tool"), liveDir)
+	if err == nil || !strings.Contains(err.Error(), "yolo stop && yolo") {
+		t.Fatalf("err = %v, want a refusal naming yolo stop && yolo", err)
+	}
+	requireLiveDirUntouched(t, liveDir)
+}
+
+func TestPackUpgradeRefusesSymlinkTargetIntoMovedOutput(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-abslink",
+		map[string]string{".local/lib/yolo-programs/tool/run": "#!/bin/sh\n"},
+		map[string]string{".local/bin/tool": "/home/agent/.local/lib/yolo-programs/tool/run"},
+		capture.RefScanFull,
+		[]capture.AbsoluteRef{{Path: ".local/bin/tool", Kind: capture.RefSymlinkTarget, Value: "/home/agent/.local/lib/yolo-programs/tool/run"}})
+	err := atomicSwapProgramBinary(entry, "tool", packdecl.PackTreeProduces("tool"), liveDir)
+	if err == nil || !strings.Contains(err.Error(), "yolo stop && yolo") {
+		t.Fatalf("err = %v, want a refusal naming yolo stop && yolo", err)
+	}
+	requireLiveDirUntouched(t, liveDir)
+}
+
+func TestPackUpgradeRefusesSymlinkEscapingEntryTree(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-escape",
+		map[string]string{".local/lib/yolo-programs/tool/run": "#!/bin/sh\n"},
+		map[string]string{
+			".local/bin/tool":                   "../lib/yolo-programs/tool/run",
+			".local/lib/yolo-programs/tool/esc": "../../../../../../../../etc/hostname",
+		},
+		capture.RefScanFull, nil)
+	err := atomicSwapProgramBinary(entry, "tool", packdecl.PackTreeProduces("tool"), liveDir)
+	if err == nil || !strings.Contains(err.Error(), "yolo stop && yolo") {
+		t.Fatalf("err = %v, want a refusal naming yolo stop && yolo", err)
+	}
+	requireLiveDirUntouched(t, liveDir)
+}
+
+func TestPackUpgradeLivesWhenDocumentMentionsHome(t *testing.T) {
+	liveDir := t.TempDir()
+	entry := multiFileEntry(t, "k-doc",
+		map[string]string{
+			".local/lib/yolo-programs/tool/run":       "#!/bin/sh\necho ok\n",
+			".local/lib/yolo-programs/tool/README.md": "Set HOME=/home/agent and run from /home/agent/src.\n",
+		},
+		map[string]string{".local/bin/tool": "../lib/yolo-programs/tool/run"},
+		capture.RefScanFull,
+		[]capture.AbsoluteRef{{Path: ".local/lib/yolo-programs/tool/README.md", Kind: capture.RefFileContent, Value: "/home/agent"}})
+	if err := atomicSwapProgramBinary(entry, "tool", packdecl.PackTreeProduces("tool"), liveDir); err != nil {
+		t.Fatalf("a document naming only the home directory must upgrade live: %v", err)
+	}
+	resolved, err := filepath.EvalSymlinks(filepath.Join(liveDir, "tool"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(resolved), "README.md")); err != nil {
+		t.Fatalf("README beside the program missing: %v", err)
 	}
 }
 

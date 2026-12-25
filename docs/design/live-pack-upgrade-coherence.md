@@ -178,14 +178,7 @@ When a pack program is built from its pack tree or from a source fork, the seale
 - **Where:** `internal/cli/packupgrade.go` (`atomicSwapProgramBinary`, multi-file planner/materializer, manifest self-reference gate), `internal/cli/packupgrade_test.go`.
 - **Verify:** `go run -mod=vendor ./tools/devgate packages run --leak-gate go test -mod=vendor -short -timeout 120s -run 'TestPackUpgrade' -- ./internal/cli`
 
-<!-- tillr: item id="item-build-pack-upgrade-multifile-produces" seat="build" paths="internal/cli/packupgrade.go,internal/cli/packupgrade_test.go" from="item-idea-0680abb4b3" prose="2" -->
 
-- **c1:** Single-binary captures continue swapping directly into `liveDir/<bin>` via same-filesystem temp file + `os.Rename`.
-- **c2:** Multi-file `produces` captures whose outputs are bin-dir executables and/or `PackTreeProgramDir` (`.local/lib/yolo-programs/<bin>`) materialize into `liveDir/.trees/<bin>/<entry.Key>-<nonce>/` (rejecting any symlink escaping `entry.Tree`), swap relative symlinks `liveDir/<name>` atomically via `os.Rename`, and prune older `.trees/<bin>/` generations beyond `keep = 2`.
-- **c3:** A `via: "source"` capture declaring a non-bin `produces` path outside `PackTreeProgramDir` fails before mutating `liveDir` and reports `yolo stop && yolo` as the next step.
-- **c4:** Before mutating `liveDir`, multi-file publication reads `capture.ReadManifest(entry.Root)` and refuses with `yolo stop && yolo` if `manifest.RefScan != capture.RefScanFull`, if any `capture.RefSymlinkTarget` in `manifest.AbsoluteRefs` has a recorded target (`Value`) pointing into a moved output (`<manifest.Home>/.local/lib/yolo-programs/<bin>` or a declared bin path), or if reading any `capture.RefFileContent` file listed in `manifest.AbsoluteRefs` finds bytes containing one of those moved output absolute paths.
-- **c5:** A multi-file capture with `RefScan == capture.RefScanFull` whose `manifest.AbsoluteRefs` lists `capture.RefFileContent` entries for files that mention `<manifest.Home>` (such as `/home/agent` in a Markdown document or Go test file) without containing any moved output's absolute path still upgrades live without refusal.
-- **c6:** Regression tests in `internal/cli/packupgrade_test.go` cover single-binary swap, multi-file pack-tree program with sibling assets + generation pruning, multi-bin fork outputs, unsupported non-bin asset refusal, refusal when `RefScan != capture.RefScanFull`, refusal when a `RefFileContent` file (e.g. an interpreter shebang line) or `RefSymlinkTarget` references a moved output's absolute path, and successful live upgrade when a document or test file mentions `/home/agent` without referencing a moved output; `go run -mod=vendor ./tools/devgate packages run --leak-gate go test -mod=vendor -short -timeout 120s -run 'TestPackUpgrade' -- ./internal/cli` passes cleanly.
 
 ### Route live pack upgrade rulings into build items
 
