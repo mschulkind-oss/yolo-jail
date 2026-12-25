@@ -212,6 +212,7 @@ func Inventory(o Options) Report {
 		rep.Stores = append(rep.Stores, tagTechnology(toolDiskStores(o, src), src)...)
 	}
 	rep.Stores = append(rep.Stores, durableStores(o)...)
+	rep.Stores = append(rep.Stores, packWorktreeStores(o)...)
 	rep.Stores = append(rep.Stores, workspaceSetupStores(o)...)
 	rep.Stores = append(rep.Stores, workspaceUnifiedHomeStores(o)...)
 	rep.Stores = append(rep.Stores, rescueStores(o)...)

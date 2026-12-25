@@ -9,6 +9,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/packworktree"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -43,6 +44,9 @@ func testOptions(t *testing.T) (Options, string) {
 		// machine and nowhere else. MEASURED: it did, before this line existed.
 		// Pinned for the same reason the runtime probe and the roots are.
 		HostCAS: func() []hostcas.Disposition { return nil },
+		// The shipped packs' worktree roots would scan the same fixture trees; pinned to none so a
+		// test's workspace holds only what that test wrote.
+		PackWorktreeRoots: func(string) []packworktree.PackRoots { return nil },
 	}
 	// Filled here so a test may call one collector directly (they are the units
 	// worth testing) without every one of them having to defend against a nil seam.

@@ -423,13 +423,7 @@ own footprint or running git during read-only inspection.
     rich-text markup escaping, non-git fallback note, absent-root omission, and updated
     `docs/reference/disk-footprint.md` gap note.
 
-<!-- tillr: item id="item-build-stores-pack-worktree-visibility" seat="build" paths="internal/packworktree/scan.go,internal/packworktree/scan_test.go,internal/cli/stores/inventory.go,internal/cli/stores/render.go,internal/cli/stores/packworktrees_test.go,docs/reference/disk-footprint.md" blocked_by="item-build-pack-worktree-roots-schema" from="item-idea-357e79df5a" prose="2" -->
 
-- **c1:** `internal/packworktree` implements pure `CollectRoots` deduplication and read-only `ScanWorkspace` using `os.Root` (`O_NOFOLLOW`) traversal and `.git/worktrees/<id>` admin-file parsing without invoking `git` (`PW-D2`).
-- **c2:** `internal/cli/stores` adds `SectionPackWorktrees`, emits one `VerdictNotOurs` row per non-empty workspace root with bounded apparent bytes of matched children only, empty `Reclaimer.Func`, oldest idle age, and advisory non-yolo guidance, and omits absent/empty roots (`PW-D3`).
-- **c3:** `internal/cli/stores/render.go` renders `SectionPackWorktrees` immediately after `SectionDurable` and excludes `VerdictNotOurs` rows from `"What nothing reclaims"`, while escaping workspace-controlled names in notes (`PW-D3`).
-- **c4:** `docs/reference/disk-footprint.md` updates the `"Workspace-local bytes are in no inventory row"` entry under `Owed measurements and open gaps` to reflect shipped advisory visibility in `yolo stores` (`PW-D3`).
-- **c5:** `go test -short ./internal/packworktree ./internal/cli/stores` passes, covering symlink refusal, non-matching siblings, non-git workspaces, JSON output, markup escaping, and `TestEveryNamedReclaimerExists`.
 
 ### Route opt-in pack-worktree cleanup ruling into build items
 

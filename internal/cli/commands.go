@@ -710,6 +710,8 @@ func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
 	opts.SelectedSetup = func() string { return workspaceSetup().Name }
 	opts.RunAsYouMiseStore = runAsYouMiseStore
 	opts.Sources = storesSources(storesDiscover(only))
+	// The shipped packs' worktree roots plus each workspace's selected local packs (PW-D2).
+	opts.PackWorktreeRoots = packWorktreeRoots(selectedPacksForWorkspace)
 	// The workspace this was run in, whose rescues are listed even with no jail of it running.
 	opts.Workspace = ws
 	// The capture store's maintenance section: the same read-only measurement admission uses.

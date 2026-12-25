@@ -1015,9 +1015,14 @@ number; each is now one of the mechanisms above.
   in a development jail on 2026-10-24, 27 of 1,532 `archive-v0` entries had a file modified within
   30 days, and those were exactly the 27 whose directory was. Owed: the subdir's size on the host a
   week after the resuming purge ships.
-- **Workspace-local bytes are in no inventory row.** Agent worktrees under
-  `<workspace>/.claude/worktrees/` are on the same device and appear nowhere in `yolo stores`;
-  whether that belongs to `yolo stores` or to nothing is undecided.
+- **Workspace-local bytes outside a pack's declared roots are in no inventory row.** Agent
+  worktrees under `<workspace>/.claude/worktrees/`, the root the Claude pack declares, now appear
+  in `yolo stores` as advisory rows under "pack-declared workspace worktrees (advisory)"
+  ([`PW-D3`](../design/pack-worktree-visibility-and-pruning.md#PW-D3)). Those rows are sized by
+  the apparent bytes of the matched worktree directories, are marked "not yolo's", and are kept
+  out of "What nothing reclaims". Yolo does not reclaim them. Any other workspace-local bytes
+  remain in no row. Whether yolo gets an opt-in cleanup of the declared roots is settled by
+  [`OQ-PW1`](../design/pack-worktree-visibility-and-pruning.md#OQ-PW1); that cleanup is not built.
 - **Apple Container's image store has a bounded native JSON/reference selector**
   ([`image-retention.md`](image-retention.md#apple-container-image-pruning)). Apple Container
   1.1.0's `image list`, `ls --all`, and `image delete` behavior was measured natively on

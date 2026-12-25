@@ -49,6 +49,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/packworktree"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
@@ -247,6 +248,10 @@ type Options struct {
 	// between — the decision is a pure function of the host's filesystem and
 	// platform, so there is no stamp to go stale and no writer to name.
 	HostCAS func() []hostcas.Disposition
+	// PackWorktreeRoots returns the worktree-root declarations in force for one workspace (PW-D3),
+	// which SectionPackWorktrees scans for: the packs yolo ships plus any local pack that
+	// workspace selects. nil => the packs yolo ships, for every workspace.
+	PackWorktreeRoots func(workspace string) []packworktree.PackRoots
 	// MacosUser names the macos-user backend's roots outside the state dir (MacosUserRoots says
 	// which). nil => macosUserRoots. Injected by tests, which point every root at temp dirs on
 	// any platform.
@@ -341,6 +346,9 @@ func fillDefaults(o *Options) {
 	}
 	if o.MacosUserMode == nil {
 		o.MacosUserMode = func() macosuser.Mode { return macosuser.ModeAccount }
+	}
+	if o.PackWorktreeRoots == nil {
+		o.PackWorktreeRoots = func(string) []packworktree.PackRoots { return EmbeddedPackWorktreeRoots() }
 	}
 	if o.RunAsYouMiseStore == nil {
 		o.RunAsYouMiseStore = func() string { return "" }
