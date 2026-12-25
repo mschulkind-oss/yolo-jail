@@ -37,12 +37,12 @@ type admittedTraceState struct {
 // The returned closer owns only this process's lane writer; the caller retains ownership of claim.
 func AdmittedTraceSink(claim *TraceClaim, lane string, tr Trace, warn func(string)) (Sink, io.Closer, error) {
 	if claim == nil || tr.ID.IsZero() || claim.id != tr.ID.String() {
-		warnAdmittedTrace(warn)
+		warnAdmittedTrace(warn, nil)
 		return nil, nil, errAdmittedTraceIdentity
 	}
 	writer, err := claim.CreateWriter(TraceFileName(lane, os.Getpid()))
 	if err != nil {
-		warnAdmittedTrace(warn)
+		warnAdmittedTrace(warn, err)
 		return nil, nil, errAdmittedTraceWriter
 	}
 	state, err := newAdmittedTraceState(writer, laneName(lane), os.Getpid(), tr, warn, MaxTraceEvents)
@@ -56,12 +56,12 @@ func AdmittedTraceSink(claim *TraceClaim, lane string, tr Trace, warn func(strin
 // AdmittedLauncherTraceSink grants designation only through the reserved original-owner writer.
 func AdmittedLauncherTraceSink(claim *TraceClaim, tr Trace, warn func(string)) (Sink, io.Closer, error) {
 	if claim == nil || tr.ID.IsZero() || claim.id != tr.ID.String() || !tr.Parent.IsZero() {
-		warnAdmittedTrace(warn)
+		warnAdmittedTrace(warn, nil)
 		return nil, nil, errAdmittedTraceIdentity
 	}
 	writer, err := claim.CreateLauncherWriter()
 	if err != nil {
-		warnAdmittedTrace(warn)
+		warnAdmittedTrace(warn, err)
 		return nil, nil, errAdmittedTraceWriter
 	}
 	state, err := newAdmittedTraceState(writer, "launcher", os.Getpid(), tr, warn, MaxTraceEvents)
@@ -75,7 +75,7 @@ func AdmittedLauncherTraceSink(claim *TraceClaim, tr Trace, warn func(string)) (
 
 func newAdmittedTraceState(writer admittedTraceAppender, lane string, pid int, tr Trace, warn func(string), limit int) (*admittedTraceState, error) {
 	if writer == nil || tr.ID.IsZero() || limit < 1 {
-		warnAdmittedTrace(warn)
+		warnAdmittedTrace(warn, nil)
 		return nil, errAdmittedTraceIdentity
 	}
 	header := laneLine{K: "lane", Name: laneName(lane), PID: pid, Trace: tr.ID.String()}
@@ -83,7 +83,7 @@ func newAdmittedTraceState(writer admittedTraceAppender, lane string, pid int, t
 		header.Parent = tr.Parent.String()
 	}
 	if err := writeAdmittedJSONLine(writer, header); err != nil {
-		warnAdmittedTrace(warn)
+		warnAdmittedTrace(warn, nil)
 		return nil, errAdmittedTraceWriter
 	}
 	return &admittedTraceState{writer: writer, warn: warn, limit: limit}, nil
@@ -132,14 +132,22 @@ func (s *admittedTraceState) fail() {
 
 func (s *admittedTraceState) warnOnce() {
 	if s.warned.CompareAndSwap(false, true) {
-		warnAdmittedTrace(s.warn)
+		warnAdmittedTrace(s.warn, nil)
 	}
 }
 
-func warnAdmittedTrace(warn func(string)) {
-	if warn != nil {
-		warn(admittedTraceWarning)
+// warnAdmittedTrace names the decline category of cause when it has one, so the operator sees
+// which admission bound disabled the lane; the category is a fixed word, never a path.
+func warnAdmittedTrace(warn func(string), cause error) {
+	if warn == nil {
+		return
 	}
+	var decline *traceDecline
+	if errors.As(cause, &decline) {
+		warn(admittedTraceWarning + " (declined: " + decline.category + ")")
+		return
+	}
+	warn(admittedTraceWarning)
 }
 
 func writeAdmittedJSONLine(w io.Writer, value any) error {

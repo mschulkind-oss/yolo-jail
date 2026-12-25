@@ -164,12 +164,15 @@ func (s *Summary) window(t *Trace) {
 	s.WindowStart, s.WindowEnd = t.Start, t.End
 	first := true
 	for _, lane := range t.Lanes {
-		if lane.Jail {
+		if lane.Jail || lane.Start <= 0 {
 			continue
 		}
 		if first || lane.Start < s.WindowStart {
 			s.WindowStart, first = lane.Start, false
 		}
+	}
+	if s.WindowStart <= 0 && t.Meta != nil && t.Meta.Start > 0 {
+		s.WindowStart = t.Meta.Start
 	}
 	for _, lane := range t.Lanes {
 		for _, e := range lane.Events {

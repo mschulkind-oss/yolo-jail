@@ -26,7 +26,7 @@ import (
 
 const (
 	MaxRetainedTraces    = 50
-	MaxTraceContentBytes = int64(200000)
+	MaxTraceContentBytes = int64(1 << 20)
 	MaxStoreContentBytes = int64(10000000)
 	diagnosticBytes      = 512
 	identityLimit        = 512
@@ -511,8 +511,17 @@ func (c *TraceClaim) PublishPending(meta TraceMetadata) (TracePublicationResult,
 
 var errTraceLive = errors.New("trace has a live claim")
 
+// traceDecline is a declined admission whose category is one of the fixed causes below; the
+// message carries the path-free reason for the host log, the category names it for callers.
+type traceDecline struct {
+	category string
+	msg      string
+}
+
+func (e *traceDecline) Error() string { return e.msg }
+
 func traceDeclinedCause(cause, why, next string) error {
-	return fmt.Errorf("trace recording declined: %s unavailable (%s); keep the legacy timing log, or %s", cause, why, next)
+	return &traceDecline{category: cause, msg: fmt.Sprintf("trace recording declined: %s unavailable (%s); keep the legacy timing log, or %s", cause, why, next)}
 }
 
 func traceDeclinedOwnership(why string) error {

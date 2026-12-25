@@ -629,6 +629,25 @@ func TestTheJailLaneAndTheStartupWindow(t *testing.T) {
 	}
 }
 
+// TestAHeaderOnlyHostLaneDoesNotMoveTheStartupWindowToTheEpoch pins that a host lane with no
+// events (its extent is zero) does not start the window at 1970; the real host lane sets it.
+func TestAHeaderOnlyHostLaneDoesNotMoveTheStartupWindowToTheEpoch(t *testing.T) {
+	tr := read(t, map[string]string{
+		"launcher-100.jsonl": lines(launcherHeader,
+			`{"t":1700000000500000000,"k":"record","name":"process.wrapper","span":"`+spanA+`","dur":500000000}`,
+			`{"t":1700000001000000000,"k":"start","name":"launch","span":"`+spanL+`"}`,
+			`{"t":1700000003000000000,"k":"end","span":"`+spanL+`"}`),
+		"child-101.jsonl": lines(`{"k":"lane","name":"child","pid":101,"trace":"` + tid + `"}`),
+	})
+	if h := lane(t, tr, "child-101.jsonl"); h.Start != 0 || len(h.Spans) != 0 || len(h.Events) != 0 {
+		t.Fatalf("header-only lane = %+v; want no extent", h)
+	}
+	sum := Summarize(tr, Options{})
+	if sum.WindowStart != 1700000000000000000 || sum.Window() != 3*time.Second {
+		t.Errorf("window [%d, %d] = %v; want it to start at the real host lane", sum.WindowStart, sum.WindowEnd, sum.Window())
+	}
+}
+
 func TestAJailFileWhoseFirstLineIsBadIsSkipped(t *testing.T) {
 	tr := read(t, map[string]string{
 		"launcher-100.jsonl": lines(launcherHeader, `{"t":1700000000000000000,"k":"mark","name":"x"}`),

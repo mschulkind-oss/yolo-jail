@@ -184,6 +184,31 @@ func TestAdmittedTraceSinkRejectsMismatchedIdentityBeforeCreatingLane(t *testing
 	}
 }
 
+func TestAdmittedTraceSinkWarningNamesTheDeclineCategory(t *testing.T) {
+	store, root, _ := traceStoreFixture(t)
+	claim := storeMint(t, store, 305, 1)
+	tr := admittedTraceIdentity(t, claim)
+	usage, err := claim.Usage()
+	if err != nil {
+		t.Fatal("fixture usage unavailable")
+	}
+	if err := os.WriteFile(filepath.Join(root, ".external-drop"), bytes.Repeat([]byte("z"), int(MaxStoreContentBytes-usage.Bytes+1)), 0o600); err != nil {
+		t.Fatal("could not push the store past its global cap")
+	}
+	var warnings []string
+	sink, closer, err := AdmittedTraceSink(claim, "launcher", tr, func(s string) { warnings = append(warnings, s) })
+	if err == nil || sink != nil || closer != nil {
+		t.Fatal("lane was admitted with the store past its global cap")
+	}
+	want := admittedTraceWarning + " (declined: room)"
+	if len(warnings) != 1 || warnings[0] != want {
+		t.Fatalf("warnings = %q, want exactly %q", warnings, want)
+	}
+	if strings.Contains(warnings[0], root) || strings.Contains(warnings[0], tr.ID.String()) {
+		t.Fatal("decline warning exposed a locator or identity")
+	}
+}
+
 func TestAdmittedTraceSinkDisablesAfterHeaderAdmissionFailure(t *testing.T) {
 	store, root, _ := traceStoreFixture(t)
 	claim := storeMint(t, store, 303, 1)
