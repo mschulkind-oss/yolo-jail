@@ -339,7 +339,48 @@ if [ -z "$KEY" ]; then
 fi
 
 # Verify a warm home's declared outputs against the admitted capture. The key stamp identifies
-# what was requested; it does not prove the files still match that artifact.
+# what was requested; it does not prove the files still match that artifact. Cache a successful
+# verification per (container boot, HOME, KEY, REAL_BIN stat) in ephemeral runtime storage so
+# repeated invocations in the same container boot do not re-spawn capture-materialize --verify-installed.
+_yolo_real_bin_stat() {
+    stat -c '%d:%i:%s:%Y' "$REAL_BIN" 2>/dev/null || stat -f '%d:%i:%z:%m' "$REAL_BIN" 2>/dev/null || true
+}
+
+_yolo_boot_id() {
+    awk '{print $22}' /proc/1/stat 2>/dev/null || cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf '0'
+}
+
+_yolo_verify_stamp_path() {
+    local base home_tag
+    base="${XDG_RUNTIME_DIR:-/tmp}/.yolo-fork-verified-$(id -u)"
+    home_tag=$(printf '%s' "$HOME" | cksum | awk '{print $1"-"$2}')
+    printf '%s/%s.%s' "$base" "$BIN" "$home_tag"
+}
+
+_yolo_verify_stamp_value() {
+    local st
+    st=$(_yolo_real_bin_stat)
+    if [ -z "$st" ]; then
+        return 0
+    fi
+    printf '%s|%s|%s|%s' "$(_yolo_boot_id)" "$KEY" "$HOME" "$st"
+}
+
+_yolo_record_verified() {
+    if [ "$(cat "$KEY_STAMP" 2>/dev/null || true)" != "$KEY" ]; then
+        return 0
+    fi
+    local val path dir
+    val=$(_yolo_verify_stamp_value)
+    if [ -z "$val" ]; then
+        return 0
+    fi
+    path=$(_yolo_verify_stamp_path)
+    dir=$(dirname "$path")
+    mkdir -p "$dir" 2>/dev/null || return 0
+    printf '%s\n' "$val" > "$path" 2>/dev/null || true
+}
+
 _yolo_verify_fork_tree() {
     local -a args=(internal capture-materialize --verify-installed --store="$CAPTURES_DIR" \
         --home="$HOME" --bin="$BIN" --program="$PROGRAM" --key="$KEY")
@@ -354,9 +395,16 @@ _yolo_needs_materialize() {
     if [ -z "$CAPTURES_DIR" ] || [ ! -d "$CAPTURES_DIR" ] || ! command -v yolo >/dev/null 2>&1; then
         return 0
     fi
+    local want_stamp stamp_file
+    want_stamp=$(_yolo_verify_stamp_value)
+    stamp_file=$(_yolo_verify_stamp_path)
+    if [ -n "$want_stamp" ] && [ -r "$stamp_file" ] && [ "$(cat "$stamp_file" 2>/dev/null || true)" = "$want_stamp" ]; then
+        return 1
+    fi
     if ! _yolo_verify_fork_tree; then
         return 0
     fi
+    _yolo_record_verified
     return 1
 }
 
@@ -426,6 +474,7 @@ if _yolo_needs_materialize; then
             echo "  ⚠ $BIN is not available: $BUILT_BY ($KEY) did not materialize as the admitted output tree" >&2
             exit 1
         fi
+        _yolo_record_verified
     fi
     _drop_mat_lock
     trap - EXIT INT TERM

@@ -348,3 +348,81 @@ func TestTheCatalogListsNoForkFile(t *testing.T) {
 		}
 	}
 }
+
+// Per-boot verification cache: once a launcher verifies (or materializes and verifies) a fork's
+// tree, repeat invocations in the same boot skip spawning `capture-materialize --verify-installed`
+// until either the binary changes on disk or a new boot clears ephemeral runtime storage.
+func TestTheSourceLauncherCachesVerifyInstalledPerBootAndInvalidatesOnChange(t *testing.T) {
+	home, launcher, fakeBin, argvLog := forkLauncher(t, `{"pi":{"key":"k1"}}`)
+	runtimeDir := t.TempDir()
+	runWithRuntime := func(l string) (string, int) {
+		t.Helper()
+		cmd := exec.Command(l)
+		cmd.Dir = home
+		cmd.Env = []string{
+			"HOME=" + home,
+			"PATH=" + fakeBin + ":" + os.Getenv("PATH"),
+			"XDG_RUNTIME_DIR=" + runtimeDir,
+		}
+		out, err := cmd.CombinedOutput()
+		rc := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			rc = ee.ExitCode()
+		} else if err != nil {
+			t.Fatalf("the launcher could not be run: %v\n%s", err, out)
+		}
+		return string(out), rc
+	}
+
+	// 1. Cold invocation materializes + verifies once.
+	out, rc := runWithRuntime(launcher)
+	if rc != 0 || !strings.Contains(out, "FORK_BUILD_RAN k1") {
+		t.Fatalf("cold rc=%d, want FORK_BUILD_RAN k1:\n%s", rc, out)
+	}
+	if calls, _ := os.ReadFile(argvLog); strings.Count(string(calls), "capture-materialize") != 1 {
+		t.Fatalf("cold run capture-materialize count != 1:\n%s", calls)
+	}
+	verifyCalls, _ := os.ReadFile(argvLog + ".verify")
+	if got := strings.Count(string(verifyCalls), "--verify-installed"); got != 1 {
+		t.Fatalf("cold run --verify-installed count = %d, want 1:\n%s", got, verifyCalls)
+	}
+
+	// 2. Warm repeat in the same boot skips --verify-installed completely.
+	out, rc = runWithRuntime(launcher)
+	if rc != 0 || !strings.Contains(out, "FORK_BUILD_RAN k1") {
+		t.Fatalf("warm repeat rc=%d:\n%s", rc, out)
+	}
+	verifyCalls, _ = os.ReadFile(argvLog + ".verify")
+	if got := strings.Count(string(verifyCalls), "--verify-installed"); got != 1 {
+		t.Fatalf("warm repeat re-ran --verify-installed (count=%d, want 1):\n%s", got, verifyCalls)
+	}
+
+	// 3. Modifying the binary on disk invalidates the cached stat and triggers --verify-installed.
+	realBin := filepath.Join(home, ".local", "bin", "pi")
+	if err := os.Remove(realBin); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(realBin, []byte("#!/bin/bash\necho FORK_BUILD_RAN k1\n# modified\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, rc = runWithRuntime(launcher)
+	if rc != 0 || !strings.Contains(out, "FORK_BUILD_RAN k1") {
+		t.Fatalf("modified binary rc=%d:\n%s", rc, out)
+	}
+	verifyCalls, _ = os.ReadFile(argvLog + ".verify")
+	if got := strings.Count(string(verifyCalls), "--verify-installed"); got != 2 {
+		t.Fatalf("modified binary did not invalidate verify cache (count=%d, want 2):\n%s", got, verifyCalls)
+	}
+
+	// 4. Fresh container boot (ephemeral XDG_RUNTIME_DIR cleared) re-verifies once.
+	runtimeDir = t.TempDir()
+	_, launcher2, _, _ := forkLauncherInHome(t, home, `{"pi":{"key":"k1"}}`)
+	out, rc = runWithRuntime(launcher2)
+	if rc != 0 || !strings.Contains(out, "FORK_BUILD_RAN k1") {
+		t.Fatalf("next-boot launcher rc=%d:\n%s", rc, out)
+	}
+	verifyCalls, _ = os.ReadFile(argvLog + ".verify")
+	if got := strings.Count(string(verifyCalls), "--verify-installed"); got != 3 {
+		t.Fatalf("next-boot launcher did not re-verify once (count=%d, want 3):\n%s", got, verifyCalls)
+	}
+}
