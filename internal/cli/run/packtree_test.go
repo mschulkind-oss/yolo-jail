@@ -921,6 +921,9 @@ func TestRunningJailPackViewEmitsSubSpans(t *testing.T) {
 	t.Run("non-empty diff emits compose_channel", func(t *testing.T) {
 		drifted := fresh
 		drifted.packs = fresh.packs[:len(fresh.packs)-1]
+		// A different pack set has a different root. Keeping the fresh root here would let the
+		// identical-root shortcut (P5) report no drift, which is not what this case is about.
+		drifted.root = ""
 		starts, ends := recordSpans(func() {
 			view, skew := o.runningJailPackView(cname, "podman", cfg, drifted, nil, "true")
 			if skew != nil {

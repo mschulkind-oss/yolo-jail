@@ -552,8 +552,14 @@ func (o *Options) holdLaunchLock(cname string) {
 
 // releaseLaunchLock ends this launch's hold on the workspace launch lock. Idempotent, and a
 // no-op for a launch that holds none.
+//
+// The early gate's sweep and its attach answer were read under this lock, so they go with it
+// (earlyattach.go): once another launch may have run, the launch loop asks the runtime again
+// rather than reusing an answer that may be false.
 func (o *Options) releaseLaunchLock() {
 	o.launchLock.Close()
+	o.earlyReap = nil
+	o.earlyAttach = nil
 }
 
 // holdHomeLock takes the PROJECT lock, the launch lock file of the legacy jail name

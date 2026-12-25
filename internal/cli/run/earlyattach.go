@@ -46,8 +46,19 @@ func (o *Options) tryEarlyAttach() (rt string, hit bool) {
 	// arm's probe is everywhere else. The lock stays held on a miss: the launch that follows reads
 	// the same staging and container name. The orphan sweep runs here too, once, and its snapshot is
 	// handed to the launch loop (earlyReap), which reuses it rather than listing the runtime again.
+	// THE LOCK ORDER is the documented one (SUP-D36): wait for a concurrent launch, then the project
+	// lock on a setup that shares the workspace home, then the launch lock. Taking the launch lock
+	// first would invert it against selectHome, which takes the project lock under the launch lock.
+	o.waitForConcurrentLaunch(cname)
+	if joinsUnifiedHome(o.Setup) {
+		o.holdHomeLock()
+	}
 	o.holdLaunchLock(cname)
-	snap := o.reapOrphanedJailsSnapshot(rt)
+	var snap yoloContainerSnapshot
+	o.withPhase("launch.reap_orphaned_jails", "Checking for orphaned jails", func() bool {
+		snap = o.reapOrphanedJailsSnapshot(rt)
+		return true
+	})
 	o.earlyReap = &snap
 	if !snap.known || snap.reaped[cname] || !strings.HasPrefix(cname, "yolo-") {
 		return miss("probe-unknown")

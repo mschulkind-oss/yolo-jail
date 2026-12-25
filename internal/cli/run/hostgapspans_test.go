@@ -138,7 +138,7 @@ func TestRunPhase1AndPreLockSpansWithoutDuplicates(t *testing.T) {
 			"launch.probe.host_import_exclusions",
 			"launch.probe.setup",
 			"launch.probe.network_refusal",
-			"launch.probe.runtime",
+			"launch.early_attach",
 			"launch.source_skew",
 			"launch.pin_helper",
 			"launch.select_home",
@@ -157,6 +157,10 @@ func TestRunPhase1AndPreLockSpansWithoutDuplicates(t *testing.T) {
 			if starts[name] != 1 || ends[name] != 1 {
 				t.Errorf("span %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
 			}
+		}
+		// The early gate hit, so the runtime is the setup's and the readiness probe never runs.
+		if starts["launch.probe.runtime"] != 0 {
+			t.Errorf("span launch.probe.runtime ran on an early attach hit, want none")
 		}
 		if starts["launch.refresh_configured_packs"] != ends["launch.refresh_configured_packs"] || starts["launch.refresh_configured_packs"] > 1 {
 			t.Errorf("launch.refresh_configured_packs: starts=%d ends=%d, want balanced <= 1",

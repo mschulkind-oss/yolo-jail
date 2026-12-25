@@ -2,10 +2,12 @@ package run
 
 import (
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
@@ -118,6 +120,55 @@ func TestEarlyAttachMissOnMutatingFlag(t *testing.T) {
 			}
 			if len(fake.argvSeen) != 0 {
 				t.Fatalf("a mutating flag ran podman before refusing the gate: %v", fake.argvSeen)
+			}
+		})
+	}
+}
+
+// TestTheEarlyAttachGateTakesTheProjectLockFirst pins the documented lock order (SUP-D36) on the
+// early gate: on a setup that shares the workspace home, every runtime listing the gate makes under
+// the launch lock runs with the project lock already held, since the project lock is taken first.
+func TestTheEarlyAttachGateTakesTheProjectLockFirst(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	cname := yoloruntime.JailName(ws, "podman-self")
+	free := func(name string) bool {
+		l, ok := tryWorkspaceLock(name)
+		if ok {
+			l.Close()
+		}
+		return ok
+	}
+	probes := 0
+	attachThroughRun(t, ws, func(o *Options) {
+		inner := o.Exec
+		o.Exec = func(argv []string, dir string, env []string, d time.Duration) ExecResult {
+			if slices.Contains(argv, "ps") && !free(cname) {
+				probes++
+				if free(yoloruntime.FromWorkspace(ws)) {
+					t.Errorf("%s ran under the launch lock without the project lock", strings.Join(argv, " "))
+				}
+			}
+			return inner(argv, dir, env, d)
+		}
+	})
+	if probes == 0 {
+		t.Fatal("no runtime listing ran under the launch lock, so this test says nothing")
+	}
+}
+
+// TestReleasingTheLaunchLockDropsTheEarlyAnswers pins that a released launch lock takes the early
+// gate's answers with it: the sweep and the attach answer were read under that lock.
+func TestReleasingTheLaunchLockDropsTheEarlyAnswers(t *testing.T) {
+	for name, running := range map[string]string{"hit": "abc123\n", "miss": ""} {
+		t.Run(name, func(t *testing.T) {
+			o, _ := earlyAttachOptions(t, running)
+			o.tryEarlyAttach()
+			if o.earlyReap == nil {
+				t.Fatal("the gate left no sweep to hand over")
+			}
+			o.releaseLaunchLock()
+			if o.earlyReap != nil || o.earlyAttach != nil {
+				t.Fatalf("a released launch lock kept answers read under it: reap=%v attach=%v", o.earlyReap, o.earlyAttach)
 			}
 		})
 	}

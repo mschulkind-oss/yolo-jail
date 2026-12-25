@@ -301,12 +301,17 @@ func TestStagingFailureStopsBeforeAnyContainerWork(t *testing.T) {
 	if !strings.Contains(stderr.String(), "ghost") {
 		t.Errorf("the failure does not name the pack that could not be staged:\n%s", stderr.String())
 	}
-	// The one question a launch asks a runtime before staging is whether a jail an older yolo
-	// started still runs under the legacy name (refuseLegacyJail, SUP-D10): it reads, it does
-	// nothing, and it must come before the home's move, which comes before staging.
+	// Before staging, a launch asks a runtime two read-only questions: the early gate's orphan
+	// sweep, a full listing of containers under the launch lock (tryEarlyAttach), and whether a
+	// jail an older yolo started still runs under the legacy name (refuseLegacyJail, SUP-D10).
+	// Both only read, and both come before the home's move and before staging. Nothing else may.
 	legacyProbe := "name=^/" + yoloruntime.FromWorkspace(ws) + "$"
+	sweepListing := "-a --format {{.Names}} {{.State}}"
 	for _, argv := range execRec {
 		if len(argv) < 2 || (argv[1] == "ps" && slices.Contains(argv, legacyProbe)) {
+			continue
+		}
+		if len(argv) >= 2 && argv[1] == "ps" && strings.Join(argv[2:], " ") == sweepListing {
 			continue
 		}
 		switch argv[1] {
