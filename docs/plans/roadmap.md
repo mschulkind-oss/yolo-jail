@@ -46,6 +46,7 @@ Make warm launches, attaches to running jails, and `yolo host` launches nearly i
 19. [Serve adopted `sign_in = "once"` MCP auth tokens back to host agents (`YOLO-JAIL-159`)](../design/host-mcp-auth-delivery.md) — decided ([`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1) Option A + `live`/`RefreshToken` usability; bare agents out of scope); closes macOS host header routing, non-source and uncapturable-store host refresh sessions, durable pre-launch renewal, and per-launch wake socket.
 20. [Prove pack-free HTTP proxies in a real jail (`t3`)](../design/pack-free-http-proxy-plan.md#task-t3-add-real-jail-end-to-end-integration-test-integrationpackfreehttpproxy_testgo) — final open verification task for the `v0.25.0` pack-free proxy slice (`t1`, `t2`, and `t4` are landed).
 21. [Complete real-host and macOS browser-approval trust-boundary sign-off (`bt3`, `bt4`, `bt7`, `bt8`)](../design/approval-experience/browser-trust-boundary-plan.md) — backend (`bt5`) and UI (`bt6`) are landed; real desktop opener and boundary witnesses finish the slice.
+22. [Reuse verified patched-extension tree copies across workspaces](../design/shared-tree-copy-reuse.md) — settles cross-workspace machine-wide `tree-copies` sharing and fail-closed live-mount reclamation on top of the landed parallel copy and `statTreeDigest` fast paths.
 
 ## v0.26.0: Live operation and daily UX polish
 

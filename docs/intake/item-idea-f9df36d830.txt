@@ -1,0 +1,4 @@
+perf(cli): parallelize preparation.copy_install across extensions or skip redundant reflink passes on warm reuse (0.6s-1.8s)
+
+From host trace profile (2026-12-10, 11 traces 10:04-13:30 EST in /ctx/host-yolo-logs/traces/):
+Even with `reuse: true` (`internal/cli/treedelivery.go:153-220`), `preparation.copy_install` performs sequential reflink tree copies of 1,690-3,000 files per extension (0.62s-0.96s each, 1.5s-2.0s total across 4 extensions). Parallelize `preparation.copy_install` across extensions or validate directory digests to skip redundant reflink passes on warm launches.
