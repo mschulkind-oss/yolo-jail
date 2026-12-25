@@ -279,13 +279,8 @@ func runAffectedCmd(args []string, outw, errw io.Writer) int {
 			rc = code
 		}
 	}
-	for _, pkg := range sharded {
-		shards, err := shardCount(pkg)
-		if err != nil {
-			fmt.Fprintf(errw, "go-affected: %v\n", err)
-			return 1
-		}
-		if code := runShardedShortPackage(root, pkg, shards, affectedTestTimeout, true, outw, errw); code != 0 && rc == 0 {
+	if len(sharded) > 0 {
+		if code := runShardedShortPackages(root, sharded, affectedTestTimeout, true, outw, errw); code != 0 && rc == 0 {
 			rc = code
 		}
 	}

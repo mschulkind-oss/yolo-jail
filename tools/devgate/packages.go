@@ -333,15 +333,8 @@ func runPackagesRun(root string, args []string, errw io.Writer) int {
 	}
 	if len(sharded) > 0 {
 		timeout := goTestTimeout(command, shortTestTimeout)
-		for _, pkg := range sharded {
-			shards, err := shardCount(pkg)
-			if err != nil {
-				fmt.Fprintf(errw, "go package selection: %v\n", err)
-				return 1
-			}
-			if rc := runShardedShortPackage(root, pkg, shards, timeout, leakGate, os.Stdout, errw); rc != 0 && exitCode == 0 {
-				exitCode = rc
-			}
+		if rc := runShardedShortPackages(root, sharded, timeout, leakGate, os.Stdout, errw); rc != 0 && exitCode == 0 {
+			exitCode = rc
 		}
 	}
 	return exitCode

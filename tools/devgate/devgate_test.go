@@ -607,8 +607,9 @@ func TestLeakGateNormalRunLeavesNoPrivateTmpBehind(t *testing.T) {
 }
 
 func TestSplitShardedShortPackages(t *testing.T) {
-	regular, sharded := splitShardedShortPackages([]string{"./a", "./internal/cli", "./internal/cli/run", "./b", "./c"})
-	if !reflect.DeepEqual(regular, []string{"./a", "./b", "./c"}) || !reflect.DeepEqual(sharded, []string{"./internal/cli", "./internal/cli/run"}) {
+	regular, sharded := splitShardedShortPackages([]string{"./a", "./internal/callbroker", "./internal/cli", "./internal/cli/check", "./internal/cli/run", "./internal/config", "./internal/configmigrate", "./b", "./c"})
+	wantSharded := []string{"./internal/callbroker", "./internal/cli", "./internal/cli/check", "./internal/cli/run", "./internal/config", "./internal/configmigrate"}
+	if !reflect.DeepEqual(regular, []string{"./a", "./b", "./c"}) || !reflect.DeepEqual(sharded, wantSharded) {
 		t.Fatalf("splitShardedShortPackages = (%v, %v)", regular, sharded)
 	}
 	regular, sharded = splitShardedShortPackages([]string{"./a"})

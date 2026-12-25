@@ -16,11 +16,15 @@ import (
 )
 
 // shardedShortPackages lists packages whose compiled test binary runs as parallel shards.
-// internal/cli (3,800+ tests) and internal/cli/run (3,600+ tests) each run serially for
-// 10-20 minutes unsharded, blowing the PreToolUse offer-check deadline.
+// Each of these runs serially for 3.5-21 minutes unsharded (blowing the 540s PreToolUse
+// offer-check deadline and stalling heavy test-fast).
 var shardedShortPackages = map[string]int{
-	"./internal/cli":     4,
-	"./internal/cli/run": 4,
+	"./internal/callbroker":    8,
+	"./internal/cli":           8,
+	"./internal/cli/check":     4,
+	"./internal/cli/run":       8,
+	"./internal/config":        4,
+	"./internal/configmigrate": 4,
 }
 
 // shardsEnv overrides the shard count of every sharded package when it holds a positive integer.
@@ -209,6 +213,61 @@ func runShardedShortPackage(root, pkg string, shards int, timeout string, leakGa
 	}
 	wg.Wait()
 
+	for _, rc := range rcs {
+		if rc != 0 {
+			return rc
+		}
+	}
+	return 0
+}
+
+// syncWriter serializes writes to a shared io.Writer across concurrent sharded packages.
+type syncWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
+// runShardedShortPackages runs each sharded package, overlapping up to 2 packages concurrently
+// when enough CPUs are available so multi-package offer-checks stay well under the 540s wall.
+func runShardedShortPackages(root string, pkgs []string, timeout string, leakGate bool, outw, errw io.Writer) int {
+	if len(pkgs) == 0 {
+		return 0
+	}
+	counts := make([]int, len(pkgs))
+	for i, pkg := range pkgs {
+		n, err := shardCount(pkg)
+		if err != nil {
+			fmt.Fprintf(errw, "devgate: %v\n", err)
+			return 1
+		}
+		counts[i] = n
+	}
+	maxConcurrent := 1
+	if len(pkgs) > 1 && runtime.GOMAXPROCS(0) >= 8 {
+		maxConcurrent = 2
+	}
+	var outMu sync.Mutex
+	sout := &syncWriter{mu: &outMu, w: outw}
+	serr := &syncWriter{mu: &outMu, w: errw}
+	sem := make(chan struct{}, maxConcurrent)
+	rcs := make([]int, len(pkgs))
+	var wg sync.WaitGroup
+	for i, pkg := range pkgs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(idx int, pkg string, shards int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			rcs[idx] = runShardedShortPackage(root, pkg, shards, timeout, leakGate, sout, serr)
+		}(i, pkg, counts[i])
+	}
+	wg.Wait()
 	for _, rc := range rcs {
 		if rc != 0 {
 			return rc
