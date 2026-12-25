@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
@@ -371,4 +372,95 @@ func TestAttachReceiptNeedsAStampableSelection(t *testing.T) {
 			t.Fatal("gatherStamp stamped a pack with a dangling link")
 		}
 	})
+}
+
+// laterReceiptClock sets the writer's clock an hour ahead, so a fixture's files are not fresh.
+func laterReceiptClock(t *testing.T) {
+	t.Helper()
+	saved := receiptNow
+	t.Cleanup(func() { receiptNow = saved })
+	receiptNow = func() time.Time { return time.Now().Add(time.Hour) }
+}
+
+func TestAttachReceiptIsWrittenByAFullCheck(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	got, reason := readAttachReceipt(tree)
+	if reason != "" {
+		t.Fatalf("the attach left no usable receipt: %s", reason)
+	}
+	if len(got.Stamp) != 9 || len(got.Local) != 1 || len(got.Configured) < 3 {
+		t.Errorf("receipt = %+v, want nine rows, one local pack, and every configured pack", got)
+	}
+}
+
+func TestAttachReceiptWriteRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		want   string
+		change func(t *testing.T, o *Options, tree, local string)
+	}{
+		{"", func(*testing.T, *Options, string, string) {}},
+		{"unlocked", func(_ *testing.T, o *Options, _, _ string) { o.releaseLaunchLock() }},
+		{"local-packs", func(t *testing.T, _ *Options, _, local string) {
+			overwrite(t, filepath.Join(local, "tree", "a.txt"), []byte("changed"))
+		}},
+		{"fresh", func(_ *testing.T, _ *Options, _, _ string) { receiptNow = time.Now }},
+	} {
+		t.Run("reason "+tc.want, func(t *testing.T) {
+			_, ws, tree, local := attachStagingFixture(t)
+			laterReceiptClock(t)
+			o, cname := receiptOptions(t, ws)
+			o.holdLaunchLock(cname)
+			t.Cleanup(o.releaseLaunchLock)
+			owed, reason := o.startReceipt(cname, tree)
+			if reason != "" {
+				t.Fatal(reason)
+			}
+			tc.change(t, o, tree, local)
+			if got := o.writeOwedReceipt(cname, tree, owed); got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+			if _, reason := readAttachReceipt(tree); (reason == "") != (tc.want == "") {
+				t.Errorf("after %q the receipt reads %q", tc.want, reason)
+			}
+		})
+	}
+}
+
+func TestAttachReceiptNotStarted(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	for name, set := range map[string]func(o *Options){
+		"env packs":  func(o *Options) { o.EnvPacks = []string{"claude"} },
+		"only packs": func(o *Options) { o.OnlyPacks = []string{"claude"} },
+		"sealed":     func(o *Options) { o.Sealed = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, cname := receiptOptions(t, ws)
+			set(o)
+			if _, reason := o.startReceipt(cname, tree); reason != "ineligible" {
+				t.Errorf("reason = %q, want ineligible", reason)
+			}
+		})
+	}
+}
+
+func TestAttachReceiptWriteFailureIsHarmless(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	// A directory where the receipt belongs makes the rename fail; a test running as root could
+	// write an unwritable directory, so this is the failure the writer can be relied on to see.
+	if err := os.MkdirAll(attachReceiptPath(tree), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o, cname := receiptOptions(t, ws)
+	o.holdLaunchLock(cname)
+	t.Cleanup(o.releaseLaunchLock)
+	owed, reason := o.startReceipt(cname, tree)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	if got := o.writeOwedReceipt(cname, tree, owed); got != "write-failed" {
+		t.Errorf("reason = %q, want write-failed", got)
+	}
 }

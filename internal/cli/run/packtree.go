@@ -369,6 +369,8 @@ type packSetDiff struct {
 	// Unreadable names a pack whose content could not be hashed, with why; the comparison then
 	// says nothing about that pack.
 	Unreadable []string
+	// receipt is what the pack check did with the attach receipt.
+	receipt receiptUse
 }
 
 // empty reports whether the two sets are the same.
@@ -763,6 +765,7 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	if liveDir == paths.LegacyPackStagingDir(cname) {
 		return stagedPacks{}, packSetDiff{}, "the running jail has only the shared legacy pack tree"
 	}
+	receipt, receiptReason := o.startReceipt(cname, liveDir)
 	loadSp := o.Perf.Span("attach.fast_pack_path.load_booted")
 	booted, err := loadPackTree(liveDir)
 	loadSp.End()
@@ -779,6 +782,10 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	o.noteWorkspacePacks(wsRes)
 	if o.OnlyPacks == nil {
 		o.recordAndRetirePackLoopholes(configured.packs)
+	}
+	diff.receipt = receiptUse{Outcome: "miss", Reason: receiptReason}
+	if receipt != nil && receipt.fill(configured.packs, wsRes, diff) {
+		diff.receipt.Owed = receipt
 	}
 	return stagedPacks{
 		root:      liveDir,
@@ -858,6 +865,12 @@ func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, f
 	dir, unfound := runningJailPackTree(cname, rt)
 	locateSp.End()
 	if o.fastAttached && dir != "" && dir == fresh.root {
+		if owed := o.fastAttachDiff.receipt.Owed; owed != nil {
+			o.fastAttachDiff.receipt.Owed = nil
+			if reason := o.writeOwedReceipt(cname, dir, owed); reason != "" {
+				o.Perf.Note("attach.receipt_write", reason)
+			}
+		}
 		return attachPackView{
 			staged:    fresh,
 			channel:   channel,

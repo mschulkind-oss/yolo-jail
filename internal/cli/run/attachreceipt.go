@@ -41,9 +41,30 @@ const attachReceiptMaxBytes = 8 << 20
 // receiptRow is one named input of the stamp. Identity is a hash, never a raw value.
 type receiptRow struct{ Name, Identity string }
 
-// attachReceipt is the stored record. Its pack results and verdict join it in later tasks.
+// attachReceipt is the stored record: the stamp the pack check read, the pack results it found,
+// and what each workspace line said. Nothing in it is a loaded pack; a later read of it uses only
+// names and paths.
 type attachReceipt struct {
-	Stamp []receiptRow
+	Stamp      []receiptRow
+	Local      []receiptLocalPack
+	Configured []packLoopholeNames // each configured pack, for the loophole record
+	Added      []string            // the difference, as packSetDiff
+	Removed    []string
+	Changed    []string
+	Workspace  []receiptWorkspacePack // what noteWorkspacePacks prints
+}
+
+// receiptWorkspacePack is one workspace-selected pack line the attach prints.
+type receiptWorkspacePack struct {
+	Name, File string
+	Status     config.WorkspacePackStatus
+}
+
+// receiptUse is what one pack check did with the receipt. The zero value is "ineligible".
+type receiptUse struct {
+	Outcome string // "hit" or "miss"
+	Reason  string
+	Owed    *attachReceipt // what a full check found and has not written yet
 }
 
 // receiptHeader is the first line of the file: the format version and the SHA-256 of the body
@@ -80,6 +101,9 @@ func firstStampDifference(stored, now []receiptRow) string {
 	return ""
 }
 
+// errReceiptTooLarge is the writer's refusal of a receipt over attachReceiptMaxBytes.
+var errReceiptTooLarge = errors.New("attach receipt is too large to store")
+
 // writeAttachReceipt stores r beside tree: a header line, then the body line, written to a
 // temporary file in the same directory and renamed into place, so a reader never sees half of it.
 func writeAttachReceipt(tree string, r attachReceipt) error {
@@ -97,6 +121,9 @@ func writeAttachReceipt(tree string, r attachReceipt) error {
 	buf.WriteByte('\n')
 	buf.Write(body)
 	buf.WriteByte('\n')
+	if buf.Len() > attachReceiptMaxBytes {
+		return errReceiptTooLarge
+	}
 
 	path := attachReceiptPath(tree)
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
@@ -353,6 +380,10 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 		s.identity(exe, fi)
 	})
 	row("config", func(s stampHash) {
+		if o.stagingCfg == nil {
+			bad = true
+			return
+		}
 		merged, err := jsonx.DumpsCompact(o.stagingCfg)
 		if err != nil {
 			bad = true
@@ -416,4 +447,79 @@ func stampedEnv(name string) bool {
 	}
 	return strings.HasPrefix(name, "YOLO_") ||
 		strings.HasPrefix(name, "XDG_") && strings.HasSuffix(name, "_HOME")
+}
+
+// startReceipt takes the first stamp of a full pack check, before the running jail's tree is
+// loaded. It returns the reason no receipt can be made: "ineligible" for a launch that never reads
+// or writes one, and "unstampable" when an input cannot be stamped exactly.
+func (o *Options) startReceipt(cname, tree string) (*attachReceipt, string) {
+	if o.EnvPacks != nil || o.OnlyPacks != nil || o.Sealed {
+		return nil, "ineligible"
+	}
+	sp := o.loadSharedPacks()
+	if sp == nil {
+		return nil, "ineligible"
+	}
+	local, ok := stampablePacks(sp.entries)
+	if !ok {
+		return nil, "unstampable"
+	}
+	rows, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local})
+	if !ok {
+		return nil, "unstampable"
+	}
+	return &attachReceipt{Stamp: rows, Local: local}, ""
+}
+
+// fill adds the pack results of a full check to r. It returns false, and the receipt is not
+// usable, when a pack's content could not be hashed.
+func (r *attachReceipt) fill(configured []*packload.Pack, ws config.WorkspacePacksResult, diff packSetDiff) bool {
+	if len(diff.Unreadable) > 0 {
+		return false
+	}
+	r.Configured = loopholeNamesOf(configured)
+	r.Added, r.Removed, r.Changed = diff.Added, diff.Removed, diff.Changed
+	r.Workspace = nil
+	for _, outcome := range ws.Outcomes {
+		switch outcome.Status {
+		case config.WorkspacePackAdmitted, config.WorkspacePackAlsoUser, config.WorkspacePackVetoed:
+			r.Workspace = append(r.Workspace, receiptWorkspacePack{Name: outcome.Name, File: outcome.File, Status: outcome.Status})
+		}
+	}
+	return true
+}
+
+// writeOwedReceipt stores what a full check found, under the launch lock, once the running tree is
+// confirmed. It returns "" when the receipt is written, else the first reason it was not: the
+// launch lock is not held, the config cannot be keyed, a second stamp cannot be taken, a row
+// changed since the check (its name), the newest file is too recent to trust, the receipt is too
+// large, or the write failed. A refusal changes nothing about the attach.
+func (o *Options) writeOwedReceipt(cname, tree string, owed *attachReceipt) string {
+	if o.launchLock == nil || o.launchLock.isClosed() {
+		return "unlocked"
+	}
+	if _, ok := o.configCacheKey(o.stagingCfg, ""); !ok {
+		return "config-cache"
+	}
+	_, src, err := config.LoadConfigWithSourcesAndTrial(o.Workspace, true, func(string) {}, nil)
+	if err != nil {
+		return "unstampable"
+	}
+	rows, newest, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: src.Files(), Local: owed.Local})
+	if !ok {
+		return "unstampable"
+	}
+	if name := firstStampDifference(owed.Stamp, rows); name != "" {
+		return name
+	}
+	if receiptNow().Sub(newest) < 2*time.Second {
+		return "fresh"
+	}
+	if err := writeAttachReceipt(tree, *owed); err != nil {
+		if errors.Is(err, errReceiptTooLarge) {
+			return "too-large"
+		}
+		return "write-failed"
+	}
+	return ""
 }

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
 
 // TestOnlySelectedEmbeddedPacksAreStaged: the MOUNT is the filter.
@@ -116,6 +118,14 @@ func packHome(t *testing.T) string {
 	t.Helper()
 	home := floortest.ResolvedTemp(t)
 	t.Setenv("HOME", home)
+	// Snapshot the process-wide pack records and reset them, so this test neither inherits a
+	// record a shard-mate staged nor leaks its own to later tests (AR-D14).
+	t.Cleanup(packRecordScope())
+	loopholes.ResetPackModules()
+	loopholes.ResetPackSupersessions()
+	jailcontent.SetPackSkillDirs(nil)
+	jailcontent.SetPackSkillTargets(nil)
+	jailcontent.SetLSPServers(nil)
 	return home
 }
 
