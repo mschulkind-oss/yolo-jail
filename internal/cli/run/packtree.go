@@ -748,7 +748,7 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	if reason != "" {
 		return stagedPacks{}, packSetDiff{}, reason
 	}
-	diff := diffPackSetsWithMeta(configured, "", booted)
+	diff := diffPackSetsWithMeta(configured, liveDir, booted)
 	packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, liveDir))
 	adoptPackRecords(booted)
 	o.noteWorkspacePacks(wsRes)
