@@ -43,7 +43,11 @@ status scoping in `830597afd`; `go test -short ./internal/mcpsignin` green at `d
 UNMEASURED: no live agent, real provider/OAuth flow, native plugin load, rootless bridge callback
 forward, or macOS native backend witness has run (see
 [Native witnesses owed](#native-witnesses-owed)). An independent review of the landed code also
-remains owed.
+remains owed. Host delivery was amended on 2026-12-25 by
+[`host-mcp-auth-delivery.md`](../design/host-mcp-auth-delivery.md): the macOS host header route
+(`01fc17ab6`, `29680e520`), truthful `yolo host apply` prose (`3afae6710`, `29680e520`), and the
+early canonical-only pre-launch refresh (`5c78730dc`) have landed; passages marked *not built yet*
+describe decided behavior that `b06eb0c753` does not have.
 **Needs your ruling:** None.
 
 The host `mcp-auth` broker adopts, refreshes, and delivers one-sign-in MCP credentials. This
@@ -58,6 +62,9 @@ a third `yolo mcp-auth login` ceremony:
 
 **Reads with:** [`managed-mcp-sign-in-coverage.md`](managed-mcp-sign-in-coverage.md) (the
 per-scenario A1–A32 synthetic caller inventory and repair checkpoints),
+[`host-mcp-auth-delivery.md`](../design/host-mcp-auth-delivery.md) (settled host delivery design:
+macOS host header-route parity `HMA-D1`, resident `Sources: []` refresh `HMA-D2`, durable pre-launch
+renewal `HMA-D3`, wake-socket mechanism `HMA-D5`, and [`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1)),
 [`mcp-auth-sharing.md`](../design/mcp-auth-sharing.md) (the sharing design:
 scope, adoption, refresh ownership, canonical store, delivery routes, sign-out and parity),
 [`mcp-configuration.md`](mcp-configuration.md) (the canonical MCP/LSP table and per-tool derive),
@@ -102,8 +109,12 @@ unknown server, delivery route, canonical record) keep their meaning in
   store (Claude only).
 - **[Capturable](../glossary.md#capturable)**: a sign-in point in a launch where the agent writes
   sign-ins to a source store the broker adopts from there.
-- **[Usable record](../glossary.md#usable-record)**: a canonical record that is `live` and
-  unexpired at the moment it is read.
+- **[Usable record](../glossary.md#usable-record)**: a canonical record that is `live` with a
+  non-empty refresh token (or an unexpired access token) at the moment it is read (amended by
+  [`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1) so host config rendering does not churn
+  on access-token expiry; `dead`, missing, and expired-without-refresh-token records remain
+  unusable). *Not built yet:* at `b06eb0c753` the launch still requires an unexpired access token
+  (and the linked glossary entry is updated in `hma3` alongside `addManagedRecordUsability`).
 - **[Outcome note](../glossary.md#outcome-note)**: one host-only, token-free record per approved
   sign-in identity carrying the last observed adoption or refresh outcome code.
 - **[Provisioning candidate](../glossary.md#provisioning-candidate)**: an unselected shipped pack
@@ -302,11 +313,16 @@ jail-side forward fails to install, the boot warning includes the paste next ste
 A pure decision per agent and one-sign-in server, taken at launch from:
 
 - the agent pack's declared header-route support and expected helper output form;
-- whether this backend's launch can reach the header endpoint;
+- whether this backend's launch can reach the header endpoint (in-jail via
+  `YOLO_SERVICE_MCP_AUTH_BROKER_ENDPOINT`, or at the host on both Linux and macOS per
+  [`HMA-D1`](../design/host-mcp-auth-delivery.md#HMA-D1), landed in `01fc17ab6`);
 - whether the agent has a managed sign-in point for the server;
-- whether that sign-in point is **capturable** in this launch ([MS-D12](#MS-D12): bridged launches
-  are capturable; Claude credential view, alternate secure storage, and `yolo host` on macOS have
-  no adoption source, so the bundle is still placed for local use but not captured);
+- whether that sign-in point is **capturable** in this launch ([MS-D12](#MS-D12): bridged launches,
+  Linux host `~/.claude`, and unlocked macOS host Claude Keychain per `KH-D1` are capturable;
+  Claude credential view, alternate secure storage, locked macOS Keychain, and non-Claude macOS
+  host packs have no adoption source, so the bundle is still placed for local use while
+  `yolo host --` falls back to `Sources: []` canonical-only refresh per
+  [`HMA-D2`](../design/host-mcp-auth-delivery.md#HMA-D2), *not built yet*);
 - whether a usable canonical record exists, read through the strict read-only reader.
 
 | Agent kind | Condition | Rendered entry |
@@ -336,9 +352,19 @@ variable, or rendered file. Non-authorization headers the user configured are pr
   in-flight pass to commit within its 30-second bound), one pass per record under the record lock.
   A request bypasses transient backoff at most once per 30 seconds and never retries a definitively
   refused token.
-- **Expired token on a live record, at the host:** refused as `record expired` with no redemption
-  (a short-lived CLI process cannot guarantee a durable commit); the session's poll refreshes within
-  its 30-second interval.
+- **Expired token on a live record, inside `yolo host -- <agent>`:** (*not built yet*; until then
+  it is refused, and only a launch that keeps a session refreshes it on its 30-second poll) wakes
+  that launch's resident `OnceSession` poll owner (`oncePoll.request`) over its authenticated
+  per-launch wake socket (`YOLO_HOST_MCP_AUTH_WAKE_SOCKET` + `YOLO_HOST_MCP_AUTH_WAKE_TOKEN`,
+  [`HMA-D5`](../design/host-mcp-auth-delivery.md#HMA-D5)) for one immediate pass and waits at most
+  5 seconds for its 30-second-bounded durable commit, matching the in-jail broker contract including
+  once-per-30s transient-backoff bypass and never retrying `dead` records
+  ([`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1)).
+- **Expired token on a live record, standalone host CLI outside `yolo host --`:** strictly
+  read-only — refused as `record expired` with no redemption and no detached background process
+  spawned, directing the caller to launch via `yolo host -- <agent>` (that direction is *not built
+  yet*; bare `claude`/`pi` outside `yolo host --` is out of scope per
+  [`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1)).
 - **Dead or missing record:** refused. An expired token is never returned.
 
 **Mid-session transitions.** A record adopted mid-session does not re-render anything (the source
@@ -387,7 +413,7 @@ names, expiries, generations, and store paths may be shown.
 | Configuration | scope and deciding layer; identity digest (short); own client set or not |
 | Sign-in point, per agent | `managed, placed` (native name, pack, origin, revision, client id); `bundle not usable` (`not delivered`, `unsupported shape`, `ambiguous`, or `client differs from yours`); `unmanaged` (native name); `plain entry`; `none`; `not determinable without effect` |
 | Callback | `owner` (IPv4 only); `publication pending`; `held by <launch>`; `port busy`; `unavailable`; `not published on this backend`; `not needed`; `not requested` |
-| Source store | `not capturable here` (credential view, alternate storage, or Mac host); `no store`; `malformed`; `unsafe` (mode or path); `no entry`; `entry awaiting adoption`; `managed entry` |
+| Source store | `not capturable here` (credential view, alternate storage, locked macOS Keychain, or non-Claude macOS host pack); `no store`; `malformed`; `unsafe` (mode or path); `no entry`; `entry awaiting adoption`; `managed entry` |
 | Last adoption outcome | `adopted`; `refused-issuer-mismatch`; `refused-client-mismatch`; `refused-by-server`; `unsupported-token-type`; `rotated-not-saved`; `deferred-network`; `source-malformed`; `source-unsafe`; `none recorded` |
 | Record | `none`; `live` (generation, expiry, adopted from which native name); `expired`; `dead` |
 | Refresher | this launch's broker; launcher session; launch-boundary only; `not determinable without effect` |
@@ -472,12 +498,13 @@ configuration is listed as `retained, unused`.
 - No host loopback port is bound unless a user-selected pack declares `callback_route = true` for a
   matching user-scope one-sign-in server.
 - **Non-goals:** a third login command or broker-run authorization; a yolo-published or borrowed
-  vendor client id; bundled provider integrations; Codex capture or helper delivery; Mac host
-  Keychain adoption; confidential-client refresh; revocation/logout; account selection; callback
-  routes on Apple Container, podman-on-Mac, nested podman, IPv6, or shared across jails; capturing
-  under credential view or alternate secure storage; reading bundle servers into `mcp_servers`
-  composition; fetching/updating bundles at launch; scanning unselected user/custom packs for
-  advice.
+  vendor client id; bundled provider integrations; Codex capture or helper delivery; bare host
+  `claude`/`pi` launches outside `yolo host -- <agent>`
+  ([`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1)); confidential-client refresh;
+  revocation/logout; account selection; callback routes on Apple Container, podman-on-Mac, nested
+  podman, IPv6, or shared across jails; capturing under credential view or alternate secure storage;
+  reading bundle servers into `mcp_servers` composition; fetching/updating bundles at launch;
+  scanning unselected user/custom packs for advice.
 
 ---
 
@@ -556,16 +583,16 @@ rows record engineering decisions inside them. Settled sharing rulings carried u
 | <a id="MS-R6"></a>MS-R6 | **Owner:** *"I absolutely never approved shipping ANYTHING slack related. I said we should be able to share MCP auth LIKE slack."* Generic sharing only; withdraw bundled Slack provisioning without changing user-owned integrations or credentials | 2026-11-19 | [The sign-in point](#the-sign-in-point) | ✅ (`6372f1d41`) |
 | <a id="MS-D1"></a>MS-D1 | A managed sign-in point is a server of a sign-in bundle that a user-selected integration pack declares and delivers. The bundle's own server content alone carries the client identity; core reads, never writes (amended by [MS-D8](#MS-D8), [MS-D9](#MS-D9)) | 2026-11-17 | [The sign-in point](#the-sign-in-point) | Synthetic only |
 | <a id="MS-D2"></a>MS-D2 | Unmanaged sign-in points are adopted as at baseline and labelled; yolo never installs or edits them | 2026-11-17 | [The sign-in point](#the-sign-in-point) | Synthetic only |
-| <a id="MS-D3"></a>MS-D3 | A source agent's plain entry becomes a header route when it has a capturable managed sign-in point or a usable record at launch; otherwise it stays the sign-in point | 2026-11-17 | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only |
+| <a id="MS-D3"></a>MS-D3 | A source agent's plain entry becomes a header route when it has a capturable managed sign-in point or a usable record at launch; otherwise it stays the sign-in point. Amended 2026-12-25 by [`HMA-D1`](../design/host-mcp-auth-delivery.md#HMA-D1) (host header route reachable on both Linux and macOS, landed in `01fc17ab6`, `ID-23` updated in `29680e520`) and [`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1) (any `live` record with `RefreshToken != ""` or unexpired `AccessToken != ""` counts as usable) | 2026-11-17 (amended 2026-12-25) | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only (`HMA-D1` ✅ `01fc17ab6`, `29680e520`; usability amendment pending build) |
 | <a id="MS-D4"></a>MS-D4 | The header output form is an explicit argument (`--format bare\|json`) the pack's derive selects; `bare` remains the default | 2026-11-17 | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only |
 | <a id="MS-D5"></a>MS-D5 | The callback route has one owner per host port, by a per-user, per-port lease. It is an IPv4 loopback publication on bridge podman only. A second launch, a foreign holder and every other backend run without it and say so; paste completes the same sign-in. Closes `MS-E1` | 2026-11-17 | [The callback route](#the-callback-route) | Synthetic only |
 | <a id="MS-D6"></a>MS-D6 | Status has zero effects and a closed diagnosis set. It makes no provider request and stages nothing; a jail's exchange with its own endpoint is the read. The broker keeps a token-free outcome note per identity | 2026-11-17 | [Token-free status](#token-free-status) | Synthetic only |
 | <a id="MS-D7"></a>MS-D7 | The launch input carries the user's expected client id. A native entry or bundle server under another client is refused before any provider request, and is not a sign-in point | 2026-11-17 | [The sign-in point](#the-sign-in-point) | Synthetic only |
 | <a id="MS-D8"></a>MS-D8 | Withdrawn by [MS-R6](#MS-R6): the agent's Slack bundling choice was outside the owner's generic MCP-auth-sharing request | 2026-11-19 | [The sign-in point](#the-sign-in-point) | Removed (`6372f1d41`); no replacement shipped integration |
 | <a id="MS-D9"></a>MS-D9 | Delivery keeps the shipped ownership marks and namespaced name. Server content is never altered. The native name comes from the delivered manifest. Closes `MS-E3` | 2026-11-17 | [The sign-in point](#the-sign-in-point) | Synthetic only |
-| <a id="MS-D10"></a>MS-D10 | Header issuance has an 8-second total deadline. An unexpired token is returned with no refresh. An expired one triggers one daemon pass of at most 5 seconds in a jail and is refused at the host. An expired token is never returned | 2026-11-17 | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only |
+| <a id="MS-D10"></a>MS-D10 | Header issuance has an 8-second total deadline. An unexpired token is returned with no refresh. An expired token on a live record triggers one 5-second-waited / 30-second-durable-commit daemon pass in a jail, or wakes the resident `OnceSession` poll owner (`oncePoll.request`) via its authenticated per-launch wake socket inside `yolo host -- <agent>` ([`HMA-D5`](../design/host-mcp-auth-delivery.md#HMA-D5)), and is refused read-only outside `yolo host --` (directing to `yolo host -- <agent>`; [`OQ-HMA1`](../design/host-mcp-auth-delivery.md#OQ-HMA1)). An expired token is never returned | 2026-11-17 (amended 2026-12-25) | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only (wake socket and standalone guidance pending build) |
 | <a id="MS-D11"></a>MS-D11 | A sign-in point inventory is read from delivered sign-in bundles by a format-named reader and kept apart from `mcp_servers` composition. Closes `MS-E3` | 2026-11-17 | [The sign-in point](#the-sign-in-point) | Synthetic only |
-| <a id="MS-D12"></a>MS-D12 | A sign-in point counts toward replacing the plain entry only when it is capturable. Credential view, alternate storage and Mac host are reported as `not capturable here` and gain no capture support | 2026-11-17 | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only |
+| <a id="MS-D12"></a>MS-D12 | A sign-in point counts toward replacing the plain entry only when it is capturable. Credential view, alternate storage, locked macOS Keychain, and non-Claude macOS host packs are reported as `not capturable here` and gain no capture support (while `yolo host --` falls back to `Sources: []` canonical refresh per [`HMA-D2`](../design/host-mcp-auth-delivery.md#HMA-D2) and macOS host header routing is enabled per [`HMA-D1`](../design/host-mcp-auth-delivery.md#HMA-D1); unlocked macOS Claude Keychain capture is handled by `KH-D1`) | 2026-11-17 (amended 2026-12-25) | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only (`HMA-D1` ✅ `01fc17ab6`, `29680e520`; `HMA-D2` pending build) |
 | <a id="MS-D13"></a>MS-D13 | The synthetic gate precedes landing. Native measurements are validation owed afterward; a failed one withdraws the pack's route declaration. Nothing reports provider success before they pass | 2026-11-17 | [Delivery choice](#delivery-choice-including-the-source-agent) | Synthetic only |
 | <a id="MS-D14"></a>MS-D14 | Under `no sign-in point` only, core derives provisioning advice by a pure read of embedded packs' sign-in bundle declarations and originals, matched on URL, transport, loadable format and the user's expected client id. A candidate is advice and nothing else. One is named, several are listed, none gives a generic line. No pack, server or agent name is hardcoded, no field is added, and unselected user packs are never read | 2026-11-17 | [The sign-in point](#the-sign-in-point), [Recovery lines](#recovery-lines) | Synthetic only |
 
