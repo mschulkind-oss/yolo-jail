@@ -274,6 +274,18 @@ func TestTheGoodBuildNeverMovesToAnEntryThatLeftTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(capture.TreeDir(staged), ".local", "bin", "tool"), "gone")
+	if err := capture.WriteManifest(staged, &capture.Manifest{
+		Schema: capture.ManifestSchema, Home: "/home/agent", Platform: patchedTestPlatform,
+		Surfaces: []string{".local"}, Excluded: []string{},
+		Entries: []capture.ManifestEntry{
+			{Path: ".local", Kind: capture.KindDir, Mode: "0755"},
+			{Path: ".local/bin", Kind: capture.KindDir, Mode: "0755"},
+			{Path: ".local/bin/tool", Kind: capture.KindFile, Mode: "0755", Size: int64(len("gone"))},
+		},
+		AbsoluteRefs: []capture.AbsoluteRef{},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	entry, err := store.AdmitEntry(staged)
 	if err != nil {
 		t.Fatal(err)
