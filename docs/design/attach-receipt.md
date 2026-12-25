@@ -3,7 +3,7 @@ title: "An unchanged attach should reuse the last attach's answers"
 date: 2026-12-25
 status: accepted
 stage: DECIDED
-next: "Build task r3 of the implementation plan: stamp shipped and simple local packs, and skip resolving the configured packs on a match"
+next: "Build task r3 of the implementation plan: the two helpers that gathering the stamp needs"
 tags: [design, performance, attach, packs, config, v0.25]
 summary: "A fail-closed record, kept beside a running jail's pack tree, that lets an attach with exactly the same inputs reuse the last attach's validated config and loaded packs instead of working them out again."
 ---
@@ -89,7 +89,8 @@ A missing receipt only costs the full path, so the receipt can start small and c
 
 | Step | What a match skips | Which jails can get a receipt |
 | :--- | :--- | :--- |
-| r3 | Resolving the configured packs and comparing them. The booted packs are **loaded again** from the running jail's tree | Those selecting only shipped packs and `file://` packs with no repo-relative source |
+| r3, r8, r9 | Nothing yet. They add helpers, gather the stamp, and write the receipt. From r9 until r10, each attach is a little slower | — |
+| r10 | Resolving the configured packs and comparing them. The booted packs are **loaded again** from the running jail's tree | Those selecting only shipped packs and `file://` packs with no repo-relative source |
 | r4 | Also the config check | The same |
 | r6 | The same | Also those with fetched packs, `local` clones, and repo-relative sources |
 | r7 | Also loading the booted packs, which the receipt now stores | The same |
@@ -246,7 +247,7 @@ The receipt adds no new trust. Whoever can write beside the pack tree can alread
 
 ## 7. How it is observed
 
-Both spans gain a `receipt` attribute: `hit`, `miss`, or `ineligible`. A miss also carries `receipt_reason`, one word from a fixed list: `absent`, `unreadable`, `version`, `checksum`, `unstampable`, `config-cache` (its entry is gone or unreadable), or the name of the first stamp row that differed. No value of an input is recorded. A write that was skipped or failed records its reason the same way.
+Both spans gain a `receipt` attribute: `hit`, `miss`, or `ineligible`. A miss also carries `receipt_reason`, one word from a fixed list: `absent`, `unreadable`, `version`, `checksum`, `unstampable`, `config-cache` (its entry is gone or unreadable), or the name of the first stamp row that differed. No value of an input is recorded. A write that was skipped or failed records its reason the same way, with five more words: `unlocked`, `fresh`, `too-large`, `write-failed`, and `ineligible`.
 
 ## 8. What this will and will not reach
 

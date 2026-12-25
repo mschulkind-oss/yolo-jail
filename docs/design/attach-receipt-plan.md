@@ -4,22 +4,22 @@ date: 2026-12-25
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build r3: stamp shipped and simple local packs, and skip resolving the configured packs on a match"
+next: "Build r3: list the config files a load read, and record pack loopholes by name"
 depends-on:
   - attach-receipt.md
 tags: [plan, performance, attach, packs, config, v0.25]
-summary: "Seven serial tasks that build the attach receipt: measure, store, use it for packs, use it for the config check, cover every pack source, measure again, then store the loaded packs."
+summary: "Ten serial tasks that build the attach receipt: measure, store, stamp, write, use it for packs, use it for the config check, cover every pack source, measure again, then store the loaded packs."
 ---
 
 # Plan: build the attach receipt
 
-**Status:** 2026-12-25. r1 is built. r2 is built as far as the file format, the reader and writer, the comparison, and removal with the tree (`4918170ff`). The rest of r2 moved on: gathering a stamp to [r3](#task-r3-reuse-the-packs-on-an-exact-match) and [r6](#task-r6-stamp-every-pack-source), and storing packs to [r7](#task-r7-store-the-loaded-packs). A build of r3 as one piece stopped because it was too large, so r3 is now the smallest part that saves time, and r6 and r7 hold the rest. r3 to r7 are not built.
+**Status:** 2026-12-25. r1 is built. r2 is built as far as the file format, the reader and writer, the comparison, and removal with the tree (`4918170ff`). The rest of r2 moved on: gathering a stamp to [r8](#task-r8-gather-the-stamp) and [r6](#task-r6-stamp-every-pack-source), and storing packs to [r7](#task-r7-store-the-loaded-packs). Two builds of r3 stopped because it was too large. The second got through its first two steps, so r3 is now just those, and r8, r9 and r10 are the rest of it. r3 to r10 are not built.
 
-**Written against:** `26d8bd076`, and r3 again against `4918170ff`, 2026-12-25. **Design:** [`attach-receipt.md`](attach-receipt.md).
+**Written against:** `26d8bd076`, and r3 and r8 to r10 again against `8ec77f920`, 2026-12-25. **Design:** [`attach-receipt.md`](attach-receipt.md).
 
 **Precedence:** the design wins on behavior, the tree wins on fact, and this file is advice. Never bend the code to match it. **Stop and report, without committing,** if a red test fails for another reason than the one given, a named symbol is gone, a named file holds someone else's changes, or the fix needs a file outside the task's scope.
 
-**In one paragraph:** r1 names the costs inside the two slow spans. r2 adds the receipt file and the stamp comparison, used by nothing. r3 makes the pack check write and reuse the receipt, for jails whose packs are simple to stamp, and still loads the booted packs from disk. r4 adds the config verdict. r6 covers the remaining pack sources. r5 measures on a real jail. r7 stores the booted packs, so a match loads none. The tasks share files, so they land in this order: r1, r2, r3, r4, r6, r5, r7.
+**In one paragraph:** r1 names the costs inside the two slow spans. r2 adds the receipt file and the stamp comparison, used by nothing. r3 adds two helpers. r8 gathers the stamp, r9 writes the receipt, and r10 makes the pack check use it. Those three cover jails whose packs are simple to stamp, and still load the booted packs from disk. r4 adds the config verdict. r6 covers the remaining pack sources. r5 measures on a real jail. r7 stores the booted packs, so a match loads none. The tasks share files, so they land in this order: r1, r2, r3, r8, r9, r10, r4, r6, r5, r7. The numbers show when a task was added, not its place.
 
 ---
 
@@ -30,17 +30,17 @@ summary: "Seven serial tasks that build the attach receipt: measure, store, use 
 ## Evidence
 
 - The slow spans and the target gap are in the design's [measurement section](attach-receipt.md#8-what-this-will-and-will-not-reach). The recorded traces are in the [warm and attach plan](warm-and-attach-launch-speed-plan.md#evidence).
-- The code named below was read at the commit above. An earlier review of this plan ran r1's test: it compiles and fails only because the four spans are missing. The tests for r3 to r7 have not been compiled or run, so each task starts by proving its own red.
+- The code named below was read at the commit above. An earlier review of this plan ran r1's test: it compiles and fails only because the four spans are missing. The Go blocks in r3 and r8 to r10 were type-checked against `8ec77f920` for Linux and macOS, with stubs for the functions those tasks only describe. None of them has been run, and the tests for r4, r6 and r7 have not been compiled, so each task starts by proving its own red.
 - **Repo-relative sources:** `localCloneKey` and `localTreeFingerprint` stop at the pack's own directory. [`ResolvePack`](../../internal/config/packresolve.go) plans a clone's `//` sources from the manifest on disk, and [`planCommittedTree`](../../internal/packsrc/workingtree.go) then lists them at the branch tip.
 
 **Read since the first version of this plan,** so a task can rely on it:
 
 | Question | Answer | Used by |
 | :--- | :--- | :--- |
-| What `recordAndRetirePackLoopholes` ([`loopholeretire.go`](../../internal/cli/run/loopholeretire.go)) reads from the packs | Each pack's `Name`, and the last path element of `From` for each `loophole` contribution. It opens nothing in the pack's directory. It reads the config's `packs` list and the owners file itself, each time | r3 |
-| Which `YOLO_*` variables change on each launch | `WrapperStartNSEnv`, `jailtrace.Env`, `paths.LaunchInvocationEnv`, `paths.LaunchIDEnv` and `entrypoint.SessionIDEnv`. No read of them was found in `internal/config`, `internal/packload` or `internal/packsrc`. Hash every other one: a wrong guess there costs only a miss | r3 |
-| Whether the launch lock is held when an attach calls `runningJailPackView` | Yes, for every container runtime. Its only caller is `attachExisting`, and all three calls to that come after `holdLaunchLock`. When the lock file cannot be opened, the launch goes on with `o.launchLock` nil | r3 |
-| Whether `attachStagingFixture`'s config gets a config cache key | Yes, by reading. It selects two shipped packs and one `file://` pack, and `configCacheKey` can key all three | r3, r4 |
+| What `recordAndRetirePackLoopholes` ([`loopholeretire.go`](../../internal/cli/run/loopholeretire.go)) reads from the packs | Each pack's `Name`, and the last path element of `From` for each `loophole` contribution. It opens nothing in the pack's directory. It reads the config's `packs` list and the owners file itself, each time | r3, r10 |
+| Which `YOLO_*` variables change on each launch | `WrapperStartNSEnv`, `jailtrace.Env`, `paths.LaunchInvocationEnv`, `paths.LaunchIDEnv` and `entrypoint.SessionIDEnv`. No read of them was found in `internal/config`, `internal/packload` or `internal/packsrc`. Hash every other one: a wrong guess there costs only a miss | r8 |
+| Whether the launch lock is held when an attach calls `runningJailPackView` | Yes, for every container runtime. Its only caller is `attachExisting`, and all three calls to that come after `holdLaunchLock`. When the lock file cannot be opened, the launch goes on with `o.launchLock` nil | r9 |
+| Whether `attachStagingFixture`'s config gets a config cache key | Yes, by reading. It selects two shipped packs and one `file://` pack, and `configCacheKey` can key all three | r9, r4 |
 | Whether later steps need `o.shared` | No. Both readers fill it, or resolve their own, when it is nil | r4 |
 | What `AllowPackSwitchErrors` reads | User config, the listed pack names, and what those packs declare. The body of `SelectedAllowPackFacts` was not read | r4 |
 
@@ -53,12 +53,13 @@ If you find an input that the [stamp table](attach-receipt.md#41-the-rows) lacks
 | Path | Change | Task |
 | :--- | :--- | :--- |
 | `internal/cli/run/preflight.go` | Sub-spans, then the verdict lookup. TCB file | r1, r4 |
-| `internal/cli/run/packtree.go` | Sub-spans, receipt removal in `discardPackTree`, then the lookup in `tryFastWarmAttachPacks` and the write in `runningJailPackView` | r1–r3, r6, r7 |
+| `internal/cli/run/packtree.go` | Sub-spans, receipt removal in `discardPackTree`, then the lookup in `tryFastWarmAttachPacks` and the write in `runningJailPackView` | r1, r2, r9, r10, r6, r7 |
 | `internal/cli/run/packs.go` | Sub-span around resolution in `configuredPacksForAttachDiff`. TCB file | r1 |
-| `internal/cli/run/attachreceipt.go` | New: file format, stamp, comparison, read, write | r2–r4, r6, r7 |
-| `internal/cli/run/attachreceipt_test.go` | New: every attach test below | r1–r4, r6, r7 |
+| `internal/cli/run/attachreceipt.go` | New: file format, stamp, comparison, read, write | r2, r8–r10, r4, r6, r7 |
+| `internal/cli/run/attachreceipt_test.go` | New: every attach test below | r1, r2, r8–r10, r4, r6, r7 |
 | `internal/cli/run/loopholeretire.go` | Let the loophole record be updated from stored names | r3 |
-| `internal/cli/run/run.go` | Two attributes on the `attach.fast_pack_path` span | r3 |
+| `internal/cli/run/changetime_linux.go` and `changetime_darwin.go` | New: a file's change time, which each platform names differently | r8 |
+| `internal/cli/run/run.go` | Two attributes on the `attach.fast_pack_path` span | r10 |
 | `internal/config/sourcefiles.go` and its test | New: the files a config load read | r3 |
 | `internal/packsrc/existingcommits.go` and its test | New: the commits the mirrors name now, and marking a checkout used | r6 |
 | `internal/packdecl/receiptcodec.go` and its test | New: lossless wire codec for `Manifest` and `Contribution` (`json:"-"` fields, `AutonomyPosture` unexported fields, `OptionDefault`) | r7 |
@@ -81,7 +82,7 @@ If you find an input that the [stamp table](attach-receipt.md#41-the-rows) lacks
 
 ## Traps
 
-The traps about git, clones, fetched packs and `//` sources belong to r6. The two about plain JSON and `packdecl` types belong to r7. The rest apply from r3 on.
+The traps about git, clones, fetched packs and `//` sources belong to r6. The two about plain JSON and `packdecl` types belong to r7. The rest apply from r8 on.
 
 - **`git rev-parse <ref>:<path>` hides a mode change.** For a single file it gives only the content's id, so a commit that makes the file executable looks equal. Use one `git ls-tree` call, run from the clone's top as `planCommittedTree` does, for the pack's directory and every repo-relative path, and keep mode, type and id. For the whole repository, use the root tree's id.
 - **`ls-tree` says nothing about a missing path.** Compare the paths it returned with the paths asked for. A missing one is `unstampable`.
@@ -103,7 +104,7 @@ The traps about git, clones, fetched packs and `//` sources belong to r6. The tw
 
 Every code task runs its **Verify** command, then `gofmt -l internal/cli/run internal/packload internal/packdecl internal/packsrc internal/config`, commits, and runs `just done` once.
 
-Suggested effort is medium for r1 to r3 and r5, and high for r4, r6 and r7. Give r4 a separate review of the checks it skips.
+Suggested effort is medium for r1 to r3, r5 and r8 to r10, and high for r4, r6 and r7. Give r4 a separate review of the checks it skips.
 
 ### Task r1: Name the costs inside the two slow spans
 
@@ -182,7 +183,7 @@ func TestAttachNamesReusableWork(t *testing.T) {
 }
 ```
 
-If the fixture does not reach `outcome=fast`, stop and report: r3 depends on it.
+If the fixture does not reach `outcome=fast`, stop and report: r9 and r10 depend on it.
 
 **Change.** Wrap `UnmetCapabilities`, `configCacheKey`, `loadPackTree` in the fast path, and pack resolution in spans of those names. The capability check runs in its own goroutine, so start and end its span there. Then record a baseline as in [r5](#task-r5-measure-on-a-real-jail) and put the numbers in the commit body.
 
@@ -204,7 +205,7 @@ If the fixture does not reach `outcome=fast`, stop and report: r3 depends on it.
   - **c4:** `discardPackTree` removes the receipt.
   - **c5:** moved to [r6](#task-r6-stamp-every-pack-source), as its c2.
 
-**Built** (`4918170ff`): c1, c2 and c4, with the tests below. That commit adds no code that gathers a stamp or stores a pack. r3 and r6 gather the stamp, and r7 stores packs.
+**Built** (`4918170ff`): c1, c2 and c4, with the tests below. That commit adds no code that gathers a stamp or stores a pack. r8 and r6 gather the stamp, and r7 stores packs.
 
 **Contract the tests fix.** The file is JSON and stores row names as written. Other names are the implementer's choice:
 
@@ -333,44 +334,533 @@ Also required:
 - **After:** r2
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/cli/run/packtree.go`, `internal/cli/run/run.go`, `internal/cli/run/loopholeretire.go`, `internal/cli/run/loopholeretire_test.go`, `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_linux.go`, `internal/cli/run/attachreceipt_darwin.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`, `internal/config/sourcefiles.go`, `internal/config/sourcefiles_test.go`
-- **Verify:** `go test -short ./internal/cli/run ./internal/config -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestSourcesFiles|TestAttachNamesReusableWork|Loophole|WarmAttach|EarlyAttach' && YOLO_NO_AUTO_IMAGE_REAP=1 go test ./integration -run Attach`
+- **Scope:** `internal/config/sourcefiles.go`, `internal/config/sourcefiles_test.go`, `internal/cli/run/loopholeretire.go`, `internal/cli/run/loopholeretire_test.go`
+- **Verify:** `go test -short ./internal/cli/run ./internal/config -run 'TestSourcesFiles|Loophole'`
 - **Criteria:**
-  - **c1:** the second unchanged attach resolves no configured pack. It still loads the booted packs from the running jail's tree, once.
-  - **c2:** changing any stamp row that this task builds gives a miss naming that row, and the full path runs.
-  - **c3:** effects 1 to 4 of the [design's five](attach-receipt.md#52-the-pack-check) happen on a match, and the output equals the full path's.
-  - **c4:** the receipt is written only under the launch lock, after the running tree is confirmed.
-  - **c5:** moved to [r7](#task-r7-store-the-loaded-packs), as its c2.
-  - **c6:** moved to [r6](#task-r6-stamp-every-pack-source), as its c2.
+  - **c1:** a loaded config lists every file its load read, each with a hash of the bytes it read.
+  - **c2:** the pack loophole record can be updated from names alone, with the same result as from the packs.
+  - **c3:** no launch behaves differently.
 
-**What this task leaves out.** It stores no pack, so it needs no pack codec. It runs no git, so a selection it cannot stamp by reading files gets no receipt and behaves as it does today. The [design](attach-receipt.md#31-built-in-steps) explains why both are safe. Do not add either one here.
+**This task is now only the groundwork.** Two builders stopped on the whole reuse because it was too large, so it is four tasks: this one, [r8](#task-r8-gather-the-stamp) (gather the stamp), [r9](#task-r9-write-the-receipt) (write the receipt) and [r10](#task-r10-skip-pack-resolution-on-a-match) (use it). The heading keeps its old name because other records link to it. Build nothing from r8 to r10 here. The attach does not get faster until r10.
 
-**What is on the tree at the start.** [`attachreceipt.go`](../../internal/cli/run/attachreceipt.go) holds `attachReceipt` with only a `Stamp`, the reader and writer, `firstStampDifference`, and the `receiptNow` clock, which nothing reads yet. Nothing gathers a stamp and nothing calls the reader or writer. That is the expected start and not a reason to stop.
+**1. The files a config load read.** All of `internal/config/sourcefiles.go`:
 
-**Build it in this order, as one commit.** Steps 1 to 3 each compile and pass their own tests before the next begins. All names below are suggestions.
+```go
+package config
 
-1. **The files a config load read.** In `internal/config/sourcefiles.go`, add a method on `*Sources` that returns each file's path and a SHA-256 of its bytes, once each and in a stable order. Walk every node's `writers`. Even an empty file has a root node that names it. `FileLabels` in [`sources.go`](../../internal/config/sources.go) walks the same record, but returns display labels in map order. A nil `Sources` returns an empty list.
-2. **The loophole record from names.** In `loopholeretire.go`, move the body of `recordAndRetirePackLoopholes` into a function that takes a list of pack names, each with its loophole names. The existing function builds that list with `packLoopholes` and calls it. Keep retiring before recording. A pack that ships no loophole stays on the list, because retiring reads its name.
-3. **Gathering the stamp.** In `attachreceipt.go`, write one function that reads files and returns the rows, the newest change time it saw, and whether every input could be stamped. Comparing stays in `firstStampDifference`. Always return all nine rows, in this order:
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"sort"
+)
 
-   | Row name | What to hash |
-   | :--- | :--- |
-   | `running-jail` | `cname`, `o.Setup.Name`, the live tree's base name, `readLiveLaunchID(cname)` |
-   | `booted-tree` | Bytes of the tree's `packload.PackTreeRecordName` file and of `packTreeDigestsPath(tree)` |
-   | `yolo` | `version.CommitLabel()`, `version.StampLabel()`, `packload.EmbeddedHash()`, and the file identity of `version.ExecutablePath()` |
-   | `config` | The merged value (`o.stagingCfg`, through `jsonx.DumpsCompact`), then path and bytes of each listed config file, then of `config.WorkspaceFilePath(o.Workspace)` and `config.ImportedFilePath(o.Workspace)`, or absent |
-   | `locks` | Bytes of `packsrc.LockPath(paths.UserConfigPath())` and `packsrc.SkillsLockPath(paths.UserConfigPath())`, or absent |
-   | `local-packs` | For each `file://` pack: its name, its directory, and the file identity of every file under it |
-   | `local-pack-dir` | The same for `paths.LocalPackDir()`, or absent |
-   | `command-line` | `o.Workspace`, and the parsed `-p` selection, `o.ProfileFlags()`. Hash it as JSON, which sorts its map's keys. Do not use `o.effectiveUseProfiles`: it needs the loaded packs, and it folds in the config's `profile` key, which the `config` row covers |
-   | `environment` | `HOME`, the `XDG_*_HOME` variables, and every `YOLO_*` variable but the five in the [table above](#evidence), sorted |
+// SourceFile is one config file a load read: its path and the SHA-256 of the bytes it read.
+type SourceFile struct{ Path, SHA256 string }
 
-   - **File identity** is path, size, mode, modification time, change time and inode. Change time has a different field name on Linux and macOS, so read it in the two platform files in this task's scope.
-   - **Walking a pack directory:** follow `fingerprintDir`'s rules, including what it skips and refuses, in a function of your own. Its output keys the config cache, so do not change it.
-   - **Unstampable:** a pack entry that is neither `Embedded()` nor `IsLocal()`; an entry with `Local` set; a local pack for which `packload.PlanRepoSourcesFromRoot` returns anything; a local pack whose directory is missing; `config.InJail() && config.IsJailOwnWorkspace(o.Workspace)`; and any read error on a file that exists.
-4. **Reading and writing the receipt.** See **Change** below.
+// Files lists every file s's load read, once each, sorted by path. A file that holds no keys is
+// listed, because its root node names it. A nil Sources lists nothing.
+func (s *Sources) Files() []SourceFile {
+	if s == nil {
+		return nil
+	}
+	nodes := map[*srcNode]bool{}
+	files := map[SourceFile]bool{}
+	var walk func(n *srcNode)
+	walk = func(n *srcNode) {
+		if n == nil || nodes[n] {
+			return
+		}
+		nodes[n] = true
+		for _, w := range n.writers {
+			if w.file != nil {
+				sum := sha256.Sum256(w.file.data)
+				files[SourceFile{Path: w.file.path, SHA256: hex.EncodeToString(sum[:])}] = true
+			}
+		}
+		for _, k := range n.keys {
+			walk(k)
+		}
+		for _, e := range n.elems {
+			walk(e)
+		}
+	}
+	walk(s.root)
+	out := make([]SourceFile, 0, len(files))
+	for f := range files {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Path < out[j].Path || out[i].Path == out[j].Path && out[i].SHA256 < out[j].SHA256
+	})
+	return out
+}
+```
 
-**Tests first.** Red because there is no `receipt` attribute:
+If hashing the same file at every node shows up as slow, keep the hash in a map keyed by `*srcFile`.
+
+**2. The loophole record from names.** In `loopholeretire.go`:
+
+```go
+// packLoopholeNames is all the loophole record needs from one pack.
+type packLoopholeNames struct {
+	Pack      string
+	Loopholes []string
+}
+```
+
+- Add `loopholeNamesOf(packs []*packload.Pack) []packLoopholeNames`, built from `packLoopholes`. A pack that ships no loophole stays on the list, because retiring reads its name.
+- Move the body of `recordAndRetirePackLoopholes` into `recordAndRetireLoopholeNames(names []packLoopholeNames)`, and have the old function call it with `loopholeNamesOf(packs)`. Its three callers do not change.
+- Change `retireDepartedLoopholeState` and `recordPackLoopholeOwners` to take the names. Keep retiring before recording, and keep every comment that explains why.
+
+**Tests first.** Red because `Files` and `recordAndRetireLoopholeNames` do not exist:
+
+- `TestSourcesFilesListsEveryFileRead`: the user config, an include of it, the workspace config, the local config, and an include of each are listed with their hashes. So is a file that holds no keys, and a file whose every value a later file replaced. A missing include is not listed, and is once it exists.
+- `TestLoopholeRecordFromNames`: the owners file ends the same from names as from packs, for a pack that ships a loophole, one that ships none, and one that left the config.
+
+**Fence.** No change to how a config loads. Nothing in `packtree.go`, `run.go` or `attachreceipt.go`. No [`CODEOWNERS`](../../.github/CODEOWNERS) path, so no `TCB-Audit:` trailer.
+
+**Commit.** `refactor(run): list the config files a load read and record loopholes by name`
+
+### Task r8: Gather the stamp
+
+- **After:** r3
+- **Seat:** build
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/changetime_linux.go`, `internal/cli/run/changetime_darwin.go`, `internal/cli/run/attachreceipt_test.go`
+- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead' && GOOS=darwin go vet ./internal/cli/run`
+- **Criteria:**
+  - **c1:** changing any one input changes that input's row, and changes nothing when only a per-launch variable moves.
+  - **c2:** a selection that this task cannot stamp exactly is reported as such.
+
+Nothing calls this code yet, so no launch changes. It runs no git and stores no pack; the [design](attach-receipt.md#31-built-in-steps) says why that is safe.
+
+**The two change-time files.** Copy [`internal/prune/changetime_linux.go`](../../internal/prune/changetime_linux.go) and its `_darwin` twin into `internal/cli/run`, and change only the package name and comment. The function is `statChangeTime(st *syscall.Stat_t) time.Time`.
+
+**In `attachreceipt.go`:**
+
+```go
+// receiptLocalPack is what the local-packs row needs from one file:// entry.
+type receiptLocalPack struct{ Name, Dir string }
+
+// stampInputs is what gatherStamp cannot find by itself.
+type stampInputs struct {
+	CName, Tree string
+	Files       []config.SourceFile // what the config load read
+	Local       []receiptLocalPack
+}
+
+// stampablePacks keeps what the stamp needs of each entry, or returns false when one of them
+// cannot be stamped by reading files alone.
+func stampablePacks(entries []config.PackEntry) ([]receiptLocalPack, bool) {
+	var out []receiptLocalPack
+	for _, e := range entries {
+		if e.Local != "" {
+			return nil, false
+		}
+		if e.Embedded() {
+			continue // the yolo row covers it
+		}
+		if !e.IsLocal() {
+			return nil, false
+		}
+		dir := e.LocalPath
+		if dir == "" {
+			addr, err := packsrc.Parse(e.Source)
+			if err != nil || addr.Path == "" {
+				return nil, false
+			}
+			dir = addr.Path
+		}
+		dir = filepath.Join(dir, filepath.FromSlash(e.Subdir))
+		if !isDir(dir) || len(packload.PlanRepoSourcesFromRoot(dir)) > 0 {
+			return nil, false
+		}
+		out = append(out, receiptLocalPack{Name: e.Name, Dir: dir})
+	}
+	return out, true
+}
+
+// stampHash collects one row. bad is set by anything it could not read exactly.
+type stampHash struct {
+	h      hash.Hash
+	newest *time.Time
+	bad    *bool
+}
+
+func (s stampHash) text(parts ...string) {
+	for _, p := range parts {
+		fmt.Fprintf(s.h, "%d:%s|", len(p), p)
+	}
+}
+
+// contents adds a file's path and bytes, or says it is absent.
+func (s stampHash) contents(path string) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		s.text(path, "absent")
+		return
+	}
+	fi, serr := os.Stat(path)
+	if err != nil || serr != nil {
+		*s.bad = true
+		return
+	}
+	s.text(path, "present", string(b))
+	s.seen(fi)
+}
+
+// identity adds a file's name, size, mode, times and inode.
+func (s stampHash) identity(name string, fi os.FileInfo) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		*s.bad = true
+		return
+	}
+	s.text(name, fmt.Sprint(fi.Size(), fi.Mode(), fi.ModTime().UnixNano(),
+		statChangeTime(st).UnixNano(), st.Ino))
+	s.seen(fi)
+}
+
+// seen keeps the newest change time, for the writer's rule about fresh files.
+func (s stampHash) seen(fi os.FileInfo) {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		if c := statChangeTime(st); c.After(*s.newest) {
+			*s.newest = c
+		}
+	}
+}
+
+// tree adds every file under dir, by fingerprintDir's rules: it follows links, skips .git and
+// node_modules, and refuses a link cycle, a dangling link and more than 50,000 entries.
+func (s stampHash) tree(dir, rel string, active map[string]bool, n *int) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || active[real] {
+		*s.bad = true
+		return
+	}
+	active[real] = true
+	defer delete(active, real)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		*s.bad = true
+		return
+	}
+	for _, de := range ents {
+		*n++
+		p, r := filepath.Join(dir, de.Name()), path.Join(rel, de.Name())
+		link := de.Type()&fs.ModeSymlink != 0
+		fi, err := os.Stat(p)
+		switch {
+		case de.Name() == "node_modules" && (link || de.IsDir()), de.Name() == ".git" && de.IsDir():
+			continue
+		case err != nil || *n > 50000:
+			*s.bad = true
+			return
+		}
+		if link {
+			target, err := os.Readlink(p)
+			if err != nil {
+				*s.bad = true
+				return
+			}
+			s.text(r, "->", target)
+		}
+		if fi.IsDir() {
+			s.text(r + "/")
+			s.tree(p, r, active, n)
+			continue
+		}
+		s.identity(r, fi)
+	}
+}
+
+// gatherStamp reads every input of the pack check (design §4.1) and returns its rows, always the
+// same nine in the same order, with the newest change time among the files it read. ok is false
+// when an input could not be stamped exactly. A new input of the config check or the pack check
+// must join it.
+func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Time, ok bool) {
+	bad := config.InJail() && config.IsJailOwnWorkspace(o.Workspace)
+	row := func(name string, fill func(s stampHash)) {
+		s := stampHash{h: sha256.New(), newest: &newest, bad: &bad}
+		fill(s)
+		rows = append(rows, receiptRow{Name: name, Identity: hex.EncodeToString(s.h.Sum(nil))})
+	}
+	walk := func(s stampHash, dir string) {
+		n := 0
+		s.text(dir)
+		s.tree(dir, "", map[string]bool{}, &n)
+	}
+	row("running-jail", func(s stampHash) {
+		s.text(in.CName, o.Setup.Name, filepath.Base(in.Tree), readLiveLaunchID(in.CName))
+	})
+	row("booted-tree", func(s stampHash) {
+		s.contents(filepath.Join(in.Tree, packload.PackTreeRecordName))
+		s.contents(packTreeDigestsPath(in.Tree))
+	})
+	row("yolo", func(s stampHash) {
+		embedded, ok := packload.EmbeddedHash()
+		exe, err := version.ExecutablePath()
+		if !ok || err != nil {
+			bad = true
+			return
+		}
+		fi, err := os.Stat(exe)
+		if err != nil {
+			bad = true
+			return
+		}
+		s.text(version.CommitLabel(), version.StampLabel(), embedded)
+		s.identity(exe, fi)
+	})
+	row("config", func(s stampHash) {
+		merged, err := jsonx.DumpsCompact(o.stagingCfg)
+		if err != nil {
+			bad = true
+			return
+		}
+		s.text(merged)
+		for _, f := range in.Files {
+			// Both what the load read and what is there now, so an edit in between shows.
+			s.text(f.SHA256)
+			s.contents(f.Path)
+		}
+		s.contents(config.WorkspaceFilePath(o.Workspace))
+		s.contents(config.ImportedFilePath(o.Workspace))
+	})
+	row("locks", func(s stampHash) {
+		s.contents(packsrc.LockPath(paths.UserConfigPath()))
+		s.contents(packsrc.SkillsLockPath(paths.UserConfigPath()))
+	})
+	row("local-pack-dir", func(s stampHash) {
+		if _, err := os.Lstat(paths.LocalPackDir()); errors.Is(err, fs.ErrNotExist) {
+			s.text("absent")
+			return
+		}
+		walk(s, paths.LocalPackDir())
+	})
+	row("local-packs", func(s stampHash) {
+		for _, p := range in.Local {
+			s.text(p.Name)
+			walk(s, p.Dir)
+		}
+	})
+	row("command-line", func(s stampHash) {
+		profiles, err := json.Marshal(o.ProfileFlags()) // sorts its map's keys
+		if err != nil {
+			bad = true
+			return
+		}
+		s.text(o.Workspace, string(profiles))
+	})
+	row("environment", func(s stampHash) {
+		env := os.Environ()
+		sort.Strings(env)
+		for _, kv := range env {
+			name, _, _ := strings.Cut(kv, "=")
+			if stampedEnv(name) {
+				s.text(kv)
+			}
+		}
+	})
+	return rows, newest, !bad
+}
+
+// stampedEnv reports whether the environment row covers name. The five it leaves out change on
+// every launch, and neither check reads them.
+func stampedEnv(name string) bool {
+	switch name {
+	case WrapperStartNSEnv, jailtrace.Env, paths.LaunchInvocationEnv, paths.LaunchIDEnv, entrypoint.SessionIDEnv:
+		return false
+	case "HOME":
+		return true
+	}
+	return strings.HasPrefix(name, "YOLO_") ||
+		strings.HasPrefix(name, "XDG_") && strings.HasSuffix(name, "_HOME")
+}
+```
+
+Do not use `o.effectiveUseProfiles` for the command line. It needs the loaded packs and folds in the config's `profile` key, which the `config` row covers.
+
+**Tests first.** Red because the package does not compile without `gatherStamp`:
+
+```go
+// receiptOptions is an attach's Options at the point where it checks its packs.
+func receiptOptions(t *testing.T, ws string) (*Options, string) {
+	t.Helper()
+	var out bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &out, nil)
+	cfg, ok := o.loadAndValidateConfig()
+	if !ok {
+		t.Fatalf("the config does not validate:\n%s", out.String())
+	}
+	o.stagingCfg = cfg
+	o.Setup = setup.MustBuiltIn("podman-self")
+	return o, yoloruntime.JailName(ws, "podman-self")
+}
+
+func stampNow(t *testing.T, o *Options, cname, tree string) []receiptRow {
+	t.Helper()
+	sp := o.loadSharedPacks()
+	if sp == nil {
+		t.Fatal("the pack entries did not load")
+	}
+	local, ok := stampablePacks(sp.entries)
+	if !ok {
+		t.Fatal("the fixture's packs are not stampable")
+	}
+	rows, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local})
+	if !ok {
+		t.Fatal("the fixture is not stampable")
+	}
+	return rows
+}
+
+func TestAttachReceiptStampSeesEachInput(t *testing.T) {
+	appendTo := func(t *testing.T, p, s string) {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		overwrite(t, p, append(b, s...))
+	}
+	for _, tc := range []struct {
+		row    string
+		change func(t *testing.T, cname, tree, local string)
+	}{
+		{"", func(*testing.T, string, string, string) {}},
+		{"", func(t *testing.T, _, _, _ string) { t.Setenv(paths.LaunchIDEnv, "another") }},
+		{"running-jail", func(_ *testing.T, cname, _, _ string) { writeLiveLaunchID(cname, "another") }},
+		{"booted-tree", func(t *testing.T, _, tree, _ string) { appendTo(t, packTreeDigestsPath(tree), "\n") }},
+		{"config", func(t *testing.T, _, _, _ string) {
+			p, _ := config.UserConfigFile()
+			slurp(t, p)          // the fixture wrote it
+			appendTo(t, p, "\n") // the merged value stays the same
+		}},
+		{"locks", func(t *testing.T, _, _, _ string) {
+			appendTo(t, packsrc.SkillsLockPath(paths.UserConfigPath()), "\n")
+		}},
+		{"local-pack-dir", func(t *testing.T, _, _, _ string) {
+			appendTo(t, filepath.Join(paths.LocalPackDir(), "notes.md"), "x")
+		}},
+		{"local-packs", func(t *testing.T, _, _, local string) {
+			p := filepath.Join(local, "tree", "a.txt")
+			fi, err := os.Stat(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			overwrite(t, p, []byte("b")) // same size
+			if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"environment", func(t *testing.T, _, _, _ string) { t.Setenv("YOLO_RECEIPT_TEST", "1") }},
+	} {
+		t.Run("changes "+tc.row, func(t *testing.T) {
+			_, ws, tree, local := attachStagingFixture(t)
+			o, cname := receiptOptions(t, ws)
+			before := stampNow(t, o, cname, tree)
+			tc.change(t, cname, tree, local)
+			o, _ = receiptOptions(t, ws)
+			if got := firstStampDifference(before, stampNow(t, o, cname, tree)); got != tc.row {
+				t.Errorf("first difference = %q, want %q", got, tc.row)
+			}
+		})
+	}
+}
+```
+
+If a change above moves an earlier row too, or breaks the fixture, pick another change to the same input. Do not reorder the rows. Also required:
+
+- `TestAttachReceiptStampSeesTheProfileFlag`: setting `o.ProfileName` changes `command-line`.
+- `TestAttachReceiptStampSeesIncludes`: a line moved in an included config file, and a missing include that appears, each change `config`.
+- `TestAttachReceiptNeedsAStampableSelection`: `stampablePacks` refuses a fetched entry, an entry with `Local` set, a `file://` pack whose directory is missing, and one with a `//` source. `gatherStamp` refuses a dangling link in a pack.
+
+The `yolo` row has no test here, because a test cannot change its own executable. Say so in the commit body.
+
+**Fence.** Do not change `configCacheKey`, `fingerprintDir` or `localTreeFingerprint`. Nothing outside the scope.
+
+**Commit.** `feat(run): gather the attach receipt's stamp`
+
+### Task r9: Write the receipt
+
+- **After:** r8
+- **Seat:** build
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`
+- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestAttachNamesReusableWork|PackTree|WarmAttach|EarlyAttach'`
+- **Criteria:**
+  - **c1:** an attach that ran the full pack check leaves a receipt that reads back.
+  - **c2:** it is written only under the launch lock, after the running tree is confirmed.
+  - **c3:** a write that is skipped or fails changes nothing about the attach, and its reason is recorded.
+
+Nothing reads the receipt yet. Until r10 lands, each attach pays for two stamps and one more config load and gains nothing, so do not cut a release between the two.
+
+**1. What the receipt holds.** Add these fields to `attachReceipt`. The version stays 1, because no released yolo has written one.
+
+```go
+type attachReceipt struct {
+	Stamp      []receiptRow
+	Local      []receiptLocalPack
+	Configured []packLoopholeNames    // each configured pack, for the loophole record
+	Added      []string               // the difference, as packSetDiff
+	Removed    []string
+	Changed    []string
+	Workspace  []receiptWorkspacePack // what noteWorkspacePacks prints
+}
+
+type receiptWorkspacePack struct {
+	Name, File string
+	Status     config.WorkspacePackStatus
+}
+
+// receiptUse is what one pack check did with the receipt. The zero value is "ineligible".
+type receiptUse struct {
+	Outcome string         // "hit" or "miss"
+	Reason  string
+	Owed    *attachReceipt // what a full check found and has not written yet
+}
+```
+
+Give `packSetDiff` one unexported field, `receipt receiptUse`. `o.fastAttachDiff` then carries it to the write, and `fallbackFromFastAttach` already clears it. This avoids a new field on `Options` and a new return value.
+
+**2. Three functions** in `attachreceipt.go`:
+
+- `startReceipt(cname, tree string) (*attachReceipt, string)` takes the first stamp. It returns the reason `ineligible` when `o.EnvPacks != nil`, `o.OnlyPacks != nil`, `o.Sealed`, or `o.loadSharedPacks()` is nil, and `unstampable` when `stampablePacks` or `gatherStamp` refuses. Otherwise it returns a receipt holding `Stamp` and `Local`.
+- `fill(configured []*packload.Pack, ws config.WorkspacePacksResult, diff packSetDiff) bool`, on `*attachReceipt`, adds the rest. It returns false when `diff.Unreadable` is not empty.
+- `writeOwedReceipt(cname, tree string, owed *attachReceipt) string` returns `""`, or the first of these reasons that holds:
+
+  | Reason | When |
+  | :--- | :--- |
+  | `unlocked` | `o.launchLock == nil`, or `o.launchLock.isClosed()` |
+  | `config-cache` | `o.configCacheKey(o.stagingCfg, "")` returns false. Ignore the key |
+  | `unstampable` | The second stamp fails, or its config load does |
+  | the row's name | The second stamp differs from `owed.Stamp` |
+  | `fresh` | The newest change time is less than 2 seconds before `receiptNow()` |
+  | `too-large` | The encoded receipt is over `attachReceiptMaxBytes`. Check it in `writeAttachReceipt`, with an error of its own |
+  | `write-failed` | `writeAttachReceipt` returned any other error |
+
+  The second stamp uses `owed.Local`, and takes `Files` from a new load: `config.LoadConfigWithSourcesAndTrial(o.Workspace, true, func(string) {}, nil)`. Its merged value is still `o.stagingCfg`.
+
+**3. In `tryFastWarmAttachPacks`,** call `startReceipt` just before the `load_booted` span. After the loophole record is updated, call `fill` with `configured.packs`, `wsRes` and `diff`, and set `diff.receipt`: `Outcome` is `miss`, `Reason` is what `startReceipt` returned, and `Owed` is set only when both succeeded.
+
+**4. In `runningJailPackView`,** inside `if o.fastAttached && dir != "" && dir == fresh.root`, before the return:
+
+```go
+if owed := o.fastAttachDiff.receipt.Owed; owed != nil {
+	o.fastAttachDiff.receipt.Owed = nil
+	if reason := o.writeOwedReceipt(cname, dir, owed); reason != "" {
+		o.Perf.Note("attach.receipt_write", reason)
+	}
+}
+```
+
+Every caller holds the launch lock here, on Podman and on Apple Container ([evidence](#evidence)).
+
+**Tests first.** Red because no attach leaves a file:
 
 ```go
 func laterReceiptClock(t *testing.T) {
@@ -380,6 +870,121 @@ func laterReceiptClock(t *testing.T) {
 	receiptNow = func() time.Time { return time.Now().Add(time.Hour) }
 }
 
+func TestAttachReceiptIsWrittenByAFullCheck(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	got, reason := readAttachReceipt(tree)
+	if reason != "" {
+		t.Fatalf("the attach left no usable receipt: %s", reason)
+	}
+	if len(got.Stamp) != 9 || len(got.Local) != 1 || len(got.Configured) < 3 {
+		t.Errorf("receipt = %+v, want nine rows, one local pack, and every configured pack", got)
+	}
+}
+
+func TestAttachReceiptWriteRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		want   string
+		change func(t *testing.T, o *Options, tree, local string)
+	}{
+		{"", func(*testing.T, *Options, string, string) {}},
+		{"unlocked", func(_ *testing.T, o *Options, _, _ string) { o.releaseLaunchLock() }},
+		{"local-packs", func(t *testing.T, _ *Options, _, local string) {
+			overwrite(t, filepath.Join(local, "tree", "a.txt"), []byte("changed"))
+		}},
+		{"fresh", func(_ *testing.T, _ *Options, _, _ string) { receiptNow = time.Now }},
+	} {
+		t.Run("reason "+tc.want, func(t *testing.T) {
+			_, ws, tree, local := attachStagingFixture(t)
+			laterReceiptClock(t)
+			o, cname := receiptOptions(t, ws)
+			o.holdLaunchLock(cname)
+			t.Cleanup(o.releaseLaunchLock)
+			owed, reason := o.startReceipt(cname, tree)
+			if reason != "" {
+				t.Fatal(reason)
+			}
+			tc.change(t, o, tree, local)
+			if got := o.writeOwedReceipt(cname, tree, owed); got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+			if _, reason := readAttachReceipt(tree); (reason == "") != (tc.want == "") {
+				t.Errorf("after %q the receipt reads %q", tc.want, reason)
+			}
+		})
+	}
+}
+```
+
+Also required:
+
+- One more case in the table above: an include that appears after `startReceipt` gives `config`.
+- `TestAttachReceiptNotStarted`: `startReceipt` says `ineligible` with `EnvPacks`, `OnlyPacks` or `Sealed` set.
+- `TestAttachReceiptWriteFailureIsHarmless`: put a directory where the receipt belongs. `writeOwedReceipt` says `write-failed`, and an attach through `attachThroughRun` still succeeds. Do not test with an unwritable directory: a test running as root can write there.
+- One more fuzz seed: a receipt with every field set.
+
+**Fence.** In `packtree.go`, only the two places named and the new field. Nothing in `run.go`, `packs.go` or `preflight.go`. No change to `attach.check_contract`, `launch.prepare_pack_pins`, or any gate.
+
+**Commit.** `feat(run): write an attach receipt after a full pack check`
+
+### Task r10: Skip pack resolution on a match
+
+- **After:** r9
+- **Seat:** build
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/run.go`
+- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestAttachNamesReusableWork|Loophole|PackTree|WarmAttach|EarlyAttach'`
+- **Criteria:**
+  - **c1:** the second unchanged attach resolves no configured pack. It still loads the booted packs from the running jail's tree, once.
+  - **c2:** a changed input or a damaged receipt gives a miss with its reason, and the full path runs.
+  - **c3:** effects 1 to 4 of the [design's five](attach-receipt.md#52-the-pack-check) happen on a match, and the output equals the full path's.
+
+**1. Look up.** Add to `attachreceipt.go`:
+
+```go
+// lookUpReceipt returns the receipt beside tree when every input it stamped is unchanged.
+func (o *Options) lookUpReceipt(cname, tree string) (*attachReceipt, receiptUse) {
+	if o.EnvPacks != nil || o.OnlyPacks != nil || o.Sealed {
+		return nil, receiptUse{}
+	}
+	r, reason := readAttachReceipt(tree)
+	if reason != "" {
+		return nil, receiptUse{Outcome: "miss", Reason: reason}
+	}
+	now, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: r.Local})
+	if !ok {
+		return nil, receiptUse{Outcome: "miss", Reason: "unstampable"}
+	}
+	if row := firstStampDifference(r.Stamp, now); row != "" {
+		return nil, receiptUse{Outcome: "miss", Reason: row}
+	}
+	return &r, receiptUse{Outcome: "hit"}
+}
+```
+
+**2. In `tryFastWarmAttachPacks`:**
+
+- Call `lookUpReceipt` just before the `load_booted` span, and `startReceipt` only when it found nothing. When `startReceipt` says `ineligible` or `unstampable`, that replaces the lookup's reason. `ineligible` also clears the outcome.
+- Load the booted packs in both cases, exactly as today.
+- On a match, skip `configuredPacksForAttachDiff` and `diffPackSetsWithMeta`, then return early with the block below. `workspacePacks()` returns a `config.WorkspacePacksResult` whose `Outcomes` hold only the name, file and status, which is all `noteWorkspacePacks` reads. `diff(use)` returns a `packSetDiff` with the three stored lists and `receipt: use`. Its `Owed` is nil, so a match writes nothing.
+- Every `return` after the lookup that carries a reason returns `packSetDiff{receipt: use}` instead of `packSetDiff{}`.
+
+```go
+if kept != nil {
+	packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, liveDir))
+	adoptPackRecords(booted)
+	o.noteWorkspacePacks(kept.workspacePacks())
+	o.recordAndRetireLoopholeNames(kept.Configured)
+	return stagedPacks{root: liveDir, packs: booted, briefings: quietPackBriefings(booted)}, kept.diff(use), ""
+}
+```
+
+**3. In `run.go`,** add `receipt` and `receipt_reason` to both `fastSp.EndWith` calls, from `diff.receipt`. An empty outcome prints as `ineligible`. Leave `receipt_reason` out when it is empty.
+
+**Tests first.** Red because there is no `receipt` attribute:
+
+```go
 func TestAttachReceiptSkipsPackWorkOnSecondAttach(t *testing.T) {
 	_, ws, _, _ := attachStagingFixture(t)
 	laterReceiptClock(t)
@@ -400,62 +1005,54 @@ func TestAttachReceiptSkipsPackWorkOnSecondAttach(t *testing.T) {
 	}
 }
 
-func TestAttachReceiptDamageTakesTheFullPath(t *testing.T) {
-	_, ws, _, _ := attachStagingFixture(t)
-	laterReceiptClock(t)
-	traceOneAttach(t, ws, nil)
+func TestAttachReceiptMissTakesTheFullPath(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		change func(t *testing.T, tree, local string)
+	}{
+		{"unreadable", func(t *testing.T, tree, _ string) { overwrite(t, attachReceiptPath(tree), []byte("{")) }},
+		{"local-packs", func(t *testing.T, _, local string) {
+			overwrite(t, filepath.Join(local, "tree", "a.txt"), []byte("changed"))
+		}},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			_, ws, tree, local := attachStagingFixture(t)
+			laterReceiptClock(t)
+			traceOneAttach(t, ws, nil)
+			slurp(t, attachReceiptPath(tree)) // the first attach wrote it
+			tc.change(t, tree, local)
 
-	cname := yoloruntime.JailName(ws, "podman-self")
-	name := strings.TrimSpace(string(slurp(t, paths.LivePackTreeRecord(cname))))
-	receipt := attachReceiptPath(filepath.Join(paths.PackTreeRoot(cname), name))
-	slurp(t, receipt) // the first attach wrote it
-	overwrite(t, receipt, []byte("{"))
-
-	got := traceOneAttach(t, ws, nil)
-	if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "miss" || a["receipt_reason"] != "unreadable" {
-		t.Fatalf("damaged receipt: %v, want miss/unreadable", a)
-	}
-	if got.starts["attach.fast_pack_path.resolve_configured"] != 1 {
-		t.Error("a damaged receipt did not take the full path")
-	}
-	if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
-		t.Errorf("the full path did not replace the damaged receipt: %v", a)
+			got := traceOneAttach(t, ws, nil)
+			if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "miss" || a["receipt_reason"] != tc.reason {
+				t.Fatalf("%v, want miss/%s", a, tc.reason)
+			}
+			if got.starts["attach.fast_pack_path.resolve_configured"] != 1 {
+				t.Error("the miss did not take the full path")
+			}
+			if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
+				t.Errorf("the full path did not replace the receipt: %v", a)
+			}
+		})
 	}
 }
 ```
 
-Also required:
+If the first attach reports another reason than `absent`, print it: it names the row or rule that got in the way. Also required:
 
-- `TestSourcesFilesListsEveryFileRead`: the user config, an include of it, the workspace config, the local config, and an include of each are listed with their hashes. So is a file that holds no keys, and a file whose every value a later file replaced. A missing include is not listed, and is once it exists.
-- `TestAttachReceiptMissesOnEachStampRow`: one subtest per row of step 3's table. Each changes only that input after a match and expects its row name. Include an edit that keeps the size and restores the modification time, a line moved in an included config file, and a missing include that appears.
-- `TestAttachReceiptMatchesFullPathOutput`: with a workspace-selected pack and a config changed since the launch, output is the same with and without a receipt, and so is the pack loophole record.
-- `TestAttachReceiptNotWritten`: one subtest for each ineligible launch in the [design](attach-receipt.md#54-launches-that-neither-read-nor-write-one) that reaches the pack check, plus a file changed between the two stamps, an include that appeared between them, a fresh file, a different running tree under the lock, and a nil `o.launchLock`.
-- `TestAttachReceiptNeedsAStampableSelection`: call the gathering function with a fetched entry, an entry with a `local` clone, and a `file://` pack that has a `//` source. Each is unstampable.
-- `TestAttachReceiptWriteFailureIsHarmless`: an unwritable directory still attaches, and the trace names the reason.
+- `TestAttachReceiptMatchesFullPathOutput`: with a workspace-selected pack and a config changed since the launch, attach twice and check that the second reports `hit`. Delete the receipt and attach again. Both print the same bytes, including the restart notice, and leave the same pack loophole record.
+- `TestAttachReceiptIneligibleLaunch`: with `EnvPacks` set, the span says `ineligible` and no receipt is written.
 
-**Change.**
+If the attach never reports `hit` and you cannot see why, stop and report the reason the trace gives. Do not loosen a row.
 
-1. **What the receipt holds.** Add to `attachReceipt`: each `file://` pack's name and directory; each configured pack's name and loophole names; the four lists of `packSetDiff`; and each workspace pack's name, file and status. `noteWorkspacePacks` reads only those three. Leave the version at 1, because no released yolo has written a receipt.
-2. **How it travels.** Give `packSetDiff` one unexported field holding the outcome, the reason, and the receipt waiting to be written. `o.fastAttachDiff` then carries it to the write, and `fallbackFromFastAttach` already clears it. The zero value means `ineligible`. This avoids a new field on `Options` and a new return value.
-3. **Look up,** in `tryFastWarmAttachPacks`, after the check for the shared legacy tree. Skip the lookup, and leave the outcome `ineligible`, when `o.EnvPacks` or `o.OnlyPacks` is set, or when `o.Sealed`. Read the receipt, then gather a stamp using the pack list **in the receipt** and the files in `o.configSources`. When nothing usable was read, the outcome is `miss` with the reader's reason.
-4. **On a match,** run `loadPackTree` in its span as today, skip `configuredPacksForAttachDiff` and `diffPackSetsWithMeta`, and take the difference from the receipt. Then run the same lines as the full path, from `MapSkillPayloadTargets` on, with the loophole record updated from the stored names. If `loadPackTree` fails, return the reason it returns today.
-5. **On a miss,** gather the first stamp before `loadPackTree`, using the entries from `o.loadSharedPacks()`. Run the full path. If the input could not be stamped, or `diff.Unreadable` is not empty, keep nothing to write. A selection that is unstampable reports that word as its reason, even when no receipt exists.
-6. **Write,** in `runningJailPackView`, just before it returns the fast path's packs unchanged (`o.fastAttached`, and `dir == fresh.root`). Write only if all of these hold; otherwise record why and go on:
-   - `o.launchLock != nil && !o.launchLock.isClosed()`
-   - `o.configCacheKey` returns true as its second result. Ignore the key, so its mode argument does not matter here.
-   - A second stamp equals the first. It takes its file list from a fresh `config.LoadConfigWithSourcesAndTrial(o.Workspace, true, …, nil)` that prints nothing, and its merged value from `o.stagingCfg` as before.
-   - The newest change time is at least 2 seconds before `receiptNow()`.
-   - The encoded receipt fits the reader's 8 MiB limit.
-7. **Record a skipped or failed write** with `o.Perf.Note("attach.receipt_write", reason)`, because the span has ended by then.
-8. **In `run.go`,** add `receipt` and `receipt_reason` to both `fastSp.EndWith` calls, from the field in point 2. Omit the reason when it is empty.
+**Integration.** `YOLO_NO_AUTO_IMAGE_REAP=1 go test ./integration -run 'TestAnAttachKeepsThePackTreeTheJailBootedWith|TestAttachDeliversTheSelectedProfile'` is worth running if this jail has a container runtime. It is not a condition for finishing: see [Gates](#gates).
 
-**Fence.** No edits to `packs.go`, `preflight.go`, or any other [`CODEOWNERS`](../../.github/CODEOWNERS) path, so the commit needs no `TCB-Audit:` trailer. In `internal/config`, only the new files: no change to how a config loads. Nothing in `internal/packsrc`, `internal/packload` or `internal/packdecl`. Do not change `configCacheKey` or `fingerprintDir`. No change to `attach.check_contract`, `launch.prepare_pack_pins`, or any gate.
+**Fence.** No edits to `packs.go`, `preflight.go`, or any other [`CODEOWNERS`](../../.github/CODEOWNERS) path, so the commit needs no `TCB-Audit:` trailer. In `run.go`, only the two `EndWith` calls. No change to any gate.
 
 **Commit.** `perf(run): skip pack resolution on an unchanged attach`
 
 ### Task r4: Reuse the config verdict
 
-- **After:** r3
+- **After:** r10
 - **Seat:** build
 - **Waits on questions:** none
 - **Scope:** `internal/cli/run/preflight.go`, `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`
@@ -502,9 +1099,9 @@ Also required:
 
 **Change.** Add the verdict, with the key `configCacheKey` returned, and raise `attachReceiptVersion` to 2. `TestAttachReceiptVersionMismatch` rewrites a literal `"version":1`, so change it to rewrite the current version. On a match, call `readConfigCache` with the stored key and treat a failure as `config-cache`. Collect notices where they are printed. Look up the receipt after `loadConfigFileStage` and before the capability goroutine starts. The setup lookup must have no side effects, so do not call `resolveSetup` if it can prompt or refuse.
 
-- **One merged value for both checks.** r3 reads it from `o.stagingCfg`, which is not set yet when the config check runs. Hash the value once, straight after the load, and use that hash in every stamp of this attach. Otherwise a step that changes the config map in between makes the two checks disagree.
+- **One merged value for both checks.** r8 reads it from `o.stagingCfg`, which is not set yet when the config check runs. Hash the value once, straight after the load, and use that hash in every stamp of this attach. Otherwise a step that changes the config map in between makes the two checks disagree.
 - **Take the first stamp there too,** before either check, as the [design](attach-receipt.md#41-the-rows) asks. The pack check still gathers its own when it compares.
-- **The write stays where r3 put it.** Write only when both checks ran in full, or one ran in full and the other matched. When the config check ran in full but the pack check matched, the pack results come from the receipt that was read.
+- **The write stays where r9 put it.** Write only when both checks ran in full, or one ran in full and the other matched. When the config check ran in full but the pack check matched, the pack results come from the receipt that was read.
 
 **Fence.** Nothing in `internal/config`. The early config approval stays as it is.
 
@@ -516,7 +1113,7 @@ Also required:
 - **Seat:** build
 - **Waits on questions:** none
 - **Scope:** `internal/packsrc/existingcommits.go`, `internal/packsrc/existingcommits_test.go`, `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`
-- **Verify:** `go test -short ./internal/cli/run ./internal/packsrc -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestExistingCommits|TestAttachNamesReusableWork|WarmAttach|EarlyAttach' && YOLO_NO_AUTO_IMAGE_REAP=1 go test ./integration -run Attach`
+- **Verify:** `go test -short ./internal/cli/run ./internal/packsrc -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestExistingCommits|TestAttachNamesReusableWork|WarmAttach|EarlyAttach'`
 - **Criteria:**
   - **c1:** a jail with a fetched pack, or with a `local` clone whose copy runs, matches on its second unchanged attach.
   - **c2:** the rows for local packs and clones change when a repo-relative source changes.
@@ -527,8 +1124,8 @@ Also required:
 1. **The commits the mirrors name now.** In `internal/packsrc/existingcommits.go`, add two exported methods on `*Store`:
    - One takes a list of addresses and returns each one's commit, or empty when the mirror does not have it. It gives `storeCommit`'s answer: the commit this process already decided, else the ref as written, then as a branch, then as a tag. It runs one git call per mirror, through `revParseBatch`, and fetches and writes nothing.
    - One marks the checkout of a commit as used, through `touchTreeMeta`.
-2. **Two more rows,** `clones` and `fetched`, after r3's nine. Always return both, even when empty. Follow the [stamp table](attach-receipt.md#41-the-rows) and the unstampable list under it. In the receipt, store what each entry's row needs, because `Local` and `LocalDirty` do not survive JSON.
-3. **Repo-relative sources,** for `file://` packs with a `subdir` and for clones, by the [design's rules](attach-receipt.md#42-sources-outside-the-packs-directory). Work the paths out from the manifest when writing, and take them from the receipt when comparing. Remove r3's rule that such a pack is unstampable.
+2. **Two more rows,** `clones` and `fetched`, after r8's nine. Always return both, even when empty. Follow the [stamp table](attach-receipt.md#41-the-rows) and the unstampable list under it. In the receipt, store what each entry's row needs, because `Local` and `LocalDirty` do not survive JSON.
+3. **Repo-relative sources,** for `file://` packs with a `subdir` and for clones, by the [design's rules](attach-receipt.md#42-sources-outside-the-packs-directory). Work the paths out from the manifest when writing, and take them from the receipt when comparing. Remove r8's rule that such a pack is unstampable.
 4. **On a match,** mark each fetched checkout as used, beside the other effects in `tryFastWarmAttachPacks`.
 
 The receipt's version does not change. An older receipt has fewer rows, so it gives one miss and is replaced.
@@ -537,9 +1134,9 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
 
 - `TestAttachReceiptMatchesEveryPackSource`: one subtest for a fetched pack and one for a clone whose copy runs. The first attach writes a receipt, the second reports a match, and the fetched checkout's last-used record moves.
 - `TestExistingCommitsMatchesResolveExisting`: for a branch, a tag, a full commit id, and a missing ref, the answer is the commit `ResolveExisting` gives, or empty where it refuses. The call leaves the last-used record alone, and the marking method updates it.
-- `TestAttachReceiptMissesOnEachStampRow`: add subtests for the two new rows: a branch that moved in the mirror, and a commit in the clone.
+- `TestAttachReceiptStampSeesEachInput`: add cases for the two new rows: a branch that moved in the mirror, and a commit in the clone.
 - `TestAttachReceiptMissesOnRepoRelativeEdit`: after a match, commit an edit under a clone's `//` directory outside the pack's directory. The next attach reports a miss on `clones`, resolves the packs, and prints the same restart notice as an attach whose receipt was deleted. Do the same for a `file://` pack with a `subdir`, on `local-packs`.
-- `TestAttachReceiptNeedsAStampableSelection`: replace r3's cases with a clone set to `dirty = true`, a fetched pack whose checkout is not complete, and the two removals in the table below.
+- `TestAttachReceiptNeedsAStampableSelection`: replace r8's cases with a clone set to `dirty = true`, a fetched pack whose checkout is not complete, and the two removals in the table below.
 - `TestAttachReceiptStampCoversRepoRelativeSources`: gather a stamp, make one change, gather again. [`packresolverepo_test.go`](../../internal/config/packresolverepo_test.go) shows how to build both kinds of pack, but its helpers are private to `internal/config`, so write small ones here with `testsupport.HermeticGitEnv`. The cases:
 
   | Pack | Change | Row |
@@ -568,7 +1165,7 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
   - **c2:** if not met, it names the largest remaining spans.
   - **c3:** the record gives the median time a match still spends in `attach.fast_pack_path.load_booted`, which is what r7 can remove.
 
-**Change.** Run `just build-dev-bundle`, then call the launcher it prints by absolute path from a throwaway workspace. Launch once with trace recording on. From a second terminal attach four times: the first writes the receipt, the next three are the sample. Read them with `yolo trace list` and `yolo trace show`. Record the commit, trace ids, machine load, and `podman info --format '{{.Host.Security.Rootless}}'`. Label nested-jail times as nested.
+**Change.** First run `YOLO_NO_AUTO_IMAGE_REAP=1 go test ./integration -run Attach`, and stop if it fails. Then run `just build-dev-bundle`, then call the launcher it prints by absolute path from a throwaway workspace. Launch once with trace recording on. From a second terminal attach four times: the first writes the receipt, the next three are the sample. Read them with `yolo trace list` and `yolo trace show`. Record the commit, trace ids, machine load, and `podman info --format '{{.Host.Security.Rootless}}'`. Label nested-jail times as nested.
 
 **Fence.** No code. In the speed design, change only its *Measured attach* paragraph. In the attach receipt design, change only its status and ledger. A missed target is a result to record.
 
@@ -580,7 +1177,7 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
 - **Seat:** build
 - **Waits on questions:** none
 - **Scope:** `internal/packdecl/receiptcodec.go`, `internal/packdecl/receiptcodec_test.go`, `internal/packload/receiptcodec.go`, `internal/packload/receiptcodec_test.go`, `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`
-- **Verify:** `go test -short ./internal/cli/run ./internal/packload ./internal/packdecl -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestReceiptCodec|WarmAttach|EarlyAttach' && YOLO_NO_AUTO_IMAGE_REAP=1 go test ./integration -run Attach`
+- **Verify:** `go test -short ./internal/cli/run ./internal/packload ./internal/packdecl -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestReceiptCodec|WarmAttach|EarlyAttach'`
 - **Criteria:**
   - **c1:** the second unchanged attach loads no booted manifest.
   - **c2:** a pack that does not decode to an equal value is refused at write time.
@@ -598,7 +1195,7 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
 
 - `TestReceiptCodecKeepsEveryEmbeddedPack`: every pack from `packload.Embedded()` decodes to a `reflect.DeepEqual` value. Add cases for `origDecl`, `sourcedSkills`, a path-backed `projectionSource` (`os.DirFS(p.Root)`), and a path-backed `embeddedMetadata` (`ReadSelectedPackPath`).
 - `TestReceiptCodecRefusesWhatItCannotKeep`: three packs are refused: an `embed.FS`-backed one from `ReadSelectedPackFS`, one whose `projectionSource` comes from `os.OpenRoot`, and one with an `fstest.MapFS` `projectionSource`.
-- `TestAttachReceiptMissesOnEachStampRow`: add a subtest for `skill-payloads`.
+- `TestAttachReceiptStampSeesEachInput`: add a case for `skill-payloads`.
 
 **Fence.** No change to the authoring JSON of any manifest type. No edits to `packs.go`, `preflight.go`, or `loadPackTree`.
 
@@ -607,7 +1204,7 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
 ## Gates
 
 - `TestLaunchPackCheckOfAnUnmovedPackIsSilent` fails in lanes whose git wrapper refuses `core.hooksPath`. That is the wrapper, not this work.
-- Integration tests run serially, with `YOLO_NO_AUTO_IMAGE_REAP=1`.
+- Integration tests run serially, with `YOLO_NO_AUTO_IMAGE_REAP=1`. They need a container runtime, which a build jail may lack, so no build task has them in its **Verify**. After r10, r6 and r7, run `go test ./integration -run Attach` if `podman info` works, and say in the commit body whether it ran. [CI runs the whole suite](../../AGENTS.md#testing--workflow) on every push, and r5 runs these tests before it measures.
 - No test passes or fails on elapsed time.
 
 ## Don't
@@ -619,7 +1216,7 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
 
 ## Ships with
 
-- **Trace attributes:** `receipt` and `receipt_reason` on both spans (r3 and r4).
+- **Trace attributes:** `receipt` and `receipt_reason` on both spans (r10 and r4).
 - **Reference docs:** when this is built, the pack-tree and launch references gain the receipt's location and lifetime.
 - **No** new config key, flag, CLI help, or migration.
 
