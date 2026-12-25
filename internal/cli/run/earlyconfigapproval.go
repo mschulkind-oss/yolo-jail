@@ -181,7 +181,9 @@ func (o *Options) printEarlyConfigDrift() {
 // beginEarlyConfigApproval runs before refresh (or once just after the first fetch). The
 // noninteractive preparation is a read-only pending-change check, not a second approval gate.
 func (o *Options) beginEarlyConfigApproval(cfg *jsonx.OrderedMap, rt, cname string) (ready, ok bool) {
-	if o.DryRun || o.Sealed {
+	// An early attach hit was decided by the early attach gate (earlyattach.go): the attach path asks
+	// its own config check, so the early approval does not run again for it.
+	if o.DryRun || o.Sealed || o.earlyAttach != nil {
 		return true, true
 	}
 	span := o.Perf.Span("launch.early_config_approval")

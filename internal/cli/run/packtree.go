@@ -723,6 +723,16 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	if o.NeverAttach || o.FreshHome || o.Update || o.DryRun || o.TrialLayer != nil || o.cachedGoodOwner != "" {
 		return stagedPacks{}, packSetDiff{}, "this launch does not attach to the running jail's pack tree"
 	}
+	if o.earlyApproval != nil {
+		return stagedPacks{}, packSetDiff{}, "an early config approval is held for this launch"
+	}
+	// The orphan sweep the early gate ran under this launch's lock is the answer on whether this
+	// workspace's jail runs. An unknown listing is no evidence either way, so it does not close the path.
+	if s := o.earlyReap; s != nil && s.known {
+		if _, live := s.live[cname]; !live || s.reaped[cname] {
+			return stagedPacks{}, packSetDiff{}, "the orphan sweep found no running jail for this workspace"
+		}
+	}
 	liveDir, unfound := runningJailPackTree(cname, rt)
 	if liveDir == "" || unfound != "" {
 		return stagedPacks{}, packSetDiff{}, "no running-jail pack tree: " + unfound

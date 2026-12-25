@@ -12,6 +12,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // loadLiveAttachPacks loads the running jail's live pack tree the way a warm attach does, found
@@ -102,5 +103,40 @@ func TestWarmAttachFastPathNamesItsFallthrough(t *testing.T) {
 	}
 	if strings.TrimSpace(reason) == "" {
 		t.Fatalf("empty fallthrough reason")
+	}
+}
+
+// The fast path falls through for an early config approval the launch holds (c3), and for a
+// sweep that did not answer (c4) it stays on the fast path: an unknown listing is no evidence.
+func TestWarmAttachFastPathFallsThroughOnTheEarlyGateAnswers(t *testing.T) {
+	cases := []struct {
+		name     string
+		approval *earlyConfigApproval
+		reap     *yoloContainerSnapshot
+		wantFast bool
+	}{
+		{name: "earlyApproval held", approval: &earlyConfigApproval{}, wantFast: false},
+		{name: "sweep unknown stays fast", reap: &yoloContainerSnapshot{known: false}, wantFast: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := packHome(t)
+			writeUserPacks(t, home, `["claude"]`)
+			ws := t.TempDir()
+			cname := yoloruntime.JailName(ws, "podman-self")
+			setupLivePackTree(t, ws, cname)
+
+			o := dispatchOptions(t, ws, "podman", &bytes.Buffer{}, &bytes.Buffer{}, nil)
+			o.Setup = setup.Setup{Name: "podman-self", Confinement: setup.ConfinementPodman}
+			o.earlyApproval = tc.approval
+			o.earlyReap = tc.reap
+			_, _, reason := o.tryFastWarmAttachPacks(cname, "podman")
+			if got := reason == ""; got != tc.wantFast {
+				t.Fatalf("fast = %v (reason %q), want %v", got, reason, tc.wantFast)
+			}
+			if !tc.wantFast && strings.TrimSpace(reason) == "" {
+				t.Fatalf("fallthrough without a reason")
+			}
+		})
 	}
 }

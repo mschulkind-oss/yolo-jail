@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"sync"
@@ -171,5 +172,50 @@ func TestReleasingTheLaunchLockDropsTheEarlyAnswers(t *testing.T) {
 				t.Fatalf("a released launch lock kept answers read under it: reap=%v attach=%v", o.earlyReap, o.earlyAttach)
 			}
 		})
+	}
+}
+
+// TestAnEarlyAttachSkipsTheEarlyConfigApproval pins that an attach the early gate decided does not
+// run the early config approval again: the attach path's own config check is the one that runs.
+func TestAnEarlyAttachSkipsTheEarlyConfigApproval(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	scope := NewInvocationScope()
+	t.Cleanup(scope.Finalize)
+	attachThroughRun(t, ws, func(o *Options) {
+		recordingOn(o)
+		o.InvocationScope = scope
+	})
+	for _, m := range readLaunchTrace(t).lane {
+		if name, _ := m["name"].(string); m["k"] == "start" && (name == "launch.early_config_approval" || name == "launch.probe.runtime") {
+			t.Errorf("an attach the early gate decided still ran %s", name)
+		}
+	}
+}
+
+// TestAFreshLaunchIgnoresAStoppedJailsLiveTree pins that a sweep showing no running jail for this
+// workspace falls through the fast pack path, even with a live pack tree left on disk.
+func TestAFreshLaunchIgnoresAStoppedJailsLiveTree(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	t.Setenv("PATH", t.TempDir())
+	var out, errOut bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &errOut, nil)
+	recordingOn(o)
+	scope := NewInvocationScope()
+	t.Cleanup(scope.Finalize)
+	o.InvocationScope = scope
+	o.Exec = func([]string, string, []string, time.Duration) ExecResult {
+		return ExecResult{Ran: true, RC: 0} // the listing answers: no container
+	}
+	_ = Run(*o)
+
+	outcome := ""
+	for _, m := range readLaunchTrace(t).lane {
+		if m["name"] == "attach.fast_pack_path" && m["k"] == "end" {
+			attrs, _ := m["attrs"].(map[string]any)
+			outcome, _ = attrs["outcome"].(string)
+		}
+	}
+	if outcome != "fallthrough" {
+		t.Errorf("attach.fast_pack_path outcome = %q, want fallthrough: no jail is running\n%s", outcome, errOut.String())
 	}
 }
