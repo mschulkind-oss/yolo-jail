@@ -1,6 +1,7 @@
 package loopholedecl
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -114,5 +115,78 @@ root_template = "{owner}/{repo}"
 root_patterns = ["^a$"]`)
 	if err == nil || !strings.Contains(err.Error(), "root_patterns") {
 		t.Fatalf("error %v, want a refusal naming root_patterns", err)
+	}
+}
+
+// legacyRootPatternsManifest is the same call_broker declaration as a legacy JSONC manifest
+// (manifest.jsonc), so the legacy decoder is the one that reads the scope table.
+func legacyRootPatternsManifest(scopeBody string) string {
+	return `{
+  "name": "tasks",
+  "transport": "loopback-tls",
+  "lifecycle": "spawned",
+  "call_broker": {
+    "source": "local-tasks",
+    "front": "http",
+    "classifier": ["yolo", "internal", "call-broker-classify", "tasks"],
+    "env_from_host": ["TASKS_TOKEN"],
+    "scope": {` + scopeBody + `},
+    "resource": [{"type": "project"}],
+    "cell": [{"name": "update", "tables": ["all"]}],
+    "http": {
+      "origin": "https://fixture.example:443",
+      "request_headers": ["Content-Type"],
+      "credential": {"source": "host_env", "key": "TASKS_TOKEN", "header": "Authorization", "prefix": "Bearer "}
+    }
+  }
+}
+`
+}
+
+// TestCallBrokerScopeRootPatternsRejectedInLegacyJSON: root_patterns is a non-legacy key. A legacy
+// JSON manifest that names it is refused by both the strict and the tolerant decoder, while the
+// same manifest without it decodes, so the refusal is about root_patterns alone.
+func TestCallBrokerScopeRootPatternsRejectedInLegacyJSON(t *testing.T) {
+	const dir = "/packs/fixture/loopholes/tasks"
+	control := legacyRootPatternsManifest(`"roots": "declared"`)
+	if _, err := Decode([]byte(control), dir); err != nil {
+		t.Fatalf("control legacy JSON without root_patterns must decode: %v", err)
+	}
+	withPatterns := legacyRootPatternsManifest(`"roots": "declared", "root_patterns": ["^s3://demo$"]`)
+	if _, err := Decode([]byte(withPatterns), dir); err == nil || !strings.Contains(err.Error(), "root_patterns") {
+		t.Fatalf("strict Decode of legacy JSON with root_patterns: error %v, want a refusal naming root_patterns", err)
+	}
+	if _, skipped, err := DecodeTolerant([]byte(withPatterns), dir); err == nil {
+		if !slices.ContainsFunc(skipped, func(note string) bool { return strings.Contains(note, "root_patterns") }) {
+			t.Fatalf("tolerant decode accepted legacy JSON root_patterns silently; skipped=%q", skipped)
+		}
+		t.Fatalf("tolerant decode accepted legacy JSON root_patterns; want a refusal naming root_patterns")
+	} else if !strings.Contains(err.Error(), "root_patterns") {
+		t.Fatalf("tolerant decode error %v, want a refusal naming root_patterns", err)
+	}
+}
+
+// TestCallBrokerScopeRootPatternsChangeDeclarationHash: root_patterns is part of the declaration,
+// so editing only that list changes CallBrokerDeclarationHash, and dropping it changes it too.
+func TestCallBrokerScopeRootPatternsChangeDeclarationHash(t *testing.T) {
+	hashOf := func(scopeBody string) string {
+		m, err := decodeRootPatterns(scopeBody)
+		if err != nil {
+			t.Fatalf("decode %q: %v", scopeBody, err)
+		}
+		return CallBrokerDeclarationHash(m.CallBroker)
+	}
+	base := hashOf("roots = \"declared\"\nanchors = [\"s3://\"]\nroot_patterns = [\"^s3://demo$\"]")
+	for _, tc := range []struct{ name, scope string }{
+		{"pattern edited", "roots = \"declared\"\nanchors = [\"s3://\"]\nroot_patterns = [\"^s3://other$\"]"},
+		{"pattern added", "roots = \"declared\"\nanchors = [\"s3://\"]\nroot_patterns = [\"^s3://demo$\", \"^ce://host-login$\"]"},
+		{"pattern dropped", "roots = \"declared\"\nanchors = [\"s3://\"]"},
+	} {
+		if got := hashOf(tc.scope); got == base {
+			t.Errorf("%s: CallBrokerDeclarationHash unchanged when only root_patterns changed", tc.name)
+		}
+	}
+	if again := hashOf("roots = \"declared\"\nanchors = [\"s3://\"]\nroot_patterns = [\"^s3://demo$\"]"); again != base {
+		t.Errorf("CallBrokerDeclarationHash not deterministic for identical root_patterns")
 	}
 }

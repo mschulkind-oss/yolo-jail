@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
@@ -91,5 +92,81 @@ func TestAWSRunAndShippedScopeMatcherAgreeWithoutWideningAdmission(t *testing.T)
 		if chain[0].ID != "s3://bkt/team/x" || chain[1].ID != "s3://bkt/team/" || !matcher.Contains(chain[1].ID, chain[0].ID) {
 			t.Fatal("H9 object/head parity failed")
 		}
+	}
+}
+
+// TestShippedAWSRootPatternsMatchClassifierAdmission pins the shipped packs/aws root_patterns
+// (offline AdmitsRootCandidate) against each classifier's own root parser. A root the offline
+// grammar admits must be one a parser admits, and a root it refuses must be refused by the parser
+// that would otherwise act on it. Known runtime-only divergences are listed explicitly below.
+func TestShippedAWSRootPatternsMatchClassifierAdmission(t *testing.T) {
+	declaration, err := loopholedecl.LoadDir(filepath.Join("..", "..", "packs", "aws", "loopholes", "aws-broker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := declaration.CallBroker.Scope
+	if len(scope.RootPatterns) == 0 {
+		t.Fatal("shipped packs/aws declares no root_patterns")
+	}
+	const ec2Fence = "dev-fence"
+	for _, tc := range []struct {
+		name, root string
+		offline    bool // shipped AdmitsRootCandidate
+		parser     bool // the classifier's own parser for this root form admits it
+	}{
+		// S3 buckets and prefixes: parseRoots is the classifier's grammar.
+		{"s3-bucket", "s3://bkt", true, true},
+		{"s3-bucket-slash", "s3://bkt/", true, true},
+		{"s3-prefix", "s3://bkt/team/", true, true},
+		{"s3-nested-prefix", "s3://bkt/team/report/", true, true},
+		{"s3-doubled-slash-prefix", "s3://bkt//team/", false, false},
+		{"s3-prefix-no-trailing-slash", "s3://bkt/team", false, false},
+		{"s3-dot-segment", "s3://bkt/team/../x/", false, false},
+		{"s3-uppercase-bucket", "s3://BKT/", false, false},
+		// Runtime-only S3 refusals: the offline grammar admits these shapes, parseRoots never does.
+		{"s3-dotted-quad-bucket-runtime-only", "s3://192.168.1.1", true, false},
+		{"s3-dotdot-bucket-runtime-only", "s3://bu..ck", true, false},
+		// CE: classifyCE admits only the host-login root, never a bare anchor or a suffixed root.
+		{"ce-host-login", "ce://host-login", true, true},
+		{"ce-bare-anchor", "ce://", false, false},
+		{"ce-get-tags-suffix", "ce://host-login/get-tags", false, false},
+		// EC2: parseEC2FenceRoot accepts the trailing slash but canonicalizes to ec2://<fence>.
+		{"ec2-fence", "ec2://dev-fence", true, true},
+		{"ec2-trailing-slash-canonicalized", "ec2://dev-fence/", false, true},
+		{"ec2-bare-anchor", "ec2://", false, false},
+		{"ec2-uppercase-fence", "ec2://Dev-Fence", false, false},
+		{"ec2-leading-dash", "ec2://-dev", false, false},
+		// CloudWatch: cwMatchRoot admits host-login or an exactly matching namespace.
+		{"cw-host-login", "cloudwatch://host-login", true, true},
+		{"cw-namespace", "cloudwatch://AWS/Bedrock", true, true},
+		{"cw-namespace-trailing-slash", "cloudwatch://AWS/Bedrock/", false, false},
+		{"cw-bare-anchor", "cloudwatch://", false, false},
+		{"cw-doubled-slash-namespace-runtime-only", "cloudwatch://AWS//Bedrock", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scope.AdmitsRootCandidate(tc.root); got != tc.offline {
+				t.Fatalf("AdmitsRootCandidate(%q) = %v, want %v", tc.root, got, tc.offline)
+			}
+			var parsed bool
+			switch {
+			case strings.HasPrefix(tc.root, "s3://"):
+				parsed = len(parseRoots([]string{tc.root})) == 1
+			case strings.HasPrefix(tc.root, "ce://"):
+				parsed = Classify(input([]string{tc.root}, "ce", "get-tags", "--time-period", "Start=2026-01-01,End=2026-02-01")).Classification != nil
+			case strings.HasPrefix(tc.root, "ec2://"):
+				fence, rootID, errMsg := parseEC2FenceRoot(callbroker.CLIInput{Roots: []string{tc.root}})
+				parsed = errMsg == "" && fence == ec2Fence && rootID == "ec2://"+ec2Fence
+			case strings.HasPrefix(tc.root, "cloudwatch://"):
+				namespace := strings.TrimPrefix(tc.root, "cloudwatch://")
+				if namespace == "host-login" {
+					_, parsed = cwMatchRoot([]string{tc.root}, nil)
+				} else {
+					_, parsed = cwMatchRoot([]string{tc.root}, []string{namespace})
+				}
+			}
+			if parsed != tc.parser {
+				t.Fatalf("classifier parser admits %q = %v, want %v", tc.root, parsed, tc.parser)
+			}
+		})
 	}
 }

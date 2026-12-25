@@ -404,12 +404,12 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.21.0", pack: "pi", problem: `unknown kind "workspace-mcp-sources"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("workspace_mcp_sources")},
-	// Measured against v0.23.0 on 2026-12-25: claude declares the pack-wide `worktree_roots`
+	// Measured against v0.24.0 on 2026-12-25: claude declares the pack-wide `worktree_roots`
 	// (docs/design/pack-worktree-visibility-and-pruning.md PW-D1), read only by `yolo stores`.
-	// v0.23.0's grouped-kind TOML reader takes the array-valued root key for a contribution kind
+	// v0.24.0's grouped-kind TOML reader takes the array-valued root key for a contribution kind
 	// and skips it as unknown; the claude program itself is kept. An old jail keeps its staged
 	// tree on attach, and a fresh launch uses this tree's binaries.
-	{release: "v0.23.0", pack: "claude", problem: `does not know the kind "worktree-roots"`,
+	{release: "v0.24.0", pack: "claude", problem: `does not know the kind "worktree-roots"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("worktree_roots")},
 	// Measured against v0.20.0 on 2026-11-24: pi, copilot and omp declare the pack-wide

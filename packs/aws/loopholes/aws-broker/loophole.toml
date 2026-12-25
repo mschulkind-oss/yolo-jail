@@ -47,7 +47,7 @@ anchors = ["s3://", "ce://", "ec2://", "cloudwatch://"]
 root_patterns = [
   "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/([A-Za-z0-9._-]+/)*)?$",
   "^ce://host-login$",
-  "^ec2://[A-Za-z0-9._-]+$",
+  "^ec2://[a-z0-9][a-z0-9._-]{0,62}$",
   "^cloudwatch://(?:host-login|[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*)$",
 ]
 

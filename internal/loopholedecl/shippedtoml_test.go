@@ -132,7 +132,7 @@ func TestEveryShippedLoopholeIsTOMLAndDecodesToWhatItAlwaysDid(t *testing.T) {
 				want.CallBroker.Scope.RootPatterns = []string{
 					"^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/([A-Za-z0-9._-]+/)*)?$",
 					"^ce://host-login$",
-					"^ec2://[A-Za-z0-9._-]+$",
+					"^ec2://[a-z0-9][a-z0-9._-]{0,62}$",
 					"^cloudwatch://(?:host-login|[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*)$",
 				}
 				for _, name := range []string{"list_objects", "get_objects", "head_objects", "get_cost_and_usage", "get_cost_forecast", "get_dimension_values", "get_tags", "get_metric_statistics", "get_metric_data", "list_metrics"} {
