@@ -3,14 +3,14 @@ title: "An unchanged attach should reuse the last attach's answers"
 date: 2026-12-25
 status: accepted
 stage: DECIDED
-next: "Build task r1 of the implementation plan: name the spans the receipt has to remove"
+next: "Build task r3 of the implementation plan: finish the stamp and the pack codec, then reuse the packs on a match"
 tags: [design, performance, attach, packs, config, v0.25]
 summary: "A fail-closed record, kept beside a running jail's pack tree, that lets an attach with exactly the same inputs reuse the last attach's validated config and loaded packs instead of working them out again."
 ---
 
 # An unchanged attach should reuse the last attach's answers
 
-**Status:** 2026-12-25. Nothing built. Code read at `26d8bd076`.
+**Status:** 2026-12-25. No attach uses a receipt yet. The spans, the file format, and the comparison of two stamps are built; gathering a stamp, storing packs, and both readers are not. Code read at `26d8bd076`, and the config loader and pack store again at `4918170ff`.
 
 > **In short.** When the inputs of an attach have not changed since the last attach to the same running jail, record its config verdict and loaded packs once, with an exact stamp of those inputs, and reuse them only on an exact match. One kind of input stays unstamped, because today's config cache already ignores it ([§4.3](#43-host-facts-are-left-out)).
 
@@ -95,7 +95,7 @@ A receipt matches only if every row below matches.
 | Booted tree | Bytes of the tree's pack record and digest record |
 | Skill payloads the booted packs use | File identity of each payload directory |
 | yolo itself | Version labels, embedded-pack hash, and file identity of the executable |
-| Config | Merged value, plus path and bytes of **every** file the load read, and the paths it looked for and did not find |
+| Config | Merged value, plus path and bytes of **every** file this attach's own load read, in order, and of the per-workspace file and the imported file, or absent ([why no list of missing files](#44-how-the-config-row-is-gathered)) |
 | Pack lock and skills lock | Bytes, or absent |
 | Local (`file://`) packs | File identity of every file staging would read: the pack's directory, and each repo-relative source outside it |
 | Conventional local pack directory | The same, or absent |
@@ -113,7 +113,7 @@ A receipt matches only if every row below matches.
 
 **Two rules keep the stamp honest:**
 
-1. **Stamp, work, stamp again.** The writer takes the stamp straight after the config load, before either check runs, and again before writing. Both use the merged value from that load. If they differ, it writes nothing.
+1. **Stamp, work, stamp again.** The writer takes the stamp straight after the config load, before either check runs, and again before writing. Both use the merged value from that load. The second stamp takes its list of config files from a fresh, silent load ([§4.4](#44-how-the-config-row-is-gathered)). If the stamps differ, it writes nothing.
 2. **No fresh files.** If any stamped file's change time is less than 2 seconds before the write, it writes nothing. An edit inside one clock tick could otherwise leave the identity unchanged.
 
 **An input that cannot be stamped exactly also means no receipt:**
@@ -123,6 +123,8 @@ A receipt matches only if every row below matches.
 - a repo-relative source that is missing on disk or at the branch tip
 - a dangling link, a link cycle, or a tree over the existing 50,000-entry limit
 - an executable that cannot be found, or an unreadable file
+- a fetched pack whose own checkout is not complete, including one read from an older whole-repository checkout
+- a launch inside a jail for that jail's own workspace, which reads the merged config the host delivered instead of the files
 
 ### 4.2 Sources outside the pack's directory
 
@@ -154,6 +156,15 @@ This list is not complete. **If one of these changes and nothing in the stamp do
 3. The verdict holds the config cache's key, and the config check matches only while that cache entry is still readable.
 
 **What a match skips beyond today's cache hit** is the capability check, the pack-switch check, and the emptied-list notices. The capability check and the notices read the config, the packs, the `-p` selection and the environment, all of which are rows. The plan checks the pack-switch check's inputs before skipping it.
+
+### 4.4 How the config row is gathered
+
+Nothing in the config loader lists the files a load looked for and did not find, and the receipt does not need it to. Every attach loads its config before it looks up a receipt ([§5.1](#51-the-config-check)). If a missing include has since appeared, that load reads it, the file is in the new list and not in the stored one, and the row differs.
+
+- **The files a load read** come from its provenance, the record of which file wrote each value ([`Sources`](../../internal/config/sources.go)). It already holds each file's path and bytes, but no function returns them, so this design adds one. A file that holds no keys must be listed too.
+- **Two files are named separately**, because provenance can leave them out: the per-workspace file ([`WorkspaceFilePath`](../../internal/config/workspacefile.go)), which is dropped when it sets nothing, and the imported file (`ReadImportedFile`).
+- **The second stamp loads the config again.** Resolving packs reads the config files afresh, so an include that appeared after the attach's own load could shape the packs without being listed. A fresh load lists it, the stamps differ, and nothing is written. Only the full path pays for this load.
+- **A match does not load again.** The pack check reads the bytes of each listed file once more, which catches an edit made while the launch waited. A file that appeared during that wait is seen by the next attach.
 
 ## 5. How an attach uses it
 
@@ -283,3 +294,4 @@ These are the designer's decisions, which the owner may overturn. The request it
 | AR-D9 | Repo-relative sources are stamped path by path, with the manifest on disk that lists them | 2026-12-25 | [§4.2](#42-sources-outside-the-packs-directory) | — |
 | AR-D10 | Host facts keep the config cache's existing gap, and a match never skips full validation where that cache would not | 2026-12-25 | [§4.3](#43-host-facts-are-left-out) | — |
 | AR-D11 | The pack codec encodes `origDecl`, `sourcedSkills`, path-backed `projectionSource`/`embeddedMetadata`, and lossless `packdecl` manifests (via `internal/packdecl`); `embed.FS` and other non-path `fs.FS` sources are explicitly refused | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | — |
+| AR-D12 | The config row lists the files each attach's own load read, not the files it missed; the writer's second stamp takes that list from a fresh load | 2026-12-25 | [§4.4](#44-how-the-config-row-is-gathered) | — |
