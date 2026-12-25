@@ -1753,18 +1753,17 @@ func TestTraceStoreDeclineCauses(t *testing.T) {
 		assertSpecificDecline(t, err, "room", "close active jails and remove old traces", root, private, c.ID())
 	})
 
-	t.Run("accounting_unrecognized_entry", func(t *testing.T) {
-		s, root, private := traceStoreFixture(t)
+	t.Run("unrecognized_entry_isolated", func(t *testing.T) {
+		s, root, _ := traceStoreFixture(t)
 		badID := storeMeta(42, 42).Trace
 		badPath := filepath.Join(root, badID)
 		if err := os.Mkdir(badPath, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_, err := s.Usage()
-		assertSpecificDecline(t, err, "accounting", "remove unrecognized or corrupt entries", private)
-		if !strings.Contains(err.Error(), badPath) {
-			t.Fatalf("decline omitted offending entry path %q: %q", badPath, err.Error())
+		if _, err := s.Usage(); err != nil {
+			t.Fatalf("one unrecognized entry declined the whole store: %v", err)
 		}
+		assertUnrecognizedEntry(t, s, badID, badPath, "invalid or missing .identity")
 	})
 
 	t.Run("ownership_private_trace_nondir", func(t *testing.T) {
@@ -1889,4 +1888,56 @@ func TestTraceWriterWriteDoesNotWalkWholeStorePerLine(t *testing.T) {
 			t.Fatalf("expected exact global cap %d, got %+v (err=%v)", MaxStoreContentBytes, after, err)
 		}
 	})
+}
+
+// TestCorruptTraceEntryIsIsolated pins that one structurally corrupt entry beside valid entries
+// neither declines a new launch trace nor blocks reading the valid entries, and that the store
+// names the corrupt entry's exact ID, path, and structural failure.
+func TestCorruptTraceEntryIsIsolated(t *testing.T) {
+	s, root, _ := traceStoreFixture(t)
+	good := storeMint(t, s, 1, 1)
+	if err := good.Close(); err != nil {
+		t.Fatal(err)
+	}
+	bad := storeMint(t, s, 2, 2)
+	if err := bad.Close(); err != nil {
+		t.Fatal(err)
+	}
+	badPath := filepath.Join(root, bad.ID())
+	if err := os.WriteFile(filepath.Join(badPath, "meta.json"), []byte(`{"trace":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh, err := s.MintPending(storeMeta(3, 3).Trace, 3)
+	if err != nil {
+		t.Fatalf("a corrupt entry declined recording a new launch: %v", err)
+	}
+	if err := fresh.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Usage(); err != nil {
+		t.Fatalf("a corrupt entry declined store usage: %v", err)
+	}
+	reread, err := s.Join(good.ID())
+	if err != nil {
+		t.Fatalf("a corrupt entry blocked joining a valid entry: %v", err)
+	}
+	if err := reread.Close(); err != nil {
+		t.Fatal(err)
+	}
+	assertUnrecognizedEntry(t, s, bad.ID(), badPath, "meta.json is invalid")
+}
+
+func assertUnrecognizedEntry(t *testing.T, s *TraceStore, id, path, reasonSubstr string) {
+	t.Helper()
+	got, err := s.Unrecognized()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != id || got[0].Path != path {
+		t.Fatalf("unrecognized entries = %+v; want exactly %s at %s", got, id, path)
+	}
+	if !strings.Contains(got[0].Reason, reasonSubstr) {
+		t.Fatalf("unrecognized reason %q omitted structural failure %q", got[0].Reason, reasonSubstr)
+	}
 }

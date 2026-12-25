@@ -134,8 +134,17 @@ type storeEntry struct {
 }
 
 type storeInventory struct {
-	bytes   int64
-	entries []storeEntry
+	bytes        int64
+	entries      []storeEntry
+	unrecognized []UnrecognizedTrace
+}
+
+// UnrecognizedTrace names a trace-store entry that failed structural recognition. Its bytes stay
+// counted against the caps, but it is never read, joined, adopted, or pruned.
+type UnrecognizedTrace struct {
+	ID     string
+	Path   string
+	Reason string
 }
 
 const (
@@ -923,13 +932,35 @@ func recognizeNonPendingMeta(rootInfo fs.FileInfo, r *os.Root, id string) (Trace
 	return m, errors.Is(slotErr, fs.ErrNotExist) && errors.Is(sealErr, fs.ErrNotExist)
 }
 
+// skippableUnrecognized is the only unrecognized shape that does not decline the store: no pending
+// control or slot/seal leftovers and no readable meta.json, so no lifecycle or liveness evidence
+// is lost by skipping it.
+func skippableUnrecognized(r *os.Root) bool {
+	for _, name := range []string{".pending", ".meta-slot", ".publication-seal"} {
+		if _, err := r.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	if _, err := r.Lstat("meta.json"); errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	f, err := safeStoreFile(r, "meta.json", os.O_RDONLY)
+	if err != nil {
+		return false
+	}
+	p, re := io.ReadAll(io.LimitReader(f, MaxTraceContentBytes+1))
+	f.Close()
+	var m TraceMetadata
+	return re != nil || int64(len(p)) > MaxTraceContentBytes || json.Unmarshal(p, &m) != nil
+}
+
 func (s *TraceStore) inventory() (storeInventory, error) {
 	if s.inventoryObserve != nil {
 		s.inventoryObserve()
 	}
 	var inv storeInventory
 	var entries []storeEntry
-	var corruptErr error
+	var declineErr error
 	public, _, _, _, err := storeRootTreeBytes(s.root, func(id string, r *os.Root, subBytes int64) error {
 		e := storeEntry{id: id, bytes: subBytes}
 		if validStoreID(e.id) {
@@ -979,16 +1010,22 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 					failReason = "inode mismatch on unrelocated store root"
 				}
 			}
-			if !e.known && corruptErr == nil {
+			if !e.known {
 				entryPath := filepath.Join(s.root.Name(), e.id)
-				corruptErr = traceDeclinedCause(
-					"accounting",
-					fmt.Sprintf("trace store contains an unrecognized or corrupt trace entry at %s (%s)", entryPath, failReason),
-					fmt.Sprintf("remove unrecognized or corrupt entries from the host trace store (e.g. rm -rf %s)", entryPath),
-				)
+				if skippableUnrecognized(r) {
+					inv.unrecognized = append(inv.unrecognized, UnrecognizedTrace{ID: e.id, Path: entryPath, Reason: failReason})
+				} else if declineErr == nil {
+					declineErr = traceDeclinedCause(
+						"accounting",
+						fmt.Sprintf("trace entry %s failed verification at %s (%s)", e.id, entryPath, failReason),
+						fmt.Sprintf("remove that entry from the host trace store (e.g. rm -rf %s)", entryPath),
+					)
+				}
 			}
 		}
-		entries = append(entries, e)
+		if e.known || !validStoreID(e.id) {
+			entries = append(entries, e)
+		}
 		return nil
 	})
 	if err != nil {
@@ -1007,8 +1044,8 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 			return inv, traceDeclinedRoom("private trace directory exceeds the per-trace byte cap")
 		}
 	}
-	if corruptErr != nil {
-		return inv, corruptErr
+	if declineErr != nil {
+		return inv, declineErr
 	}
 	for _, e := range entries {
 		if privateNonDirs[e.id] {
@@ -1026,6 +1063,17 @@ func (s *TraceStore) inventory() (storeInventory, error) {
 		return inv, traceDeclinedRoom("trace store exceeds the retained trace count cap")
 	}
 	return inv, nil
+}
+
+// Unrecognized lists the entries that failed structural recognition, by exact ID, path and reason.
+func (s *TraceStore) Unrecognized() ([]UnrecognizedTrace, error) {
+	f, err := s.admission()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	i, err := s.inventory()
+	return i.unrecognized, err
 }
 
 func (s *TraceStore) Usage() (TraceUsage, error) {
