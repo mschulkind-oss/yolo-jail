@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
@@ -290,17 +291,29 @@ func DevOverrideFile(home, bin string) string {
 // readDevOverrideRecordFile reads one record file, refusing anything that is not a regular file of
 // at most devOverrideMaxRecordBytes (a symlink is refused, never followed).
 func readDevOverrideRecordFile(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
+	// O_NOFOLLOW makes a symlink at path fail to open (ELOOP) rather than be followed, and O_NONBLOCK keeps
+	// a FIFO from hanging the open. Checking the opened descriptor, not a prior Lstat, closes the window in
+	// which the path could be swapped for a link between the check and the read.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", path)
 	}
-	if info.Size() > devOverrideMaxRecordBytes {
-		return nil, fmt.Errorf("%s is %d bytes, over the %d-byte limit", path, info.Size(), devOverrideMaxRecordBytes)
+	data, err := io.ReadAll(io.LimitReader(f, devOverrideMaxRecordBytes+1))
+	if err != nil {
+		return nil, err
 	}
-	return os.ReadFile(path)
+	if len(data) > devOverrideMaxRecordBytes {
+		return nil, fmt.Errorf("%s is over the %d-byte limit", path, devOverrideMaxRecordBytes)
+	}
+	return data, nil
 }
 
 // ReadDevOverrideFile reads and validates bin's record under home. A missing record is an error that
@@ -339,7 +352,20 @@ func ReadDevOverrideEntries(home string) ([]DevOverrideDiskEntry, error) {
 // same directory and a rename, so a launcher never reads a half-written record.
 func WriteDevOverrideAtomic(home string, rec DevOverrideRecord) error {
 	dir := DevOverrideDir(home)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	// The directory is private to the setup (0700). Lstat, not Stat: a symlink in its place is refused, never
+	// written through.
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	if fi, err := os.Lstat(dir); err != nil {
+		return err
+	} else if !fi.IsDir() {
+		return fmt.Errorf("%s is not a directory", dir)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(rec, "", "  ")
