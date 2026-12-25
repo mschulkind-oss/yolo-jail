@@ -52,7 +52,7 @@ func signInBundleProblems(label string, b *MCPSignInBundle) []string {
 
 // takeManagedMCPMetadata runs before the legacy normalization bridge, keeping
 // new authored vocabulary out of every legacy JSON decoder.
-func takeManagedMCPMetadata(root map[string]any, doc *configdoc.Document, mode manifestReadMode) ([]Contribution, []string, string, bool, []string, []string) {
+func takeManagedMCPMetadata(root map[string]any, doc *tomlSource, mode manifestReadMode) ([]Contribution, []string, string, bool, []string, []string) {
 	var bundles []Contribution
 	var formats []string
 	var form string

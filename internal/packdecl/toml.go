@@ -153,10 +153,16 @@ func DecodeTOMLTolerant(data []byte) (*Manifest, []string, []string) {
 }
 
 func decodeTOML(data []byte, mode manifestReadMode) (*Manifest, []string, []string) {
-	doc, err := configdoc.Parse(data, configdoc.TOML)
+	doc, err := openTOMLSource(data)
 	if err != nil {
 		return nil, []string{ManifestTOMLName + ": " + err.Error()}, nil
 	}
+	return decodeTOMLSource(doc, mode)
+}
+
+// decodeTOMLSource decodes an opened pack.toml. Its lookups are answered by the
+// row outline, and the full index is built only if a problem or a skip needs it.
+func decodeTOMLSource(doc *tomlSource, mode manifestReadMode) (*Manifest, []string, []string) {
 	root, ok := jsonx.Plain(doc.Values).(map[string]any)
 	if !ok {
 		return nil, []string{ManifestTOMLName + ": expected a TOML table at the root"}, nil
@@ -258,7 +264,7 @@ func withoutFormerProviderProblems(problems []string) []string {
 	return out
 }
 
-func normalizeGrouped(root map[string]any, doc *configdoc.Document, mode manifestReadMode) (map[string]any, []groupedContribution, []string, []string) {
+func normalizeGrouped(root map[string]any, doc *tomlSource, mode manifestReadMode) (map[string]any, []groupedContribution, []string, []string) {
 	out := make(map[string]any, len(root)+1)
 	var groups []groupedContribution
 	var launchRows []groupedLaunch
@@ -430,7 +436,7 @@ func normalizeGrouped(root map[string]any, doc *configdoc.Document, mode manifes
 	return out, groups, problems, skipped
 }
 
-func autonomyLaunchMetadata(fields map[string]any, doc *configdoc.Document, group string, index int) map[Posture][]AutonomyLaunch {
+func autonomyLaunchMetadata(fields map[string]any, doc *tomlSource, group string, index int) map[Posture][]AutonomyLaunch {
 	out := make(map[Posture][]AutonomyLaunch)
 	for _, posture := range []Posture{PostureAutonomous, PostureGuarded} {
 		decl, ok := fields[string(posture)].(map[string]any)
@@ -450,7 +456,7 @@ func autonomyLaunchMetadata(fields map[string]any, doc *configdoc.Document, grou
 	return out
 }
 
-func normalizeGroupedLaunches(value any, doc *configdoc.Document) ([]groupedLaunch, []string) {
+func normalizeGroupedLaunches(value any, doc *tomlSource) ([]groupedLaunch, []string) {
 	items, ok := value.([]any)
 	if !ok {
 		loc := locationFor(doc, []configdoc.Step{{Key: "launch"}}, "launch")
@@ -490,7 +496,7 @@ func normalizeGroupedLaunches(value any, doc *configdoc.Document) ([]groupedLaun
 	return rows, problems
 }
 
-func lowerGroupedLaunches(groups []groupedContribution, rows []groupedLaunch, doc *configdoc.Document, problems *[]string) []groupedContribution {
+func lowerGroupedLaunches(groups []groupedContribution, rows []groupedLaunch, doc *tomlSource, problems *[]string) []groupedContribution {
 	sort.SliceStable(groups, func(i, j int) bool { return groups[i].start < groups[j].start })
 	index := -1
 	for i := range groups {
@@ -652,7 +658,7 @@ func parseUnsetPointer(pointer string) ([]string, error) {
 	return parts, nil
 }
 
-func defaultSurfaceCodecs(value any, doc *configdoc.Document, basePath []configdoc.Step, key string) error {
+func defaultSurfaceCodecs(value any, doc *tomlSource, basePath []configdoc.Step, key string) error {
 	rows, single := value.([]any)
 	if !single {
 		if row, ok := value.(map[string]any); ok {
@@ -711,7 +717,7 @@ func surfacePathExtension(path string) string {
 	return ""
 }
 
-func normalizeAutonomySurfaceCodecs(fields map[string]any, doc *configdoc.Document, group string, index int) (map[Posture][]ManifestLocation, error) {
+func normalizeAutonomySurfaceCodecs(fields map[string]any, doc *tomlSource, group string, index int) (map[Posture][]ManifestLocation, error) {
 	locations := make(map[Posture][]ManifestLocation)
 	for _, posture := range []Posture{PostureAutonomous, PostureGuarded} {
 		decl, ok := fields[string(posture)].(map[string]any)
@@ -964,22 +970,29 @@ func modelRename(raw any, prefix string) *scopedRename {
 	return nil
 }
 
-func orderedTableKeys(doc *configdoc.Document, path []configdoc.Step, table map[string]any) []string {
+func orderedTableKeys(doc *tomlSource, path []configdoc.Step, table map[string]any) []string {
 	if keys, ok := orderedValueKeys(doc.Values, path, table); ok {
 		return keys
 	}
+	// Source-position order is the one place a valid manifest needs the full index.
+	ix := doc.fullIndex()
 	keys := sortedKeys(table)
 	positions := make(map[string]int, len(keys))
 	for _, key := range keys {
 		memberPath := append(append([]configdoc.Step(nil), path...), configdoc.Step{Key: key})
-		span, ok, err := doc.Index.Table(memberPath...)
-		if err != nil || !ok {
-			span, ok, err = doc.Index.Member(memberPath...)
+		var span configdoc.Span
+		var ok bool
+		var err error
+		if ix != nil {
+			span, ok, err = ix.Table(memberPath...)
+			if err != nil || !ok {
+				span, ok, err = ix.Member(memberPath...)
+			}
+			if err != nil || !ok {
+				span, ok, err = ix.Value(memberPath...)
+			}
 		}
-		if err != nil || !ok {
-			span, ok, err = doc.Index.Value(memberPath...)
-		}
-		if err != nil || !ok {
+		if ix == nil || err != nil || !ok {
 			positions[key] = len(doc.Bytes) + len(keys)
 			continue
 		}
@@ -1051,7 +1064,7 @@ func providerShapeUnknownField(fields map[string]any) string {
 	return ""
 }
 
-func providerUnknownLocation(doc *configdoc.Document, provider string, fields map[string]any, unknown string) ManifestLocation {
+func providerUnknownLocation(doc *tomlSource, provider string, fields map[string]any, unknown string) ManifestLocation {
 	path := []configdoc.Step{{Key: "providers"}, {Key: provider}}
 	key := "providers." + provider + "." + unknown
 	if strings.HasPrefix(unknown, "every_model.") {
@@ -1141,7 +1154,7 @@ func DecodeProviderTable(root *jsonx.OrderedMap) (ProviderTable, error) {
 	orderedProvidersRaw, _ := orderedRoot.Get("providers")
 	orderedProviders := orderedProvidersRaw.(*jsonx.OrderedMap)
 	providers := orderedProviders
-	doc := &configdoc.Document{Values: orderedRoot}
+	doc := &tomlSource{Values: orderedRoot}
 	for _, name := range providers.Keys() {
 		value, _ := orderedProviders.Get(name)
 		if off, isString := value.(string); isString {
@@ -1302,7 +1315,7 @@ func orderedProviderScalar(value any) any {
 	return value
 }
 
-func normalizeProvider(name string, fields map[string]any, doc *configdoc.Document) (map[string]any, *providerShape, error) {
+func normalizeProvider(name string, fields map[string]any, doc *tomlSource) (map[string]any, *providerShape, error) {
 	providerName := name
 	shape := &providerShape{}
 	if via, ok := fields["via"].(string); ok && !ValidPackName(via) {
@@ -1729,7 +1742,7 @@ func takeReplace(fields map[string]any) (bool, error) {
 	return value, nil
 }
 
-func locationForProvider(doc *configdoc.Document, name string) ManifestLocation {
+func locationForProvider(doc *tomlSource, name string) ManifestLocation {
 	path := []configdoc.Step{{Key: "providers"}, {Key: name}}
 	location := locationFor(doc, path, "providers."+name)
 	if location.Line > 0 {
@@ -1739,12 +1752,12 @@ func locationForProvider(doc *configdoc.Document, name string) ManifestLocation 
 	if !found {
 		return location
 	}
-	line, column := doc.Index.Position(start)
+	line, column := doc.Position(start)
 	location.Line, location.Column = line, column
 	return location
 }
 
-func firstIndexedDescendant(doc *configdoc.Document, path []configdoc.Step, value any) (int, bool) {
+func firstIndexedDescendant(doc *tomlSource, path []configdoc.Step, value any) (int, bool) {
 	var first int
 	found := false
 	consider := func(span configdoc.Span, ok bool, err error) {
@@ -1752,13 +1765,13 @@ func firstIndexedDescendant(doc *configdoc.Document, path []configdoc.Step, valu
 			first, found = span.Start, true
 		}
 	}
-	span, ok, err := doc.Index.Item(path...)
+	span, ok, err := doc.Item(path...)
 	consider(span, ok, err)
-	span, ok, err = doc.Index.Table(path...)
+	span, ok, err = doc.Table(path...)
 	consider(span, ok, err)
-	span, ok, err = doc.Index.Member(path...)
+	span, ok, err = doc.Member(path...)
 	consider(span, ok, err)
-	span, ok, err = doc.Index.Value(path...)
+	span, ok, err = doc.Value(path...)
 	consider(span, ok, err)
 	if table, ok := value.(*jsonx.OrderedMap); ok {
 		for _, key := range table.Keys() {
@@ -1785,22 +1798,22 @@ func valueAtPath(root *jsonx.OrderedMap, path []configdoc.Step) any {
 	return current
 }
 
-func locationFor(doc *configdoc.Document, path []configdoc.Step, key string) ManifestLocation {
-	span, ok, err := doc.Index.Item(path...)
+func locationFor(doc *tomlSource, path []configdoc.Step, key string) ManifestLocation {
+	span, ok, err := doc.Item(path...)
 	if err != nil || !ok {
-		span, ok, err = doc.Index.Table(path...)
+		span, ok, err = doc.Table(path...)
 	}
 	if err != nil || !ok {
-		span, ok, _ = doc.Index.Member(path...)
+		span, ok, _ = doc.Member(path...)
 	}
 	if !ok {
 		return ManifestLocation{File: ManifestTOMLName, Key: key}
 	}
-	line, column := doc.Index.Position(span.Start)
+	line, column := doc.Position(span.Start)
 	return ManifestLocation{File: ManifestTOMLName, Key: key, Line: line, Column: column}
 }
 
-func locOffset(doc *configdoc.Document, loc ManifestLocation) int {
+func locOffset(doc *tomlSource, loc ManifestLocation) int {
 	if loc.Line < 1 {
 		return len(doc.Bytes)
 	}
@@ -1835,7 +1848,7 @@ func formatManifestLocation(location ManifestLocation, problem string) string {
 	return fmt.Sprintf("%s (%s): %s", location.File, location.Key, problem)
 }
 
-func locateTOMLProblems(messages []string, groups []groupedContribution, root map[string]any, doc *configdoc.Document) []string {
+func locateTOMLProblems(messages []string, groups []groupedContribution, root map[string]any, doc *tomlSource) []string {
 	out := append([]string(nil), messages...)
 	for i, message := range out {
 		message = strings.ReplaceAll(message, ManifestName+":", ManifestTOMLName+":")

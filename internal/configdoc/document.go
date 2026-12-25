@@ -49,6 +49,9 @@ type Index struct {
 	items    map[string]Span
 	comments []Span
 	jsonc    json5Indexer
+	// reach, when set, limits the TOML index to the paths it accepts and to the
+	// ancestors they need. Nil means every path is indexed (the full index).
+	reach func([]Step) bool
 }
 
 // Parse decodes a JSONC or TOML document with an object at its root.
@@ -75,11 +78,8 @@ func Parse(data []byte, format Format) (*Document, error) {
 		ix.comments = jsonComments(data)
 	case TOML:
 		var err error
-		values, err = tomlx.DecodeOrdered(data)
+		values, err = ParseTOMLValues(data)
 		if err != nil {
-			return nil, err
-		}
-		if err := validateTOMLConfigValues(values, nil); err != nil {
 			return nil, err
 		}
 		if err := ix.indexTOML(data); err != nil {
@@ -89,6 +89,20 @@ func Parse(data []byte, format Format) (*Document, error) {
 		return nil, fmt.Errorf("yolo does not support config format %d", format)
 	}
 	return &Document{Format: format, Bytes: append([]byte(nil), data...), Values: values, Index: ix}, nil
+}
+
+// ParseTOMLValues decodes a TOML document into ordered values and applies the
+// date and time check that Parse applies. It records no source spans, so its
+// errors are the errors Parse returns for the same bytes.
+func ParseTOMLValues(data []byte) (*jsonx.OrderedMap, error) {
+	values, err := tomlx.DecodeOrdered(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateTOMLConfigValues(values, nil); err != nil {
+		return nil, err
+	}
+	return values, nil
 }
 
 // json5Index is populated only for JSONC documents.
@@ -376,7 +390,9 @@ func (ix *Index) indexTOML(data []byte) error {
 		path  []Step
 	}
 	var tableRanges []tableRange
-	ix.comments = tomlComments(data)
+	if ix.reach == nil {
+		ix.comments = tomlComments(data)
+	}
 	for p.NextExpression() {
 		n := p.Expression()
 		if n == nil {
@@ -413,7 +429,6 @@ func (ix *Index) indexTOML(data []byte) error {
 			first := it.Node()
 			start := lineStart(data, int(first.Raw.Offset))
 			key := pathKey(table)
-			ix.tables[key] = Span{start, lineEnd(data, start)}
 			tableRanges = append(tableRanges, tableRange{key, start, append([]Step(nil), table...)})
 		case pelletier.KeyValue:
 			keys := nodeKeys(n.Key())
@@ -439,6 +454,9 @@ func (ix *Index) indexTOML(data []byte) error {
 			}
 			span := scanTOMLValue(data, valueStart)
 			ix.walkTOMLValue(value, full, span)
+			if !ix.wants(full) {
+				continue
+			}
 			memberStart := int(firstKey.Raw.Offset)
 			key := pathKey(full)
 			ix.members[key] = Span{memberStart, span.End}
@@ -459,6 +477,9 @@ func (ix *Index) indexTOML(data []byte) error {
 				end = tableRanges[j].start
 				break
 			}
+		}
+		if !ix.wants(tr.path) {
+			continue
 		}
 		ix.tables[tr.key] = Span{tr.start, end}
 		if len(tr.path) > 0 && tr.path[len(tr.path)-1].IsIndex {
@@ -534,6 +555,9 @@ func (ix *Index) walkTOMLValue(n *pelletier.Node, path []Step, span Span) {
 	if span.End < span.Start {
 		span = Span{}
 	}
+	if !ix.wants(path) {
+		return
+	}
 	key := pathKey(path)
 	ix.values[key] = span
 	switch n.Kind {
@@ -553,7 +577,9 @@ func (ix *Index) walkTOMLValue(n *pelletier.Node, path []Step, span Span) {
 			}
 			childPath := append(append([]Step(nil), path...), Step{Index: idx, IsIndex: true})
 			ix.walkTOMLValue(child, childPath, childSpan)
-			ix.items[pathKey(childPath)] = childSpan
+			if ix.wants(childPath) {
+				ix.items[pathKey(childPath)] = childSpan
+			}
 			idx++
 			cursor = childSpan.End
 		}
@@ -567,6 +593,9 @@ func (ix *Index) walkTOMLValue(n *pelletier.Node, path []Step, span Span) {
 			}
 			keys := nodeKeys(kv.Key())
 			childPath := append(append([]Step(nil), path...), stringSteps(keys)...)
+			if !ix.wants(childPath) {
+				continue
+			}
 			v := kv.Value()
 			keyIter := kv.Key()
 			var lastKey *pelletier.Node
@@ -586,4 +615,9 @@ func (ix *Index) walkTOMLValue(n *pelletier.Node, path []Step, span Span) {
 			ix.members[pathKey(childPath)] = Span{int(rr.Offset), childSpan.End}
 		}
 	}
+}
+
+// wants reports whether the index records the path. A full index wants every path.
+func (ix *Index) wants(path []Step) bool {
+	return ix.reach == nil || ix.reach(path)
 }
