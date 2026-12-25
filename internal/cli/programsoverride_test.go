@@ -161,9 +161,125 @@ func TestProgramsLsRendersDevOverrides(t *testing.T) {
 	} else {
 		section = section[i:]
 	}
-	for _, want := range []string{"mybin", "ok", target} {
+	for _, want := range []string{"mybin", "ok", target, "owner mypack"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("Dev overrides section missing %q:\n%s", want, section)
 		}
+	}
+}
+
+// TestProgramsOverrideStatusAliasMatchesProgramsLs pins c4 and c5 together: `status` is an alias of `ls`,
+// and both listings print the owner pack and health of each row through one renderer.
+func TestProgramsOverrideStatusAliasMatchesProgramsLs(t *testing.T) {
+	home := overrideJailWithSourceBin(t)
+	target := filepath.Join(t.TempDir(), "mybin")
+	if err := os.WriteFile(target, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := entrypoint.WriteDevOverrideAtomic(home, entrypoint.NewDevOverrideRecord("mybin", "otherpack", target, time.Unix(0, 0))); err != nil {
+		t.Fatal(err)
+	}
+	var statusOut, statusErr bytes.Buffer
+	if rc := programsOverrideMain([]string{"status"}, &statusOut, &statusErr, false); rc != 0 {
+		t.Fatalf("override status rc=%d: %s", rc, statusErr.String())
+	}
+	for _, want := range []string{"mybin", "owner otherpack", "owner-mismatch", target} {
+		if !strings.Contains(statusOut.String(), want) {
+			t.Errorf("override status missing %q:\n%s", want, statusOut.String())
+		}
+	}
+	var lsOut, lsErr bytes.Buffer
+	if rc := programsMain([]string{"ls"}, &lsOut, &lsErr, false); rc != 0 {
+		t.Fatalf("programs ls rc=%d: %s", rc, lsErr.String())
+	}
+	row := "mybin  owner otherpack  owner-mismatch  " + target
+	if !strings.Contains(statusOut.String(), row) || !strings.Contains(lsOut.String(), row) {
+		t.Errorf("override status and programs ls do not share the row %q:\nstatus:\n%s\nls:\n%s", row, statusOut.String(), lsOut.String())
+	}
+}
+
+// TestProgramsOverrideClearAllRemovesEveryEntry pins that `clear --all` removes every entry under the
+// override directory, including a non-empty directory, a stray file, a dangling symlink and a corrupt record.
+func TestProgramsOverrideClearAllRemovesEveryEntry(t *testing.T) {
+	overrideJail(t)
+	dir := entrypoint.DevOverrideDir(os.Getenv("HOME"))
+	if err := os.MkdirAll(filepath.Join(dir, "nested.json", "inner"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Join(dir, "dangling.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "corrupt.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := programsOverrideMain([]string{"clear", "--all"}, &out, &errw, false); rc != 0 {
+		t.Fatalf("clear --all: rc=%d stderr=%q", rc, errw.String())
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		var names []string
+		for _, l := range left {
+			names = append(names, l.Name())
+		}
+		t.Fatalf("clear --all left entries behind: %v", names)
+	}
+}
+
+// TestProgramsOverrideClearRemovesDirectoryAndDanglingRecord pins that `clear <bin>` removes a record that
+// is a directory or a dangling symlink, not only a regular file.
+func TestProgramsOverrideClearRemovesDirectoryAndDanglingRecord(t *testing.T) {
+	overrideJail(t)
+	dir := entrypoint.DevOverrideDir(os.Getenv("HOME"))
+	if err := os.MkdirAll(filepath.Join(dir, "a.json", "inner"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Join(dir, "b.json")); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	for _, bin := range []string{"a", "b"} {
+		if rc := programsOverrideMain([]string{"clear", bin}, &out, &errw, false); rc != 0 {
+			t.Fatalf("clear %s: rc=%d stderr=%q", bin, rc, errw.String())
+		}
+		if pathExistsLink(entrypoint.DevOverrideFile(os.Getenv("HOME"), bin)) {
+			t.Fatalf("clear %s left its record behind", bin)
+		}
+	}
+}
+
+// TestProgramsOverrideOnHostExitsNonzero pins that the override subcommand refuses outside a jail with exit 1.
+func TestProgramsOverrideOnHostExitsNonzero(t *testing.T) {
+	overrideJail(t)
+	t.Setenv("YOLO_PACK_ROOT", "")
+	var out, errw bytes.Buffer
+	if rc := programsOverrideMain([]string{"set", "mybin", "/bin/sh"}, &out, &errw, false); rc != 1 {
+		t.Fatalf("set on the host: rc=%d, want 1; stdout=%q", rc, out.String())
+	}
+}
+
+// TestProgramsOverrideSetNamesDeclaredKind pins that a refused npm program is named by its actual kind.
+func TestProgramsOverrideSetNamesDeclaredKind(t *testing.T) {
+	overrideJail(t)
+	root := os.Getenv("YOLO_PACK_ROOT")
+	if err := os.MkdirAll(filepath.Join(root, "npmpack"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"npmpack","contributes":[{"kind":"program","bin":"mybin","via":"npm","package":"mybin-pkg"}]}`
+	if err := os.WriteFile(filepath.Join(root, "npmpack", "pack.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := programsOverrideMain([]string{"set", "mybin", "/bin/sh"}, &out, &errw, false); rc == 0 {
+		t.Fatalf("set on an npm program succeeded")
+	}
+	if !strings.Contains(errw.String(), `via "npm"`) {
+		t.Fatalf("refusal does not name the npm kind: %q", errw.String())
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -26,7 +25,7 @@ instead of the build the pack made. Only a program a selected pack builds from s
   yolo programs override set <bin> <path>   point <bin> at the executable at <path>
   yolo programs override clear <bin>        remove <bin>'s override
   yolo programs override clear --all        remove every override
-  yolo programs override ls                 list the overrides and whether each one still applies
+  yolo programs override ls                 list the overrides and whether each one still applies (also: list, status)
 
 The target may not sit inside ~/.yolo/bin, and it must be an executable file.`
 
@@ -39,14 +38,14 @@ func programsOverrideMain(args []string, out, errw io.Writer, color bool) int {
 	pr := richtext.Printer{W: out, Color: color}
 	e := programsEnv(pr)
 	if e == nil {
-		return 0
+		return 1
 	}
 	switch args[0] {
 	case "set":
 		return overrideSet(e, args[1:], out, errw)
 	case "clear":
 		return overrideClear(e, args[1:], out, errw)
-	case "ls", "list":
+	case "ls", "list", "status":
 		return overrideLs(e, args[1:], out, errw, pr)
 	default:
 		fmt.Fprintf(errw, "yolo programs override: unknown subcommand %q\n\n%s\n", args[0], programsOverrideUsage)
@@ -73,13 +72,12 @@ func overrideSet(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 	}
 	owner, ok := eligible[bin]
 	if !ok {
-		fmt.Fprintf(errw, "yolo programs override set: no selected pack builds %s from source, so it cannot take a dev override. "+
-			"Select the pack that builds it (`yolo pack add`), or check the name with `yolo programs ls`.\n", bin)
+		fmt.Fprintln(errw, overrideRefusalReason(e, bin))
 		return 1
 	}
 	if live := filepath.Join(e.LiveDir(), bin); pathExistsLink(live) {
-		fmt.Fprintf(errw, "yolo programs override set: a host live upgrade of %s sits at %s and shadows the launcher. "+
-			"Remove it on the host, then set the override again.\n", bin, live)
+		fmt.Fprintf(errw, "yolo programs override set: a host live upgrade of %s sits at %s and shadows the launcher, "+
+			"so the override would never run. Stop the jail and relaunch it to drop the live upgrade: yolo stop && yolo\n", bin, live)
 		return 1
 	}
 	abs, err := filepath.Abs(path)
@@ -96,6 +94,7 @@ func overrideSet(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(out, "%s now runs %s (its next launch in this jail uses it)\n", bin, abs)
+	fmt.Fprintf(out, "remove it with: yolo programs override clear %s\n", bin)
 	return 0
 }
 
@@ -103,17 +102,14 @@ func overrideSet(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 // is removed without complaint.
 func overrideClear(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 	if len(args) == 1 && args[0] == "--all" {
-		entries, err := entrypoint.ReadDevOverrideEntries(e.Home)
-		if err != nil {
+		dir := entrypoint.DevOverrideDir(e.Home)
+		entries, err := os.ReadDir(dir)
+		if err != nil && !os.IsNotExist(err) {
 			fmt.Fprintf(errw, "yolo programs override clear: %v\n", err)
 			return 1
 		}
 		for _, entry := range entries {
-			bin, ok := strings.CutSuffix(entry.File, ".json")
-			if !ok || !packdecl.ValidBinName(bin) {
-				continue
-			}
-			if err := entrypoint.RemoveDevOverride(e.Home, bin); err != nil {
+			if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
 				fmt.Fprintf(errw, "yolo programs override clear: %v\n", err)
 				return 1
 			}
@@ -125,7 +121,7 @@ func overrideClear(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "yolo programs override clear: usage: yolo programs override clear <bin> | --all")
 		return 2
 	}
-	if err := entrypoint.RemoveDevOverride(e.Home, args[0]); err != nil {
+	if err := os.RemoveAll(entrypoint.DevOverrideFile(e.Home, args[0])); err != nil {
 		fmt.Fprintf(errw, "yolo programs override clear: %v\n", err)
 		return 1
 	}
@@ -149,13 +145,23 @@ func overrideLs(e *entrypoint.Env, args []string, out, errw io.Writer, pr richte
 		pr.Printf("[dim]no dev overrides in this jail[/dim]")
 		return 0
 	}
+	printOverrideRows(pr, rows)
+	return 0
+}
+
+// printOverrideRows renders the status rows. Both `yolo programs override ls` and the Dev overrides
+// section of `yolo programs ls` call it, so the two listings never disagree.
+func printOverrideRows(pr richtext.Printer, rows []entrypoint.DevOverrideStatus) {
 	for _, r := range rows {
-		pr.Printf("  %s  %s  %s", r.Bin, r.Health, r.Target)
+		owner := r.OwnerPack
+		if owner == "" {
+			owner = "-"
+		}
+		pr.Printf("  %s  owner %s  %s  %s", r.Bin, owner, r.Health, r.Target)
 		if r.Detail != "" {
 			pr.Printf("    [dim]%s[/dim]", r.Detail)
 		}
 	}
-	return 0
 }
 
 // printDevOverrides is the "Dev overrides" section of `yolo programs ls`.
@@ -171,13 +177,42 @@ func printDevOverrides(pr richtext.Printer, e *entrypoint.Env) {
 		pr.Printf("  [dim]none[/dim]")
 		return
 	}
-	for _, r := range rows {
-		pr.Printf("  %s  %s  %s", r.Bin, r.Health, r.Target)
-	}
+	printOverrideRows(pr, rows)
 }
 
 // pathExistsLink reports whether path exists as a file or a symlink, without following the link.
 func pathExistsLink(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+// overrideRefusalReason says why bin cannot take a dev override, naming the kind a selected pack
+// declares for it. Only a source program can take one; an npm, native, or brew program is refused by
+// the kind it actually has, and an undeclared name says so.
+func overrideRefusalReason(e *entrypoint.Env, bin string) string {
+	kind := ""
+	if packs, err := entrypoint.LoadJailPacks(e); err == nil {
+		for _, p := range packs {
+			if p == nil {
+				continue
+			}
+			installs, _ := p.HonoredInstalls()
+			for i := range installs {
+				if installs[i].Bin == bin && kind == "" {
+					kind = installs[i].Kind
+				}
+			}
+		}
+	}
+	switch kind {
+	case "":
+		return fmt.Sprintf("yolo programs override set: no selected pack builds %s from source, so it cannot take a dev override. "+
+			"Select the pack that builds it (`yolo pack add`), or check the name with `yolo programs ls`.", bin)
+	case packdecl.InstallKindSource:
+		return fmt.Sprintf("yolo programs override set: %s is a source program, but this jail writes no launcher for it "+
+			"(the image, a mise tool, a private client, or an earlier program claims the name), so it cannot take a dev override. "+
+			"Check `yolo programs ls`.", bin)
+	default:
+		return fmt.Sprintf("yolo programs override set: %s is declared via %q, not from source, so it cannot take a dev override.", bin, kind)
+	}
 }
