@@ -372,9 +372,9 @@ func TestSelectAffectedKeepsDirectiveEdits(t *testing.T) {
 }
 
 func TestPrivateTmpBaseHonorsShortTMPDIR(t *testing.T) {
-	tmp := "/tmp"
-	if info, err := os.Stat(tmp); err != nil || !info.IsDir() {
-		t.Skip("/tmp is not a directory on this host")
+	tmp := privateTmpBase("")
+	if tmp == "" {
+		t.Skip("neither /tmp nor /var/tmp is a directory on this host")
 	}
 	long := filepath.Join(t.TempDir(), strings.Repeat("d", 40))
 	if err := os.MkdirAll(long, 0o700); err != nil {
@@ -390,10 +390,10 @@ func TestPrivateTmpBaseHonorsShortTMPDIR(t *testing.T) {
 	}{
 		{"short existing absolute dir", "/", "/"},
 		{"trailing slash is cleaned", "/./", "/"},
-		{"unset falls back to /tmp", "", tmp},
-		{"long existing dir falls back to /tmp", long, tmp},
-		{"missing short dir falls back to /tmp", "/nonexistent-devgate-tmpdir", tmp},
-		{"relative dir falls back to /tmp", "relative", tmp},
+		{"unset falls back to the balanced fallback", "", tmp},
+		{"long existing dir falls back to the balanced fallback", long, tmp},
+		{"missing short dir falls back to the balanced fallback", "/nonexistent-devgate-tmpdir", tmp},
+		{"relative dir falls back to the balanced fallback", "relative", tmp},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := privateTmpBase(tc.tmpdir); got != tc.want {
@@ -401,6 +401,87 @@ func TestPrivateTmpBaseHonorsShortTMPDIR(t *testing.T) {
 			}
 		})
 	}
+}
+
+// devgateTmpStat returns a statDir stub backed by a fixed table. Dirs absent from the table
+// report ok=false, the same as a missing directory.
+func devgateTmpStat(table map[string][2]uint64) func(string) (uint64, uint64, bool) {
+	return func(dir string) (uint64, uint64, bool) {
+		v, ok := table[dir]
+		return v[0], v[1], ok
+	}
+}
+
+func TestPrivateTmpBaseBalancesAcrossDistinctFallbackMounts(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		table map[string][2]uint64
+		want  string
+	}{
+		{
+			name:  "same device prefers /tmp even when /var/tmp has more bytes",
+			table: map[string][2]uint64{"/tmp": {1, 100}, "/var/tmp": {1, 900}},
+			want:  "/tmp",
+		},
+		{
+			name:  "distinct devices with /tmp more free prefers /tmp",
+			table: map[string][2]uint64{"/tmp": {1, 900}, "/var/tmp": {2, 100}},
+			want:  "/tmp",
+		},
+		{
+			name:  "distinct devices with /tmp equally free prefers /tmp",
+			table: map[string][2]uint64{"/tmp": {1, 500}, "/var/tmp": {2, 500}},
+			want:  "/tmp",
+		},
+		{
+			name:  "distinct devices with /var/tmp strictly freer picks /var/tmp",
+			table: map[string][2]uint64{"/tmp": {1, 100}, "/var/tmp": {2, 900}},
+			want:  "/var/tmp",
+		},
+		{
+			name:  "missing /tmp with /var/tmp present picks /var/tmp",
+			table: map[string][2]uint64{"/var/tmp": {2, 900}},
+			want:  "/var/tmp",
+		},
+		{
+			name:  "missing /var/tmp prefers /tmp",
+			table: map[string][2]uint64{"/tmp": {1, 100}},
+			want:  "/tmp",
+		},
+		{
+			name:  "neither directory present has no base",
+			table: map[string][2]uint64{},
+			want:  "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := privateTmpBaseWith("", devgateTmpStat(tc.table)); got != tc.want {
+				t.Errorf("privateTmpBaseWith(\"\") = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPrivateTmpBaseShortExplicitTMPDIRWinsOverVarTmp(t *testing.T) {
+	stat := devgateTmpStat(map[string][2]uint64{"/tmp": {1, 100}, "/var/tmp": {2, 900}})
+	if got := privateTmpBaseWith("/", stat); got != "/" {
+		t.Errorf("privateTmpBaseWith(\"/\") = %q, want \"/\"", got)
+	}
+}
+
+func TestPrivateTmpSweepBasesIncludesVarTmp(t *testing.T) {
+	if !containsString(privateTmpSweepBases(), "/var/tmp") {
+		t.Errorf("privateTmpSweepBases() = %v, want it to include /var/tmp", privateTmpSweepBases())
+	}
+}
+
+func containsString(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }
 
 // shortPrivateTmpBase returns a TMPDIR short enough that privateTmpBase honors it, so the

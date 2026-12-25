@@ -52,8 +52,16 @@ const maxPrivateTmpBaseLen = 32
 
 // privateTmpBase picks the directory the private TMPDIR is minted under. An explicit,
 // short, existing absolute TMPDIR wins so the gate honors the caller's scratch space;
-// anything else (unset, relative, long, or missing) falls back to /tmp.
+// anything else (unset, relative, long, or missing) falls back to /tmp or /var/tmp.
 func privateTmpBase(tmpdir string) string {
+	return privateTmpBaseWith(tmpdir, statPrivateTmpDir)
+}
+
+// privateTmpBaseWith is privateTmpBase with the directory probe injected. statDir reports
+// a directory's device and available bytes. The fallback prefers /tmp unless /var/tmp is a
+// different filesystem with strictly more free space, so concurrent gates spread across
+// separate tmpfs mounts instead of filling one.
+func privateTmpBaseWith(tmpdir string, statDir func(dir string) (dev uint64, avail uint64, ok bool)) string {
 	if tmpdir != "" {
 		td := filepath.Clean(tmpdir)
 		if filepath.IsAbs(td) && len(td) <= maxPrivateTmpBaseLen {
@@ -62,10 +70,35 @@ func privateTmpBase(tmpdir string) string {
 			}
 		}
 	}
-	if info, err := os.Stat("/tmp"); err == nil && info.IsDir() {
-		return "/tmp"
+	tmpDev, tmpAvail, tmpOK := statDir("/tmp")
+	varDev, varAvail, varOK := statDir("/var/tmp")
+	switch {
+	case !tmpOK && varOK:
+		return "/var/tmp"
+	case !tmpOK:
+		return ""
+	case varOK && varDev != tmpDev && varAvail > tmpAvail:
+		return "/var/tmp"
 	}
-	return ""
+	return "/tmp"
+}
+
+// statPrivateTmpDir reports the device and available bytes of dir, or ok=false when dir is
+// not an existing directory.
+func statPrivateTmpDir(dir string) (dev uint64, avail uint64, ok bool) {
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return 0, 0, false
+	}
+	var sfs syscall.Statfs_t
+	if err := syscall.Statfs(dir, &sfs); err != nil {
+		return 0, 0, false
+	}
+	st, isStat := info.Sys().(*syscall.Stat_t)
+	if !isStat {
+		return 0, 0, false
+	}
+	return uint64(st.Dev), uint64(sfs.Bavail) * uint64(sfs.Bsize), true
 }
 
 // privateTmpLockPath is the claim file beside a private TMPDIR. It sits outside the dir
@@ -136,12 +169,12 @@ func sweepOrphanPrivateTmpDirs(bases ...string) {
 }
 
 // privateTmpSweepBases lists the directories that can hold orphaned private TMPDIRs: /tmp,
-// the caller's TMPDIR, and the base a new private TMPDIR would be minted under.
+// /var/tmp, the caller's TMPDIR, and the base a new private TMPDIR would be minted under.
 func privateTmpSweepBases() []string {
 	td := os.Getenv("TMPDIR")
 	var bases []string
 	seen := map[string]bool{}
-	for _, b := range []string{"/tmp", td, privateTmpBase(td)} {
+	for _, b := range []string{"/tmp", "/var/tmp", td, privateTmpBase(td)} {
 		if b == "" || !filepath.IsAbs(b) {
 			continue
 		}
