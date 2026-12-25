@@ -680,12 +680,12 @@ func defaultSurfaceCodecs(value any, doc *tomlSource, basePath []configdoc.Step,
 			continue
 		}
 		codec, ok := inferredSurfaceCodec(path)
-		rowPath := append(append([]configdoc.Step(nil), basePath...), configdoc.Step{Index: i, IsIndex: true})
-		if !single {
-			rowPath = basePath
-		}
-		loc := locationFor(doc, rowPath, fmt.Sprintf("%s[%d]", key, i))
 		if !ok {
+			rowPath := append(append([]configdoc.Step(nil), basePath...), configdoc.Step{Index: i, IsIndex: true})
+			if !single {
+				rowPath = basePath
+			}
+			loc := locationFor(doc, rowPath, fmt.Sprintf("%s[%d]", key, i))
 			return fmt.Errorf("%s", formatManifestLocation(loc, fmt.Sprintf("cannot infer config codec from path %q; set codec explicitly (supported formats include json/jsonc, toml, yaml/yml)", path)))
 		}
 		row["codec"] = codec
