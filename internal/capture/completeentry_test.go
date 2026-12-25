@@ -19,6 +19,7 @@ func TestEntryWithUnusableManifestIsNotReusable(t *testing.T) {
 	}{
 		{"empty manifest", func(t *testing.T, m string) { must(t, os.WriteFile(m, nil, 0o644)) }},
 		{"truncated manifest", func(t *testing.T, m string) { must(t, os.WriteFile(m, []byte(`{"schema":`), 0o644)) }},
+		{"non-object manifest", func(t *testing.T, m string) { must(t, os.WriteFile(m, []byte(`[]`), 0o644)) }},
 		{"missing manifest", func(t *testing.T, m string) { must(t, os.Remove(m)) }},
 	}
 	for _, tc := range cases {

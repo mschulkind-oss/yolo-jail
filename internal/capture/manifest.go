@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -230,18 +231,20 @@ func WriteManifest(root string, m *Manifest) error {
 	return atomicWriteFile(ManifestPath(root), append(b, '\n'), 0o644)
 }
 
-// manifestUsable reports whether root's capture manifest is a decodable document. A zero-byte or
+// manifestUsable reports whether root's capture manifest is a complete JSON document. A zero-byte or
 // truncated manifest is not usable: it is what a crash left behind, and reuse must not trust it.
 // It does not check the schema — a manifest from a newer yolo is still the entry's, and the reader
 // that needs it reports that refusal itself (ReadManifest).
+//
+// json.Valid, not Unmarshal: every listing of the store runs this per entry, and a manifest lists
+// every file of its tree, so building the struct tree only to discard it made a scan cost seconds.
 func manifestUsable(root string) error {
 	b, err := os.ReadFile(ManifestPath(root))
 	if err != nil {
 		return err
 	}
-	var m Manifest
-	if err := json.Unmarshal(b, &m); err != nil {
-		return fmt.Errorf("capture manifest %s: %w", ManifestPath(root), err)
+	if trimmed := bytes.TrimSpace(b); len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(trimmed) {
+		return fmt.Errorf("capture manifest %s: not a complete JSON object (%d bytes)", ManifestPath(root), len(b))
 	}
 	return nil
 }
