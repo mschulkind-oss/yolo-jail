@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +163,49 @@ func TestReadOnlySurfacesDoNotFetchPacks(t *testing.T) {
 	refreshHostPacks(&errw)
 	if n := mirrorCount(t); n != 1 {
 		t.Errorf("control: the refresh fetched %d mirrors, want 1", n)
+	}
+}
+
+func TestHostLaunchNestedSkipsPackRefresh(t *testing.T) {
+	start, ok := hostProcStart(os.Getpid())
+	if !ok {
+		t.Skip("this platform has no process start-time reader")
+	}
+	neverInstalledGitPackHome(t, `,"host_management":"own","host_apply_on_launch":false`)
+	t.Setenv(paths.HostStartTokenEnv, "")
+	os.Unsetenv(paths.HostStartTokenEnv)
+
+	var refreshes int
+	origRefresh := refreshHostPacks
+	refreshHostPacks = func(errw io.Writer) {
+		refreshes++
+		origRefresh(errw)
+	}
+	t.Cleanup(func() { refreshHostPacks = origRefresh })
+
+	live := hostStartTokenFormat(os.Getpid(), start)
+	t.Setenv(paths.HostStartTokenEnv, live)
+
+	var out, errw bytes.Buffer
+	_ = hostMain([]string{"--", "no-such-agent-binary"}, &out, &errw, false, nil)
+	if refreshes != 0 {
+		t.Fatalf("nested launch refreshed packs %d times, want 0", refreshes)
+	}
+
+	out.Reset()
+	errw.Reset()
+	_ = hostMain([]string{"--update", "--", "no-such-agent-binary"}, &out, &errw, false, nil)
+	if refreshes != 1 {
+		t.Fatalf("nested launch with --update refreshed packs %d times, want 1", refreshes)
+	}
+
+	t.Setenv(paths.HostStartTokenEnv, "")
+	os.Unsetenv(paths.HostStartTokenEnv)
+	refreshes = 0
+	out.Reset()
+	errw.Reset()
+	_ = hostMain([]string{"--", "no-such-agent-binary"}, &out, &errw, false, nil)
+	if refreshes != 1 {
+		t.Fatalf("top-level launch refreshed packs %d times, want 1", refreshes)
 	}
 }

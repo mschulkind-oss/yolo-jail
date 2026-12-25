@@ -925,10 +925,15 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// fetched (and a branch-following one refreshed hourly) before any of them reads the store,
 	// exactly as a jail launch does (hostpackrefresh.go). stderr, like the gates: an agent's
 	// stdout is routinely parsed.
-	trace.phase(errw, "host.pack_refresh", "Checking fetched packs for updates", func(w io.Writer) bool {
-		refreshHostPacks(w)
-		return true
-	})
+	//
+	// OQ-HF1 Option B (hoststarttoken.go): a launch nested inside a live host start inherits the
+	// enclosing start's refreshed pack store unless --update is explicitly requested.
+	if !hostLaunchNested(flags.update) {
+		trace.phase(errw, "host.pack_refresh", "Checking fetched packs for updates", func(w io.Writer) bool {
+			refreshHostPacks(w)
+			return true
+		})
+	}
 	// OQ-CAP2's GATE (hostcapabilities.go), before the render gate for the reason that gate gives
 	// for its own provider-section check (hostapplygate.go, "a config the launch refuses is not
 	// rendered first"): a launch this refuses must not auto-apply a render of its config first —
