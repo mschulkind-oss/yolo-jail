@@ -416,6 +416,9 @@ type Floor struct {
 	Span func(name string) (end func())
 	// Out receives the progress lines and the installers' own output. nil => discarded.
 	Out io.Writer
+	// Copies gathers the materializes' copy-fallback reports (capture.CopySink), flushed once by the
+	// process that owns it. nil => each report goes to Out.
+	Copies *capture.CopySink
 	// Prefix starts every line this package prints ("yolo host: ").
 	Prefix string
 	// Root is the filesystem root a program's dynamic loader is looked up under (elfinterp.go,

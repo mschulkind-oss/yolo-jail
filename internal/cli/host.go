@@ -1438,6 +1438,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 			"background cleanup may remove the versions it runs on.\n", cmd[0], err)
 	}
 	trace.log.HandedOver("exec")
+	hostCopies.Flush(os.Stderr)
 	if err := hostSyscallExec(target, argv, environ); err != nil {
 		sessionHomes.remove()
 		fmt.Fprintf(errw, "yolo host: exec %s: %v\n", target, err)
@@ -1531,6 +1532,7 @@ func hostLaunchCredentialsOnly(flags hostExecFlags, cmd []string, errw io.Writer
 			"will not list it once it starts.\n", cmd[0], err)
 	}
 	trace.log.HandedOver("exec")
+	hostCopies.Flush(os.Stderr)
 	if err := hostSyscallExec(target, cmd, environ); err != nil {
 		fmt.Fprintf(errw, "yolo host: exec %s: %v\n", target, err)
 		return 126

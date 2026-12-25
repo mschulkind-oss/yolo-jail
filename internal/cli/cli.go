@@ -65,6 +65,9 @@ func Main(argv []string) int {
 	// second Main in one process is safe.
 	defer packload.ReleaseEmbedded()
 
+	// The one copy-fallback summary of every host floor this process built (hostCopies).
+	defer hostCopies.Flush(os.Stderr)
+
 	// In a run-as-you macos-user session HOME is <workspace>/.yolo/home, inside the workspace,
 	// so every verb that creates the workspace's .yolo judges scope against the real home the
 	// launcher named instead (paths.GuardGuestScope, MMP-D7). Anywhere else it changes nothing.

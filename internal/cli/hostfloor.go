@@ -91,6 +91,11 @@ var newHostFloor = func(out io.Writer, progs []hostfloor.Program) *hostfloor.Flo
 	return newHostFloorAt(paths.HostFloorDir(), out, progs)
 }
 
+// hostCopies is THIS PROCESS's copy-fallback sink for every host floor it builds: a launch
+// materializes many programs, and their copy reports are one summary line (Main flushes it, and
+// hostExec flushes it before it execs the target, which skips Main's defers).
+var hostCopies = &capture.CopySink{}
+
 // newHostFloorAt builds the floor at dir without installing anything: the struct every caller
 // reads it through. newHostFloor is this at the machine's prefix; the deselection seam below
 // (deselectionFloor) is this at the prefix a caller names, and it never reaches the install-timing
@@ -105,6 +110,7 @@ func newHostFloorAt(dir string, out io.Writer, progs []hostfloor.Program) *hostf
 		GOARCH: runtime.GOARCH,
 		// The identity ResolveCapture and floorForkBuild name, so the materialize checks the same.
 		CapturePlatform: hostFloorCapturePlatform(),
+		Copies:          hostCopies,
 		// The records that selection reads, a host capture's +host one included (capturerecords.FloorRead),
 		// so a materialize honors the platform a record names
 		// when the same bytes were admitted for another platform first.

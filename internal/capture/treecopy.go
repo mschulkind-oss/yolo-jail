@@ -41,6 +41,8 @@ type CopyTreeOptions struct {
 	Dest string
 	// Stderr receives the copy report, as Materialize's (reportCopy); nil discards it.
 	Stderr io.Writer
+	// Sink, when set, takes the copy report instead of Stderr (MaterializeOptions.Sink).
+	Sink *CopySink
 }
 
 const copyTreeParallelThreshold = 16
@@ -224,7 +226,11 @@ func CopyTree(opts CopyTreeOptions) (*MaterializeResult, error) {
 
 	ch.finish(res, opts.Entry.Tree, opts.Dest)
 	if res.Copied > 0 {
-		reportCopy(opts.Stderr, opts.Entry, opts.Dest, res)
+		if opts.Sink != nil {
+			opts.Sink.add(opts.Dest, res)
+		} else {
+			reportCopy(opts.Stderr, opts.Entry, opts.Dest, res)
+		}
 	}
 	return res, nil
 }

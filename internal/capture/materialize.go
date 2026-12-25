@@ -102,6 +102,9 @@ type MaterializeOptions struct {
 	// real choice a caller should have to make on purpose, because the report is the only
 	// place a machine learns why its materialize cost a gigabyte.
 	Stderr io.Writer
+	// Sink, when set, takes the copy-fallback report instead of Stderr: the process's one summary
+	// (CopySink) names it with every other capture the process copied.
+	Sink *CopySink
 	// Confined says Home is a directory made for this entry alone, whose program the HOST runs
 	// with the user's full authority — the host agent floor's install directory. On top of the
 	// entry checks every materialize makes, a confined one requires Home to be absent or empty,
@@ -279,7 +282,11 @@ func Materialize(opts MaterializeOptions) (*MaterializeResult, error) {
 	}
 	ch.finish(res, opts.Entry.Tree, home)
 	if res.Copied > 0 {
-		reportCopy(opts.Stderr, opts.Entry, home, res)
+		if opts.Sink != nil {
+			opts.Sink.add(home, res)
+		} else {
+			reportCopy(opts.Stderr, opts.Entry, home, res)
+		}
 	}
 	return res, nil
 }
