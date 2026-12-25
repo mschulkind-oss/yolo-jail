@@ -740,7 +740,9 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	if liveDir == paths.LegacyPackStagingDir(cname) {
 		return stagedPacks{}, packSetDiff{}, "the running jail has only the shared legacy pack tree"
 	}
+	loadSp := o.Perf.Span("attach.fast_pack_path.load_booted")
 	booted, err := loadPackTree(liveDir)
+	loadSp.End()
 	if err != nil {
 		return stagedPacks{}, packSetDiff{}, "the running jail's pack tree did not load: " + err.Error()
 	}

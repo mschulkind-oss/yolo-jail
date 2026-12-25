@@ -282,6 +282,7 @@ func (o *Options) configuredPacksForAttachDiff() (stagedPacks, config.WorkspaceP
 		metaMu.Unlock()
 		return res.Pack, nil
 	}
+	resolveSp := o.Perf.Span("attach.fast_pack_path.resolve_configured")
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
 		Resolve:   resolveEntry,
 		FailFast:  true,
@@ -290,6 +291,7 @@ func (o *Options) configuredPacksForAttachDiff() (stagedPacks, config.WorkspaceP
 			return resolveEntry(config.EmbeddedPackEntry(p.Name))
 		},
 	})
+	resolveSp.End()
 	if err != nil {
 		return stagedPacks{}, config.WorkspacePacksResult{}, "a configured pack cannot be compared in place: " + err.Error()
 	}

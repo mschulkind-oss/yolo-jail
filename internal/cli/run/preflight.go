@@ -85,12 +85,16 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		capWG.Add(1)
 		go func() {
 			defer capWG.Done()
+			capSp := o.Perf.Span("launch.probe.config.capabilities")
+			defer capSp.End()
 			missing, capErr = config.UnmetCapabilities(cfg, o.capabilityLaunch(cfg))
 		}()
 	}
 	var configErrors, configWarnings []string
 	cacheMode := fmt.Sprint(sealedNarrowed, o.DryRun, o.inContainer())
+	keySp := o.Perf.Span("launch.probe.config.cache_key")
 	cacheKey, cacheable := o.configCacheKey(cfg, cacheMode)
+	keySp.End()
 	cached := false
 	if cacheable {
 		if w, ok := o.readConfigCache(cacheKey); ok {
