@@ -398,6 +398,32 @@ func HostOnceSession(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent *packl
 	return &OnceSession{share: share, log: log, endFailed: endFailed}, nil
 }
 
+// HostOnceHeaderSession is the canonical-only tier for one `yolo host` session (HMA-D2): a
+// header consumer such as pi, which has no native store to adopt from, or a source agent whose
+// native store is uncapturable (credential view, locked macOS Keychain). Its share has no sources,
+// so it refreshes the user's existing canonical records without ever opening an agent's native
+// store (ID-21). nil, nil when there is no sign_in = "once" server this launch shares.
+func HostOnceHeaderSession(cfg *jsonx.OrderedMap, packs []*packload.Pack, home, workspace string,
+	log func(string), endFailed func(error)) (*OnceSession, error) {
+	if !hasOnceServer(cfg) {
+		return nil, nil
+	}
+	servers := packload.ComposeMCPServers(cfgMap(cfg, "mcp_servers"), packs, home)
+	in := LaunchInputContext{Workspace: workspace, Container: HostOnceJail, EffectiveMCPServers: servers,
+		UserOnlyMCPServers: servers, MCPScopes: packload.MCPServerScopes(servers, servers), MCPProven: true,
+		GrantedMCPServers: mcpServerGrantsIn(cfg, workspace)}
+	once, err := onceServersOf(in)
+	if err != nil || len(once) == 0 {
+		return nil, err
+	}
+	share := mcpauth.Share{Version: 1, Jail: HostOnceJail, Workspace: workspace, WrittenAt: time.Now().UTC(),
+		Replicas: []mcpauth.Replica{}, Once: once, SignIn: hostDeliveredMCPSignIn(once, packs, home, nil)}
+	if err := share.Validate(); err != nil {
+		return nil, err
+	}
+	return &OnceSession{share: share, log: log, endFailed: endFailed}, nil
+}
+
 // backendLabel is a backend's name in a launch line.
 func backendLabel(rt string) string {
 	switch rt {

@@ -424,6 +424,13 @@ reverse it.
     line names the variable, as [ID-16](#id-16) turns it off in a jail's credential-view mode.
   - *Lines.* The poll's lines go to the host launch log (`host-launch.log`) while the program
     holds the terminal; the audit's jail field reads `host`.
+  - *Canonical-only tier, per [HMA-D2](host-mcp-auth-delivery.md#HMA-D2).* Two launches now keep a
+    `Sources: []` `OnceSession` that never opens an agent's native store: a non-source header
+    consumer such as `yolo host -- pi` (`run.HostOnceHeaderSession`, no native store to adopt from),
+    and a source launch whose native store is uncapturable (the credential view, or a locked macOS
+    Keychain). The session refreshes the user's existing canonical records for the header command
+    and says on stderr that native-store capture is off for that launch. The same `Sources: []`
+    rule covers the early pre-launch pass before the apply gate ([HMA-D3](host-mcp-auth-delivery.md#HMA-D3)).
 
   `TestHostLaunchOnLinuxKeepsTheOneSignInForTheSession`,
   `TestHostOnceSessionAdoptsFromTheRealHomesClaudeStore`,

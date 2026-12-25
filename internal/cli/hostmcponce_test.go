@@ -2,16 +2,24 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/claudesecurity"
 	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -106,15 +114,10 @@ func TestHostLaunchIsSilentWithoutAOneSignInServer(t *testing.T) {
 	setHostOnceGOOS(t, "linux")
 	for name, cfg := range map[string]string{
 		"no once server": `{"packs": ["claude"], "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp"}}}`,
-		"pi":             `{"packs": ["claude", "pi"], "allow": {"mcp_servers": {"always": ["slack"]}}, "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			started, _ := recordHostOnce(t)
-			agent := "claude"
-			if name == "pi" {
-				agent = "pi"
-			}
-			_, env, errs := hostGateRunIn(t, cfg, nil, nil, agent, nil)
+			_, env, errs := hostGateRunIn(t, cfg, nil, nil, "claude", nil)
 			if strings.Contains(errs, "MCP one sign-in") {
 				t.Errorf("the line was printed:\n%s", errs)
 			}
@@ -145,16 +148,19 @@ func TestHostOnceSignInIsNotKeptUnderTheCredentialView(t *testing.T) {
 	launch := &hostComposition{agent: "claude", cfg: cfg.(*jsonx.OrderedMap), packs: []*packload.Pack{claude}, workspace: t.TempDir()}
 	var errs strings.Builder
 	environ := []string{claudeview.SecureStorageEnv + "=/state/host-agents/claude"}
-	if s := hostOnceSignIn(launch, environ, nil, &errs); s != nil {
-		t.Fatal("a session was started under the credential view")
+	// HMA-D2: under the view the native store is not captured, but a canonical-only session still
+	// refreshes the existing records, with no native store to write.
+	s := hostOnceSignIn(launch, environ, nil, &errs)
+	if s == nil || len(s.Stores()) != 0 {
+		t.Fatalf("want a canonical-only session under the credential view, got %v:\n%s", s, errs.String())
 	}
-	if !strings.Contains(errs.String(), "not kept for this launch") || !strings.Contains(errs.String(), claudeview.SwitchEnv) {
-		t.Errorf("the launch does not say why the tier is not kept:\n%s", errs.String())
+	if !strings.Contains(errs.String(), "native-store capture is off") || !strings.Contains(errs.String(), claudeview.SwitchEnv) {
+		t.Errorf("the launch does not say why native capture is off:\n%s", errs.String())
 	}
-	// Without the view's variable, the same composition keeps it.
+	// Without the view's variable, the same composition captures the native store.
 	errs.Reset()
-	if s := hostOnceSignIn(launch, nil, nil, &errs); s == nil {
-		t.Fatalf("no session without the view:\n%s", errs.String())
+	if s := hostOnceSignIn(launch, nil, nil, &errs); s == nil || len(s.Stores()) == 0 {
+		t.Fatalf("no native session without the view:\n%s", errs.String())
 	}
 }
 
@@ -284,13 +290,13 @@ func TestHostOnceSignInOnDarwinClaudeKeychain(t *testing.T) {
 		launch := loadClaudeHostOnceFixture(t)
 		var errs strings.Builder
 		environ := []string{claudeview.SecureStorageEnv + "=/state/host-agents/claude", "USER=alice"}
-		if s := hostOnceSignIn(launch, environ, nil, &errs); s != nil {
-			t.Fatal("a session was started under the credential view on darwin")
+		if s := hostOnceSignIn(launch, environ, nil, &errs); s == nil || len(s.Stores()) != 0 {
+			t.Fatal("want a canonical-only session under the credential view on darwin")
 		}
 		if probeCount != 0 {
 			t.Fatalf("probeCount = %d, want 0 under credential view", probeCount)
 		}
-		if !strings.Contains(errs.String(), "not kept for this launch") || !strings.Contains(errs.String(), claudeview.SwitchEnv) {
+		if !strings.Contains(errs.String(), "native-store capture is off") || !strings.Contains(errs.String(), claudeview.SwitchEnv) {
 			t.Errorf("launch did not print credential-view line:\n%s", errs.String())
 		}
 	})
@@ -305,14 +311,14 @@ func TestHostOnceSignInOnDarwinClaudeKeychain(t *testing.T) {
 		launch := loadClaudeHostOnceFixture(t)
 		var errs strings.Builder
 		environ := []string{"HOME=" + t.TempDir(), "USER=alice"}
-		if s := hostOnceSignIn(launch, environ, nil, &errs); s != nil {
-			t.Fatal("a session was started despite SourceUnavailable")
+		if s := hostOnceSignIn(launch, environ, nil, &errs); s == nil || len(s.Stores()) != 0 {
+			t.Fatal("want a canonical-only session despite SourceUnavailable")
 		}
 		if probeCount != 1 {
 			t.Fatalf("probeCount = %d, want 1", probeCount)
 		}
-		wantOff := "yolo host: MCP one sign-in is off for this session: macOS did not unlock your login keychain " +
-			"(Claude Code-credentials). slack signs in on its own until the next `yolo host -- claude`."
+		wantOff := "yolo host: MCP one sign-in: native-store capture is off for this launch (macOS did not unlock " +
+			"your login keychain (Claude Code-credentials))"
 		if !strings.Contains(errs.String(), wantOff) {
 			t.Errorf("output = %q, want %q", errs.String(), wantOff)
 		}
@@ -343,7 +349,7 @@ func TestHostLaunchOnDarwinClaudeEndToEnd(t *testing.T) {
 		}
 	})
 
-	t.Run("SourceUnavailable execs without starting poll and prints 3.3 line", func(t *testing.T) {
+	t.Run("SourceUnavailable stays resident with a canonical-only session and says so", func(t *testing.T) {
 		setHostOnceGOOS(t, "darwin")
 		t.Setenv("USER", "alice")
 		t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -355,11 +361,330 @@ func TestHostLaunchOnDarwinClaudeEndToEnd(t *testing.T) {
 		if rc != 0 {
 			t.Fatalf("rc = %d:\n%s", rc, errs)
 		}
-		if env == nil || len(*started) != 0 {
-			t.Fatalf("SourceUnavailable started a session or did not exec:\n%s", errs)
+		if env != nil || len(*started) != 1 {
+			t.Fatalf("SourceUnavailable must stay resident with one canonical-only session; exec=%v started=%d:\n%s", env != nil, len(*started), errs)
 		}
 		if !strings.Contains(errs, "macOS did not unlock your login keychain (Claude Code-credentials)") {
 			t.Errorf("output missing 3.3 line:\n%s", errs)
 		}
 	})
+}
+
+// HMA-D2 / c6: `yolo host -- pi` is a non-source header consumer with no mcp_auth store; it keeps
+// a canonical-only session (no native stores) instead of none.
+func TestHostOnceSignInForPiIsCanonicalOnly(t *testing.T) {
+	setHostOnceGOOS(t, "linux")
+	cfg, err := jsonx.Decode([]byte(hostOnceSlackConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", "packs", "pi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi, problems := packload.LoadDirForUse(root, "pi")
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	launch := &hostComposition{agent: "pi", cfg: cfg.(*jsonx.OrderedMap), packs: []*packload.Pack{pi}, workspace: t.TempDir()}
+	var errs strings.Builder
+	s := hostOnceSignIn(launch, nil, nil, &errs)
+	if s == nil {
+		t.Fatalf("pi got no canonical-only session:\n%s", errs.String())
+	}
+	if len(s.Stores()) != 0 {
+		t.Fatalf("pi session names native stores %v; want none (Sources: [])", s.Stores())
+	}
+	if strings.Contains(errs.String(), "native-store capture is off") {
+		t.Errorf("a header consumer has no native store to turn off:\n%s", errs.String())
+	}
+}
+
+// c4: a dead record names the plain sign-in point only when host_apply_on_launch is off; on, the
+// apply gate renders it and the launch says nothing.
+func TestHostOnceDeadNoticeDependsOnHostApplyOnLaunch(t *testing.T) {
+	var off strings.Builder
+	hostOnceDeadNotice(&off, []string{"slack"}, false)
+	if !strings.Contains(off.String(), "yolo host apply --assert") || !strings.Contains(off.String(), "slack") {
+		t.Errorf("disabled: want the apply remedy naming slack, got %q", off.String())
+	}
+	var on strings.Builder
+	hostOnceDeadNotice(&on, []string{"slack"}, true)
+	if on.Len() != 0 {
+		t.Errorf("enabled: the gate renders the plain point, want no notice, got %q", on.String())
+	}
+	var none strings.Builder
+	hostOnceDeadNotice(&none, nil, false)
+	if none.Len() != 0 {
+		t.Errorf("no dead record: want no notice, got %q", none.String())
+	}
+}
+
+// hostOnceRenewFixture is one host user with a sign_in = "once" server whose canonical record the
+// test seeds expired. Its token endpoint answers with provider and counts redemptions, so a test
+// can see the launch's pass reach the provider, and what it committed.
+type hostOnceRenewFixture struct {
+	cfg       *jsonx.OrderedMap
+	cfgText   string
+	stateDir  string
+	refreshes atomic.Int32
+	tokenURL  string
+}
+
+func newHostOnceRenewFixture(t *testing.T, agent string, applyOn bool, provider http.HandlerFunc) *hostOnceRenewFixture {
+	t.Helper()
+	f := &hostOnceRenewFixture{stateDir: t.TempDir()}
+	prev := loopholes.StateDirFor
+	loopholes.StateDirFor = func(string) string { return f.stateDir }
+	t.Cleanup(func() { loopholes.StateDirFor = prev })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/token" {
+			http.NotFound(w, r)
+			return
+		}
+		f.refreshes.Add(1)
+		provider(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	f.tokenURL = srv.URL + "/token"
+	apply := "false"
+	if applyOn {
+		apply = "true"
+	}
+	// host_management is set here, so hostGateHome does not prepend a second copy of the keys.
+	f.cfgText = `{"host_management":"own","host_apply_on_launch":` + apply + `,"packs":["` + agent + `"],` +
+		`"allow":{"mcp_servers":{"always":["slack"]}},"mcp_servers":{"slack":{"url":"` + srv.URL + `/mcp","sign_in":"once"}}}`
+	cfg, err := jsonx.Decode([]byte(f.cfgText))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.cfg = cfg.(*jsonx.OrderedMap)
+	return f
+}
+
+// seed writes the canonical record for slack, expired when expiresAtMS is past, as the launch's
+// share would name it under home.
+func (f *hostOnceRenewFixture) seed(t *testing.T, home string, pack *packload.Pack, expiresAtMS int64) {
+	t.Helper()
+	share, err := run.HostHeaderShare(f.cfg, []*packload.Pack{pack}, home, home)
+	if err != nil || len(share.Once) != 1 {
+		t.Fatalf("HostHeaderShare = %d once servers, %v; want one", len(share.Once), err)
+	}
+	server := share.Once[0]
+	rec := mcpauth.Record{Server: server.Name, Identity: server.Identity, URL: server.URL, Generation: 1, State: "live",
+		Entry: json.RawMessage(`{}`), AccessToken: "at-old", RefreshToken: "rt-old", ExpiresAtMS: expiresAtMS,
+		ClientID: "client-1", TokenEndpoint: f.tokenURL, Issuer: f.tokenURL, RefreshedAt: time.Now().UTC().Format(time.RFC3339)}
+	data, err := json.Marshal(mcpauth.CanonicalFile{Version: 1, Records: []mcpauth.Record{rec}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(f.stateDir, "once")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "records.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "records.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// record reads the canonical record back; the test fails unless exactly one is stored.
+func (f *hostOnceRenewFixture) record(t *testing.T) mcpauth.Record {
+	t.Helper()
+	store, err := mcpauth.NewOnceStore(filepath.Join(f.stateDir, "once"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.Read()
+	if err != nil || len(file.Records) != 1 {
+		t.Fatalf("canonical records = %+v, err %v; want one", file.Records, err)
+	}
+	return file.Records[0]
+}
+
+// hostOnceRotating answers a refresh with a rotated pair, as a healthy provider does.
+func hostOnceRotating(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-new", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "rt-rotated"})
+}
+
+// hostOnceExpired is an access-token expiry in the past, so the record needs a refresh.
+func hostOnceExpired() int64 { return time.Now().Add(-time.Minute).UnixMilli() }
+
+// hostOnceHome is the host user's home for the test: hostGateHome makes it and points HOME at it,
+// and writes the user config the launch reads.
+func hostOnceHome(t *testing.T, f *hostOnceRenewFixture) string {
+	t.Helper()
+	return hostGateHome(t, f.cfgText, nil)
+}
+
+// c6: the session a Pi launch selects renews the expired canonical record. Pi keeps no native
+// store, so this is the canonical-only tier: its stop (the last pass) is what refreshes it.
+func TestHostOnceSignInForPiRenewsTheExpiredRecord(t *testing.T) {
+	setHostOnceGOOS(t, "linux")
+	f := newHostOnceRenewFixture(t, "pi", false, hostOnceRotating)
+	home := hostOnceHome(t, f)
+	pi := loadHostOncePack(t, "pi")
+	f.seed(t, home, pi, hostOnceExpired())
+	launch := &hostComposition{agent: "pi", cfg: f.cfg, packs: []*packload.Pack{pi}, workspace: t.TempDir()}
+	var errs strings.Builder
+	s := hostOnceSignIn(launch, nil, nil, &errs)
+	if s == nil {
+		t.Fatalf("pi got no session:\n%s", errs.String())
+	}
+	s.Start()()
+	if n := f.refreshes.Load(); n != 1 {
+		t.Fatalf("provider redemptions = %d, want 1", n)
+	}
+	if rec := f.record(t); rec.RefreshToken != "rt-rotated" || rec.AccessToken != "at-new" {
+		t.Fatalf("record = %+v, want the rotated pair committed", rec)
+	}
+}
+
+// c6: under the Claude credential view the native store is not captured, yet the session the
+// launch selects still renews the expired canonical record, and ~/.claude is left untouched.
+func TestHostOnceSignInUnderCredentialViewRenewsTheRecord(t *testing.T) {
+	setHostOnceGOOS(t, "linux")
+	f := newHostOnceRenewFixture(t, "claude", false, hostOnceRotating)
+	home := hostOnceHome(t, f)
+	claude := loadHostOncePack(t, "claude")
+	f.seed(t, home, claude, hostOnceExpired())
+	sentinel := []byte(`{"claudeAiOauth":{"accessToken":"login"}}`)
+	store := filepath.Join(home, ".claude", ".credentials.json")
+	if err := os.MkdirAll(filepath.Dir(store), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store, sentinel, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	launch := &hostComposition{agent: "claude", cfg: f.cfg, packs: []*packload.Pack{claude}, workspace: t.TempDir()}
+	var errs strings.Builder
+	environ := []string{claudeview.SecureStorageEnv + "=/state/host-agents/claude"}
+	s := hostOnceSignIn(launch, environ, nil, &errs)
+	if s == nil || len(s.Stores()) != 0 {
+		t.Fatalf("want a canonical-only session under the view, got %v:\n%s", s, errs.String())
+	}
+	s.Start()()
+	if rec := f.record(t); rec.RefreshToken != "rt-rotated" {
+		t.Fatalf("refresh token = %q, want the view session to renew canonically", rec.RefreshToken)
+	}
+	if got, err := os.ReadFile(store); err != nil || string(got) != string(sentinel) {
+		t.Fatalf("~/.claude/.credentials.json = %q, err %v; want it untouched", got, err)
+	}
+}
+
+// c6: on a Mac with the login keychain locked (security exit 36), the Claude launch falls back to
+// the canonical-only session, says why, and still renews the expired record.
+func TestHostOnceSignInWithLockedKeychainRenewsTheRecord(t *testing.T) {
+	setHostOnceGOOS(t, "darwin")
+	t.Cleanup(run.SetHostOnceKeychainRunnerForTest(func(_ context.Context, _ []string, _ io.Reader) ([]byte, int, error) {
+		return nil, 36, nil
+	}))
+	f := newHostOnceRenewFixture(t, "claude", false, hostOnceRotating)
+	home := hostOnceHome(t, f)
+	claude := loadHostOncePack(t, "claude")
+	f.seed(t, home, claude, hostOnceExpired())
+	launch := &hostComposition{agent: "claude", cfg: f.cfg, packs: []*packload.Pack{claude}, workspace: t.TempDir()}
+	var errs strings.Builder
+	s := hostOnceSignIn(launch, []string{"HOME=" + home, "USER=alice"}, nil, &errs)
+	if s == nil {
+		t.Fatalf("locked keychain got no canonical-only session:\n%s", errs.String())
+	}
+	if !strings.Contains(errs.String(), "did not unlock your login keychain") {
+		t.Errorf("the launch does not say the keychain is locked:\n%s", errs.String())
+	}
+	s.Start()()
+	if rec := f.record(t); rec.RefreshToken != "rt-rotated" {
+		t.Fatalf("refresh token = %q, want the locked-keychain session to renew canonically", rec.RefreshToken)
+	}
+}
+
+// c6: a provider slower than the launch's wait. The launch names the still-running refresh and goes
+// on; the pass is not settled until the provider answers, and Finish (the launch's last step) then
+// returns with the rotated refresh token committed, so nothing is lost to the exec or exit.
+func TestHostOncePreLaunchSlowProviderNoticeAndDurableCommit(t *testing.T) {
+	prevWait := oncePreLaunchWait
+	oncePreLaunchWait = 10 * time.Millisecond
+	t.Cleanup(func() { oncePreLaunchWait = prevWait })
+	arrived, release := make(chan struct{}), make(chan struct{})
+	f := newHostOnceRenewFixture(t, "claude", false, func(w http.ResponseWriter, r *http.Request) {
+		close(arrived)
+		<-release
+		hostOnceRotating(w, r)
+	})
+	home := hostOnceHome(t, f)
+	claude := loadHostOncePack(t, "claude")
+	f.seed(t, home, claude, hostOnceExpired())
+	var errs strings.Builder
+	pass, after := hostOncePreLaunch(&errs, nil, "claude")
+	if pass == nil {
+		t.Fatal("no pre-launch pass for an expired record")
+	}
+	<-arrived
+	if !strings.Contains(errs.String(), "is still running after") || !strings.Contains(errs.String(), "the launch goes on") {
+		t.Errorf("the launch does not name the slow refresh:\n%s", errs.String())
+	}
+	close(release)
+	if err := pass.Finish(); err != nil {
+		t.Fatalf("Finish = %v", err)
+	}
+	after()
+	if rec := f.record(t); rec.RefreshToken != "rt-rotated" {
+		t.Fatalf("refresh token = %q after the late reply, want the rotated one committed", rec.RefreshToken)
+	}
+}
+
+// c4 through the launch path: a refused refresh marks the record dead, and the launch's notice
+// depends on host_apply_on_launch. Off, it names the apply remedy; on, the gate renders the plain
+// sign-in point and the launch says nothing.
+func TestHostOncePreLaunchDeadRecordNoticeDependsOnHostApplyOnLaunch(t *testing.T) {
+	refuse := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+	}
+	for _, tc := range []struct {
+		name    string
+		applyOn bool
+		want    bool
+	}{{"apply off names the remedy", false, true}, {"apply on says nothing", true, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newHostOnceRenewFixture(t, "claude", tc.applyOn, refuse)
+			home := hostOnceHome(t, f)
+			claude := loadHostOncePack(t, "claude")
+			f.seed(t, home, claude, hostOnceExpired())
+			var errs strings.Builder
+			pass, after := hostOncePreLaunch(&errs, nil, "claude")
+			if pass == nil {
+				t.Fatal("no pre-launch pass for an expired record")
+			}
+			_ = pass.Finish()
+			after()
+			if rec := f.record(t); rec.State != "dead" {
+				t.Fatalf("record state = %q after a refusal, want dead", rec.State)
+			}
+			got := strings.Contains(errs.String(), "yolo host apply --assert")
+			if got != tc.want {
+				t.Fatalf("apply notice present = %v, want %v:\n%s", got, tc.want, errs.String())
+			}
+			if tc.want && !strings.Contains(errs.String(), "slack refused the saved sign-in") {
+				t.Errorf("the notice does not name slack:\n%s", errs.String())
+			}
+		})
+	}
+}
+
+// loadHostOncePack returns a shipped pack by name from the embedded set. It does not read the
+// packs/ tree by path: hostGateHome changes the working directory, so a relative path breaks.
+func loadHostOncePack(t *testing.T, name string) *packload.Pack {
+	t.Helper()
+	for _, p := range packload.Embedded() {
+		if p.Name == name {
+			return p
+		}
+	}
+	t.Fatalf("no shipped pack named %q", name)
+	return nil
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -47,58 +48,100 @@ func hostOnceSignIn(launch *hostComposition, environ []string, log *run.HostLaun
 		return nil
 	}
 	pack := hostInstallingPack(launch.packs, launch.agent)
-	if pack == nil || pack.Decl == nil || pack.Decl.MCPAuth == nil {
+	if pack == nil || pack.Decl == nil {
 		return nil
 	}
 	names := run.OnceServerNames(launch.cfg)
 	if len(names) == 0 {
 		return nil
 	}
-	if dir := hostEnvironValue(environ, claudeview.SecureStorageEnv); dir != "" {
-		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept for this launch: %s keeps its MCP sign-ins in %s "+
-			"here (%s), not in your ~/.claude, so %s signs in on its own. Launch without %s=1, and with %s unset, to keep it\n",
-			launch.agent, homeTilde(dir), claudeview.SecureStorageEnv, strings.Join(names, ", "), claudeview.SwitchEnv,
-			claudeview.SecureStorageEnv)
+	// HMA-D2: a header consumer (mcp_header_form) keeps a canonical-only session even without a
+	// native store; a source agent whose native store is uncapturable falls back to one.
+	form, _ := packload.MCPConsumerFor(launch.packs, launch.agent)
+	hasStore := pack.Decl.MCPAuth != nil
+	if !hasStore && form == "" {
 		return nil
 	}
-	if hostOnceGOOS == "darwin" && pack.Name != "claude" {
-		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept at yolo host on macOS: %s signs in on its own here, "+
-			"because %s keeps its MCP sign-ins in the macOS Keychain, which yolo cannot read or write. "+
-			"To use the one sign-in every jail shares, run %s in a jail with `yolo -- %s`\n",
-			strings.Join(names, ", "), launch.agent, launch.agent, launch.agent)
-		return nil
+	onFail := func(err error) {
+		fmt.Fprintf(errw, "yolo host: MCP one sign-in: the pass at this session's end did not finish (%v); "+
+			"the next session tries again. `yolo audit --service mcp-auth` shows what was done\n", err)
 	}
-	session, err := run.HostOnceSession(launch.cfg, launch.packs, pack, paths.Home(), launch.workspace, environ,
-		func(line string) { log.Record("mcp-auth: " + line) },
-		func(err error) {
-			fmt.Fprintf(errw, "yolo host: MCP one sign-in: the pass at this session's end did not finish (%v); "+
-				"the next session tries again. `yolo audit --service mcp-auth` shows what was done\n", err)
-		})
-	if err != nil {
-		var unavail *run.HostKeychainUnavailableError
-		if errors.As(err, &unavail) {
-			fmt.Fprintf(errw, "yolo host: MCP one sign-in is off for this session: macOS did not unlock your login keychain (%s). "+
-				"%s signs in on its own until the next `yolo host -- %s`.\n",
-				unavail.Service, strings.Join(names, ", "), launch.agent)
-			return nil
+	capture := "" // why a source agent's native store is not captured this launch, said on errw
+	if hasStore {
+		if dir := hostEnvironValue(environ, claudeview.SecureStorageEnv); dir != "" {
+			capture = fmt.Sprintf("%s keeps its MCP sign-ins in %s here (%s), not in your ~/.claude; "+
+				"launch without %s=1 and with %s unset to capture them", launch.agent, homeTilde(dir),
+				claudeview.SecureStorageEnv, claudeview.SwitchEnv, claudeview.SecureStorageEnv)
+		} else if hostOnceGOOS == "darwin" && pack.Name != "claude" {
+			if form == "" {
+				fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept at yolo host on macOS: %s signs in on its own here, "+
+					"because %s keeps its MCP sign-ins in the macOS Keychain, which yolo cannot read or write. "+
+					"To use the one sign-in every jail shares, run %s in a jail with `yolo -- %s`\n",
+					strings.Join(names, ", "), launch.agent, launch.agent, launch.agent)
+				return nil
+			}
+			capture = fmt.Sprintf("%s keeps its MCP sign-ins in the macOS Keychain, which yolo cannot read or write", launch.agent)
 		}
-		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept for this launch (%v), so %s signs in on its own; "+
-			"fix what it names and launch again\n", err, strings.Join(names, ", "))
+	}
+	if hasStore && capture == "" {
+		session, err := run.HostOnceSession(launch.cfg, launch.packs, pack, paths.Home(), launch.workspace, environ,
+			func(line string) { log.Record("mcp-auth: " + line) }, onFail)
+		if err == nil {
+			if session == nil {
+				// no capturable source for this pack: the canonical-only tier still applies below
+				capture = ""
+			} else {
+				stores := session.Stores()
+				for i, s := range stores {
+					stores[i] = homeTilde(s)
+				}
+				fmt.Fprintf(errw, "yolo host: MCP one sign-in: %s signs in once for every jail and host session on this machine. "+
+					"yolo takes %s's sign-in over from %s and refreshes it while %s runs, and once more when it ends, "+
+					"writing only that server's entry, under %s's own lock; so this launch stays resident instead of exec'ing %s. "+
+					"Follow it with `yolo audit --service mcp-auth`\n",
+					session.Names(), launch.agent, strings.Join(stores, ", "), launch.agent, launch.agent, launch.agent)
+				return session
+			}
+		} else {
+			var unavail *run.HostKeychainUnavailableError
+			if !errors.As(err, &unavail) {
+				fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept for this launch (%v), so %s signs in on its own; "+
+					"fix what it names and launch again\n", err, strings.Join(names, ", "))
+				return nil
+			}
+			capture = fmt.Sprintf("macOS did not unlock your login keychain (%s)", unavail.Service)
+		}
+	}
+	session, err := run.HostOnceHeaderSession(launch.cfg, launch.packs, paths.Home(), launch.workspace,
+		func(line string) { log.Record("mcp-auth: " + line) }, onFail)
+	if err != nil {
+		fmt.Fprintf(errw, "yolo host: MCP one sign-in is not kept for this launch (%v); fix what it names and launch again\n", err)
 		return nil
 	}
 	if session == nil {
 		return nil
 	}
-	stores := session.Stores()
-	for i, s := range stores {
-		stores[i] = homeTilde(s)
+	if capture != "" {
+		fmt.Fprintf(errw, "yolo host: MCP one sign-in: native-store capture is off for this launch (%s), so %s does not "+
+			"adopt its own sign-in; the existing shared sign-ins for %s are still refreshed for its header command\n",
+			capture, launch.agent, session.Names())
 	}
-	fmt.Fprintf(errw, "yolo host: MCP one sign-in: %s signs in once for every jail and host session on this machine. "+
-		"yolo takes %s's sign-in over from %s and refreshes it while %s runs, and once more when it ends, "+
-		"writing only that server's entry, under %s's own lock; so this launch stays resident instead of exec'ing %s. "+
-		"Follow it with `yolo audit --service mcp-auth`\n",
-		session.Names(), launch.agent, strings.Join(stores, ", "), launch.agent, launch.agent, launch.agent)
+	fmt.Fprintf(errw, "yolo host: MCP one sign-in: %s is refreshed in the shared store while %s runs, without touching %s's "+
+		"own sign-in; so this launch stays resident instead of exec'ing %s. Follow it with `yolo audit --service mcp-auth`\n",
+		session.Names(), launch.agent, launch.agent, launch.agent)
 	return session
+}
+
+// hostOnceDeadNotice names the servers whose refresh a definitive refusal marked dead. With
+// host_apply_on_launch on, the launch's apply gate renders the plain sign-in point itself, so it
+// says nothing; off, the gate leaves the old header helper in place and the user must restore it.
+func hostOnceDeadNotice(errw io.Writer, dead []string, applyOnLaunch bool) {
+	if len(dead) == 0 || applyOnLaunch {
+		return
+	}
+	fmt.Fprintf(errw, "yolo host: MCP one sign-in: %s refused the saved sign-in and must be signed in again. "+
+		"Run `yolo host apply --assert` (or `yolo config set host_apply_on_launch true --user`) to restore the plain sign-in point, then sign in. "+
+		"`yolo mcp-auth status` shows it\n", strings.Join(dead, ", "))
 }
 
 // hostEnvironValue is name's value in environ, "" when unset.

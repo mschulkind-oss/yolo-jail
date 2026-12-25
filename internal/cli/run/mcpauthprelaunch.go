@@ -22,9 +22,11 @@ import (
 // durable commit is not cancelled by the caller: the caller waits for Finish before the process
 // ends, so a rotated refresh token is never lost to an exec.
 type HostOncePreLaunch struct {
-	names []string
-	done  chan struct{}
-	err   error
+	names    []string
+	stateDir string
+	once     []mcpauth.OnceServer
+	done     chan struct{}
+	err      error
 }
 
 // StartHostOncePreLaunch starts the pass for the expired live canonical records of cfg's once
@@ -46,7 +48,7 @@ func StartHostOncePreLaunch(cfg *jsonx.OrderedMap, packs []*packload.Pack, home 
 	if len(names) == 0 {
 		return nil
 	}
-	p := &HostOncePreLaunch{names: names, done: make(chan struct{})}
+	p := &HostOncePreLaunch{names: names, stateDir: stateDir, once: share.Once, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
 		ctx, cancel := context.WithTimeout(context.Background(), onceBoundaryBudget)
@@ -58,6 +60,33 @@ func StartHostOncePreLaunch(cfg *jsonx.OrderedMap, packs []*packload.Pack, home 
 
 // Names is the servers whose expired records this pass refreshes, for the launch's notices.
 func (p *HostOncePreLaunch) Names() []string { return p.names }
+
+// DeadNames is the servers of this pass whose canonical record a definitive provider refusal
+// marked dead. Call it only once the pass has finished (Settled or Finish), or it may read a
+// record still being committed. A nil pass names none.
+func (p *HostOncePreLaunch) DeadNames() []string {
+	if p == nil {
+		return nil
+	}
+	store := &mcpauth.CanonicalStore{Dir: filepath.Join(p.stateDir, "once"), Filename: "records.json", LockName: "records.lock", Wait: 2 * time.Second}
+	file, err := store.ReadStatus()
+	if err != nil {
+		return nil
+	}
+	var dead []string
+	for _, server := range p.once {
+		if !onceNameListHas(p.names, server.Name) {
+			continue
+		}
+		for _, record := range file.Records {
+			if record.Server == server.Name && record.Identity == server.Identity && record.State == "dead" {
+				dead = append(dead, server.Name)
+				break
+			}
+		}
+	}
+	return dead
+}
 
 // Settled reports whether the pass finished within the wait; a nil pass has nothing running.
 func (p *HostOncePreLaunch) Settled(within time.Duration) bool {
@@ -104,4 +133,13 @@ func expiredOnceRecordNames(stateDir string, share mcpauth.Share) []string {
 		}
 	}
 	return names
+}
+
+func onceNameListHas(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }

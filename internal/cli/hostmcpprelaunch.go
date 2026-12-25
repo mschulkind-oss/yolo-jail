@@ -9,11 +9,13 @@ package cli
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -23,19 +25,32 @@ var oncePreLaunchWait = 8 * time.Second
 // hostOncePreLaunch starts the early refresh for this launch, or returns nil when there is none
 // to start (inside a jail, or no expired live record). A pass still running after the wait is
 // named on errw; the caller must Finish it before the process ends.
-func hostOncePreLaunch(errw io.Writer, log *run.HostLaunchLog) *run.HostOncePreLaunch {
+//
+// The second result reports a dead record once the pass has finished: at once when the launch
+// did not wait, else after the caller's Finish, so it never reads a record still being committed.
+//
+// The pass is scoped to the pack that installs cmd (bin): its header consumers' once servers plus
+// the user's own, never another selected pack's.
+func hostOncePreLaunch(errw io.Writer, log *run.HostLaunchLog, cmd string) (*run.HostOncePreLaunch, func()) {
 	if config.InJail() {
-		return nil
+		return nil, func() {}
 	}
-	pass := run.StartHostOncePreLaunch(config.UserScopeConfigOrEmpty(), selectConfiguredHostPacks().packs, paths.Home(),
+	var scoped []*packload.Pack
+	if pack := hostInstallingPack(selectConfiguredHostPacks().packs, filepath.Base(cmd)); pack != nil {
+		scoped = append(scoped, pack)
+	}
+	pass := run.StartHostOncePreLaunch(config.UserScopeConfigOrEmpty(), scoped, paths.Home(),
 		func(line string) { log.Record("mcp-auth: " + line) })
 	if pass == nil {
-		return nil
+		return nil, func() {}
 	}
+	applyOn := config.HostApplyOnLaunchEnabled()
 	if !pass.Settled(oncePreLaunchWait) {
 		fmt.Fprintf(errw, "yolo host: MCP one sign-in: the refresh of %s is still running after %s; the launch goes on, "+
 			"the program stays open until the refreshed token is saved. `yolo mcp-auth status` shows it\n",
 			strings.Join(pass.Names(), ", "), oncePreLaunchWait)
+		return pass, func() { hostOnceDeadNotice(errw, pass.DeadNames(), applyOn) }
 	}
-	return pass
+	hostOnceDeadNotice(errw, pass.DeadNames(), applyOn)
+	return pass, func() {}
 }

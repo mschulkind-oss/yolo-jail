@@ -1009,12 +1009,13 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// THE EARLY CANONICAL REFRESH (HMA-D3, hostmcpprelaunch.go): an expired canonical token is
 	// refreshed before the gate reads it. Finished when this function returns, so a slow refresh
 	// keeps the launch resident (see preLaunch.Settled below) and commits before the process ends.
-	preLaunch := hostOncePreLaunch(errw, trace.log)
+	preLaunch, preLaunchAfter := hostOncePreLaunch(errw, trace.log, cmd[0])
 	defer func() {
 		if err := preLaunch.Finish(); err != nil {
 			fmt.Fprintf(errw, "yolo host: MCP one sign-in: the early refresh did not finish (%v); "+
 				"the next launch tries again. `yolo mcp-auth status` shows the next step\n", err)
 		}
+		preLaunchAfter()
 	}()
 	step := trace.span("host.apply_gate.render")
 	gated := hostApplyGate(errw, stdin, cmd[0])
