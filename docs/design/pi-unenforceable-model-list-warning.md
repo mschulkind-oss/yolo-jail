@@ -3,81 +3,78 @@ title: "Pi unenforceable model-list warning: quiet startup vs. enforcement discl
 date: 2026-12-22
 status: accepted
 stage: DECIDED
-next: "Implement quiet Pi startup (drop unenforced toast in yolo-model-lists.js) and static multi-API disclosure in yolo check"
+next: "Reconcile stale ML-D18/BI-D8/enforce_models docs in model-lists-and-pickers.md and providers.md; no yolo-model-lists.js or yolo check code change"
 tags: [design, pi, models, providers, disclosures, diagnostics]
-summary: "Records OQ-PML1 (Option A): remove the per-startup `unenforced` toast from Pi's `yolo-model-lists.js` extension and add static multi-API enforcement-fallback disclosure to `yolo check`."
+summary: "Records PML-D1: multi-API Pi lists are already enforced via ModelRuntime.prototype.composeProvider (a171a7257, ML-D18) with quiet startups; keep the degraded-fallback toast in yolo-model-lists.js, drop the static multi-API yolo check warning, and reconcile stale docs."
 vantage:
   status-chip: true
 design-audit:
-  content-sha256: "cacb7c8392cdef64b132ef50f0d5f5f178ebd31f59e68364447c645e59dbc527"
   open-oqs: []
 ---
 
 # Pi unenforceable model-list warning: quiet startup vs. enforcement disclosure
 
-**Status:** 2026-12-24. Decided ([`OQ-PML1`](#OQ-PML1) Option A); ready to implement. Verified against `ba9d26d32`.
+**Status:** 2026-12-25. Decided ([`PML-D1`](#PML-D1), superseding [`OQ-PML1`](#OQ-PML1)'s stale `yolo check` and toast-removal mechanism after `a171a7257` landed [`ML-D18`](model-lists-and-pickers.md#ML-D18)); ready to reconcile docs. Verified against `efd49021c`.
 
-> **In short.** Per [OQ-PML1](#OQ-PML1), remove the once-per-load `unenforced` `session_start` toast from [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js) so interactive Pi startups on multi-API providers (such as `github-copilot` and `openrouter`) stay quiet, and move the enforcement-limit disclosure into a static `yolo check` warning (amending [`MM-D21`](model-lists-and-pickers.md#MM-D21) and [`ML-D15`](model-lists-and-pickers.md#ML-D15)).
+> **In short.** Multi-API Pi model lists (such as `github-copilot` and `openrouter`) are already enforced via `ModelRuntime.prototype.composeProvider` (`a171a7257`, [`ML-D18`](model-lists-and-pickers.md#ML-D18)) with zero startup warnings on published Pi releases. Keep the degraded-fallback `unenforced` `session_start` toast in [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js) for runtimes lacking `composeProvider`, drop the static multi-API `yolo check` warning (which would falsely warn on enforced lists), and reconcile the stale `"not yet built"` documentation in [`model-lists-and-pickers.md`](model-lists-and-pickers.md) and [`providers.md`](../reference/providers.md).
 
-**Why it matters.** When a narrowed profile leaves `enforce_models` on (its default) for a Pi built-in provider whose listed models span multiple Pi APIs, every interactive Pi startup emits a multi-line warning toast saying Pi cannot refuse outside the list. Because the limitation is permanent for that provider until multi-API wrapping or a single-API wire route exists, repeating the toast on every session start trains users to ignore warnings.
+**Why it matters.** A static `yolo check` warning keyed on multi-API Pi catalog spans would now emit false warnings for lists Pi actually enforces, while removing the remaining degraded-fallback `session_start` toast without a runtime replacement would hide an unexpected Pi export breakage behind a silent fallback to menu-only behavior.
 
-**Cost.** Silencing the toast without moving the disclosure elsewhere turns a default-on `enforce_models` setting into a silent fallback to menu-only behavior in Pi; moving the disclosure into `yolo check` preserves honest posture reporting at the cost of adding a static Pi catalog API-span check.
+**Cost.** None on supported Pi releases (0.99.1, 1.0.1, 1.11.0 all export `ModelRuntime` with `composeProvider`, so routine interactive startups are already quiet). A future or custom Pi build that drops `ModelRuntime.prototype.composeProvider` will still emit the once-per-load `session_start` toast rather than failing silently.
 
-**Reads with:** [`model-lists-and-pickers.md`](model-lists-and-pickers.md) ([`MM-D21`](model-lists-and-pickers.md#MM-D21), [`ML-D15`](model-lists-and-pickers.md#ML-D15), [`MM-D23`](model-lists-and-pickers.md#MM-D23)), [`providers.md`](../reference/providers.md) ([`OQ-CN4`](../reference/providers.md#oq-cn4) and `enforce_models`), [`security-audit-and-operating-principles.md`](../reference/security-audit-and-operating-principles.md) ([§3](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md) ([How to apply it](../reference/misguided-agent-principle.md#how-to-apply-it)).
+**Needs your ruling:** None.
 
----
-
-## 1. Current behavior, collisions, and the tree-fact gap
-
-### 1.1 How `yolo-model-lists.js` warns today
-
-In [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js), `registerYoloModelLists` checks each provider with `enforce: true` by calling `listApi` and `delegateFor`:
-
-1. **Multi-API fallback (`!api`):** when [`derive.lua`](../../packs/pi/derive.lua) writes no `models.json` row (Pi built-in providers such as `openrouter` and `github-copilot`, per [`BI-D8`](../reference/providers.md#BI-D8)), `list.api` is absent and `listApi` inspects Pi's built-in catalog. If the listed models span more than one Pi API, `listApi` returns `undefined`.
-2. **Missing stream delegate (`api && !delegate`):** `delegateFor` finds neither a built-in provider `streamSimple` serving `api` nor a registered API provider in `@earendil-works/pi-ai/compat`.
-
-In both cases, the extension registers the provider via `keeping()` (narrowing Pi's catalog when no foreign extension registered first, or merging foreign extension rows ahead of yolo's missing declared rows per [`ML-D15`](model-lists-and-pickers.md#ML-D15)) and pushes the provider onto `unenforced`. On the first `session_start` event of each Pi process load, the extension notifies the user via `ctx.ui.notify(..., "warning")` (or `console.warn` without a UI).
-
-A separate `replaced` warning fires on `session_start` only when an enforceable list actually replaced another Pi extension's rows, telling the user to set `"enforce_models": false` to keep them. [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js) carries its own once-per-load missing-delegate warning for single-API `openai-codex` ([`MM-D23`](model-lists-and-pickers.md#MM-D23)), which the filed request does not target.
-
-### 1.2 Collisions with settled decisions and standing principles
-
-The request asks to remove the routine per-`session_start` `unenforced` warning from [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js). That directly reverses two recorded implementation decisions (neither named in the request for revision) and creates tension with standing disclosure rules:
-
-- **[`MM-D21`](model-lists-and-pickers.md#MM-D21)** (*Implementation decision*, 2026-09-30): *"A list whose models run on two pi apis, or whose stream cannot be found, is registered as the menu alone, and pi warns once that it cannot refuse there."* Also documented in [`model-lists-and-pickers.md`](model-lists-and-pickers.md#146-what-was-built-2026-09-30) and [`providers.md`](../reference/providers.md) (`enforce_models`), and pinned by `TestPiModelListsExtensionSaysWhenAListSpanningTwoAPIsCannotBeRefused` in [`pi_model_lists_extension_test.go`](../../internal/entrypoint/pi_model_lists_extension_test.go).
-- **[`ML-D15`](model-lists-and-pickers.md#ML-D15)** (*Implementation decision, reversible*, amended 2026-11-10): *"An enforced list it cannot refuse outside ([`MM-D21`](model-lists-and-pickers.md#MM-D21)'s two-api branch, such as `github-copilot`'s, whose models run on three pi apis) merges as an unenforced one does ... Its one warning is that pi cannot refuse there (2026-11-10)."* Pinned by `TestPiUnenforceableModelListKeepsAnotherExtensionsRows` in [`pi_model_lists_cooperation_test.go`](../../internal/entrypoint/pi_model_lists_cooperation_test.go).
-- **No silent security posture drift and honest non-claims** ([`security-audit-and-operating-principles.md`](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)): every refusal and capability disclosure stays loud; silent fallbacks to weaker enforcement are forbidden, and system limits must be stated plainly.
-- **Disclosure stays** ([`misguided-agent-principle.md`](../reference/misguided-agent-principle.md#how-to-apply-it), owner-authored 2026-10-22) and **[`OQ-CN4`](../reference/providers.md#oq-cn4)** (recorded maintainer ruling): narrowing a menu and refusing off-list calls are distinct things, and Pi's shortlist must never be presented as a restriction it does not enforce.
-
-### 1.3 Tree-fact mismatch in the request's premise
-
-The request says to *"ensure `yolo check` / `yolo describe` remains the place to inspect enforcement posture if needed"* and cites host-side wire-bridge enforcement as context. Two tree facts contradict that premise:
-
-1. **Neither `yolo check` nor `yolo describe` currently inspects Pi's multi-API or missing-delegate fallback.**
-   - `Options.sectionPacks` in [`packs.go`](../../internal/cli/check/packs.go) runs `unnarrowedMenuReport` ([`modellists.go`](../../internal/cli/check/modellists.go)), which calls `packload.UnnarrowedMenus` ([`unnarrowedmenus.go`](../../internal/packload/unnarrowedmenus.go)). That check only inspects programs whose pack declares `exact_menu_refuses` (only [`packs/opencode/pack.toml`](../../packs/opencode/pack.toml); [`unnarrowedmenu_test.go`](../../internal/cli/check/unnarrowedmenu_test.go) explicitly excludes `pi`) and only when `enforce_models` is turned off.
-   - `providerModelAllowlistReport` in [`modelallowlist.go`](../../internal/cli/check/modelallowlist.go) reports host-daemon credential allowlists (`providerallowlist.Compute`), not Pi's in-process `streamSimple` wrapper.
-   - `describeMain` in [`describe.go`](../../internal/cli/describe.go) prints setup, confinement vector, network, packages, packs, host reads, capture builds, and hash (or canonical config JSON); it computes no Pi model-list enforcement verdict.
-2. **Providers reaching `unenforced` today are typically direct, not wire-bridged.** When a provider routes through a wire-bridge `models.json` row, [`derive.lua`](../../packs/pi/derive.lua) writes a single `api` into `yolo-model-lists.json`, so `listApi` succeeds. The recurring startup noise hits direct built-in multi-API providers (`github-copilot`, `openrouter`) where no host-side wire-bridge is enforcing the allowlist either.
-
-Dropping the `session_start` warning without adding a replacement check therefore leaves **zero** disclosure anywhere in yolo when `enforce_models` silently degrades to menu-only in Pi.
+**Reads with:** [`model-lists-and-pickers.md`](model-lists-and-pickers.md) ([`MM-D19`](model-lists-and-pickers.md#MM-D19), [`MM-D21`](model-lists-and-pickers.md#MM-D21), [`MM-D23`](model-lists-and-pickers.md#MM-D23), [`ML-D15`](model-lists-and-pickers.md#ML-D15), [`ML-D18`](model-lists-and-pickers.md#ML-D18)), [`providers.md`](../reference/providers.md) ([`BI-D8`](../reference/providers.md#BI-D8), [`OQ-CN4`](../reference/providers.md#oq-cn4), and `enforce_models`), [`security-audit-and-operating-principles.md`](../reference/security-audit-and-operating-principles.md) ([§3](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles)), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md) ([How to apply it](../reference/misguided-agent-principle.md#how-to-apply-it)).
 
 ---
 
-## 2. Normative behavior ([`OQ-PML1`](#OQ-PML1) Option A)
+## 1. Current behavior in the tree
 
-Per [OQ-PML1](#OQ-PML1):
+In [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js) (since `a171a7257`, implementing [`ML-D18`](model-lists-and-pickers.md#ML-D18)), `registerYoloModelLists` handles each provider with `enforce: true` in three tiers:
 
-- **Quiet `unenforced` on Pi `session_start`.** Remove the `unenforced` notification from `session_start` in [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js).
-- **Keep `replaced`.** Replacing another Pi extension's registered models takes user-installed models away and has an actionable fix (`"enforce_models": false`), so `TestPiEnforcedModelListReplacesAnEarlierRegistrationAndSaysSo` stays intact.
-- **Keep [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js) untouched.** `openai-codex` uses one API (`openai-codex-responses`), so its [`MM-D23`](model-lists-and-pickers.md#MM-D23) warning fires only if Pi's own exports break, not on routine startups.
-- **Keep `keeping()` menu and cooperation semantics.** Unenforceable lists continue to narrow Pi's catalog when no foreign extension registered first and preserve foreign extension rows when one did ([`ML-D15`](model-lists-and-pickers.md#ML-D15)).
-- **Disclose statically in `yolo check`.** Add a static `yolo check` warning in [`modellists.go`](../../internal/cli/check/modellists.go) that reads the `model_catalog` JSON files [`packs/pi/pack.toml`](../../packs/pi/pack.toml) already declares (`internal/modelcatalog`, [`MM-D19`](model-lists-and-pickers.md#MM-D19)) and warns when an enforced Pi list without a single rendered `api` spans multiple Pi catalog APIs (skipping cleanly when Pi's catalog cannot be read, per [`MM-D20`](model-lists-and-pickers.md#MM-D20)). Leave `yolo describe` focused on canonical config.
-- **Docs and tests.** Amend [`MM-D21`](model-lists-and-pickers.md#MM-D21), [`ML-D15`](model-lists-and-pickers.md#ML-D15), and [`providers.md`](../reference/providers.md), update [`pi_model_lists_extension_test.go`](../../internal/entrypoint/pi_model_lists_extension_test.go) and [`pi_model_lists_cooperation_test.go`](../../internal/entrypoint/pi_model_lists_cooperation_test.go) to pin zero `unenforced` startup warnings, and add a `yolo check` test for multi-API Pi disclosure.
+1. **Single-API stream delegate (`api && delegate`):** `listApi` resolves one Pi API (from `list.api` or Pi's built-in catalog) and `delegateFor` finds a built-in provider `streamSimple` or a registered `@earendil-works/pi-ai/compat` API provider. The extension registers `replacing({ api, models, streamSimple })`, refusing unlisted model IDs before delegating listed ones.
+2. **Composed-provider enforcement (`!delegate && enforcement`):** `installEnforcement()` imports `ModelRuntime` from `@earendil-works/pi-coding-agent` and wraps `ModelRuntime.prototype.composeProvider` once per process (guarded by `Symbol.for("yolo-jail.pi.model-lists.enforcement")`). For any enforced list without a single-API delegate — including multi-API built-in providers such as `github-copilot` and `openrouter`, and single-API lists whose delegate was not found — the extension stores `{ allowed, listed }` in the per-provider rule map and registers `replacing({ models })`. `gatedProvider` wraps `streamSimple` and `stream` on the composed provider to refuse unlisted IDs with the same refusal text. **Zero `unenforced` warnings fire** (pinned by `TestPiEnforcedMultiAPIListIsRefusedByTheComposedProvider` and `TestPiEnforcedListWithoutADelegateIsRefusedByTheComposedProvider` in [`pi_model_lists_enforce_test.go`](../../internal/entrypoint/pi_model_lists_enforce_test.go)).
+3. **Degraded fallback (`!delegate && !enforcement`):** Reached **only** when Pi does not export `ModelRuntime` with `composeProvider` and no single-API delegate exists. The extension registers `keeping()` (narrowing Pi's catalog when no foreign extension registered first, or preserving foreign extension rows per [`ML-D15`](model-lists-and-pickers.md#ML-D15)), pushes the provider onto `unenforced`, and notifies once per process load on `session_start` via `ctx.ui.notify(..., "warning")` (or `console.warn` without a UI). Pinned by `TestPiModelListsExtensionSaysWhenAListSpanningTwoAPIsCannotBeRefused` ([`pi_model_lists_extension_test.go`](../../internal/entrypoint/pi_model_lists_extension_test.go)) and `TestPiUnenforceableModelListKeepsAnotherExtensionsRows` ([`pi_model_lists_cooperation_test.go`](../../internal/entrypoint/pi_model_lists_cooperation_test.go)).
+
+Published Pi versions (0.99.1, 1.0.1, and 1.11.0) all export `ModelRuntime` with `composeProvider`, so routine interactive Pi startups on multi-API providers are already quiet.
+
+The separate `replaced` `session_start` warning (firing when an enforced list replaces another Pi extension's rows, naming `"enforce_models": false`) and [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js)'s once-per-load missing-delegate warning ([`MM-D23`](model-lists-and-pickers.md#MM-D23)) are unaffected.
 
 ---
 
-## 3. Decision Ledger
+## 2. Why the static `yolo check` predicate is invalid and why alternatives are pruned
+
+When [`OQ-PML1`](#OQ-PML1) was drafted against `ba9d26d32`, multi-API lists could not be refused in Pi, so [`OQ-PML1`](#OQ-PML1) Option A paired removing the routine `unenforced` toast with adding a static `yolo check` warning whenever an enforced Pi list without a single rendered `api` spanned multiple Pi catalog APIs. After `a171a7257`, both halves of that mechanism are superseded:
+
+- **The static catalog predicate would emit false warnings.** Multi-API lists without a single rendered `api` (`github-copilot`, `openrouter`) are now enforced by `ModelRuntime.prototype.composeProvider`. Moreover, the `model_catalog` JSON files declared in [`packs/pi/pack.toml`](../../packs/pi/pack.toml) (`internal/modelcatalog`, [`MM-D19`](model-lists-and-pickers.md#MM-D19)) contain only model definitions and cannot tell whether a Pi runtime exports `composeProvider`.
+- **Probing `composeProvider` from `yolo check` is pruned by [`MM-D19`](model-lists-and-pickers.md#MM-D19).** `yolo check` is an observe-only verb: it must not execute agent binaries (which behind a lazy launcher would install one), and core must not scrape agent JS bundle internals to infer runtime exports. Because the remaining `unenforced` branch fires only on an unexpected runtime export breakage — the same class of failure as [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js)'s [`MM-D23`](model-lists-and-pickers.md#MM-D23) warning, which stays on `session_start` — keeping the once-per-load runtime toast avoids coupling `yolo check` to Pi internals while keeping routine startups quiet.
+- **Removing the `unenforced` toast with no replacement is pruned by standing disclosure rules.** Dropping the toast outright would turn a broken `composeProvider` export into a silent fallback to menu-only behavior, violating [`security-audit-and-operating-principles.md` §3](../reference/security-audit-and-operating-principles.md#3-concrete-development-operating-principles) (no silent security posture drift), [`misguided-agent-principle.md`](../reference/misguided-agent-principle.md#how-to-apply-it) (disclosure stays), [`OQ-CN4`](../reference/providers.md#oq-cn4), and [`OQ-PML1`](#OQ-PML1) itself (which rejected silent removal).
+
+---
+
+## 3. Normative behavior ([`PML-D1`](#PML-D1))
+
+*Designer decision (reversible; the owner may overturn).* Both goals of [`OQ-PML1`](#OQ-PML1) — quiet routine Pi startups on multi-API providers and loud disclosure of any enforcement degradation — are satisfied by `a171a7257` plus keeping the degraded-fallback toast:
+
+- **No code change to [`yolo-model-lists.js`](../../packs/pi/home/.pi/agent/extensions/yolo-model-lists.js).** Keep `installEnforcement()` ([`ML-D18`](model-lists-and-pickers.md#ML-D18)) and keep the once-per-load `unenforced` `session_start` warning for the degraded fallback when neither a single-API delegate nor `ModelRuntime.prototype.composeProvider` is available. Keep `replaced`, `keeping()` cooperation semantics ([`ML-D15`](model-lists-and-pickers.md#ML-D15)), and [`yolo-openai-auth.js`](../../packs/pi/home/.pi/agent/extensions/yolo-openai-auth.js) ([`MM-D23`](model-lists-and-pickers.md#MM-D23)) unchanged.
+- **No static multi-API warning in `yolo check`.** Do not add a Pi multi-API check to [`modellists.go`](../../internal/cli/check/modellists.go); leave `yolo describe` unchanged.
+- **Keep existing entrypoint tests intact.** [`pi_model_lists_enforce_test.go`](../../internal/entrypoint/pi_model_lists_enforce_test.go) pins zero warnings and refusal on multi-API and missing-delegate lists when `composeProvider` exists; [`pi_model_lists_extension_test.go`](../../internal/entrypoint/pi_model_lists_extension_test.go) and [`pi_model_lists_cooperation_test.go`](../../internal/entrypoint/pi_model_lists_cooperation_test.go) pin the degraded fallback when `composeProvider` is absent.
+- **Reconcile stale documentation (remaining implementation work):**
+  - Update [`model-lists-and-pickers.md`](model-lists-and-pickers.md) ([§14.6](model-lists-and-pickers.md#146-what-was-built-2026-09-30), [`MM-D21`](model-lists-and-pickers.md#MM-D21), [`ML-D15`](model-lists-and-pickers.md#ML-D15), and [`ML-D18`](model-lists-and-pickers.md#ML-D18)) to record that [`ML-D18`](model-lists-and-pickers.md#ML-D18) is built (`a171a7257`, pinned by [`pi_model_lists_enforce_test.go`](../../internal/entrypoint/pi_model_lists_enforce_test.go)) rather than `"not yet built"`, and that the `keeping()` + once-per-load `cannot refuse` fallback applies only when `ModelRuntime.prototype.composeProvider` is unavailable and no single-API delegate exists.
+  - Update [`providers.md`](../reference/providers.md) ([`BI-D8`](../reference/providers.md#BI-D8) and the `enforce_models` description) to remove `"not yet built"` from [`ML-D18`](model-lists-and-pickers.md#ML-D18) and state that Pi refuses multi-API lists through `ModelRuntime.prototype.composeProvider` and emits the once-per-load fallback warning only when neither a single-API stream nor `composeProvider` is available.
+
+### What done looks like
+
+- Interactive Pi startups on enforced multi-API providers (`github-copilot`, `openrouter`) refuse unlisted models with zero startup warnings (already true since `a171a7257`).
+- A Pi runtime lacking `ModelRuntime.prototype.composeProvider` and a single-API delegate still falls back to `keeping()` and warns once on `session_start`.
+- `yolo check` emits no false multi-API unenforceable-list warning for Pi.
+- [`model-lists-and-pickers.md`](model-lists-and-pickers.md) and [`providers.md`](../reference/providers.md) accurately state that [`ML-D18`](model-lists-and-pickers.md#ML-D18) is built and describe the degraded-fallback condition truthfully.
+
+---
+
+## 4. Decision Ledger
 
 | ID | Decision | Date | Governing section |
 | :--- | :--- | :--- | :--- |
-| <a id="OQ-PML1"></a>[`OQ-PML1`](#OQ-PML1) | Option A — remove the noisy per-startup `unenforced` Pi toast from `yolo-model-lists.js` and report unenforceable multi-API Pi lists statically in `yolo check` so enforcement limits stay visible without spamming every session. | 2026-12-24 | [§2](#2-normative-behavior-oq-pml1-option-a) |
+| <a id="OQ-PML1"></a>[`OQ-PML1`](#OQ-PML1) | *Owner ruling (2026-12-24, mechanism superseded by [`PML-D1`](#PML-D1)).* Option A — remove the noisy per-startup `unenforced` Pi toast from `yolo-model-lists.js` and report unenforceable multi-API Pi lists statically in `yolo check` so enforcement limits stay visible without spamming every session. Drafted against `ba9d26d32` before `a171a7257` landed [`ML-D18`](model-lists-and-pickers.md#ML-D18). | 2026-12-24 | [§2](#2-why-the-static-yolo-check-predicate-is-invalid-and-why-alternatives-are-pruned) |
+| <a id="PML-D1"></a>[`PML-D1`](#PML-D1) | *Designer decision (reversible; the owner may overturn).* Keep the degraded-fallback `unenforced` `session_start` toast in `yolo-model-lists.js` (fires only when `ModelRuntime.prototype.composeProvider` is unavailable and no single-API delegate exists), drop the static multi-API `yolo check` warning (which would falsely warn on lists enforced since `a171a7257`), and limit remaining build work to updating stale `"not yet built"` [`ML-D18`](model-lists-and-pickers.md#ML-D18) references in `docs/design/model-lists-and-pickers.md` and `docs/reference/providers.md`. | 2026-12-25 | [§3](#3-normative-behavior-pml-d1) |
