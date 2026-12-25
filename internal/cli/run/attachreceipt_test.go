@@ -464,3 +464,39 @@ func TestAttachReceiptWriteFailureIsHarmless(t *testing.T) {
 		t.Errorf("reason = %q, want write-failed", got)
 	}
 }
+
+// TestAttachReceiptStampSeesAnIncludeThatAppears: an include that appears after startReceipt
+// changes the config row, so the receipt is refused with "config".
+func TestAttachReceiptStampSeesAnIncludeThatAppears(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	writeWorkspaceConfig(t, ws, `{"include_if_found": ["extra.jsonc"]}`)
+	o, cname := receiptOptions(t, ws)
+	o.holdLaunchLock(cname)
+	t.Cleanup(o.releaseLaunchLock)
+	owed, reason := o.startReceipt(cname, tree)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	overwrite(t, filepath.Join(ws, "extra.jsonc"), []byte(`{}`))
+	if got := o.writeOwedReceipt(cname, tree, owed); got != "config" {
+		t.Errorf("reason = %q, want config", got)
+	}
+}
+
+// TestAttachReceiptWriteFailureLeavesTheAttachAlone: a directory where the receipt belongs makes
+// the write fail, and an attach through attachThroughRun still succeeds.
+func TestAttachReceiptWriteFailureLeavesTheAttachAlone(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	if err := os.MkdirAll(attachReceiptPath(tree), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := attachThroughRun(t, ws, nil)
+	if run.execArgv == "" {
+		t.Fatalf("the attach did not reach the runtime:\n%s", run.stderr)
+	}
+	if _, reason := readAttachReceipt(tree); reason == "" {
+		t.Errorf("a directory where the receipt belongs should leave no readable receipt")
+	}
+}
