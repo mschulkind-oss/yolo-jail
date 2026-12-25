@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -603,4 +604,130 @@ func TestLeakGateNormalRunLeavesNoPrivateTmpBehind(t *testing.T) {
 	if names := entryNames(t, base); len(names) != 0 {
 		t.Errorf("a normal leak-gate run must leave no yt.* dir or claim file, got %v", names)
 	}
+}
+
+func TestSplitShardedShortPackages(t *testing.T) {
+	regular, sharded := splitShardedShortPackages([]string{"./a", "./internal/cli/run", "./b", "./c"})
+	if !reflect.DeepEqual(regular, []string{"./a", "./b", "./c"}) || !reflect.DeepEqual(sharded, []string{"./internal/cli/run"}) {
+		t.Fatalf("splitShardedShortPackages = (%v, %v)", regular, sharded)
+	}
+	regular, sharded = splitShardedShortPackages([]string{"./a"})
+	if !reflect.DeepEqual(regular, []string{"./a"}) || sharded != nil {
+		t.Fatalf("splitShardedShortPackages without sharded = (%v, %v)", regular, sharded)
+	}
+}
+
+func TestBuildTestRunRegexChunks(t *testing.T) {
+	if got := buildTestRunRegexChunks(nil, testRunRegexMaxBytes); got != nil {
+		t.Fatalf("no names gave chunks %v", got)
+	}
+	names := []string{"TestA", "TestB.x", "TestC(1)", "ExampleD", "FuzzE"}
+	chunks := buildTestRunRegexChunks(names, testRunRegexMaxBytes)
+	if len(chunks) != 1 || chunks[0] != `^(TestA|TestB\.x|TestC\(1\)|ExampleD|FuzzE)$` {
+		t.Fatalf("chunks = %q", chunks)
+	}
+	re := regexp.MustCompile(chunks[0])
+	if re.MatchString("TestBxx") || !re.MatchString("TestB.x") || re.MatchString("TestAA") {
+		t.Fatalf("chunk %q does not match names exactly", chunks[0])
+	}
+
+	var many []string
+	for i := 0; i < 200; i++ {
+		many = append(many, fmt.Sprintf("TestGenerated%03d", i))
+	}
+	const maxBytes = 300
+	chunks = buildTestRunRegexChunks(many, maxBytes)
+	if len(chunks) < 2 {
+		t.Fatalf("200 names under %d bytes gave %d chunk(s)", maxBytes, len(chunks))
+	}
+	seen := map[string]int{}
+	for _, chunk := range chunks {
+		if len(chunk) > maxBytes {
+			t.Fatalf("chunk is %d bytes, want <= %d: %q", len(chunk), maxBytes, chunk)
+		}
+		re := regexp.MustCompile(chunk)
+		for _, name := range many {
+			if re.MatchString(name) {
+				seen[name]++
+			}
+		}
+	}
+	for _, name := range many {
+		if seen[name] != 1 {
+			t.Fatalf("%s matched %d chunks, want exactly 1", name, seen[name])
+		}
+	}
+}
+
+func TestIsGoTestShortCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		command []string
+		want    bool
+	}{
+		{"justfile test-fast", []string{"go", "test", "-mod=vendor", "-short", "-trimpath", "-timeout=3h"}, true},
+		{"count is fine", []string{"go", "test", "-short", "-count=1"}, true},
+		{"missing short", []string{"go", "test", "-count=1", "-timeout", "0"}, false},
+		{"run override", []string{"go", "test", "-short", "-run=TestX"}, false},
+		{"double-dash run override", []string{"go", "test", "--short", "--run", "TestX"}, false},
+		{"list override", []string{"go", "test", "-short", "-list=.*"}, false},
+		{"compile-only override", []string{"go", "test", "-short", "-c"}, false},
+		{"bench override", []string{"go", "test", "-short", "-bench=."}, false},
+		{"coverprofile is not -c", []string{"go", "test", "-short", "-coverprofile=c.out"}, true},
+		{"not go test", []string{"go", "build", "-short"}, false},
+		{"too short", []string{"go"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isGoTestShortCommand(tc.command); got != tc.want {
+				t.Fatalf("isGoTestShortCommand(%v) = %v, want %v", tc.command, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRunShardedShortPackageExecutesAllTestsInPackageDir(t *testing.T) {
+	var testFiles strings.Builder
+	testFiles.WriteString("package pkg\n\nimport (\n\t\"os\"\n\t\"strings\"\n\t\"testing\"\n)\n")
+	for i := 0; i < 6; i++ {
+		fmt.Fprintf(&testFiles, "\nfunc TestRan%d(t *testing.T) {\n\tif err := os.WriteFile(\"ran%d\", nil, 0o644); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n", i, i)
+	}
+	testFiles.WriteString("\nfunc TestReadsTestdata(t *testing.T) {\n\tdata, err := os.ReadFile(\"testdata/hello.txt\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif strings.TrimSpace(string(data)) != \"hello\" {\n\t\tt.Fatalf(\"testdata = %q\", data)\n\t}\n}\n")
+	files := map[string]string{
+		"go.mod":                 "module example.com/shardfixture\n\ngo 1.22\n",
+		"pkg/pkg.go":             "package pkg\n",
+		"pkg/pkg_test.go":        testFiles.String(),
+		"pkg/testdata/hello.txt": "hello\n",
+	}
+	t.Run("all-pass", func(t *testing.T) {
+		root := writeDevgateFixture(t, files)
+		var out, errb bytes.Buffer
+		if rc := runShardedShortPackage(root, "./pkg", 2, "2m", true, &out, &errb); rc != 0 {
+			t.Fatalf("rc = %d\nout:\n%s\nerr:\n%s", rc, out.String(), errb.String())
+		}
+		if !strings.Contains(out.String(), "devgate: sharding ./pkg across 2 shards (7 tests)") {
+			t.Fatalf("missing shard header:\n%s", out.String())
+		}
+		for i := 0; i < 6; i++ {
+			if _, err := os.Stat(filepath.Join(root, "pkg", fmt.Sprintf("ran%d", i))); err != nil {
+				t.Fatalf("TestRan%d did not run in the package dir: %v\n%s", i, err, out.String())
+			}
+		}
+		if strings.Count(out.String(), "ok  \t./pkg [shard ") != 2 {
+			t.Fatalf("want two shard ok lines:\n%s", out.String())
+		}
+	})
+	t.Run("failing-test", func(t *testing.T) {
+		root := writeDevgateFixture(t, map[string]string{
+			"go.mod":          "module example.com/shardfixture\n\ngo 1.22\n",
+			"pkg/pkg.go":      "package pkg\n",
+			"pkg/pkg_test.go": "package pkg\n\nimport \"testing\"\n\nfunc TestFails(t *testing.T) { t.Fatal(\"boom\") }\n",
+		})
+		var out, errb bytes.Buffer
+		if rc := runShardedShortPackage(root, "./pkg", 2, "2m", false, &out, &errb); rc == 0 {
+			t.Fatalf("failing test gave rc 0\nout:\n%s\nerr:\n%s", out.String(), errb.String())
+		}
+		if !strings.Contains(errb.String(), "FAIL\t./pkg [shard 1/1]") || !strings.Contains(errb.String(), "boom") {
+			t.Fatalf("failure not reported with shard output:\n%s", errb.String())
+		}
+	})
 }

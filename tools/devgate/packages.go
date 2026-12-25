@@ -306,18 +306,42 @@ func runPackagesRun(root string, args []string, errw io.Writer) int {
 		fmt.Fprintln(errw, "go package selection: no Go packages selected from Git-visible Go files")
 		return 1
 	}
-	if batchSize <= 0 || len(packages) <= batchSize {
-		return run(append(append([]string(nil), command...), packages...))
+	var sharded []string
+	if isGoTestShortCommand(command) {
+		packages, sharded = splitShardedShortPackages(packages)
+	}
+	runBatches := func(packages []string) int {
+		if batchSize <= 0 || len(packages) <= batchSize {
+			return run(append(append([]string(nil), command...), packages...))
+		}
+		exitCode := 0
+		for i := 0; i < len(packages); i += batchSize {
+			end := i + batchSize
+			if end > len(packages) {
+				end = len(packages)
+			}
+			rc := run(append(append([]string(nil), command...), packages[i:end]...))
+			if rc != 0 && exitCode == 0 {
+				exitCode = rc
+			}
+		}
+		return exitCode
 	}
 	exitCode := 0
-	for i := 0; i < len(packages); i += batchSize {
-		end := i + batchSize
-		if end > len(packages) {
-			end = len(packages)
-		}
-		rc := run(append(append([]string(nil), command...), packages[i:end]...))
-		if rc != 0 && exitCode == 0 {
-			exitCode = rc
+	if len(packages) > 0 {
+		exitCode = runBatches(packages)
+	}
+	if len(sharded) > 0 {
+		timeout := goTestTimeout(command, shortTestTimeout)
+		for _, pkg := range sharded {
+			shards, err := shardCount(pkg)
+			if err != nil {
+				fmt.Fprintf(errw, "go package selection: %v\n", err)
+				return 1
+			}
+			if rc := runShardedShortPackage(root, pkg, shards, timeout, leakGate, os.Stdout, errw); rc != 0 && exitCode == 0 {
+				exitCode = rc
+			}
 		}
 	}
 	return exitCode

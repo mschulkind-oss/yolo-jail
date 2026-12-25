@@ -266,15 +266,26 @@ func runAffectedCmd(args []string, outw, errw io.Writer) int {
 		fmt.Fprintln(outw, "go-affected: no Go packages selected; skipping")
 		return 0
 	}
+	regular, sharded := splitShardedShortPackages(pkgs)
 	fmt.Fprintf(outw, "go-affected: testing %d package(s) (%s)\n", len(pkgs), mode)
 	rc := 0
-	for i := 0; i < len(pkgs); i += affectedBatchSize {
+	for i := 0; i < len(regular); i += affectedBatchSize {
 		end := i + affectedBatchSize
-		if end > len(pkgs) {
-			end = len(pkgs)
+		if end > len(regular) {
+			end = len(regular)
 		}
-		argv := append([]string{"go", "test", "-mod=vendor", "-short", "-trimpath", "-timeout=" + affectedTestTimeout}, pkgs[i:end]...)
+		argv := append([]string{"go", "test", "-mod=vendor", "-short", "-trimpath", "-timeout=" + affectedTestTimeout}, regular[i:end]...)
 		if code := runLeakGateCmd(argv, outw, errw); code != 0 && rc == 0 {
+			rc = code
+		}
+	}
+	for _, pkg := range sharded {
+		shards, err := shardCount(pkg)
+		if err != nil {
+			fmt.Fprintf(errw, "go-affected: %v\n", err)
+			return 1
+		}
+		if code := runShardedShortPackage(root, pkg, shards, affectedTestTimeout, true, outw, errw); code != 0 && rc == 0 {
 			rc = code
 		}
 	}

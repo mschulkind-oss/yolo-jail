@@ -331,7 +331,7 @@ func runLeakGateCmd(args []string, outw, errw io.Writer) int {
 	return runLeakGateInDir("", args, outw, errw)
 }
 
-func runLeakGateInDir(dir string, args []string, _ io.Writer, errw io.Writer) int {
+func runLeakGateInDir(dir string, args []string, outw io.Writer, errw io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(errw, "usage: devgate leak-gate <command> [args...]")
 		return 2
@@ -355,8 +355,8 @@ func runLeakGateInDir(dir string, args []string, _ io.Writer, errw io.Writer) in
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout = outw
+	cmd.Stderr = errw
 	// Go 1.26's t.TempDir follows GOTMPDIR ahead of TMPDIR. Drop the inherited
 	// value so testtmp.Isolate can keep redirecting it within the private root.
 	for _, env := range os.Environ() {
