@@ -1,44 +1,106 @@
 ---
-title: "Zero-restart live operation: implementation plan seed"
-date: 2026-12-22
-status: draft
-stage: DESIGN
-next: "Expand this seed against HEAD into a complete implementation plan (DECIDED) now that zero-restart-live-operation.md is accepted"
+title: "Zero-restart live operation: implementation plan"
+date: 2026-12-25
+status: accepted
+stage: DECIDED
+planning-actions: none
+next: "Execute Task s1, then deliver the keeper doorway and cancellation protocol in Task s2 before wiring policy, briefings, and in-jail daemons"
 depends-on:
-  - zero-restart-live-operation.md#OQ-ZRL1
-  - zero-restart-live-operation.md#OQ-ZRL2
-  - zero-restart-live-operation.md#OQ-ZRL3
-tags: [plan-seed, live-apply, brokers, changetiming, zero-restart]
-summary: "Design-stage seed parking the codebase touchpoints surfaced while settling zero-restart-live-operation.md (ZRL-D1 through ZRL-D11); ready for the planner seat to expand against HEAD."
-vantage:
-  status-chip: true
+  - zero-restart-live-operation.md
+tags: [plan, live-apply, brokers, changetiming, zero-restart]
+summary: "Implementation hand-off for the accepted 75-key changetiming audit, keeper-owned live-broker doorway, fenced lost-reply cleanup, in-jail witness, live policy publication, effective-config briefings, and additive daemon activation."
 ---
 
-# Zero-restart live operation: implementation plan seed
+# Zero-restart live operation: implementation plan
 
-**Status:** 2026-12-22. Seeded during design; not yet a build hand-off. [`zero-restart-live-operation.md`](zero-restart-live-operation.md) is `accepted` / `DECIDED` (`ZRL-D1`–`ZRL-D11`), so this seed is ready for the planner seat to expand against HEAD (`05adf12cc` or newer).
+**Design:** [`zero-restart-live-operation.md`](zero-restart-live-operation.md). This plan implements the accepted `ZRL-D1`–`ZRL-D11` decisions and does not reopen them.
 
-> **Precedence rule.** [`zero-restart-live-operation.md`](zero-restart-live-operation.md) wins on all behavior decisions. No design decision is made in this seed.
+**Precedence:** the design governs behavior, the current tree governs exact call sites, and this plan is the first thing to be wrong. Preserve [`OQ-PK2`](../reference/pack-system.md#oq-pk2), [`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6), the single approval gate, no-automatic-restart behavior, the immutable pack tree, and the launch-time endpoint exposure described by the design.
 
-## Surfaced touchpoints (verify against HEAD when expanding)
+## Current state
 
-These locations surfaced during the design audit and should be verified by the planner when expanding this seed into a full `DECIDED` plan:
+The design is accepted. The 75-key audit, host-private keeper control protocol, read-only live endpoint directory, in-jail witness, live host-policy publication, effective-config briefings, and additive in-jail daemon protocol remain implementation work. The plan must be checked against HEAD before implementation and must pin the lost-reply race described in `ZRL-D11` rather than treating a status snapshot as cleanup proof.
 
-1. **75-key `changetiming` audit, safe promotions, and pure `yolo config drift --json` ([`ZRL-D1`](zero-restart-live-operation.md#ZRL-D1), [`ZRL-D4`](zero-restart-live-operation.md#ZRL-D4), [`ZRL-D5`](zero-restart-live-operation.md#ZRL-D5), [`ZRL-D9`](zero-restart-live-operation.md#ZRL-D9)):**
-   - `internal/changetiming/changetiming.go` and `changetiming_test.go`: classify all 75 keys in `schemaRows` (including `repos`, `GW-D76`, and `Context.LiveArtifacts` for `artifacts`/`artifact_catalogs` per [`SDA-D3`](shared-data-artifacts.md#SDA-D3)) by audit bucket with pure setup-aware reasons (`podman-self` Linux/macOS, `apple-container-self`, `seatbelt-self`, `seatbelt-yolo-account`, `host-self`); keep `http_proxy` activation/re-binding `at next restart` on `podman-self` (two-hop `yolo-jaild http-auth-proxy` `http://` adapter + `internal/cli/run/httpproxyclientenv.go`) while `requests.http_proxy.*` on an already-running proxy rides `requests`; promote `repo_instructions` (already carried by `internal/cli/run/sessioninputs.go`) and `perf_logging` (`YOLO_JAIL_TIMING=1` through the session channel).
-   - `internal/config/workspacescope.go` and `internal/config/provisioners.go`: verify and align the `WorkspaceUserScopeOnlyKey("provisioners")` mismatch found in the audit.
-   - `internal/cli/configdrift.go`: add `--json` and call pure `changetiming.Classify` (no mutable failed-route cache, no `jailhistory` reads, host/in-jail parity), keeping exit codes `0`/`1`/`2`/`3`/`4` and `"user_scope_checked": false` inside a jail ([`OQ-LP9`](../reference/loophole-system.md#oq-lp9)).
-2. **Keeper live-broker doorway, read-only publication path, fenced cancellation, activation-ID rollback, and in-jail witness ([`ZRL-D2`](zero-restart-live-operation.md#ZRL-D2), [`ZRL-D3`](zero-restart-live-operation.md#ZRL-D3), [`ZRL-D4`](zero-restart-live-operation.md#ZRL-D4), [`ZRL-D6`](zero-restart-live-operation.md#ZRL-D6), [`ZRL-D10`](zero-restart-live-operation.md#ZRL-D10), [`ZRL-D11`](zero-restart-live-operation.md#ZRL-D11)):**
-   - `internal/paths/paths.go` and `internal/cli/run/assemble_parts.go` (`hostServicesMountArgs`): add a per-jail host directory for live-broker endpoints and its `-v <dir>:/run/yolo-live-brokers:ro` mount on every Podman launch. Check its name against the host-services session glob and every reaper that matches `yolo-host-services-*` so the new directory is neither reaped early nor leaked.
-   - `internal/cli/run/keeper.go`, `keeperspawn.go`, `keeperstate.go`, `hostdaemonsupervise.go`: add the control socket at `<global storage>/keeper-control/<JailShortHash(cname)>.sock` (directory `0700`, socket `0600`, peer-UID check through `SO_PEERCRED` on Linux and `getpeereid` on macOS; reuse what `internal/cgd` already does for `SO_PEERCRED`). Maintain `active[name]`, `inFlight[request_id]`, and fail-closed `canceled[request_id]` tombstones (cap `4,096`, never evicts) under `keeperMu`, running daemon spawn/readiness outside `keeperMu` with a cancelable context. Serve `status` (reporting `name`, `activation_id`, `request_id`, `spec_sha256`, `endpoint_path`, `cert_sha256`), `activate-broker` (taking client-minted 128-bit hex `request_id`, checking `canceled[request_id]` both before spawning and under `keeperMu` immediately before publishing, minting monotonic `activation_id`, registering teardown before endpoint publication, returning `activation_id`, `created`, `endpoint_path`, `cert_sha256`, refusing `spec_conflict`), `cancel-activation` (recording `canceled[request_id]`, canceling and awaiting `inFlight[request_id]`, deactivating `active[name]` only if `active[name].request_id == request_id`, returning `canceled_before_publish` / `deactivated` / `preserved_existing`), and compare-and-deactivate `deactivate-broker` (optional `activation_id`, returning `activation_mismatch` when a different instance is running), refusing mutations once `keeperStopping` begins. Spawn through `startExternalService` under `hostdaemonsupervise.go` (`HD-D25`) and register in `stopLoopholesProcesses`. Refuse to start the socket, with a named reason, if the path exceeds the `AF_UNIX` limit.
-   - `internal/cli/run/contracttags.go`: add `live-host-brokers`, advertised only when the read-only mount is present.
-   - `internal/svcendpoint` and single-hop loopback-TLS client wrappers (`gh`, `git`, `call-broker`, `yolo artifacts`, `yolo-ps`, `yolo-journalctl`, `yolo-serial`, `yolo-log`): add one lookup helper that tries `/run/yolo-live-brokers/<name>.endpoint` first and `$YOLO_SERVICE_<NAME>_ENDPOINT` second. Leave `internal/entrypoint/reachability.go`'s boot probing unchanged.
-   - `internal/cli` (`yolo internal probe-endpoint <name> --cert-sha256 <hex>`): the in-jail witness, reusing `svcendpoint.Read`, `svcendpoint.DialUntil`, and the bounded retry shape of `probeService`.
-   - `internal/cli/run/liveapply.go` and `liveapplyplan.go`: enforce single-hop eligibility (leaving `http_proxy` activation/re-binding `at next restart`), snapshot `status` under `locks/<cname>.lock` and reconcile unrecorded orphans, mint a fresh `request_id` per `activate-broker` attempt, run `activate-broker` then the witness through `podman exec` within the `10 s` step budget, then fold; on lost/timed-out `activate-broker` reply send `cancel-activation(name, request_id)` (never treating a read-only `status` absence as confirmed cleanup), and on witness failure send owned `deactivate-broker(name, activation_id)`, both under a **separate fresh `7 s` cleanup budget** (never tearing down an already-recorded `created: false` / `preserved_existing` broker), recording `cleanup_unconfirmed` in `jailhistory` with loud warnings if cleanup fails, and exiting `3`. Keep the fixed step order under `locks/<cname>.lock` after unlocked `y/N` approval (`LA-D3`, `LA-D9`) and the `LA-D12` `60 s` apply budget.
-   - `internal/cli/check/`: report doorway and `live-host-brokers` readiness in `yolo check`, and compare keeper `status` against `.yolo/config-boot.json` to flag any unrecorded/unreconciled live broker.
-   - Tests owed: the jail-side replacement checks (`EROFS` on create, overwrite, rename, unlink, and remount; a forged file in `/run/yolo-services` ignored; a mismatched fingerprint fails the witness), the witness-failure cleanup check, the **delayed activation arriving after an independent empty `status` (`cancel-activation` fencing)** check (hold the first `activate-broker(name, request_id=R)` before admission, let the client deadline expire, observe a separate empty `status` that still must not confirm cleanup, require `cancel-activation(name, request_id=R)` to tombstone `R` and acknowledge only after matching in-flight work and publication are absent, then release the first request and assert zero daemon spawn and zero endpoint publication), plus the mid-spawn cancellation variant and a cleanup-deadline variant that proves no success reply is emitted while termination is incomplete and `apply` records `cleanup_unconfirmed`; the **lost reply after publication** check (`cancel-activation` returns `deactivated` + established `created: false` / `preserved_existing` broker left untouched + `activation_mismatch` refusal); the **failed/unconfirmed cleanup and reconciliation** check (`cleanup_unconfirmed` in `jailhistory`, exit `3`, loud warning, `yolo check` orphan notice, and follow-up `yolo config apply` reconciliation for both still-requested and removed brokers); and the socket-permission check from the design's acceptance list. Reachability itself needs a real rootless host or CI recording `podman info --format '{{.Host.Security.Rootless}}'`, not a nested jail.
-3. **Host `livePolicy` publication, `LA-D7` effective-config briefings, and additive in-jail daemons ([`ZRL-D7`](zero-restart-live-operation.md#ZRL-D7)):**
-   - `internal/brokerscope/` and `internal/cli/run/callbrokerpolicy.go`: wire host-side `livePolicy` publication for `call_roots`, `scopes`, `contexts`, `repos`, `aws_ec2_fences`, and `on_request`; connect `sharedartifacts.Broker` activation to the keeper doorway ([`shared-data-artifacts.md`](shared-data-artifacts.md) `SDA-D3`).
-   - `internal/cli/run/prepare.go` and `internal/cli/run/run.go` (`refreshJailBriefings`): render attach briefings and skills from effective config (`.yolo/config-boot.json` plus applied live keys) per `LA-D7`, and promote `skill_imports` to `next session`.
-   - `cmd/yolo-jaild/main.go` and `internal/supervisor/`: implement [`attach-daemon-activation.md`](attach-daemon-activation.md) (`AD-D1`–`AD-D7`).
-   - **Out of scope:** do **not** build an in-jail `yolo request apply` doorbell ([`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6) / [`OQ-ZRL2`](zero-restart-live-operation.md#OQ-ZRL2)), mutable pack-tree swaps ([`OQ-PK2`](../reference/pack-system.md#oq-pk2) / [`OQ-ZRL3`](zero-restart-live-operation.md#OQ-ZRL3)), live spawning of in-jail `http_proxy` `http://` adapters, persistent failed-route caches in `drift`, unfenced `status`-based lost-reply confirmation, or moving launch-time endpoints out of `/run/yolo-services` here.
+## Map
+
+| Slice | Paths | Design decisions |
+| :--- | :--- | :--- |
+| `s1` | `internal/changetiming/`, `internal/config/`, `internal/cli/configdrift.go` | `ZRL-D1`, `ZRL-D5`, `ZRL-D9` |
+| `s2` | `internal/paths/`, `internal/svcendpoint/`, `internal/cli/run/keeper*.go`, `hostdaemonsupervise.go`, `assemble_parts.go`, `contracttags.go`, `liveapply*.go`, `internal/cli/check/` | `ZRL-D2`, `ZRL-D3`, `ZRL-D4`, `ZRL-D6`, `ZRL-D10`, `ZRL-D11` |
+| `s3` | `internal/brokerscope/`, `internal/cli/run/callbrokerpolicy.go`, `prepare.go`, `run.go`, `cmd/yolo-jaild/`, `internal/supervisor/` | `ZRL-D7` |
+| `s4` | changed packages plus `docs/design/` | all decisions and delivery verification |
+
+## Traps
+
+- A read-only `status` absence cannot confirm cleanup after a lost activation reply. `cancel-activation(name, request_id)` must establish the tombstone and wait for matching work to finish; only then may it acknowledge cleanup.
+- The keeper must not acknowledge cancellation while a matching child or endpoint remains. Context expiry before the postcondition is `cleanup_unconfirmed`, not `canceled_before_publish`.
+- `http_proxy` activation and rebinding stay restart-only on Podman because its client-facing in-jail HTTP adapter is a second hop. Only mediated grants for an already-running proxy are live.
+- Never move launch-time endpoint files out of `/run/yolo-services` as part of this work, and never publish a live-activated endpoint there.
+- `yolo config drift` is pure: no keeper calls, no mutable failure cache, and no `jailhistory` reads. Witness failures and cleanup uncertainty belong in history.
+- Cancellation and rollback are ownership-scoped. Never tear down an already-recorded `created: false` or `preserved_existing` broker.
+- Reachability is proved on a real rootless host, not by nested Podman; record `podman info --format '{{.Host.Security.Rootless}}'` for that witness.
+
+## Tasks
+
+### Task s1: Complete the 75-key audit and structured drift surface
+
+- **After:** none
+- **Seat:** build
+- **Waits on questions:** none
+- **Scope:** `internal/changetiming/`, `internal/config/workspacescope.go`, `internal/config/provisioners.go`, `internal/cli/configdrift.go`
+- **Verify:** targeted short tests for `internal/changetiming`, `internal/config`, and `internal/cli` covering classification and drift JSON
+- **Criteria:**
+  - **c1:** Every one of the 75 `schemaRows` keys has one audit bucket and an explicit setup-aware reason; no key falls through to unexplained `at next restart` (`ZRL-D1`).
+  - **c2:** `repo_instructions`, `perf_logging`, and `skill_imports` receive the settled next-session disposition, while two-hop `http_proxy` activation/rebinding remains restart-only on Podman and mediated grants for an already-running proxy remain live (`ZRL-D4`, `ZRL-D7`).
+  - **c3:** `yolo config drift --json` emits the sorted contract from the design, preserves exit codes, reports `user_scope_checked: false` in jail, and classifies purely from frozen launch facts and effective config (`ZRL-D5`, `ZRL-D9`).
+  - **c4:** The `provisioners` workspace/user-scope validator mismatch is aligned without broadening workspace approval authority.
+
+### Task s2: Build the keeper doorway, fenced cancellation, witness, and reconciliation
+
+- **After:** s1
+- **Seat:** tricky
+- **Waits on questions:** none
+- **Scope:** `internal/paths/`, `internal/cli/run/`, `internal/svcendpoint/`, affected single-hop client wrappers, internal probe command, and `internal/cli/check/`
+- **Verify:** targeted race tests for keeper protocol, live apply, endpoint lookup, witness failure, cancellation, rollback ownership, and orphan reconciliation
+- **Criteria:**
+  - **c1:** Every fresh Podman launch mounts an empty host-owned live endpoint directory read-only, advertises `live-host-brokers` only with the mount, and creates the host-private keeper control socket with the settled permissions and peer-UID verification (`ZRL-D2`, `ZRL-D3`, `ZRL-D10`).
+  - **c2:** The keeper implements `status`, `activate-broker`, `cancel-activation`, and `deactivate-broker`; maintains `active`, `inFlight`, and fail-closed capped `canceled` tables; supervises spawned brokers; and atomically publishes only to the read-only live directory (`ZRL-D2`, `ZRL-D6`).
+  - **c3:** A lost reply always uses `cancel-activation(name, request_id)`. An empty or separate `status` result never confirms cleanup. Cancellation tombstones before admission can race it, waits for a matching in-flight spawn to exit, and acknowledges only after its endpoint and owned child are absent (`ZRL-D11`).
+  - **c4:** The keeper does not acknowledge cancellation while matching work remains. Cleanup-context expiry is an error, `apply` records `cleanup_unconfirmed`, and the next apply/check/stop path can reconcile the orphan (`ZRL-D6`, `ZRL-D11`).
+  - **c5:** The in-jail probe reads the live endpoint, matches the keeper certificate fingerprint, and completes pinned TLS plus token acknowledgement before a key folds into config. Witness failure rolls back only an owned activation and uses a separate cleanup budget (`ZRL-D11`).
+  - **c6:** Event-driven fault tests cover delayed admission after an independent empty status, mid-spawn cancellation, lost reply after publication, rollback activation-ID mismatch, incomplete termination at deadline, and established-broker preservation (`ZRL-D8`, `ZRL-D11`).
+  - **c7:** File permission, read-only mount, fingerprint mismatch, forged launch-time endpoint, and socket permission tests pin the doorway's provenance boundary (`ZRL-D3`, `ZRL-D10`).
+
+### Task s3: Wire live policy, effective briefings, and additive daemons
+
+- **After:** s2
+- **Seat:** build
+- **Waits on questions:** none
+- **Scope:** `internal/brokerscope/`, `internal/cli/run/callbrokerpolicy.go`, `prepare.go`, `run.go`, `cmd/yolo-jaild/`, `internal/supervisor/`
+- **Verify:** targeted short tests for live policy publication, briefing refresh, and supervisor add/attach behavior
+- **Criteria:**
+  - **c1:** Running brokers receive `call_roots`, `scopes`, `contexts`, `repos`, `aws_ec2_fences`, and `on_request` changes through `livePolicy` without a restart (`ZRL-D7`).
+  - **c2:** Artifact and other eligible single-hop brokers activate through the Task s2 doorway; ineligible host-switch, interception, bind/device, and HTTP-adapter cases remain restart-only (`ZRL-D4`, `SDA-D3`).
+  - **c3:** Attach renders briefings and skills from effective config, so applied live keys appear next session while unapplied restart-only edits do not leak in (`LA-D7`, `ZRL-D7`).
+  - **c4:** The `yolo-jaild` supervisor `add` protocol implements only launch-frozen profile-served additive daemons and does not alter sibling routes or live-spawn a new `http_proxy` adapter (`AD-D1`–`AD-D7`).
+
+### Task s4: Join and verify the delivery
+
+- **After:** s2, s3
+- **Seat:** verify
+- **Waits on questions:** none
+- **Scope:** all paths changed by s1–s3 and `docs/design/zero-restart-live-operation-plan.md`
+- **Verify:** combined targeted checks from s1–s3, `git diff --check`, and `tillr-item sync --check-plan docs/design/zero-restart-live-operation-plan.md --root . --json`
+- **Criteria:**
+  - **c1:** Targeted audit, keeper, witness, policy, briefing, and supervisor checks pass together, including race coverage for keeper cancellation and rollback ownership (`ZRL-D8`).
+  - **c2:** `yolo check` truthfully reports doorway readiness and unrecorded live brokers, while `yolo history` carries pending and `cleanup_unconfirmed` records with the next commands required by the design.
+  - **c3:** Pre-existing jails and unsupported setups degrade to `at next restart` without attach refusal; supported Podman setup behavior is proved on a real rootless host with rootless status recorded.
+  - **c4:** The final diff contains no in-jail apply trigger, mutable pack-tree swap, persistent drift failure cache, endpoint-directory relaxation, or live two-hop proxy adapter, and introduces no unrelated CLI/config surface.
+  - **c5:** `git diff --check` and the store-free plan validator report no findings; this remains an accepted `DECIDED` companion plan.
+
+## Delivery order
+
+1. Land s1 as the pure classification and reporting foundation.
+2. Land s2 in bounded pieces: endpoint mount/control socket, protocol and supervision, endpoint discovery/witness, then apply cleanup/reconciliation and fault tests.
+3. Land s3 after the doorway and baseline-folding behavior are stable.
+4. Run s4's combined verification; leave broad landing-gate and real-host integration coverage to the landing workflow rather than expanding the implementation to unrelated failures.
