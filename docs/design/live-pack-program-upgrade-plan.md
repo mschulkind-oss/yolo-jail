@@ -2,9 +2,9 @@
 title: "Implementation plan: live in-jail pack program upgrades (`yolo pack upgrade`)"
 date: 2026-12-16
 status: accepted
-stage: DECIDED
+stage: BUILT
 planning-actions: none
-next: "Execute Tasks t1, t2, t3, and t4 in order"
+next: "Tasks t1–t4 landed; follow-on coherence work lives in live-pack-upgrade-coherence-plan.md"
 depends-on:
   - live-pack-program-upgrade.md
 tags: [plan, packs, live-apply, capture, programs, loopback-tls]
@@ -15,7 +15,9 @@ vantage:
 
 # Implementation plan: live in-jail pack program upgrades (`yolo pack upgrade`)
 
-**Written against:** `947d970b463f76420a522da867ee215a0e4fed4c`, 2026-12-16. Planning only; no runtime code changed by this document. **Design:** [`live-pack-program-upgrade.md`](live-pack-program-upgrade.md) (`LPU-D1`–`LPU-D6`).
+**Status:** 2026-12-25. Tasks `t1` (`6400af3bf`), `t2` (`d13205b08`), `t3` (`8bdabc178`), and `t4` (`42bca3a8c`) landed (follow-ups `43c9646cc`, `e0e0fc670`, `73bd4988c`, `0ea3d6302`, `6f145499b`, `4eb0fe782`, `e678968c8`); symbols verified against `55a1126bf`. **MEASURED:** unit tests in `internal/cli/packupgrade_test.go`, `internal/entrypoint/launcherdir_test.go`, and `internal/macosuser/sandboxpathorder_test.go`, plus `TestPackUpgradeLiveInRunningJail` (`integration/packupgrade_test.go`), cover Podman live upgrades, host-path refusal, cache hits, doorway round trip, and setup refusals. **UNMEASURED:** native macOS `macos-user` runtime delivery (host-side `StagedLiveProgramsDir` to `$HOME/.yolo/bin/live` wiring is tracked in [`live-pack-upgrade-coherence-plan.md`](live-pack-upgrade-coherence-plan.md#task-lpu3-macos-user-live-programs-and-live-files-anchor-parity)). **Design:** [`live-pack-program-upgrade.md`](live-pack-program-upgrade.md) (`LPU-D1`–`LPU-D6`).
+
+**Originally written against:** `947d970b463f76420a522da867ee215a0e4fed4c`, 2026-12-16. Note: `t2` landed native installer capture via `captureNativeProgramSealed` (`internal/cli/packupgrade.go`) rather than `prepareProgramCapture`, and `t3` registered `internaldaemon.PackUpgrade = runPackUpgradeDaemon` in `internal/cli/internal.go`.
 
 Precedence: the design wins on behavior; the tree wins on cosmetic facts; this plan is advice and is the first thing to be wrong. Stop and report without committing if a test does not fail as predicted, a named file is dirty with someone else's work, a named symbol is gone, a fix needs a file outside the task fence, or a gate fails outside scope.
 
