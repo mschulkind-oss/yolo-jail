@@ -138,7 +138,34 @@ func loopholeStateRoot() string { return filepath.Join(paths.GlobalStorage(), "s
 // loopholeLogDir is where host-service-<name>.log is written (loopholesruntime.go's logDir).
 func loopholeLogDir() string { return filepath.Join(paths.GlobalStorage(), "logs") }
 
-// recordAndRetirePackLoopholes is the whole launch-path pass: retire the state of every
+// packLoopholeNames is all the loophole record needs from one pack.
+type packLoopholeNames struct {
+	Pack      string
+	Loopholes []string
+}
+
+// loopholeNamesOf is the names the loophole record needs from each loaded pack, built from
+// packLoopholes. A pack that ships no loophole stays on the list, because retiring reads its
+// name.
+func loopholeNamesOf(packs []*packload.Pack) []packLoopholeNames {
+	out := make([]packLoopholeNames, 0, len(packs))
+	for _, p := range packs {
+		n := packLoopholeNames{Pack: p.Name}
+		for _, lp := range packLoopholes(p) {
+			n.Loopholes = append(n.Loopholes, lp.Name)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// recordAndRetirePackLoopholes is the whole launch-path pass for a set of loaded packs. It is
+// recordAndRetireLoopholeNames of the packs' names.
+func (o *Options) recordAndRetirePackLoopholes(packs []*packload.Pack) {
+	o.recordAndRetireLoopholeNames(loopholeNamesOf(packs))
+}
+
+// recordAndRetireLoopholeNames is the whole launch-path pass: retire the state of every
 // loophole whose owning pack left the config, then record the ownership of every loophole
 // this launch's packs ship.
 //
@@ -152,7 +179,7 @@ func loopholeLogDir() string { return filepath.Join(paths.GlobalStorage(), "logs
 // JSON file could not be written would trade a real jail for a tidy record. Every failure
 // prints and continues, and a failed retirement KEEPS its record entry so the next launch
 // retries — the same rule applyhostprune follows for the same reason.
-func (o *Options) recordAndRetirePackLoopholes(packs []*packload.Pack) {
+func (o *Options) recordAndRetireLoopholeNames(names []packLoopholeNames) {
 	path := packLoopholeOwnersPath()
 	rec, err := packstage.LoadLoopholeOwners(path)
 	if err != nil {
@@ -163,8 +190,8 @@ func (o *Options) recordAndRetirePackLoopholes(packs []*packload.Pack) {
 			"no loophole state is retired or recorded this launch[/yellow]", err.Error())
 		return
 	}
-	changed := o.retireDepartedLoopholeState(rec, packs)
-	if o.recordPackLoopholeOwners(rec, packs) {
+	changed := o.retireDepartedLoopholeState(rec, names)
+	if o.recordPackLoopholeOwners(rec, names) {
 		changed = true
 	}
 	if !changed {
@@ -186,7 +213,7 @@ func (o *Options) recordAndRetirePackLoopholes(packs []*packload.Pack) {
 // problem-reporting `packs` list is therefore "retire nothing", not "retire everything".
 // The resolved closure is then added because dependencies are ordinary active packs even
 // though they are absent from the literal config.
-func (o *Options) retireDepartedLoopholeState(rec *packstage.LoopholeOwners, packs []*packload.Pack) bool {
+func (o *Options) retireDepartedLoopholeState(rec *packstage.LoopholeOwners, names []packLoopholeNames) bool {
 	configured, ok := configuredPackNames()
 	if !ok {
 		return false
@@ -196,8 +223,8 @@ func (o *Options) retireDepartedLoopholeState(rec *packstage.LoopholeOwners, pac
 	// union those loaded names into the configured set before deciding anything
 	// departed. Keep the configured names too: a configured remote pack that could
 	// not resolve this launch must retain its state.
-	for _, p := range packs {
-		configured[p.Name] = true
+	for _, n := range names {
+		configured[n.Pack] = true
 	}
 	departed := rec.Departed(configured)
 	if len(departed) == 0 {
@@ -247,11 +274,11 @@ func (o *Options) retireDepartedLoopholeState(rec *packstage.LoopholeOwners, pac
 // nothing new and — crucially — loses nothing: its existing entry is left alone, and
 // retireDepartedLoopholeState keys on the CONFIG, so an offline launch never looks like a
 // deselection.
-func (o *Options) recordPackLoopholeOwners(rec *packstage.LoopholeOwners, packs []*packload.Pack) bool {
+func (o *Options) recordPackLoopholeOwners(rec *packstage.LoopholeOwners, names []packLoopholeNames) bool {
 	changed := false
-	for _, p := range packs {
-		for _, lp := range packLoopholes(p) {
-			if rec.Owners[lp.Name] == lp.Pack {
+	for _, n := range names {
+		for _, loophole := range n.Loopholes {
+			if rec.Owners[loophole] == n.Pack {
 				continue
 			}
 			// A name already owned by ANOTHER pack is overwritten here rather than refused,
@@ -260,7 +287,7 @@ func (o *Options) recordPackLoopholeOwners(rec *packstage.LoopholeOwners, packs 
 			// by the time this runs the set is already known collision-free. Overwriting is
 			// the correct behaviour for the case that DOES reach here — the same pack
 			// renamed, or a name whose previous owner was retired above.
-			rec.Owners[lp.Name] = lp.Pack
+			rec.Owners[loophole] = n.Pack
 			changed = true
 		}
 	}

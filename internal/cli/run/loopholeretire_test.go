@@ -456,3 +456,59 @@ func writeLoopholePack(t *testing.T, packName, loopholeName, manifestBody string
 		}},
 	}
 }
+
+// THE NAMES PATH WRITES THE SAME RECORD AS THE PACKS PATH. The launch hands the record the
+// names it needs, so a pack that ships a loophole, a pack that ships none, and a recorded pack
+// that left the config must end the owners file identically from either entry point, and the
+// departed pack's state must be archived by both.
+func TestLoopholeRecordFromNames(t *testing.T) {
+	type outcome struct {
+		owners   []byte
+		archived bool
+	}
+	run := func(t *testing.T, fromNames bool) outcome {
+		home := retireHome(t)
+		shipping := writeLoopholePack(t, "acme", "acme-proxy", `{"name": "acme-proxy"}`)
+		none := &packload.Pack{Name: "plain", Root: t.TempDir(), Decl: &packdecl.Manifest{}}
+		writeUserPacks(t, home, `[{"name": "acme", "source": "file://`+shipping.Root+
+			`"}, {"name": "plain", "source": "file://`+none.Root+`"}]`)
+		rec, err := packstage.LoadLoopholeOwners(packLoopholeOwnersPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec.Owners["gone-proxy"] = "gone"
+		if err := rec.Save(packLoopholeOwnersPath()); err != nil {
+			t.Fatal(err)
+		}
+		stateDir, _ := writeLoopholeState(t, "gone-proxy", "PRIVATE KEY")
+
+		packs := []*packload.Pack{shipping, none}
+		var out bytes.Buffer
+		o := retireOptions(t, &out)
+		if fromNames {
+			o.recordAndRetireLoopholeNames(loopholeNamesOf(packs))
+		} else {
+			o.recordAndRetirePackLoopholes(packs)
+		}
+		owners, err := os.ReadFile(packLoopholeOwnersPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, statErr := os.Stat(stateDir)
+		return outcome{owners: owners, archived: os.IsNotExist(statErr)}
+	}
+	fromPacks := run(t, false)
+	fromNames := run(t, true)
+	if string(fromPacks.owners) != string(fromNames.owners) {
+		t.Errorf("owners file from names differs from packs:\npacks: %s\nnames: %s",
+			fromPacks.owners, fromNames.owners)
+	}
+	if !fromNames.archived || !fromPacks.archived {
+		t.Errorf("the departed pack's state was archived: packs=%v names=%v",
+			fromPacks.archived, fromNames.archived)
+	}
+	if !strings.Contains(string(fromNames.owners), `"acme-proxy": "acme"`) ||
+		strings.Contains(string(fromNames.owners), "gone-proxy") {
+		t.Errorf("owners file = %s, want acme-proxy owned by acme and gone-proxy forgotten", fromNames.owners)
+	}
+}
