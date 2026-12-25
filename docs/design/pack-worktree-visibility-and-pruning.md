@@ -15,7 +15,7 @@ design-audit:
 
 # Packs declare their workspace worktree roots so yolo can surface stale ones and settle safe opt-in cleanup
 
-**Status:** 2026-12-25. [`OQ-PW1`](#OQ-PW1) decided (Option A — in-jail opt-in cleanup via `internal/worktreereap`); manifest declaration, `yolo stores` visibility, and opt-in in-jail cleanup are all ready to build. Evidence verified at `037cccf25`.
+**Status:** 2026-12-25. [`OQ-PW1`](#OQ-PW1) decided (Option A — in-jail opt-in cleanup via `internal/worktreereap`); manifest declaration, `yolo stores` visibility, and opt-in in-jail cleanup are all ready to build. Evidence verified at `cb2e6a4e4`.
 
 > **In short.** Agent-created git worktrees under workspace directories such as
 > `.claude/worktrees/agent-*` accumulate gigabytes outside the workspace durable dir, invisible to
@@ -111,17 +111,19 @@ Three standing constraints bound every decision below:
   or `agent-*`.
 - **Read-only `yolo stores`:** `yolo stores` never runs `git`, never fetches remote packs, never
   launches containers, and never mutates workspace files.
-- **No silent relaxation of `DS-D3` or storage boundaries:** Any cleanup mechanism that touches
-  agent worktrees or changes where `git` runs requires an explicit owner ruling in
-  [`OQ-PW1`](#OQ-PW1).
+- **Preserving `DS-D3` with explicit storage-boundary amendments:** Per owner ruling
+  [`OQ-PW1`](#OQ-PW1) (Option A), opt-in cleanup runs in-jail only (keeping `DS-D3` intact) and
+  explicitly amends `disk-footprint.md` and `jail-home.md` for explicit opt-in pruning while
+  keeping automatic reclamation off.
 
 ---
 
 ## 2. Design decisions
 
 `PW-D1`–`PW-D3` below are settled designer decisions for the manifest schema and read-only
-visibility half (reversible by the owner). [§2.4](#24-opt-in-cleanup-shape-awaiting-oq-pw1)
-records the proposed cleanup architecture awaiting [`OQ-PW1`](#OQ-PW1).
+visibility half (reversible by the owner). [§2.4](#24-settled-opt-in-in-jail-cleanup-oq-pw1)
+and [§4](#4-opt-in-in-jail-cleanup-oq-pw1) record the settled opt-in in-jail cleanup
+architecture per owner ruling [`OQ-PW1`](#OQ-PW1) (Option A).
 
 ### 2.1 Pack-wide `worktree_roots` manifest schema and Claude declaration (`PW-D1`)
 
@@ -224,8 +226,8 @@ Add `SectionPackWorktrees = "pack-declared workspace worktrees (advisory)"` to
   `CountLabel = "worktrees"`.
 - **Reclaimer:** `Reclaimer{Detail: "advisory (non-yolo, declared by pack <packs>); inspect and remove in-jail with git worktree remove"}`
   with empty `Func` (preserving `TestEveryNamedReclaimerExists` because bare `yolo prune` never
-  reclaims it; if [`OQ-PW1`](#OQ-PW1) later ships an opt-in prune verb, that build item updates
-  the detail string to name the shipped verb).
+  reclaims it; the opt-in cleanup build slice per [`OQ-PW1`](#OQ-PW1) updates the detail string
+  to name `yolo prune --pack-worktrees-age <days> [--apply]`).
 - **Note:** Names the workspace, declaring pack(s), pattern, oldest idle age (from `.git/worktrees/<id>`
   `HEAD`/`index` mtime when registered, or child directory mtime labeled `(dir mtime)` when
   unregistered), and count of unregistered matching entries if non-zero.
@@ -238,16 +240,15 @@ Add `SectionPackWorktrees = "pack-declared workspace worktrees (advisory)"` to
 - **Existing state on day one:** Existing `.claude/worktrees/agent-*` directories become
   immediately visible in `yolo stores` with zero migration and remain completely untouched.
 
-### 2.4 Opt-in cleanup shape (awaiting [`OQ-PW1`](#OQ-PW1))
+### 2.4 Settled opt-in in-jail cleanup ([`OQ-PW1`](#OQ-PW1))
 
-The saved request ([`item-idea-357e79df5a.txt`](../intake/item-idea-357e79df5a.txt)) also asks for
+<a id="24-opt-in-cleanup-shape-awaiting-oq-pw1"></a>
+
+The saved request ([`item-idea-357e79df5a.txt`](../intake/item-idea-357e79df5a.txt)) asks for
 explicit opt-in age-based cleanup with dirty-tree checks for stale `.claude/worktrees/agent-*`
-worktrees. Because safe cleanup collides with [`DS-D3`](../reference/jail-home.md#DS-D3) (no host
-`git` in workspaces), container `/workspace` absolute paths, and the `"never"` boundary in
-[`disk-footprint.md`](../reference/disk-footprint.md#two-tiers), the cleanup mechanism is **not
-settled here** and waits on [`OQ-PW1`](#OQ-PW1).
-
-Under the leaning (Option A — in-jail opt-in cleanup reusing `internal/worktreereap`):
+worktrees. Owner ruling [`OQ-PW1`](#OQ-PW1) (Option A) settles this as **in-jail opt-in cleanup
+reusing `internal/worktreereap`**, preserving [`DS-D3`](../reference/jail-home.md#DS-D3) and
+resolving container `/workspace` paths natively:
 
 - **Execution boundary:** Cleanup runs **inside the jail** (never on the host) so `DS-D3` stays
   intact and container `/workspace/...` worktree registrations resolve natively. When invoked on
@@ -285,7 +286,7 @@ Under the leaning (Option A — in-jail opt-in cleanup reusing `internal/worktre
   `validatePruneWorkspaceAgeFlags`, `pruneOptions`, and help text), forwarding options to
   [`internal/prune/prunecmd.go`](../../internal/prune/prunecmd.go) and
   [`internal/prune/jsonreport.go`](../../internal/prune/jsonreport.go).
-- **Reference docs to update if Option A ships:**
+- **Reference docs amended by this slice:**
   [`disk-footprint.md`](../reference/disk-footprint.md#two-tiers),
   [`disk-footprint.md`](../reference/disk-footprint.md#what-this-does-not-license), and
   [`jail-home.md`](../reference/jail-home.md#what-the-durable-dir-does-not-cover).
@@ -447,7 +448,7 @@ the answer into the design document, and cuts the concrete cleanup and reference
     the prune command flags, the existing in-jail worktree reaper, and the storage reference docs.
   - Verify the updated design document and roadmap pass document checks with zero open questions.
 - **Agent Details:**
-  - **Ref:** [`docs/design/pack-worktree-visibility-and-pruning.md`](pack-worktree-visibility-and-pruning.md) ([`OQ-PW1`](#OQ-PW1), [§2.4](#24-opt-in-cleanup-shape-awaiting-oq-pw1)).
+  - **Ref:** [`docs/design/pack-worktree-visibility-and-pruning.md`](pack-worktree-visibility-and-pruning.md) ([`OQ-PW1`](#OQ-PW1), [§2.4](#24-settled-opt-in-in-jail-cleanup-oq-pw1)).
   - **Where:** `docs/design/pack-worktree-visibility-and-pruning.md`, `docs/plans/roadmap.md`,
     and (if Option B is ruled and wording needs clarification) `docs/reference/disk-footprint.md`
     and `docs/reference/jail-home.md`; the cut cleanup build item (under Option A) must cover
