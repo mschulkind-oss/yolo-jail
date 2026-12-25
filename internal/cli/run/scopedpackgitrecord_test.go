@@ -76,6 +76,7 @@ func TestDirectScopedGitMixedRecordedRowsIgnoreDeletedSourceAndCache(t *testing.
 	var report bytes.Buffer
 	o := &Options{Workspace: t.TempDir(), Stdout: &report, Stderr: &report}
 	const cname = "yolo-test-scoped-git-record"
+	t.Cleanup(packRecordScope())
 	root, packs, briefings, err := o.stagePacks(cname)
 	if err != nil {
 		t.Fatal(err)

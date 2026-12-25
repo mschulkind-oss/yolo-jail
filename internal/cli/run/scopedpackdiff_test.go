@@ -26,6 +26,7 @@ func TestDirectScopedSameHandleRootsReplayAndCompareSeparately(t *testing.T) {
 	var output bytes.Buffer
 	o := &Options{Workspace: t.TempDir(), Stdout: &output, Stderr: &output}
 	const cname = "yolo-test-scoped-two-roots"
+	t.Cleanup(packRecordScope())
 	root, packs, briefings, err := o.stagePacks(cname)
 	if err != nil {
 		t.Fatal(err)

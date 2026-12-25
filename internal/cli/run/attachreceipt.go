@@ -6,12 +6,26 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
 
 // The attach receipt is a fail-closed record kept beside a running jail's pack tree (design §3).
@@ -163,4 +177,243 @@ func readAllCapped(f *os.File, limit int64) ([]byte, error) {
 		return nil, errors.New("attach receipt over its size limit")
 	}
 	return raw, nil
+}
+
+// receiptLocalPack is what the local-packs row needs from one file:// entry.
+type receiptLocalPack struct{ Name, Dir string }
+
+// stampInputs is what gatherStamp cannot find by itself.
+type stampInputs struct {
+	CName, Tree string
+	Files       []config.SourceFile // what the config load read
+	Local       []receiptLocalPack
+}
+
+// stampablePacks keeps what the stamp needs of each entry, or returns false when one of them
+// cannot be stamped by reading files alone.
+func stampablePacks(entries []config.PackEntry) ([]receiptLocalPack, bool) {
+	var out []receiptLocalPack
+	for _, e := range entries {
+		if e.Local != "" {
+			return nil, false
+		}
+		if e.Embedded() {
+			continue // the yolo row covers it
+		}
+		if !e.IsLocal() {
+			return nil, false
+		}
+		dir := e.LocalPath
+		if dir == "" {
+			addr, err := packsrc.Parse(e.Source)
+			if err != nil || addr.Path == "" {
+				return nil, false
+			}
+			dir = addr.Path
+		}
+		dir = filepath.Join(dir, filepath.FromSlash(e.Subdir))
+		if !isDir(dir) || len(packload.PlanRepoSourcesFromRoot(dir)) > 0 {
+			return nil, false
+		}
+		out = append(out, receiptLocalPack{Name: e.Name, Dir: dir})
+	}
+	return out, true
+}
+
+// stampHash collects one row. bad is set by anything it could not read exactly.
+type stampHash struct {
+	h      hash.Hash
+	newest *time.Time
+	bad    *bool
+}
+
+func (s stampHash) text(parts ...string) {
+	for _, p := range parts {
+		fmt.Fprintf(s.h, "%d:%s|", len(p), p)
+	}
+}
+
+// contents adds a file's path and bytes, or says it is absent.
+func (s stampHash) contents(path string) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		s.text(path, "absent")
+		return
+	}
+	fi, serr := os.Stat(path)
+	if err != nil || serr != nil {
+		*s.bad = true
+		return
+	}
+	s.text(path, "present", string(b))
+	s.seen(fi)
+}
+
+// identity adds a file's name, size, mode, times and inode.
+func (s stampHash) identity(name string, fi os.FileInfo) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		*s.bad = true
+		return
+	}
+	s.text(name, fmt.Sprint(fi.Size(), fi.Mode(), fi.ModTime().UnixNano(),
+		statChangeTime(st).UnixNano(), st.Ino))
+	s.seen(fi)
+}
+
+// seen keeps the newest change time, for the writer's rule about fresh files.
+func (s stampHash) seen(fi os.FileInfo) {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		if c := statChangeTime(st); c.After(*s.newest) {
+			*s.newest = c
+		}
+	}
+}
+
+// tree adds every file under dir, by fingerprintDir's rules: it follows links, skips .git and
+// node_modules, and refuses a link cycle, a dangling link and more than 50,000 entries.
+func (s stampHash) tree(dir, rel string, active map[string]bool, n *int) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || active[real] {
+		*s.bad = true
+		return
+	}
+	active[real] = true
+	defer delete(active, real)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		*s.bad = true
+		return
+	}
+	for _, de := range ents {
+		*n++
+		p, r := filepath.Join(dir, de.Name()), path.Join(rel, de.Name())
+		link := de.Type()&fs.ModeSymlink != 0
+		fi, err := os.Stat(p)
+		switch {
+		case de.Name() == "node_modules" && (link || de.IsDir()), de.Name() == ".git" && de.IsDir():
+			continue
+		case err != nil || *n > 50000:
+			*s.bad = true
+			return
+		}
+		if link {
+			target, err := os.Readlink(p)
+			if err != nil {
+				*s.bad = true
+				return
+			}
+			s.text(r, "->", target)
+		}
+		if fi.IsDir() {
+			s.text(r + "/")
+			s.tree(p, r, active, n)
+			continue
+		}
+		s.identity(r, fi)
+	}
+}
+
+// gatherStamp reads every input of the pack check (design §4.1) and returns its rows, always the
+// same nine in the same order, with the newest change time among the files it read. ok is false
+// when an input could not be stamped exactly. A new input of the config check or the pack check
+// must join it.
+func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Time, ok bool) {
+	bad := config.InJail() && config.IsJailOwnWorkspace(o.Workspace)
+	row := func(name string, fill func(s stampHash)) {
+		s := stampHash{h: sha256.New(), newest: &newest, bad: &bad}
+		fill(s)
+		rows = append(rows, receiptRow{Name: name, Identity: hex.EncodeToString(s.h.Sum(nil))})
+	}
+	walk := func(s stampHash, dir string) {
+		n := 0
+		s.text(dir)
+		s.tree(dir, "", map[string]bool{}, &n)
+	}
+	row("running-jail", func(s stampHash) {
+		s.text(in.CName, o.Setup.Name, filepath.Base(in.Tree), readLiveLaunchID(in.CName))
+	})
+	row("booted-tree", func(s stampHash) {
+		s.contents(filepath.Join(in.Tree, packload.PackTreeRecordName))
+		s.contents(packTreeDigestsPath(in.Tree))
+	})
+	row("yolo", func(s stampHash) {
+		embedded, ok := packload.EmbeddedHash()
+		exe, err := version.ExecutablePath()
+		if !ok || err != nil {
+			bad = true
+			return
+		}
+		fi, err := os.Stat(exe)
+		if err != nil {
+			bad = true
+			return
+		}
+		s.text(version.CommitLabel(), version.StampLabel(), embedded)
+		s.identity(exe, fi)
+	})
+	row("config", func(s stampHash) {
+		merged, err := jsonx.DumpsCompact(o.stagingCfg)
+		if err != nil {
+			bad = true
+			return
+		}
+		s.text(merged)
+		for _, f := range in.Files {
+			// Both what the load read and what is there now, so an edit in between shows.
+			s.text(f.SHA256)
+			s.contents(f.Path)
+		}
+		s.contents(config.WorkspaceFilePath(o.Workspace))
+		s.contents(config.ImportedFilePath(o.Workspace))
+	})
+	row("locks", func(s stampHash) {
+		s.contents(packsrc.LockPath(paths.UserConfigPath()))
+		s.contents(packsrc.SkillsLockPath(paths.UserConfigPath()))
+	})
+	row("local-pack-dir", func(s stampHash) {
+		if _, err := os.Lstat(paths.LocalPackDir()); errors.Is(err, fs.ErrNotExist) {
+			s.text("absent")
+			return
+		}
+		walk(s, paths.LocalPackDir())
+	})
+	row("local-packs", func(s stampHash) {
+		for _, p := range in.Local {
+			s.text(p.Name)
+			walk(s, p.Dir)
+		}
+	})
+	row("command-line", func(s stampHash) {
+		profiles, err := json.Marshal(o.ProfileFlags()) // sorts its map's keys
+		if err != nil {
+			bad = true
+			return
+		}
+		s.text(o.Workspace, string(profiles))
+	})
+	row("environment", func(s stampHash) {
+		env := os.Environ()
+		sort.Strings(env)
+		for _, kv := range env {
+			name, _, _ := strings.Cut(kv, "=")
+			if stampedEnv(name) {
+				s.text(kv)
+			}
+		}
+	})
+	return rows, newest, !bad
+}
+
+// stampedEnv reports whether the environment row covers name. The five it leaves out change on
+// every launch, and neither check reads them.
+func stampedEnv(name string) bool {
+	switch name {
+	case WrapperStartNSEnv, jailtrace.Env, paths.LaunchInvocationEnv, paths.LaunchIDEnv, entrypoint.SessionIDEnv:
+		return false
+	case "HOME":
+		return true
+	}
+	return strings.HasPrefix(name, "YOLO_") ||
+		strings.HasPrefix(name, "XDG_") && strings.HasSuffix(name, "_HOME")
 }

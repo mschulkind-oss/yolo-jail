@@ -33,6 +33,7 @@ func TestDirectScopedPackRecordedAttachIgnoresDeletedSource(t *testing.T) {
 	var report bytes.Buffer
 	o := &Options{Workspace: t.TempDir(), Stderr: &report, Stdout: &report}
 	const cname = "yolo-test-direct-scoped-record"
+	t.Cleanup(packRecordScope())
 	root, packs, briefings, err := o.stagePacks(cname)
 	if err != nil {
 		t.Fatal(err)

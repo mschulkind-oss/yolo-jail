@@ -6,7 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 )
 
 // attachTrace is one traced attach: how often each span started and ended, and its end attributes.
@@ -198,4 +202,173 @@ func slurp(t *testing.T, p string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// receiptOptions is an attach's Options at the point where it checks its packs.
+func receiptOptions(t *testing.T, ws string) (*Options, string) {
+	t.Helper()
+	var out bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &out, nil)
+	cfg, ok := o.loadAndValidateConfig()
+	if !ok {
+		t.Fatalf("the config does not validate:\n%s", out.String())
+	}
+	o.stagingCfg = cfg
+	o.Setup = setup.MustBuiltIn("podman-self")
+	return o, yoloruntime.JailName(ws, "podman-self")
+}
+
+// stampNow gathers the stamp the way the pack check will, from the fixture's packs and config.
+func stampNow(t *testing.T, o *Options, cname, tree string) []receiptRow {
+	t.Helper()
+	sp := o.loadSharedPacks()
+	if sp == nil {
+		t.Fatal("the pack entries did not load")
+	}
+	local, ok := stampablePacks(sp.entries)
+	if !ok {
+		t.Fatal("the fixture's packs are not stampable")
+	}
+	rows, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local})
+	if !ok {
+		t.Fatal("the fixture is not stampable")
+	}
+	return rows
+}
+
+// TestAttachReceiptStampSeesEachInput: changing one input changes its row and no other, and a
+// per-launch variable changes nothing. The yolo row has no case here, because a test cannot change
+// its own executable.
+func TestAttachReceiptStampSeesEachInput(t *testing.T) {
+	appendTo := func(t *testing.T, p, s string) {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		overwrite(t, p, append(b, s...))
+	}
+	for _, tc := range []struct {
+		row    string
+		change func(t *testing.T, cname, tree, local string)
+	}{
+		{"", func(*testing.T, string, string, string) {}},
+		{"", func(t *testing.T, _, _, _ string) { t.Setenv(paths.LaunchIDEnv, "another") }},
+		{"running-jail", func(_ *testing.T, cname, _, _ string) { writeLiveLaunchID(cname, "another") }},
+		{"booted-tree", func(t *testing.T, _, tree, _ string) { appendTo(t, packTreeDigestsPath(tree), "\n") }},
+		{"config", func(t *testing.T, _, _, _ string) {
+			p, _ := config.UserConfigFile()
+			slurp(t, p)          // the fixture wrote it
+			appendTo(t, p, "\n") // the merged value stays the same
+		}},
+		{"locks", func(t *testing.T, _, _, _ string) {
+			appendTo(t, packsrc.SkillsLockPath(paths.UserConfigPath()), "\n")
+		}},
+		{"local-pack-dir", func(t *testing.T, _, _, _ string) {
+			appendTo(t, filepath.Join(paths.LocalPackDir(), "notes.md"), "x")
+		}},
+		{"local-packs", func(t *testing.T, _, _, local string) {
+			p := filepath.Join(local, "tree", "a.txt")
+			fi, err := os.Stat(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			overwrite(t, p, []byte("b")) // same size
+			if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"environment", func(t *testing.T, _, _, _ string) { t.Setenv("YOLO_RECEIPT_TEST", "1") }},
+	} {
+		t.Run("changes "+tc.row, func(t *testing.T) {
+			_, ws, tree, local := attachStagingFixture(t)
+			o, cname := receiptOptions(t, ws)
+			before := stampNow(t, o, cname, tree)
+			tc.change(t, cname, tree, local)
+			o, _ = receiptOptions(t, ws)
+			if got := firstStampDifference(before, stampNow(t, o, cname, tree)); got != tc.row {
+				t.Errorf("first difference = %q, want %q", got, tc.row)
+			}
+		})
+	}
+}
+
+// TestAttachReceiptStampSeesTheProfileFlag: the -p selection changes the command-line row.
+func TestAttachReceiptStampSeesTheProfileFlag(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	o, cname := receiptOptions(t, ws)
+	before := stampNow(t, o, cname, tree)
+	o, _ = receiptOptions(t, ws)
+	o.ProfileName = "another"
+	if got := firstStampDifference(before, stampNow(t, o, cname, tree)); got != "command-line" {
+		t.Errorf("first difference = %q, want command-line", got)
+	}
+}
+
+// TestAttachReceiptStampSeesAnAppearingInclude: an imported file that was absent and now exists
+// changes the config row.
+func TestAttachReceiptStampSeesAnAppearingInclude(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	o, cname := receiptOptions(t, ws)
+	before := stampNow(t, o, cname, tree)
+	appendTo := func(p, s string) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		overwrite(t, p, []byte(s))
+	}
+	appendTo(config.ImportedFilePath(ws), "# imported\n")
+	o, _ = receiptOptions(t, ws)
+	if got := firstStampDifference(before, stampNow(t, o, cname, tree)); got != "config" {
+		t.Errorf("first difference = %q, want config", got)
+	}
+}
+
+// TestAttachReceiptNeedsAStampableSelection: a selection the stamp cannot read exactly is refused,
+// and the refusal names no row.
+func TestAttachReceiptNeedsAStampableSelection(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name, body string) string {
+		d := filepath.Join(root, name)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if body != "" {
+			overwrite(t, filepath.Join(d, "pack.toml"), []byte(body))
+		}
+		return d
+	}
+	plain := mk("plain", "name = \"plain\"\ndescription = \"plain\"\n")
+	repoSrc := mk("reposrc", "name = \"reposrc\"\ndescription = \"reposrc\"\n\n[[files]]\nfrom = \"//skills/demo\"\nto = \"demo\"\n")
+	dangling := mk("dangling", "name = \"dangling\"\ndescription = \"dangling\"\n")
+	if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(dangling, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		entry config.PackEntry
+	}{
+		{"fetched", config.PackEntry{Name: "f", Source: "git+https://example.invalid/p.git"}},
+		{"local clone", config.PackEntry{Name: "c", Source: "file://" + plain, LocalPath: plain, Local: plain}},
+		{"missing directory", config.PackEntry{Name: "m", Source: "file://" + filepath.Join(root, "absent"), LocalPath: filepath.Join(root, "absent")}},
+		{"repo-relative source", config.PackEntry{Name: "r", Source: "file://" + repoSrc, LocalPath: repoSrc}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, ok := stampablePacks([]config.PackEntry{tc.entry}); ok {
+				t.Fatal("stampablePacks accepted an entry it cannot stamp")
+			}
+		})
+	}
+	t.Run("dangling link in a pack", func(t *testing.T) {
+		_, ws, tree, _ := attachStagingFixture(t)
+		o, cname := receiptOptions(t, ws)
+		_, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(),
+			Local: []receiptLocalPack{{Name: "dangling", Dir: dangling}}})
+		if ok {
+			t.Fatal("gatherStamp stamped a pack with a dangling link")
+		}
+	})
 }

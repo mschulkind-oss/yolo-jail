@@ -56,6 +56,7 @@ func TestDirectScopedRefreshFailureKeepsAdvancedPinWithoutPublication(t *testing
 	refresh()
 	o := &Options{Workspace: t.TempDir(), Stderr: &report, Stdout: &report}
 	const liveName = "yolo-test-scoped-live"
+	t.Cleanup(packRecordScope())
 	liveRoot, livePacks, briefings, err := o.stagePacks(liveName)
 	if err != nil {
 		t.Fatal(err)
