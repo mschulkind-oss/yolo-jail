@@ -1,18 +1,16 @@
 ---
 title: "Per-store advisory budgets and owner-attributed low-headroom warnings in yolo stores"
 date: 2026-12-24
-status: draft
-stage: DESIGN
-next: "Rule OQ-SB1 and OQ-SB2 — per-store advisory budgets and low-headroom warning delivery wait on them"
+status: accepted
+stage: DECIDED
+next: "Expand stores-budget-headroom-warning-plan.md against the live tree and declare bounded build items"
 tags: [design, storage, stores, disk-footprint, housekeeping]
 summary: "Adds optional user-scope advisory per-store budgets in yolo stores, owner-attributed low-headroom warnings probed in the housekeeping slot without deleting non-yolo bytes, and machine-readable headroom and over-budget fields in yolo stores --json."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "eecdf6b78dd7148b9de5954e895df203c11a6ef251cc771673e76acc594b87ea"
-  open-oqs:
-    - OQ-SB1
-    - OQ-SB2
+  open-oqs: []
 ---
 
 # `yolo stores` should name over-budget stores and warn on low headroom without touching non-yolo bytes
@@ -25,13 +23,11 @@ design-audit:
 
 **The shape.** A pure budget evaluator, a per-row ownership and reclaim-command derivation shared across all store sections, and a pure headroom-warning planner over `statfs` observations plus a compact `<state>/stores/latest.json` snapshot (or a 1.5 s on-trigger probe when low headroom hits without a fresh snapshot), wired into `yolo stores` (text + JSON) and the post-attach housekeeping slot.
 
-**Cost.** Amends [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) if user-scope advisory budget keys are approved ([OQ-SB1](#OQ-SB1)), adds static `ReclaimCommand` metadata to `hostcas.Store` and `Reclaimer`, adds one compact snapshot file (`<state>/stores/latest.json`) written by `yolo stores`, and adds one small machine-wide warning snapshot (`<state>/build/headroom-warning.json`) written by the housekeeping slot.
+**Cost.** Amends [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) to permit user-scope advisory budget keys while keeping destructive eviction ceilings forbidden ([`OQ-SB1`](#OQ-SB1)), adds static `ReclaimCommand` metadata to `hostcas.Store` and `Reclaimer`, adds one compact snapshot file (`<state>/stores/latest.json`) written by `yolo stores`, and adds one small machine-wide warning snapshot (`<state>/build/headroom-warning.json`) written by the housekeeping slot and rendered pre-attach on the next launch ([`OQ-SB2`](#OQ-SB2)).
 
-**Start at [§3](#3-architecture-pure-planning-effectful-shell-and-data-contracts)** for the budget, ownership, headroom, and JSON contracts; [§4](#4-open-questions) holds the two rulings owed before planning.
+**Start at [§3](#3-architecture-pure-planning-effectful-shell-and-data-contracts)** for the budget, ownership, headroom, and JSON contracts; [§6](#6-decision-ledger) holds the settled owner rulings ([`OQ-SB1`](#OQ-SB1), [`OQ-SB2`](#OQ-SB2)).
 
-**Needs your ruling:** [OQ-SB1](#OQ-SB1), [OQ-SB2](#OQ-SB2).
-
-**Reads with:** [`stores-budget-headroom-warning-plan.md`](stores-budget-headroom-warning-plan.md) (the implementation plan's seed — incomplete while [OQ-SB1](#OQ-SB1) and [OQ-SB2](#OQ-SB2) are open), [`disk-footprint.md`](../reference/disk-footprint.md) (the standing [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) and [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) rulings), [`automatic-store-gc.md`](automatic-store-gc.md) (the shared `FreeThreshold` pressure formula), [`good-citizen-storage-management.md`](good-citizen-storage-management.md) (sibling storage-tiering and workspace-visibility design), and [`item-idea-0f56afa2f5.txt`](../intake/item-idea-0f56afa2f5.txt) (saved idea brief).
+**Reads with:** [`stores-budget-headroom-warning-plan.md`](stores-budget-headroom-warning-plan.md) (the companion implementation plan, ready to expand now that [`OQ-SB1`](#OQ-SB1) and [`OQ-SB2`](#OQ-SB2) are ruled), [`disk-footprint.md`](../reference/disk-footprint.md) (the standing [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) and [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) rulings), [`automatic-store-gc.md`](automatic-store-gc.md) (the shared `FreeThreshold` pressure formula), [`good-citizen-storage-management.md`](good-citizen-storage-management.md) (sibling storage-tiering and workspace-visibility design), and [`item-idea-0f56afa2f5.txt`](../intake/item-idea-0f56afa2f5.txt) (saved idea brief).
 
 ---
 
@@ -61,10 +57,10 @@ At `5828f26f1`, three pieces already exist and two standing rulings collide with
 2. **Free-space pressure math (`internal/storegc`).** [`policy.go`](../../internal/storegc/policy.go) already defines `DefaultPolicy().FreeThreshold(capacity) = max(2 GiB, min(10 GiB, 5% of capacity))` and [`maintenance.go`](../../internal/cli/stores/maintenance.go) already renders capture-store free space. That threshold is scoped to capture-store GC and does not surface top stores across yolo and non-yolo caches.
 3. **Housekeeping slot and "measure late, offer early" (`internal/cli/run`).** [`housekeeping.go`](../../internal/cli/run/housekeeping.go) runs after container attach under a 3-second `HousekeepingSlotBudget` (with `capBudgetToSlot` bounding slot walks) and **never writes to the terminal** (`housekeepingNote` logs only to `.yolo/logs/housekeeping.log` because `stdout` and `stderr` belong to the attached agent's PTY per [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way)). [`offer.go`](../../internal/cli/run/offer.go) bridges that gap by having the slot write dated measurements to `<state>/build/` so the *next* launch displays its notice before attaching.
 
-Those facts create two explicit collisions that only the owner can settle in [§4](#4-open-questions):
+Those facts created two policy collisions, both now settled in [§6](#6-decision-ledger):
 
-- **Collision with [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way):** that ruling forbade any byte-budget key (reaffirmed as *"still with no byte-budget config key"* when [`OQ-GSM2`](good-citizen-storage-management.md#OQ-GSM2) added a built-in shared-cache cap). Configurable advisory per-store budgets require narrowing [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) to forbid *eviction* byte-budget keys while permitting *advisory* visibility budgets ([OQ-SB1](#OQ-SB1)).
-- **Collision with [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) / `housekeepingNote`:** printing a low-headroom warning directly from the post-attach housekeeping goroutine corrupts the running agent's TUI. The owner must choose between the existing pre-attach next-launch delivery pattern and log/`yolo stores`-only surfacing ([OQ-SB2](#OQ-SB2)).
+- **Amended [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) ([`OQ-SB1`](#OQ-SB1)):** [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) remains in force for destructive eviction ceilings, while user-scope advisory visibility budgets and `headroom_floor` under `[stores]` are permitted because they never delete bytes and cover non-yolo stores such as `pants/lmdb_store`.
+- **Preserved [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) / `housekeepingNote` ([`OQ-SB2`](#OQ-SB2)):** the post-attach housekeeping slot measures headroom and writes `<state>/build/headroom-warning.json` without writing to the live PTY, and the next launch surfaces a rate-limited warning to `stderr` before attaching (plus `housekeeping.log` and `yolo stores`).
 
 ## 3. Architecture: pure planning, effectful shell, and data contracts
 
@@ -72,7 +68,7 @@ Every state mutation is split into a pure decision function (unit-tested with in
 
 ### 3.1 Per-store advisory budgets and `yolo stores` rendering (`SB-D6`)
 
-Subject to [OQ-SB1](#OQ-SB1), `~/.config/yolo-jail/config.toml` accepts a user-scope `[stores]` table:
+Per [`OQ-SB1`](#OQ-SB1), `~/.config/yolo-jail/config.toml` accepts a user-scope `[stores]` table:
 
 ```toml
 [stores]
@@ -140,7 +136,7 @@ The existing `<state>/stores/<sanitized-key>.samples` files ([`ledger.go`](../..
   - `statfs` fails on a path → mark that filesystem's headroom `unknown`, log one line in `housekeeping.log`, never fail or delay the launch.
   - Both `latest.json` and the bounded on-trigger probe yield zero readable stores (e.g. stalled I/O or zero remaining slot budget) → still emit the low-headroom warning with `available_bytes`, `capacity_bytes`, and `floor_bytes`, plus `"no store sizes available — run yolo stores to identify the largest stores"`.
   - Two launches race → `withHousekeepingPass` already skips overlapping passes; `<state>/build/headroom-warning.json` is written atomically via temp-file + rename so a concurrent reader never sees a partial file.
-- **Delivery surface:** Settled by [OQ-SB2](#OQ-SB2) (Option A: pre-attach `stderr` notice on the next launch, rate-limited to once per 24 hours per filesystem unless available space drops by ≥ 25% from the last warned figure, plus `housekeeping.log` and `yolo stores`; Option B: `housekeeping.log` and `yolo stores` / `yolo check` only). Printing directly from the post-attach housekeeping goroutine to the live TTY is explicitly forbidden.
+- **Delivery surface ([`OQ-SB2`](#OQ-SB2)):** Measure in the post-attach housekeeping slot (writing `<state>/build/headroom-warning.json` and `housekeeping.log`), and warn pre-attach to `stderr` on the next launch (rate-limited to once per 24 hours per filesystem unless available space drops by ≥ 25% from the last warned figure), plus `yolo stores`. Printing directly from the post-attach housekeeping goroutine to the live TTY is explicitly forbidden.
 
 ### 3.4 Machine-readable `yolo stores --json` schema (`SB-D9`)
 
@@ -157,22 +153,24 @@ All additions to `yolo.stores/1` ([`inventory.go`](../../internal/cli/stores/inv
 
 ## 4. Open questions
 
-Both open questions ([OQ-SB1](#OQ-SB1) and [OQ-SB2](#OQ-SB2)) sit directly beneath the [`item-design-stores-budget-headroom-warning`](#route-stores-budget-and-headroom-design-into-build-items) hand-off block in [§7](#7-queue-hand-off) so the queue item is explicitly gated on their owner rulings.
+None — both owner questions ([`OQ-SB1`](#OQ-SB1) and [`OQ-SB2`](#OQ-SB2)) are settled in [§6](#6-decision-ledger).
 
 ## 5. What done looks like
 
-Once [OQ-SB1](#OQ-SB1) and [OQ-SB2](#OQ-SB2) are ruled and the implementation ships:
+Once the implementation ships:
 
-1. **Per-store budgets in `yolo stores`:** With `[stores.budgets]` configured in `~/.config/yolo-jail/config.toml` (if Option A of [OQ-SB1](#OQ-SB1) is chosen), `yolo stores` prints each budgeted store's current size, growth, budget, and `over`/`under`/`unknown` status (e.g. `pants/lmdb_store 29.7 GiB, budget 10 GiB, over`), never reports a `partial` walk as `under`, and leaves unconfigured stores uncluttered.
-2. **Owner-attributed low-headroom warning:** When free space drops below the floor, the housekeeping slot finishes within `HousekeepingSlotBudget`, uses `<state>/stores/latest.json` when fresh (≤ 7 days) or runs a bounded ≤ 1.5 s on-trigger leaf-store probe on that device when missing/stale, excludes aggregate rows (`state.cache`), records the warning naming up to 5 largest stores on that filesystem with their honest sizing, owner, and accurate per-row reclaim command (or none when self-bounded), never deletes any non-yolo byte, and surfaces the warning according to [OQ-SB2](#OQ-SB2).
+1. **Per-store budgets in `yolo stores`:** With `[stores.budgets]` configured in `~/.config/yolo-jail/config.toml` ([`OQ-SB1`](#OQ-SB1)), `yolo stores` prints each budgeted store's current size, growth, budget, and `over`/`under`/`unknown` status (e.g. `pants/lmdb_store 29.7 GiB, budget 10 GiB, over`), never reports a `partial` walk as `under`, and leaves unconfigured stores uncluttered.
+2. **Owner-attributed low-headroom warning:** When free space drops below the floor, the housekeeping slot finishes within `HousekeepingSlotBudget`, uses `<state>/stores/latest.json` when fresh (≤ 7 days) or runs a bounded ≤ 1.5 s on-trigger leaf-store probe on that device when missing/stale, excludes aggregate rows (`state.cache`), records the warning naming up to 5 largest stores on that filesystem with their honest sizing, owner, and accurate per-row reclaim command (or none when self-bounded), never deletes any non-yolo byte, and surfaces the warning pre-attach on the next launch (rate-limited per filesystem), in `housekeeping.log`, and in `yolo stores` ([`OQ-SB2`](#OQ-SB2)).
 3. **Machine-readable `yolo stores --json`:** `yolo stores --json` and `yolo stores --format json` emit `headroom`, `low_headroom`, `over_budget_count`, and per-store `owner`, `reclaim_command`, and `budget` fields on `yolo.stores/1` while keeping exit code `0`.
 
 ## 6. Decision Ledger
 
-All `SB-D*` rows below are **designer's decisions (reversible by owner)** grounded in [`disk-footprint.md`](../reference/disk-footprint.md), [`automatic-store-gc.md`](automatic-store-gc.md), and the live tree at `5828f26f1`.
+Owner rulings (`OQ-SB*`) are settled; `SB-D*` rows below are **designer's decisions (reversible by owner)** grounded in [`disk-footprint.md`](../reference/disk-footprint.md), [`automatic-store-gc.md`](automatic-store-gc.md), and the live tree at `5828f26f1`.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-SB1"></a>`OQ-SB1` | **Owner ruling:** Allow advisory user-scope `[stores]` budgets and `headroom_floor` in `~/.config/yolo-jail/config.toml`, narrowing [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) to destructive eviction ceilings only (advisory budgets never delete bytes and cover non-yolo stores like `pants/lmdb_store`). | 2026-12-24 | [§2](#2-what-exists-today-and-where-it-stops), [§3.1](#31-per-store-advisory-budgets-and-yolo-stores-rendering-sb-d6) | No |
+| <a id="OQ-SB2"></a>`OQ-SB2` | **Owner ruling:** Measure low headroom in the post-attach housekeeping slot and warn pre-attach to `stderr` on the next launch (rate-limited per filesystem, plus `housekeeping.log` and `yolo stores`), preserving the [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) TUI invariant. | 2026-12-24 | [§2](#2-what-exists-today-and-where-it-stops), [§3.3](#33-low-headroom-probe-snapshot-metadata-and-warning-lifecycle-sb-d8) | No |
 | <a id="SB-D1"></a>`SB-D1` | **Designer's decision (reversible by owner):** Non-yolo stores (`VerdictNotOurs`, including all `hostcas.Stores` and `images.other`) are strictly read-only; budgets and headroom warnings name the owner and its reclaim command and never delete non-yolo bytes. | 2026-12-24 | [§1](#1-defined-terms-non-goals-and-standing-invariants) | No |
 | <a id="SB-D2"></a>`SB-D2` | **Designer's decision (reversible by owner):** Any `[stores]` budget or headroom-floor configuration is strictly user-scope (`~/.config/yolo-jail/config.toml`), refused in workspace, pack, and assembled configs. | 2026-12-24 | [§1](#1-defined-terms-non-goals-and-standing-invariants) | No |
 | <a id="SB-D3"></a>`SB-D3` | **Designer's decision (reversible by owner):** Preserve `yolo stores` honest-sizing rules: never classify a `partial` walk as `"under"` budget, never treat `unknown` as `0`, and bound any on-trigger slot probe within `HousekeepingSlotBudget` with truncated walks marked `partial`. | 2026-12-24 | [§1](#1-defined-terms-non-goals-and-standing-invariants), [§3.1](#31-per-store-advisory-budgets-and-yolo-stores-rendering-sb-d6), [§3.3](#33-low-headroom-probe-snapshot-metadata-and-warning-lifecycle-sb-d8) | No |
@@ -200,34 +198,6 @@ Operators running multiple workspaces accumulate tens of gigabytes across both y
 
 <!-- tillr: item id="item-design-stores-budget-headroom-warning" seat="design" paths="docs/design/stores-budget-headroom-warning.md,docs/design/stores-budget-headroom-warning-plan.md,docs/plans/roadmap.md" from="item-idea-0f56afa2f5" prose="2" -->
 
-- **c1:** Fold the owner's rulings on [OQ-SB1](#OQ-SB1) and [OQ-SB2](#OQ-SB2) into the normative body and Decision Ledger of [`docs/design/stores-budget-headroom-warning.md`](stores-budget-headroom-warning.md), updating frontmatter to `status: accepted` and `stage: DECIDED`.
+- **c1:** Fold the owner's rulings on [`OQ-SB1`](#OQ-SB1) and [`OQ-SB2`](#OQ-SB2) into the normative body and Decision Ledger of [`docs/design/stores-budget-headroom-warning.md`](stores-budget-headroom-warning.md), updating frontmatter to `status: accepted` and `stage: DECIDED`.
 - **c2:** Promote [`docs/design/stores-budget-headroom-warning-plan.md`](stores-budget-headroom-warning-plan.md) from a design seed to a complete implementation plan with file maps, reuse points, verification gates, and bounded build tasks.
 - **c3:** Update [`docs/plans/roadmap.md`](../plans/roadmap.md) and declare the bounded build items for per-store budgets, owner-attributed low-headroom warnings, and `yolo stores --json` fields, with `uvx vantage-check check --strict` passing on all touched docs.
-
-1. 💬 **OQ-SB1: Should yolo amend [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) to allow user-scope advisory per-store budgets and a headroom floor in `~/.config/yolo-jail/config.toml`?**
-
-   An operator sees `pants/lmdb_store` grow to 29.7 GiB alongside yolo's own caches and wants `yolo stores` to flag it as over a 10 GiB budget. Today [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) forbids any byte-budget config key so yolo never evicts active caches by size. Allowing advisory-only budgets keeps eviction untouched but adds a new user-scope config surface.
-
-   - **A — Allow advisory user-scope `[stores]` budgets and `headroom_floor`.** `yolo stores` shows configured budgets (`over`/`under`) in text and JSON, and never auto-deletes on them.
-   - **B — Keep [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) strict (no budget config keys).** Ship only headroom reporting and owner/reclaim-command fields; leave per-store thresholds to external host monitoring.
-
-   <!-- vantage: question id=OQ-SB1 leaning="A (Allow advisory user-scope [stores] budgets and headroom_floor) — OQ-DF4 rejected destructive eviction ceilings, whereas advisory budgets never delete bytes and cover non-yolo stores like pants/lmdb_store." -->
-
-   _Leaning:_ A (Allow advisory user-scope `[stores]` budgets and `headroom_floor`) — [`OQ-DF4`](../reference/disk-footprint.md#why-its-this-way) rejected destructive eviction ceilings, whereas advisory budgets never delete bytes and cover non-yolo stores like `pants/lmdb_store`.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-SB2: Where should the housekeeping slot's low-headroom warning surface to the user?**
-
-   Free space on `/home` drops below the floor while a jail is running, and the housekeeping slot detects it. Because the container already owns `stdout` and `stderr` during the slot ([`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way)), printing from the slot would overwrite the agent's TUI. That leaves a choice between surfacing the slot's cached warning before the next launch attaches or keeping launches quiet.
-
-   - **A — Measure in the slot, warn pre-attach on the next launch (plus `housekeeping.log` and `yolo stores`).** Matches [`offer.go`](../../internal/cli/run/offer.go); prints a rate-limited stderr warning before the PTY attaches, naming largest stores, owners, and reclaim commands.
-   - **B — Record in `housekeeping.log` and surface only in `yolo stores` / `yolo check`.** Zero new lines on launch; operators see low headroom only when they inspect stores or logs.
-
-   <!-- vantage: question id=OQ-SB2 leaning="A (Measure in the slot, warn pre-attach on the next launch) — a disk-full warning buried only in housekeeping.log is invisible until ENOSPC hits, while pre-attach rendering preserves the OQ-BF5 TUI invariant." -->
-
-   _Leaning:_ A (Measure in the slot, warn pre-attach on the next launch) — a disk-full warning buried only in `housekeeping.log` is invisible until `ENOSPC` hits, while pre-attach rendering preserves the [`OQ-BF5`](../reference/disk-footprint.md#why-its-this-way) TUI invariant.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
