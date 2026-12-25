@@ -29,16 +29,13 @@ func emptyDurableFixture(t *testing.T) (ws, dir string) {
 	return ws, dir
 }
 
-// countDurableWork swaps the size walk and the background count for counters, restored on cleanup.
+// countDurableWork swaps the background count for a counter, restored on cleanup. The boot
+// never walks the dir, so the count is the only size work a launch can start.
 func countDurableWork(t *testing.T) (measures, background *int) {
 	t.Helper()
 	var m, b int
-	oldMeasure, oldStart, oldLook := measureDurableFn, startDurableCountFn, lookJaild
-	t.Cleanup(func() { measureDurableFn, startDurableCountFn, lookJaild = oldMeasure, oldStart, oldLook })
-	measureDurableFn = func(ws string, budget time.Duration, now func() time.Time) (durable.Size, error) {
-		m++
-		return durable.Measure(ws, budget, now)
-	}
+	oldStart, oldLook := startDurableCountFn, lookJaild
+	t.Cleanup(func() { startDurableCountFn, lookJaild = oldStart, oldLook })
 	startDurableCountFn = func(string, string, string) error { b++; return nil }
 	lookJaild = func(string) (string, error) { return "/fake/yolo-jaild", nil }
 	return &m, &b
@@ -62,9 +59,9 @@ func TestAnEmptyDurableDirSkipsTheWalkAndTheBackgroundCount(t *testing.T) {
 	}
 }
 
-// A registration whose directory is gone is still reported, and so the size is still walked:
-// the empty-dir skip never hides a disclosure the scan found.
-func TestAGoneRegistrationInAnEmptyDurableDirStillWalksAndReports(t *testing.T) {
+// A registration whose directory is gone is still reported, and so the background count still
+// starts: the empty-dir skip never hides a disclosure the scan found.
+func TestAGoneRegistrationInAnEmptyDurableDirStillCountsAndReports(t *testing.T) {
 	ws, dir := emptyDurableFixture(t)
 	gone := filepath.Join(ws, ".claude", "worktrees", "gone-land")
 	admin := filepath.Join(ws, ".git", "worktrees", "gone")
@@ -77,18 +74,16 @@ func TestAGoneRegistrationInAnEmptyDurableDirStillWalksAndReports(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(admin, "HEAD"), []byte("ref: refs/heads/gone\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	measures, background := countDurableWork(t)
+	_, background := countDurableWork(t)
 	var stderr bytes.Buffer
 	e := NewEnv(map[string]string{durable.EnvVar: dir})
 	e.Workspace = ws
 	e.Stderr = &stderr
 	reportDurableDir(e, time.Now)
-	if *measures != 1 {
-		t.Errorf("walks = %d, want 1 when a registration is prunable", *measures)
+	if *background != 1 {
+		t.Errorf("background counts = %d, want 1 when a registration is prunable", *background)
 	}
 	if !strings.Contains(stderr.String(), "worktree registration points at paths that no longer exist ("+gone+")") {
 		t.Errorf("the gone registration is not reported:\n%s", stderr.String())
 	}
-	// A gone registration is not a background-count case: the walk is the only work it needs.
-	_ = background
 }

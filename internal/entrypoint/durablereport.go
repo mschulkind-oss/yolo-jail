@@ -1,6 +1,7 @@
 package entrypoint
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,8 +16,9 @@ import (
 // synchronous boot walk on warm fresh boots (docs/design/dependency-update-lifecycle.md §3.3, DU-D3).
 const durableSizeMaxAge = 24 * time.Hour
 
-// measureDurableFn runs the bounded size walk; a seam for tests.
-var measureDurableFn = durable.Measure
+// errSizeNotCounted is the size error of a launch whose record is cold or stale: the boot does
+// not walk the dir itself, so the figure is the background count's to record for the next launch.
+var errSizeNotCounted = errors.New("counted in the background for the next launch")
 
 // ReportDurableDir is the launch line for the durable dir (docs/reference/jail-home.md#storage-classes-and-the-durable-dir
 // §5.4, OQ-DS2): yolo never deletes a worktree you made there (only clean, idle ones a pack's
@@ -31,8 +33,9 @@ var measureDurableFn = durable.Measure
 // skips this step (the table's notSessionPass), since the launch already said it and the walk
 // was every pass's largest step (DS-D11). Here the registrations may be checked against the
 // filesystem the agent sees, and the host never stats a path a jail-written admin file named
-// (DS-D3). It never refuses or fails the boot, and the size walk stops at durable.WalkBudget.
-// A launch with no durable dir exported no variable, and the launcher has already said why.
+// (DS-D3). It never refuses or fails the boot, and it never walks the dir itself: the size
+// comes from the last complete count, and a cold or stale record starts the detached
+// `yolo-jaild durable-size` count, which records the figure for the next launch. A launch with no durable dir exported no variable, and the launcher has already said why.
 func ReportDurableDir(e *Env) { reportDurableDir(e, time.Now) }
 
 func reportDurableDir(e *Env, now func() time.Time) {
@@ -64,23 +67,11 @@ func reportDurableDir(e *Env, now func() time.Time) {
 	var err error
 	if rec, ok := warmDurableSize(ws, now()); ok {
 		sz = durable.Size{Bytes: rec.Bytes}
-		_ = startDurableCount(e, ws)
 	} else {
-		sz, err = measureDurableFn(ws, durable.WalkBudget, now)
-		if err == nil {
-			// A walk that finished is the true total, kept for the launch whose walk will not. One
-			// that stopped is shown beside the last complete count, and a count with no budget
-			// starts in the background for the next launch, so boot never waits on it.
-			if !sz.Partial {
-				_ = durable.RecordSize(ws, sz, now())
-			} else {
-				if rec, ok := durable.LastSize(ws); ok {
-					sz.Last = rec
-				}
-				sz.Counting = startDurableCount(e, ws)
-			}
-		}
+		err = errSizeNotCounted
 	}
+	// The count runs on every launch, warm or not, so the record stays current; boot never waits on it.
+	_ = startDurableCount(e, ws)
 	lines := durable.LaunchLines(sc, sz, err, durable.WalkBudget, now())
 	for _, l := range lines {
 		e.warn(l)

@@ -37,7 +37,7 @@ func TestTheDurableReportIsAStepOfBothBoots(t *testing.T) {
 	e.Workspace = ws
 	e.Stderr = &stderr
 	runSteps(&bootRun{e: e, target: bootContainer}, []bootStep{*step})
-	if !strings.HasPrefix(stderr.String(), "Durable dir: 1 entry, 1 B — ") {
+	if !strings.HasPrefix(stderr.String(), "Durable dir: 1 entry, size unknown — ") {
 		t.Errorf("the step printed %q", stderr.String())
 	}
 }
@@ -99,82 +99,58 @@ func TestTheDurableReportMapsTheHostSpellingAndFindsGoneRegistrations(t *testing
 	}
 }
 
-// THE BOOT NEVER PRINTS A STOPPED WALK'S FLOOR AS THE SIZE: one launch printed "≥ 12.9 GB" for
-// 410 GB. A walk that finishes records the total; one that stops shows the last recorded total
-// beside its floor and starts the full count in the background. The clock jumps a minute per
-// read, so the 2 s budget runs out at the first check.
-func TestTheDurableReportShowsTheLastFullCountAndStartsTheNext(t *testing.T) {
+// THE BOOT NEVER WALKS THE DURABLE DIR: a cold or stale record shows no figure, starts the
+// detached count for the next launch, and leaves the last complete count alone. A walk at boot
+// is what made a launch wait 2 s on the spawn critical path.
+func TestTheDurableReportNeverWalksAtBootAndStartsTheCount(t *testing.T) {
 	ws, dir := durableFixture(t)
 	if err := os.MkdirAll(filepath.Join(dir, "worktrees", "a"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-
-	// A walk that finishes records what it counted.
-	e := NewEnv(map[string]string{durable.EnvVar: dir})
-	e.Workspace = ws
-	e.Stderr = &bytes.Buffer{}
-	reportDurableDir(e, time.Now)
-	if rec, ok := durable.LastSize(ws); !ok || rec.Bytes != 1 {
-		t.Fatalf("a finished walk recorded %+v, %v; want its 1 B", rec, ok)
-	}
-
+	_, background := countDurableWork(t)
 	if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, time.Now().Add(-25*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	var started []string
-	oldStart, oldLook := startDurableCountFn, lookJaild
-	t.Cleanup(func() { startDurableCountFn, lookJaild = oldStart, oldLook })
-	lookJaild = func(string) (string, error) { return "/fake/yolo-jaild", nil }
-	startDurableCountFn = func(bin, w, _ string) error { started = append(started, bin+" "+w); return nil }
-
-	clock := time.Now()
-	jumping := func() time.Time { clock = clock.Add(time.Minute); return clock }
 	var stderr bytes.Buffer
+	e := NewEnv(map[string]string{durable.EnvVar: dir})
+	e.Workspace = ws
 	e.Stderr = &stderr
-	reportDurableDir(e, jumping)
-	out := stderr.String()
-	if !strings.Contains(out, "410.0 GB at the last full count, ") || !strings.Contains(out, "a full count is running for the next launch") {
-		t.Errorf("the stopped walk's line does not lead with the last full count:\n%s", out)
+	reportDurableDir(e, time.Now)
+	if *background != 1 {
+		t.Errorf("background counts = %d, want 1 for a stale record", *background)
 	}
-	if len(started) != 1 || started[0] != "/fake/yolo-jaild "+ws {
-		t.Errorf("background counts started: %v; want one for %s", started, ws)
+	if !strings.Contains(stderr.String(), "size unknown") {
+		t.Errorf("the stale-record line does not say the size is unknown:\n%s", stderr.String())
 	}
-	if rec, _ := durable.LastSize(ws); rec.Bytes != 410_000_000_000 {
-		t.Errorf("a stopped walk overwrote the complete count: %+v", rec)
+	if rec, ok := durable.LastSize(ws); !ok || rec.Bytes != 410_000_000_000 {
+		t.Errorf("the boot overwrote the last complete count: %+v, %v", rec, ok)
 	}
 }
 
-// On a warm fresh boot (a complete record younger than 24h), reportDurableDir skips the
-// synchronous Measure walk, still runs ScanDir synchronously, reports the recorded size,
-// and starts the background durable-size refresh, even when the durable dir's top-level
-// mtime advanced past MeasuredAt. When the record is missing or >= 24h old, it falls back
-// to the synchronous Measure walk.
+// On a warm fresh boot (a complete record younger than 24h), reportDurableDir reports the
+// recorded size and starts the background durable-size refresh, even when the durable dir's
+// top-level mtime advanced past MeasuredAt. A missing or >= 24h record shows "size unknown" and
+// starts the background count instead of walking the dir at boot.
 func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 	baseNow := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	fixedNow := func() time.Time { return baseNow }
 
-	setup := func(t *testing.T) (ws, dir string, measureCalls, bgCalls *int) {
+	setup := func(t *testing.T) (ws, dir string, bgCalls *int) {
 		t.Helper()
 		ws, dir = durableFixture(t)
-		var mCalls, bCalls int
-		oldMeasure, oldStart, oldLook := measureDurableFn, startDurableCountFn, lookJaild
-		t.Cleanup(func() {
-			measureDurableFn, startDurableCountFn, lookJaild = oldMeasure, oldStart, oldLook
-		})
-		measureDurableFn = func(workspace string, budget time.Duration, now func() time.Time) (durable.Size, error) {
-			mCalls++
-			return durable.Measure(workspace, budget, now)
-		}
+		var bCalls int
+		oldStart, oldLook := startDurableCountFn, lookJaild
+		t.Cleanup(func() { startDurableCountFn, lookJaild = oldStart, oldLook })
 		lookJaild = func(string) (string, error) { return "/fake/yolo-jaild", nil }
 		startDurableCountFn = func(bin, w, _ string) error {
 			bCalls++
 			return nil
 		}
-		return ws, dir, &mCalls, &bCalls
+		return ws, dir, &bCalls
 	}
 
-	t.Run("warm cache skips Measure, scans synchronously, and starts background refresh", func(t *testing.T) {
-		ws, dir, measureCalls, bgCalls := setup(t)
+	t.Run("warm cache reports the recorded size and starts background refresh", func(t *testing.T) {
+		ws, dir, bgCalls := setup(t)
 		measuredAt := baseNow.Add(-2 * time.Hour)
 		if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, measuredAt); err != nil {
 			t.Fatal(err)
@@ -188,9 +164,6 @@ func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 		e.Stderr = &stderr
 		reportDurableDir(e, fixedNow)
 
-		if *measureCalls != 0 {
-			t.Errorf("measureDurableFn calls = %d, want 0 on warm cache hit", *measureCalls)
-		}
 		if *bgCalls != 1 {
 			t.Errorf("background count starts = %d, want 1 on warm cache hit", *bgCalls)
 		}
@@ -200,27 +173,24 @@ func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 		}
 	})
 
-	t.Run("missing record falls back to synchronous Measure", func(t *testing.T) {
-		ws, dir, measureCalls, bgCalls := setup(t)
+	t.Run("missing record shows size unknown and starts the background count", func(t *testing.T) {
+		ws, dir, bgCalls := setup(t)
 		var stderr bytes.Buffer
 		e := NewEnv(map[string]string{durable.EnvVar: dir})
 		e.Workspace = ws
 		e.Stderr = &stderr
 		reportDurableDir(e, fixedNow)
 
-		if *measureCalls != 1 {
-			t.Errorf("measureDurableFn calls = %d, want 1 on missing record", *measureCalls)
+		if *bgCalls != 1 {
+			t.Errorf("background count starts = %d, want 1 on missing record", *bgCalls)
 		}
-		if *bgCalls != 0 {
-			t.Errorf("background count starts = %d, want 0 when synchronous walk finishes", *bgCalls)
-		}
-		if !strings.Contains(stderr.String(), "Durable dir: 1 entry, 1 B — ") {
+		if !strings.Contains(stderr.String(), "Durable dir: 1 entry, size unknown — ") {
 			t.Errorf("unexpected output on missing record:\n%s", stderr.String())
 		}
 	})
 
-	t.Run("stale record (>= 24h) falls back to synchronous Measure", func(t *testing.T) {
-		ws, dir, measureCalls, bgCalls := setup(t)
+	t.Run("stale record (>= 24h) shows size unknown and starts the background count", func(t *testing.T) {
+		ws, dir, bgCalls := setup(t)
 		measuredAt := baseNow.Add(-24 * time.Hour)
 		if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, measuredAt); err != nil {
 			t.Fatal(err)
@@ -234,19 +204,16 @@ func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 		e.Stderr = &stderr
 		reportDurableDir(e, fixedNow)
 
-		if *measureCalls != 1 {
-			t.Errorf("measureDurableFn calls = %d, want 1 on stale record", *measureCalls)
+		if *bgCalls != 1 {
+			t.Errorf("background count starts = %d, want 1 on stale record", *bgCalls)
 		}
-		if *bgCalls != 0 {
-			t.Errorf("background count starts = %d, want 0 when synchronous walk finishes", *bgCalls)
-		}
-		if !strings.Contains(stderr.String(), "Durable dir: 1 entry, 1 B — ") {
+		if !strings.Contains(stderr.String(), "Durable dir: 1 entry, size unknown — ") {
 			t.Errorf("unexpected output on stale record:\n%s", stderr.String())
 		}
 	})
 
-	t.Run("mtime advanced past MeasuredAt still skips Measure and starts background refresh", func(t *testing.T) {
-		ws, dir, measureCalls, bgCalls := setup(t)
+	t.Run("mtime advanced past MeasuredAt still reports the record and starts background refresh", func(t *testing.T) {
+		ws, dir, bgCalls := setup(t)
 		measuredAt := baseNow.Add(-2 * time.Hour)
 		if err := durable.RecordSize(ws, durable.Size{Bytes: 410_000_000_000}, measuredAt); err != nil {
 			t.Fatal(err)
@@ -261,9 +228,6 @@ func TestTheDurableReportWarmCacheAndFallbacks(t *testing.T) {
 		e.Stderr = &stderr
 		reportDurableDir(e, fixedNow)
 
-		if *measureCalls != 0 {
-			t.Errorf("measureDurableFn calls = %d, want 0 when durable dir mtime advanced", *measureCalls)
-		}
 		if *bgCalls != 1 {
 			t.Errorf("background count starts = %d, want 1 when durable dir mtime advanced", *bgCalls)
 		}
