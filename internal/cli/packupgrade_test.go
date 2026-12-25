@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
@@ -427,6 +429,52 @@ func TestPackUpgradeDaemonAndClientRoundTrip(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "guardrails") {
 		t.Errorf("out = %q, want guardrails result", out.String())
+	}
+}
+
+// TestPackUpgradeRepinsASourceForkInTheForkLock is the production call-site pin for LPUC-D1
+// (docs/design/live-pack-upgrade-coherence.md): a live upgrade of a via "source" fork repins it in
+// forks.lock.json, the lock every launch and status reads, and never writes a fork pin into
+// packs.lock.json. The build is stubbed to fail, so the test stops after the repin.
+func TestPackUpgradeRepinsASourceForkInTheForkLock(t *testing.T) {
+	repo, _ := forkRepo(t)
+	head1 := strings.TrimSpace(gitOut(t, repo, "rev-parse", "HEAD"))
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+	packRoot := t.TempDir()
+	writeForkManifest(t, filepath.Join(packRoot, "pack.json"), "git+file://"+repo+"?ref=main")
+	p, problems := packload.LoadDir(packRoot, "forkpack")
+	if len(problems) > 0 || p == nil {
+		t.Fatalf("LoadDir: %v", problems)
+	}
+
+	userCfg := paths.UserConfigPath()
+	if err := os.MkdirAll(filepath.Dir(userCfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	r := &packUpgradeRunner{packsDir: t.TempDir(), rt: "podman", platform: "linux/amd64", out: &out, errw: &errw}
+	r.upgradeOnePack(context.Background(), &capture.Store{Dir: t.TempDir()}, p, "podman", "linux/amd64", nil, nil,
+		func(forkBuild, buildMode, io.Writer, io.Writer, bool) (*capture.Entry, error) {
+			return nil, errors.New("stub build: the repin is under test")
+		}, nil)
+
+	fl, err := packsrc.LoadForkLock(packsrc.ForkLockPath(userCfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := fl.Get("forkpack/tool"); !ok || e.Commit != head1 {
+		t.Errorf("forks.lock.json holds %+v (%v), want forkpack/tool repinned at %s", e, ok, head1)
+	}
+	// packs.lock.json may be absent, but if it exists it must hold no fork pin.
+	if data, err := os.ReadFile(packsrc.LockPath(userCfg)); err == nil {
+		if strings.Contains(string(data), "forkpack/tool") || strings.Contains(string(data), head1) {
+			t.Errorf("packs.lock.json holds a fork pin, want none:\n%s", data)
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
 	}
 }
 

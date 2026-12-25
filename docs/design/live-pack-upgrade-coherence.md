@@ -162,11 +162,7 @@ When an operator live-upgrades a pack that delivers a source-built fork, the upg
 - **Where:** `internal/cli/packupgrade.go` (`upgradeOnePack` `RepinForks` call), `internal/cli/packupgrade_test.go`.
 - **Verify:** `go run -mod=vendor ./tools/devgate packages run --leak-gate go test -mod=vendor -short -timeout 120s -run 'TestPackUpgrade' -- ./internal/cli`
 
-<!-- tillr: item id="item-build-pack-upgrade-fork-lockfile" seat="build" paths="internal/cli/packupgrade.go,internal/cli/packupgrade_test.go" from="item-idea-0680abb4b3" prose="2" -->
 
-- **c1:** `upgradeOnePack` in `internal/cli/packupgrade.go` passes `packsrc.ForkLockPath(paths.UserConfigPath())` to `packload.RepinForks` instead of `packsrc.LockPath(paths.UserConfigPath())`.
-- **c2:** A regression test in `internal/cli/packupgrade_test.go` exercises `upgradeOnePack` on a `via: "source"` fork and asserts that `forks.lock.json` records the repinned commit while `packs.lock.json` is not written with fork entries.
-- **c3:** `go run -mod=vendor ./tools/devgate packages run --leak-gate go test -mod=vendor -short -timeout 120s -run 'TestPackUpgrade' -- ./internal/cli` passes cleanly.
 
 ### Prevent live pack upgrades from dropping multi-file build outputs
 

@@ -514,7 +514,7 @@ func (r *packUpgradeRunner) upgradeOnePack(
 			}
 			f, commit = pin.Fork, pin.Commit
 		} else {
-			lockPath := packsrc.LockPath(paths.UserConfigPath())
+			lockPath := packsrc.ForkLockPath(paths.UserConfigPath())
 			pins := packload.RepinForks([]packload.Fork{f}, lockPath, &packsrc.Store{Dir: r.effectivePacksDir()}, nil)
 			if len(pins) > 0 && pins[0].Reason != "" {
 				results = append(results, packUpgradeProgramResult{
