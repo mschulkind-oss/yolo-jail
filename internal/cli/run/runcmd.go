@@ -712,6 +712,9 @@ type Options struct {
 	// earlyAttach is the early attach gate's hit (earlyattach.go): the running jail's ID and its one
 	// inspect, consumed by the attach. nil on a miss and once the attach has taken it.
 	earlyAttach *earlyAttachHit
+	// earlyReap is the orphan sweep the early attach gate ran under the launch lock, handed to the
+	// first pass of the launch loop (runContainer), which takes it instead of sweeping again.
+	earlyReap *yoloContainerSnapshot
 	// launchRecord is this launch's machine-wide launch line (launchrecord.go), armed by Run
 	// and written once. nil in a caller that never ran Run's top, which records nothing.
 	launchRecord *launchRecord

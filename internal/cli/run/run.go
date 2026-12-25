@@ -2165,11 +2165,17 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		o.holdLaunchLock(cname)
 		lockHeldAtProbe = o.launchLock != nil && !o.launchLock.isClosed()
 
-		// Sweep jails orphaned by an uncatchable kill before the attach decision.
-		o.withPhase("launch.reap_orphaned_jails", "Checking for orphaned jails", func() bool {
-			reapSnap = o.reapOrphanedJailsSnapshot(rt)
-			return true
-		})
+		// Sweep jails orphaned by an uncatchable kill before the attach decision. The early attach
+		// gate swept them already, under this lock, when it ran (tryEarlyAttach).
+		if o.earlyReap != nil {
+			reapSnap = *o.earlyReap
+			o.earlyReap = nil
+		} else {
+			o.withPhase("launch.reap_orphaned_jails", "Checking for orphaned jails", func() bool {
+				reapSnap = o.reapOrphanedJailsSnapshot(rt)
+				return true
+			})
+		}
 
 		existingCID := ""
 		if !o.NeverAttach {

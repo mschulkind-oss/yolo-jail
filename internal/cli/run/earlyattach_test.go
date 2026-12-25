@@ -1,6 +1,7 @@
 package run
 
 import (
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 // the gate's contract is one of each on a hit.
 type earlyAttachExec struct {
 	mu       sync.Mutex
+	name     string
 	running  string
 	calls    map[string]int
 	argvSeen [][]string
@@ -29,6 +31,12 @@ func (e *earlyAttachExec) exec(argv []string, _ string, _ []string, _ time.Durat
 	e.calls[verb]++
 	switch verb {
 	case "ps":
+		if slices.Contains(argv, "--format") {
+			if e.running == "" {
+				return ExecResult{Ran: true, RC: 0}
+			}
+			return ExecResult{Ran: true, RC: 0, Stdout: e.name + " running\n"}
+		}
 		return ExecResult{Ran: true, RC: 0, Stdout: e.running}
 	case "info":
 		return ExecResult{Ran: true, RC: 0, Stdout: `{"host":{"arch":"amd64","security":{"rootless":true}}}`}
@@ -47,6 +55,7 @@ func earlyAttachOptions(t *testing.T, running string) (*Options, *earlyAttachExe
 		Setup:     setup.Setup{Name: "podman-self", Confinement: setup.ConfinementPodman},
 		Exec:      fake.exec,
 	}
+	fake.name = o.jailName()
 	return o, fake
 }
 
@@ -60,13 +69,13 @@ func TestEarlyAttachHitSkipsReadinessAndReusesInspect(t *testing.T) {
 		t.Fatalf("readiness ran on a hit: %+v", o.readiness)
 	}
 	if fake.calls["ps"] != 1 || fake.calls["inspect"] != 1 || fake.calls["info"] != 1 {
-		t.Fatalf("calls = %v, want one ps, one inspect, one info", fake.calls)
+		t.Fatalf("calls = %v, want one ps (the orphan sweep), one inspect, one info", fake.calls)
 	}
 	if o.podmanFacts == nil || !o.podmanFacts.parsed || o.podmanFacts.info.Host.Security.Rootless == nil || !*o.podmanFacts.info.Host.Security.Rootless {
 		t.Fatalf("podmanFacts not populated from podman info: %+v", o.podmanFacts)
 	}
-	if o.earlyAttach == nil || o.earlyAttach.cid != "abc123" {
-		t.Fatalf("earlyAttach = %+v, want cid abc123", o.earlyAttach)
+	if o.earlyAttach == nil || o.earlyAttach.cid != o.jailName() {
+		t.Fatalf("earlyAttach = %+v, want cid %s", o.earlyAttach, o.jailName())
 	}
 	before := len(fake.argvSeen)
 	envLines, _, _, envKnown := o.attachInspect("podman", o.jailName())

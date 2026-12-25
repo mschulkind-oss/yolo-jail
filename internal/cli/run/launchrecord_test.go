@@ -173,7 +173,8 @@ func TestAnAttachLeavesItsMachineWideLine(t *testing.T) {
 	writeUserPacks(t, home, `[]`)
 	ws := t.TempDir()
 	attachThroughRun(t, ws, nil)
-	assertOneLaunchLine(t, ws, "runtime=podman", "tries=1", "outcome=attached", "rc=-")
+	// An early-attach hit skips the readiness loop, so no attempt ran: tries=- is the truth.
+	assertOneLaunchLine(t, ws, "runtime=podman", "tries=-", "outcome=attached", "rc=-")
 }
 
 // The line is written WHILE the jail runs, when its runtime is spawned — not when the session

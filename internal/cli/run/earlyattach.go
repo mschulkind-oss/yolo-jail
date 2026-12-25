@@ -1,6 +1,7 @@
 package run
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
@@ -41,13 +42,21 @@ func (o *Options) tryEarlyAttach() (rt string, hit bool) {
 		return miss("mutating-flag")
 	}
 	cname := o.jailName()
-	cid, known := o.probeRunningContainer(cname, rt, attachProbeTimeout)
-	if !known {
+	// The attach decision is made under the workspace launch lock (holdLaunchLock), as the attach
+	// arm's probe is everywhere else. The lock stays held on a miss: the launch that follows reads
+	// the same staging and container name. The orphan sweep runs here too, once, and its snapshot is
+	// handed to the launch loop (earlyReap), which reuses it rather than listing the runtime again.
+	o.holdLaunchLock(cname)
+	snap := o.reapOrphanedJailsSnapshot(rt)
+	o.earlyReap = &snap
+	if !snap.known || snap.reaped[cname] || !strings.HasPrefix(cname, "yolo-") {
 		return miss("probe-unknown")
 	}
-	if cid == "" {
+	_, running := snap.live[cname]
+	if !running {
 		return miss("not-running")
 	}
+	cid := cname
 	// The running jail's facts come from two reads that do not depend on each other: podman's own
 	// answer (the podman facts) and the container's inspect (the attach's one read).
 	var (
