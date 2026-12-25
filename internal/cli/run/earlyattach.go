@@ -35,7 +35,7 @@ func (o *Options) tryEarlyAttach() (rt string, hit bool) {
 		return miss("no-exec")
 	}
 	rt = o.Setup.Backend()
-	if rt != "podman" || !o.usesReadinessGate(rt) {
+	if rt != "podman" || !o.usesReadinessGate(rt) { // parity: NotApplicable — early attach skips container and native backends without podman's readiness-gated attach path
 		return miss("not-podman")
 	}
 	if o.NeverAttach || o.FreshHome || o.Update || o.DryRun || o.TrialLayer != nil {

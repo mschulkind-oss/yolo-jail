@@ -334,9 +334,9 @@ func TestTheLaunchPathsDeliverThroughTheGate(t *testing.T) {
 				}
 				return true
 			})
-			if calls["deliverChannel"] != 1 {
-				t.Errorf("%s calls deliverChannel %d times, want once — the gate's delivery "+
-					"is the channel's only crossing", fn, calls["deliverChannel"])
+			if calls["deliverChannel"]+calls["deliverChannelOutcome"] != 1 {
+				t.Errorf("%s calls deliverChannel/deliverChannelOutcome %d times, want once — the gate's delivery "+
+					"is the channel's only crossing", fn, calls["deliverChannel"]+calls["deliverChannelOutcome"])
 			}
 			// The RUNTIME reaches the writer, because the two container backends read the
 			// files at different places: a literal here (or a dropped argument) would write
@@ -346,7 +346,7 @@ func TestTheLaunchPathsDeliverThroughTheGate(t *testing.T) {
 				if !ok {
 					return true
 				}
-				if f, ok := call.Fun.(*ast.Ident); ok && f.Name == "deliverChannel" {
+				if f, ok := call.Fun.(*ast.Ident); ok && (f.Name == "deliverChannel" || f.Name == "deliverChannelOutcome") {
 					if len(call.Args) != 4 {
 						t.Errorf("%s: deliverChannel takes (wsState, rt, sessionID, channel)", fn)
 					} else if id, ok := call.Args[1].(*ast.Ident); !ok || id.Name != "rt" {
