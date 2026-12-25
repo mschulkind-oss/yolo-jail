@@ -55,6 +55,8 @@ func TestLiveFilesSidecarTeardown(t *testing.T) {
 		}
 		writeLiveFilesSidecar(t, tree, launchID)
 		o := goldenOptions("/ws", home)
+		// The detached remover is not under test here: stub its start so no child outlives the test.
+		o.StartDetached = func([]string, *os.File) error { return nil }
 		o.discardGoneTrees(cname, "", tree)
 		if _, err := os.Lstat(liveDir); !os.IsNotExist(err) {
 			t.Errorf("discardGoneTrees left live-files dir %s in place: err=%v", liveDir, err)
