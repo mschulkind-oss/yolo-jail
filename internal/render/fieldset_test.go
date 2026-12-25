@@ -276,3 +276,33 @@ func TestSlotAxisApplicability(t *testing.T) {
 		}
 	}
 }
+
+// TestMCPAuthRefusalAndClaimAreTruthfulAtTheHost pins the two sentences a user reads about
+// `mcp-auth` at the host: the refusal `yolo host apply` gives it (refusalReasons) and the Claims
+// `yolo pack footprint` shows (packdecl footprints). Both must say the store is delivered at
+// launch by `yolo host -- <agent>` and written as no static file by `yolo host apply`. A refusal
+// that only said "not applicable" would be false of a host where the store is delivered.
+func TestMCPAuthRefusalAndClaimAreTruthfulAtTheHost(t *testing.T) {
+	const launch = "`yolo host -- <agent>`"
+	const apply = "`yolo host apply`"
+
+	refusal := HostFields().Refuse(packdecl.KindMCPAuth)
+	if refusal == "" {
+		t.Fatalf("HostFields().Refuse(mcp-auth) is empty: the host apply would give no reason")
+	}
+	for _, want := range []string{launch, apply} {
+		if !strings.Contains(refusal, want) {
+			t.Errorf("mcp-auth refusal does not name %s: %q", want, refusal)
+		}
+	}
+
+	fp, ok := packdecl.FootprintOf(packdecl.KindMCPAuth)
+	if !ok {
+		t.Fatalf("packdecl has no footprint for mcp-auth")
+	}
+	for _, want := range []string{launch, apply} {
+		if !strings.Contains(fp.Claims, want) {
+			t.Errorf("mcp-auth Claims does not name %s: %q", want, fp.Claims)
+		}
+	}
+}

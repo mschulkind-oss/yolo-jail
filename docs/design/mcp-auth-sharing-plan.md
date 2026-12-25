@@ -476,9 +476,10 @@ reverse it.
   - *Where.* `luahook.DeriveCtx.MCPHeaderRoute` is set by entrypoint's `mcpHeaderRoute`. It is
     true in a jail when the broker's endpoint variable is set, which means a podman jail on Linux
     that selects the `mcp-auth` pack (the `claude` pack needs it). It is true at the host on
-    Linux. It is false on Apple Container, macos-user, and the host on a Mac. In those places
-    nothing would answer the command, or nothing takes a sign-in over, so the agent keeps its own
-    sign-in.
+    Linux. It is false on Apple Container and macos-user. In those places nothing would answer the
+    command, or nothing takes a sign-in over, so the agent keeps its own sign-in. The host on a Mac
+    was excluded here too; [`HMA-D1`](host-mcp-auth-delivery.md#HMA-D1) supersedes that exclusion,
+    and the header route is true at the Mac host.
   - *What a derive sees.* `ctx.mcp_one_sign_in` maps each delivered remote server with
     `sign_in = "once"` to `{ header_command = "yolo mcp-auth header <name>" }`. It is read before
     `sign_in` is stripped from `ctx.mcp_servers`.
