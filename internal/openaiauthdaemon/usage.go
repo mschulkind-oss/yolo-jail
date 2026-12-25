@@ -306,7 +306,7 @@ func runHostUsageWithCache(args []string, inJail bool, cache *usageCache, broker
 		return 2
 	}
 	if inJail {
-		fmt.Fprintln(stderr, "yolo openai-auth usage: run it on the host. Inside a jail, run `yolo internal codex-usage` to query the host broker.")
+		fmt.Fprintln(stderr, "yolo openai-auth usage: run it on the host. Inside a jail, run `yolo usage codex` (or `yolo internal codex-usage`) to query the host broker.")
 		return 2
 	}
 	if cache == nil {

@@ -247,7 +247,7 @@ func runHostUsageWithCache(args []string, inJail bool, cache *usageCache, stdout
 		return 2
 	}
 	if inJail {
-		fmt.Fprintln(stderr, "yolo claude-auth usage: run it on the host. Inside a jail, run `yolo internal claude-usage` to query the host broker.")
+		fmt.Fprintln(stderr, "yolo claude-auth usage: run it on the host. Inside a jail, run `yolo usage claude` (or `yolo internal claude-usage`) to query the host broker.")
 		return 2
 	}
 	if cache == nil {

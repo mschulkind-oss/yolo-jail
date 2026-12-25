@@ -57,6 +57,7 @@ var registry = map[string]func(args []string) int{
 	// (copilotauth.go; docs/reference/agent-credentials.md#CWB-D3).
 	"copilot-auth": runCopilotAuth,
 	"auth":         runAuth,
+	"usage":        runUsageCmd,
 	"prune":        runPrune,
 	"stores":       runStores,
 	"artifacts":    runArtifacts,

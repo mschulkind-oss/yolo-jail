@@ -62,6 +62,7 @@ After editing host configuration, run `yolo host apply` from the host workspace.
 ## Tooling and other skills
 
 Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
+Account quota: `yolo usage <claude|codex|agy>` (or `agy usage --json`).
 
 Read **configuring-the-jail** before editing `the workspace config file`, **diagnosing-the-jail** when a command misbehaves, and **explaining-what-happened** before answering what happened or what an approval did. Their bodies load only when invoked.
 

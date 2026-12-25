@@ -26,6 +26,7 @@ How each part of this jail works. Open the one your question is about.
 ## Tooling and other skills
 
 Jail tooling: `yolo --help`; config reference: `yolo config-ref`.
+Account quota: `yolo usage <claude|codex|agy>` (or `agy usage --json`).
 {{if not .Host}}
 You cannot write the skills folders in your home (`~/.<agent>/skills/`). You can write the workspace's (`{{if .WorkspacePath}}{{.WorkspacePath}}{{else}}the workspace{{end}}/.<agent>/skills/`), so write new skills there. To use a skill in every workspace, ask the human to add it to a pack.
 {{end}}

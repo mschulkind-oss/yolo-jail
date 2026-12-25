@@ -66,6 +66,7 @@ var commandHelp = []struct{ name, blurb string }{
 	// The GitHub Copilot twin (CWB-D3): manages the host broker's credentials.json.
 	{"copilot-auth", "Copilot subscription: 'token' for granted host daemons; 'login', 'import', 'status', 'logout'"},
 	{"auth", "Manage host-only OAuth sign-ins for user-scope [auth_services.<name>]: 'login', 'status', 'logout'"},
+	{"usage", "Print live subscription quota JSON: 'usage claude', 'usage codex', 'usage agy'"},
 	{"loopholes", "List the host features wired into jails, and check that each one works"},
 	// Beside the login verbs: it hands an agent the one MCP sign-in every jail shares.
 	{"mcp-auth", "Print an MCP server's Authorization header from the one shared sign-in: 'header <server>'"},
@@ -136,7 +137,7 @@ var commandSections = []struct {
 	{"Config & Packs", []string{"config", "config-ref", "docs", "features", "describe", "resolve-home-path", "surface", "pack",
 		"catalog", "skills", "active-provider", "import"}},
 	{"Approvals & Brokers", []string{"allow", "request", "approve", "wait", "host-run", "paste", "history",
-		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "auth", "mcp-auth", "gh", "access",
+		"audit", "loopholes", "broker", "openai-auth", "claude-auth", "copilot-auth", "auth", "usage", "mcp-auth", "gh", "access",
 		"git-remote", "github", "herdr"}},
 }
 

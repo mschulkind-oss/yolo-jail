@@ -138,6 +138,7 @@ var subcommandUsage = map[string]subUsage{
 	// `--enterprise` and `--from` consume the next token.
 	"copilot-auth":     {text: copilotAuthUsage, valueFlags: []string{"--enterprise", "--from"}},
 	"auth":             {text: authUsage},
+	"usage":            {text: usageCmdUsage},
 	"init":             {text: initUsage, valueFlags: []string{"--mount", "-m"}},
 	"init-user-config": {text: initUserConfigUsage},
 	"config-ref":       {text: configRefUsage},
