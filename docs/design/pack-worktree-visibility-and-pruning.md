@@ -1,31 +1,28 @@
 ---
 title: "Packs declare their workspace worktree roots so yolo can surface stale ones and settle safe opt-in cleanup"
 date: 2026-12-24
-status: draft
-stage: DESIGN
-next: "Rule OQ-PW1 — opt-in pack-worktree cleanup boundary and DS-D3 / disk-footprint policy wait on it"
+status: accepted
+stage: DECIDED
+next: "Build worktree_roots manifest declaration, yolo stores visibility, and opt-in in-jail yolo prune --pack-worktrees-age via internal/worktreereap (OQ-PW1)"
 tags: [design, storage, packs, worktrees, claude, stores, prune]
-summary: "Adds a generic pack-wide worktree_roots manifest declaration (used by packs/claude for .claude/worktrees/agent-*), read-only non-yolo advisory visibility in yolo stores, and an open owner ruling (OQ-PW1) on how opt-in cleanup respects DS-D3, container /workspace paths, internal/worktreereap, and disk-footprint policy."
+summary: "Adds a generic pack-wide worktree_roots manifest declaration (used by packs/claude for .claude/worktrees/agent-*), read-only non-yolo advisory visibility in yolo stores, and opt-in in-jail cleanup via internal/worktreereap (OQ-PW1) preserving DS-D3 and container /workspace paths."
 vantage:
   status-chip: true
 design-audit:
   content-sha256: "f41b68a0b49cb680cb030997a5b5c1efb6222b16f86bb35eea61cf5bf86646d4"
-  open-oqs:
-    - OQ-PW1
+  open-oqs: []
 ---
 
 # Packs declare their workspace worktree roots so yolo can surface stale ones and settle safe opt-in cleanup
 
-**Status:** 2026-12-24. Nothing built yet; manifest declaration is ready to build, `yolo stores`
-visibility follows the manifest work, and opt-in cleanup awaits [`OQ-PW1`](#OQ-PW1). Evidence
-verified at `037cccf25`.
+**Status:** 2026-12-25. [`OQ-PW1`](#OQ-PW1) decided (Option A — in-jail opt-in cleanup via `internal/worktreereap`); manifest declaration, `yolo stores` visibility, and opt-in in-jail cleanup are all ready to build. Evidence verified at `037cccf25`.
 
 > **In short.** Agent-created git worktrees under workspace directories such as
 > `.claude/worktrees/agent-*` accumulate gigabytes outside the workspace durable dir, invisible to
 > `yolo stores`. A generic pack-wide `worktree_roots` declaration lets `yolo stores` surface those
-> trees as non-yolo advisory rows without running `git`, while opt-in cleanup needs an owner ruling
-> ([`OQ-PW1`](#OQ-PW1)) because host-side `git` violates [`DS-D3`](../reference/jail-home.md#DS-D3)
-> and breaks on container `/workspace` worktree paths.
+> trees as non-yolo advisory rows without running `git`, while explicit opt-in cleanup runs in-jail
+> via `internal/worktreereap` ([`OQ-PW1`](#OQ-PW1)) so [`DS-D3`](../reference/jail-home.md#DS-D3)
+> stays intact and container `/workspace` worktree paths resolve natively.
 
 **Why it matters.** Subagent worktrees left behind by crashed or finished sessions grow silently
 inside workspace trees, while hardcoding `.claude/worktrees/agent-*` in Go would violate the
@@ -33,18 +30,18 @@ core/pack boundary and running `git` on the host would execute jail-writable `.g
 
 **The shape.** Pack-wide `worktree_roots` in `internal/packdecl` (declared by `packs/claude`),
 a symlink-safe read-only `internal/packworktree` scanner feeding an advisory `VerdictNotOurs`
-section in `yolo stores`, and an unsettled opt-in cleanup boundary ([`OQ-PW1`](#OQ-PW1)) leaning
-toward reusing the existing in-jail `internal/worktreereap` reaper.
+section in `yolo stores`, and explicit opt-in in-jail cleanup (`yolo prune --pack-worktrees-age <days> [--apply]`)
+reusing `internal/worktreereap` ([`OQ-PW1`](#OQ-PW1)).
 
 **Cost.** One new pack-wide manifest field (ignored by older `yolo` releases without dropping
-`[[program]]`), one new advisory section in `yolo stores`, and—if [`OQ-PW1`](#OQ-PW1) approves
-cleanup—an explicit amendment to [`disk-footprint.md`](../reference/disk-footprint.md#two-tiers)
-and [`jail-home.md`](../reference/jail-home.md#what-the-durable-dir-does-not-cover).
+`[[program]]`), one new advisory section in `yolo stores`, and an explicit amendment to
+[`disk-footprint.md`](../reference/disk-footprint.md#two-tiers) and
+[`jail-home.md`](../reference/jail-home.md#what-the-durable-dir-does-not-cover) for opt-in in-jail pruning.
 
-**Start at [§2](#2-design-decisions)** for the settled visibility half (`PW-D1`–`PW-D3`) and
-**[§4](#4-open-questions)** for the owner ruling ([`OQ-PW1`](#OQ-PW1)) gating cleanup.
+**Start at [§2](#2-design-decisions)** for the visibility design (`PW-D1`–`PW-D3`) and
+**[§6](#6-decision-ledger)** for the settled owner ruling ([`OQ-PW1`](#OQ-PW1)) governing opt-in cleanup.
 
-**Needs your ruling:** [`OQ-PW1`](#OQ-PW1).
+**Settled ruling:** [`OQ-PW1`](#OQ-PW1).
 
 **Reads with:** [`good-citizen-storage-management.md`](good-citizen-storage-management.md)
 (owns yolo-owned workspace durable-dir retention via [`OQ-GSM3`](good-citizen-storage-management.md#OQ-GSM3)
@@ -299,8 +296,7 @@ Under the leaning (Option A — in-jail opt-in cleanup reusing `internal/worktre
 
 - **Never hardcode agent worktree paths in core Go packages:** `.claude/worktrees` and `agent-*`
   live only in `packs/claude/pack.toml` (and tests).
-- **Never run `git` on the host against a workspace repository** unless the owner explicitly
-  rules an exception to [`DS-D3`](../reference/jail-home.md#DS-D3) in [`OQ-PW1`](#OQ-PW1).
+- **Never run `git` on the host against a workspace repository** ([`DS-D3`](../reference/jail-home.md#DS-D3); preserved by [`OQ-PW1`](#OQ-PW1)).
 - **Never run pack-worktree pruning automatically:** not in bare `yolo prune`, not in
   `yolo prune --apply`, not in launch housekeeping, and not in the automatic store GC coordinator.
 - **Never invoke `git` inside `yolo stores`:** `yolo stores` stays pure `os.Root` lstat +
@@ -310,50 +306,27 @@ Under the leaning (Option A — in-jail opt-in cleanup reusing `internal/worktre
 
 ---
 
-## 4. Open questions
+## 4. Opt-in in-jail cleanup ([`OQ-PW1`](#OQ-PW1))
 
-1. 💬 **OQ-PW1: Where should opt-in pack-worktree cleanup run, given `DS-D3`, container `/workspace` paths, and the standing "never reclaim agent worktrees" policy?**
+Per [`OQ-PW1`](#OQ-PW1) (Option A), opt-in pack-worktree cleanup runs **inside the jail** via
+`yolo prune --pack-worktrees-age <days> [--apply]`, reusing [`internal/worktreereap`](../../internal/worktreereap/reap.go):
 
-   The filed request ([`item-idea-357e79df5a.txt`](../intake/item-idea-357e79df5a.txt),
-   `YOLO-JAIL-82`) asks for explicit opt-in age-based cleanup with dirty-tree checks for stale
-   `.claude/worktrees/agent-*` trees. Sam sees 8 GiB of stale `.claude/worktrees/agent-*` trees
-   in `yolo stores` and wants an explicit opt-in command to prune clean ones older than 14 days.
-   That collides with three standing rulings:
-   [`disk-footprint.md`](../reference/disk-footprint.md#two-tiers) and
-   [`what-this-does-not-license`](../reference/disk-footprint.md#what-this-does-not-license)
-   (with [`jail-home.md`](../reference/jail-home.md#what-the-durable-dir-does-not-cover)) say
-   yolo never reclaims agent worktrees outside `.yolo/`;
-   [`DS-D3`](../reference/jail-home.md#DS-D3) forbids host `git` in jail-writable workspaces; and
-   container worktrees record `/workspace/...` paths the host cannot open with `git`. Meanwhile
-   [`internal/worktreereap`](../../internal/worktreereap/reap.go) already reaps worktrees safely
-   inside the jail.
-
-   - **A — In-jail opt-in cleanup via `internal/worktreereap`.** Sam runs
-     `yolo prune --pack-worktrees-age 14 [--apply]` inside the jail; host invocations refuse and
-     name the in-jail command. Keeps `DS-D3`, handles `/workspace` paths natively, reuses every
-     `internal/worktreereap` safety gate, and amends `disk-footprint.md` / `jail-home.md` for
-     explicit opt-in in-jail pruning.
-   - **B — Visibility only in `yolo stores`; no `yolo prune` deletion.** Sam sees the advisory row
-     and runs `git worktree remove` manually inside the jail. Keeps `DS-D3`, `disk-footprint.md`,
-     and `jail-home.md` untouched, and declines the cleanup half of `YOLO-JAIL-82`.
-   - **C — Host-side `yolo prune` with a `DS-D3` exception.** Sam prunes stopped workspaces from
-     the host, weakening `DS-D3` (jail-writable `.git/config` code execution) and failing on
-     container `/workspace` trees without path rewriting.
-
-   <!-- vantage: question id=OQ-PW1 leaning="A (In-jail opt-in cleanup via internal/worktreereap) — preserves DS-D3, resolves container /workspace paths natively, reuses all existing worktreereap safety checks, and explicitly amends disk-footprint.md/jail-home.md for opt-in pruning." -->
-
-   _Leaning:_ A (In-jail opt-in cleanup via `internal/worktreereap`) — preserves `DS-D3`, resolves
-   container `/workspace` paths natively, reuses all existing `worktreereap` safety checks, and
-   explicitly amends `disk-footprint.md` / `jail-home.md` for opt-in pruning.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+- **In-jail only:** Host invocations of `--pack-worktrees-age` refuse with a clear message naming
+  the in-jail command, preserving [`DS-D3`](../reference/jail-home.md#DS-D3) (no host `git` in a
+  jail-writable workspace) and resolving container `/workspace/...` worktree paths natively.
+- **Reuses all `internal/worktreereap` safety gates:** `git ls-files -v` hidden-edit checks,
+  submodule refusal, live process working-directory checks, named-branch `HEAD` requirement, lock
+  and idle-age floor checks, `flock` serialization, and plain `git worktree remove` (never `--force`).
+- **Explicit storage-doc amendment:** Implementation amends
+  [`disk-footprint.md`](../reference/disk-footprint.md#two-tiers) and
+  [`jail-home.md`](../reference/jail-home.md#what-the-durable-dir-does-not-cover) to document
+  explicit opt-in in-jail pruning of pack-declared worktrees while keeping automatic reclamation off.
 
 ---
 
 ## 5. What done looks like
 
-For the settled manifest and visibility slice (`PW-D1`–`PW-D3`):
+For the manifest and visibility slice (`PW-D1`–`PW-D3`):
 
 1. `packs/claude/pack.toml` declares `worktree_roots` for `.claude/worktrees` (`agent-*`), and
    older release-decoder compatibility tests stay green.
@@ -364,22 +337,25 @@ For the settled manifest and visibility slice (`PW-D1`–`PW-D3`):
 3. [`disk-footprint.md`](../reference/disk-footprint.md#owed-measurements) reflects that
    pack-declared workspace worktrees are now surfaced as non-yolo advisory rows in `yolo stores`.
 
-For the cleanup slice (once [`OQ-PW1`](#OQ-PW1) is settled):
+For the opt-in cleanup slice ([`OQ-PW1`](#OQ-PW1)):
 
-4. Acceptance criteria for opt-in cleanup (or the advisory-only closure) are finalized when
-   [`OQ-PW1`](#OQ-PW1) is compacted into this document and cut into its build item.
+4. Inside a jail, `yolo prune --pack-worktrees-age <days>` previews and `--apply` removes clean
+   idle pack-declared worktrees via `internal/worktreereap` without `--force`; host invocations
+   refuse and name the in-jail command; `disk-footprint.md` and `jail-home.md` are amended to
+   document explicit opt-in in-jail pruning.
 
 ---
 
 ## 6. Decision Ledger
 
-`PW-D1`–`PW-D3` below are **designer's decisions** grounded in the saved idea
-([`item-idea-357e79df5a.txt`](../intake/item-idea-357e79df5a.txt)), standing core/pack and
-safety invariants, and [`good-citizen-storage-management.md`](good-citizen-storage-management.md);
-none is an owner ruling, and the owner may overturn any of them.
+[`OQ-PW1`](#OQ-PW1) below is a settled **owner ruling**; `PW-D1`–`PW-D3` are **designer's decisions** grounded
+in the saved idea ([`item-idea-357e79df5a.txt`](../intake/item-idea-357e79df5a.txt)), standing
+core/pack and safety invariants, and
+[`good-citizen-storage-management.md`](good-citizen-storage-management.md).
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-PW1"></a>[`OQ-PW1`](#OQ-PW1) | **Owner ruling (Option A):** Opt-in pack-worktree cleanup runs in-jail via `yolo prune --pack-worktrees-age <days> [--apply]` backed by `internal/worktreereap`; host invocations refuse and name the in-jail command. Preserves `DS-D3`, resolves container `/workspace` paths natively, reuses all `worktreereap` safety gates, and explicitly amends `disk-footprint.md` and `jail-home.md` for explicit opt-in in-jail pruning. | 2026-12-25 | [§4](#4-opt-in-in-jail-cleanup-oq-pw1) | No |
 | <a id="PW-D1"></a>`PW-D1` | **Designer's decision (reversible by owner):** Add pack-wide `worktree_roots = [{ path, pattern, label }]` to `packdecl.Manifest` with strict relative-path and single-segment glob validation (forbidding `.git`/`.yolo` and bare `*`), and declare `.claude/worktrees` / `agent-*` in `packs/claude/pack.toml`. | 2026-12-24 | [§2.1](#21-pack-wide-worktree_roots-manifest-schema-and-claude-declaration-pw-d1) | No |
 | <a id="PW-D2"></a>`PW-D2` | **Designer's decision (reversible by owner):** Split pure root collection (`CollectRoots`) from a symlink-safe `os.Root` scanner (`internal/packworktree`) that reads embedded/local pack declarations with zero network/staging side effects and never invokes `git` during read-only scans. | 2026-12-24 | [§2.2](#22-pure-root-collection-and-symlink-safe-read-only-scanning-pw-d2) | No |
 | <a id="PW-D3"></a>`PW-D3` | **Designer's decision (reversible by owner):** Surface pack-declared worktree roots in `yolo stores` under `SectionPackWorktrees` with `VerdictNotOurs` (`"not yolo's"`), bounded apparent sizing of matched children only, empty `Reclaimer.Func`, absent-root omission, and a matching `disk-footprint.md` gap update. | 2026-12-24 | [§2.3](#23-advisory-non-yolo-visibility-in-yolo-stores-pw-d3) | No |

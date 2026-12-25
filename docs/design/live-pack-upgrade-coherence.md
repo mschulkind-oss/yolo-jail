@@ -1,9 +1,9 @@
 ---
 title: "Live pack upgrade coherence: companion files, multi-jail fan-out, and fork-lock repair"
 date: 2026-12-24
-status: draft
-stage: DESIGN
-next: "Rule OQ-LPU1 and OQ-LPU2 — companion-files live swap and host --all fan-out wait on them"
+status: accepted
+stage: DECIDED
+next: "Build fork-lock repair, multi-file produces, companion live-files anchor (OQ-LPU1), and host --all fan-out (OQ-LPU2)"
 depends-on:
   - live-pack-program-upgrade.md
 tags: [design, packs, live-apply, files, programs, tcb]
@@ -12,26 +12,24 @@ vantage:
   status-chip: true
 design-audit:
   content-sha256: "93d8f0aeb50649968e5c3d57fe6fecebf32227277f638e4f0d2ac8f5acfa25df"
-  open-oqs:
-    - OQ-LPU1
-    - OQ-LPU2
+  open-oqs: []
 ---
 
 # Live pack upgrade coherence: companion files, multi-jail fan-out, and fork-lock repair
 
-**Status:** 2026-12-24. Base binary live-upgrade path landed (`6400af3bf`–`73bd4988c`); residual coherence gaps unbuilt. Evidence verified at `5828f26f1`.
+**Status:** 2026-12-25. Base binary live-upgrade path landed (`6400af3bf`–`73bd4988c`); [`OQ-LPU1`](#OQ-LPU1) and [`OQ-LPU2`](#OQ-LPU2) decided (Option A on both); residual coherence gaps unbuilt. Evidence verified at `5828f26f1`.
 
 > **In short.** `yolo pack upgrade <pack>` already swaps `[[program]]` binaries live without mutating `pack-trees/.live`, so the base mechanism is not rebuilt here; what still strands packs like `mschulkind-oss/tillr` half-upgraded is companion read-only `files` skew, single-workspace host targeting, a source-fork lockfile bug, and single-file binary copying for multi-file `produces` captures.
 
 **Why it matters.** Live-upgrading `tillr` today swaps its binaries into `~/.yolo/bin/live` while leaving `~/.local/share/tillr` bound to the launch-time pack tree, breaking `tillr-drain`'s `support-revision` check until a full `yolo stop && yolo`.
 
-**The shape.** Keep `pack-trees/.live` strictly immutable; repair the `forks.lock.json` write path and multi-file `produces` materialization immediately as unblocked build items; and settle whether companion read-only `files` trees swap through a separate `:ro` live-files anchor or fail closed before touching binaries, plus whether host upgrades fan out via `--all`.
+**The shape.** Keep `pack-trees/.live` strictly immutable; repair the `forks.lock.json` write path and multi-file `produces` materialization; live-swap pre-existing companion read-only `files` trees through a separate `:ro` live-files anchor ([`OQ-LPU1`](#OQ-LPU1)); and add explicit host-side `--all` fan-out ([`OQ-LPU2`](#OQ-LPU2)).
 
-**Cost.** If companion `files` swap live, one additional per-launch `:ro` anchor (`live-files/<launchID>`) and per-pack generation-symlink indirection (`<pack>/current -> gen-<n>`) for boot-declared `kind = "files"` trees; if fail-closed refusal is chosen, `files`-changing upgrades still require relaunch.
+**Cost.** One additional per-launch `:ro` anchor (`live-files/<launchID>`) with per-pack generation-symlink indirection (`<pack>/current -> gen-<n>`) for boot-declared `kind = "files"` trees, plus host-side multi-jail enumeration and per-jail lock serialization for `--all`.
 
 **Start at [§2](#2-the-three-residual-gaps-blocking-live-tillr-upgrades)** — the gaps that remain after the landed binary-swap path.
 
-**Needs your ruling:** [OQ-LPU1](#OQ-LPU1), [OQ-LPU2](#OQ-LPU2).
+**Settled rulings:** [`OQ-LPU1`](#OQ-LPU1), [`OQ-LPU2`](#OQ-LPU2).
 
 **Reads with:** [`live-pack-program-upgrade.md`](live-pack-program-upgrade.md) (the landed binary-swap design, `LPU-D1`–`LPU-D6`), [`live-pack-program-upgrade-plan.md`](live-pack-program-upgrade-plan.md) (completed `t1`–`t4` plan awaiting stage reconciliation), [`BACKLOG.md`](../plans/BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces) (the 2026-12-17 `tillr` `support-revision` incident), and [`item-idea-0680abb4b3.txt`](../intake/item-idea-0680abb4b3.txt) (the saved `YOLO-JAIL-88` intake words).
 
@@ -79,7 +77,7 @@ All policy and coherence checks run as pure functions over immutable inputs befo
   - `single-binary`: only one standalone regular executable is produced (no sibling assets in `PackTreeProgramDir` and no second output in `produces`) — swap directly into `liveDir/<bin>` as today.
   - `multi-file-tree`: every declared `produces` entry is either an executable under a standard bin directory (`.local/bin/*`, `.npm-global/bin/*`, `go/bin/*`, `bin/*`) or the program's `PackTreeProgramDir` (`.local/lib/yolo-programs/<bin>`). Because pack programs are built in place at `~/.local/lib/yolo-programs/<bin>` (`BG-D4`), a build can embed absolute self-references (interpreter lines, `RUNPATH`, generated configs) that break or silently mix old and new files once moved to another path inside the same `$HOME` — a move that `capture.Materialize`'s cross-home relocation contract does not catch. Therefore, before touching `liveDir`, read `capture.ReadManifest(entry.Root)` and refuse with `yolo stop && yolo` if `manifest.RefScan != capture.RefScanFull` (file-content references were not scanned). Next, use `manifest.AbsoluteRefs` strictly as the index of which entries inside the moved outputs to inspect — because for `capture.RefFileContent`, `AbsoluteRef.Value` records only the prefix `manifest.Home` (never the full referenced path), so harmless mentions of `/home/agent` in documentation or test files (as in source-built `tillr` captures) appear in `AbsoluteRefs`. Build the set of moved output absolute paths under `manifest.Home` (`<manifest.Home>/.local/lib/yolo-programs/<bin>` and `<manifest.Home>/<declared-bin-path>` for each declared bin output): for each `capture.RefSymlinkTarget` entry, compare its recorded full target (`ref.Value`) against those paths (exact match or `<absOut>/` prefix); for each `capture.RefFileContent` entry, read the file inside `entry.Tree` and refuse with `yolo stop && yolo` only if its bytes contain one of those moved output absolute paths. Files that mention `manifest.Home` without naming any moved output path pass the gate and upgrade live. Fail-closed refusal on real self-references is chosen over in-jail path rewriting (which would have to target the guest-visible path such as `/home/agent/.yolo/bin/live/.trees/...`, not the host path). When the gate passes, materialize the declared outputs into `liveDir/.trees/<bin>/<entry.Key>-<nonce>/` (verifying every symlink stays inside `entry.Tree`), then atomically `os.Rename` relative symlinks `liveDir/<name> -> .trees/<bin>/<entry.Key>-<nonce>/<rel-target>` for each declared bin executable, and prune older `.trees/<bin>/` generations beyond `keep = 2`.
   - `unsupported-home-asset`: a `via: "source"` fork declares a non-bin `produces` path outside `PackTreeProgramDir` (an arbitrary `$HOME/...` runtime data file that cannot be served from `liveDir`) — refuse before touching `liveDir` with a message naming `yolo stop && yolo` rather than silently dropping it.
-- **Consumer-jail target selection (pure, for `--all` if [OQ-LPU2](#OQ-LPU2) chooses Option A):** given the enumerated live jail records (`cname`, `workspace`, `setup`, `backend`, `selectedPacks`, `launchID`), filter to jails whose booted pack set includes `<pack>`, sort deterministically by `cname`, and partition into `eligible` (`podman`, `macos-user`) vs `unsupported` (`apple-container-self`, legacy jails lacking a live anchor).
+- **Consumer-jail target selection (pure, for `--all` per [`OQ-LPU2`](#OQ-LPU2)):** given the enumerated live jail records (`cname`, `workspace`, `setup`, `backend`, `selectedPacks`, `launchID`), filter to jails whose booted pack set includes `<pack>`, sort deterministically by `cname`, and partition into `eligible` (`podman`, `macos-user`) vs `unsupported` (`apple-container-self`, legacy jails lacking a live anchor).
 
 ### 3.2 Effectful shell and one-writer rules
 
@@ -87,12 +85,12 @@ All policy and coherence checks run as pure functions over immutable inputs befo
 | :--- | :--- | :--- |
 | `AGENTS_DIR/<cname>/pack-trees/<gen>` and `.live` | Launch / teardown (`internal/cli/run/packtree.go`) | **Never written by `yolo pack upgrade`.** Read-only input for booted-tree comparison and attach. |
 | `AGENTS_DIR/<cname>/live-programs/<launchID>` | Host `pack-upgrade` runner (`internal/cli/packupgrade.go`) | Serialized by per-jail `pack-upgrade.lock` (`20m` wait bound). Single binaries use same-FS temp file + `os.Rename`; multi-file captures materialize under `.trees/<bin>/<gen>/` and flip relative symlinks via `os.Rename` (`LPUC-D3`). |
-| `AGENTS_DIR/<cname>/live-files/<launchID>/<pack>/` *(only if [OQ-LPU1](#OQ-LPU1) chooses Option A)* | Host `pack-upgrade` runner (`internal/cli/packupgrade.go`) | Serialized by the same per-jail `pack-upgrade.lock`. Per-pack immutable generation dir (`gen-<n>/<slot>`) populated first, then per-pack relative symlink (`<pack>/current -> gen-<n>`) flipped via `os.Symlink` + `os.Rename` inside the `:ro` anchor. |
+| `AGENTS_DIR/<cname>/live-files/<launchID>/<pack>/` ([`OQ-LPU1`](#OQ-LPU1)) | Host `pack-upgrade` runner (`internal/cli/packupgrade.go`) | Serialized by the same per-jail `pack-upgrade.lock`. Per-pack immutable generation dir (`gen-<n>/<slot>`) populated first, then per-pack relative symlink (`<pack>/current -> gen-<n>`) flipped via `os.Symlink` + `os.Rename` inside the `:ro` anchor. |
 | `forks.lock.json` | `packsrc.WithForkLock` via `packsrc.ForkLockPath` | Exclusively holds source-fork pins (`LPUC-D1`). Never written into `packs.lock.json`. |
 
-### 3.3 How Option A for companion `files` preserves immutability and TCB invariants
+### 3.3 How live-swapping companion `files` preserves immutability and TCB invariants
 
-If [OQ-LPU1](#OQ-LPU1) chooses live-swapping companion read-only `files` trees:
+Per [`OQ-LPU1`](#OQ-LPU1), `yolo pack upgrade` live-swaps pre-existing companion read-only `files` trees as follows:
 
 1. **Boot-time anchor (one `current` symlink per pack):** At fresh launch, Podman binds `AGENTS_DIR/<cname>/live-files/<launchID>` `:ro` at `/run/yolo/live-files` (outside guest-writable paths). For each pack that declares `kind = "files"` contributions, boot populates `live-files/<launchID>/<pack>/gen-0/<slot>` from the immutable staged pack tree and creates a single relative symlink `live-files/<launchID>/<pack>/current -> gen-0`. Each home-skeleton entry (such as `~/.local/share/tillr`) points to `/run/yolo/live-files/<pack>/current/<slot>` rather than directly into `/ctx/packs`. On `macos-user`, the same host-owned `0755` directory outside sandbox-writable paths holds `<pack>/gen-<n>/<slot>` and `<pack>/current`.
 2. **Live upgrade order and mismatch window:** The runner stages `live-files/<launchID>/<pack>/gen-<n>/<slot>` for every `kind = "files"` slot of `<pack>` (leaving all other packs' directories untouched), prepares all upgraded binaries as hidden temp siblings in `live-programs/<launchID>`, flips `<pack>/current` atomically via `os.Symlink` + `os.Rename`, and then atomically renames each binary (or multi-file symlink) into place. Each individual flip is atomic, but there is a brief millisecond window between flipping `<pack>/current` and finishing the binary renames during which a concurrent invocation could observe the new `files` tree alongside an old binary; once the renames finish, both surfaces match with no relaunch. Because both live directories are `:ro` inside the jail, the agent cannot tamper with either; because `pack-trees/<gen>` and `pack-trees/.live` are never touched, attach skew detection and GC liveness proofs (`PruneStaleAgentSubdirsGuarded`) remain unchanged.
@@ -107,7 +105,7 @@ If [OQ-LPU1](#OQ-LPU1) chooses live-swapping companion read-only `files` trees:
 - **No silent fallback (`PD-NF1`):** A failed remote ref fetch, failed sealed build, or failed `RepinForks` (including patched forks excluded by `RepinForks`) aborts that pack's swap without touching `live-programs/<launchID>` or `live-files/<launchID>`, and exits non-zero.
 - **Concurrency and ordering:**
   - Single-jail upgrades acquire `AGENTS_DIR/<cname>/pack-upgrade.lock` (`20m` wait bound; doorway dial timeout `10s`).
-  - Under `--all` (if [OQ-LPU2](#OQ-LPU2) chooses Option A), the host resolves and builds each requested pack **once** into `capture.Store`, then acquires each target jail's `pack-upgrade.lock` one at a time in sorted `cname` order (never holding two jail locks simultaneously, preventing deadlock).
+  - Under `--all` ([`OQ-LPU2`](#OQ-LPU2)), the host resolves and builds each requested pack **once** into `capture.Store`, then acquires each target jail's `pack-upgrade.lock` one at a time in sorted `cname` order (never holding two jail locks simultaneously, preventing deadlock).
   - Unreadable runtime state (`liveYoloContainers` failure) declines `--all` fan-out rather than guessing an empty or partial live set (reaper/runtime fail-closed rule).
   - Concurrent `yolo attach` reads immutable `pack-trees/.live` and is unaffected by an in-flight live swap.
 - **Generation cleanup:** `discardPackTree` removes `live-files/<launchID>` alongside `live-programs/<launchID>` when the jail exits. During a long-lived jail, older generations beyond the previous + current (`keep = 2`) under `live-programs/<launchID>/.trees/<bin>/` and `live-files/<launchID>/<pack>/` are pruned under `pack-upgrade.lock` on the next upgrade.
@@ -117,7 +115,7 @@ If [OQ-LPU1](#OQ-LPU1) chooses live-swapping companion read-only `files` trees:
   - Never allow an in-jail `yolo pack upgrade` doorway request to target, enumerate, or inspect any jail other than the calling jail.
   - Never silently drop non-binary sibling assets from a multi-file `produces` capture entry.
   - Never relocate a multi-file `produces` capture into `liveDir/.trees/` when its manifest was not fully scanned (`RefScan != capture.RefScanFull`) or when inspecting the entries indexed by `manifest.AbsoluteRefs` finds a symlink target or file content naming a moved output's absolute path (`<manifest.Home>/.local/lib/yolo-programs/<bin>` or a declared bin path).
-  - Never silently strand a running jail with mismatched binary and companion `files` revisions once [OQ-LPU1](#OQ-LPU1) is settled.
+  - Never silently strand a running jail with mismatched binary and companion `files` revisions ([`OQ-LPU1`](#OQ-LPU1)).
 
 ---
 
@@ -125,41 +123,15 @@ If [OQ-LPU1](#OQ-LPU1) chooses live-swapping companion read-only `files` trees:
 
 1. **Fork-lock repair:** Running `yolo pack upgrade <source-fork-pack>` updates `forks.lock.json` (`packsrc.ForkLockPath`) and leaves `packs.lock.json` untouched; a production call-site test fails if `packupgrade.go` reverts to `packsrc.LockPath`.
 2. **Multi-file `produces` fidelity:** Live-upgrading a `via: "pack"` program with sibling assets under `PackTreeProgramDir` or a `via: "source"` fork with multiple bin outputs materializes the tree under `liveDir/.trees/<bin>/<gen>/` and swaps relative symlinks cleanly when the capture manifest passes the full-scan and self-reference gate — including source-built trees whose docs or test files harmlessly mention `<manifest.Home>` without referencing a moved output path; any multi-file capture whose manifest has `RefScan != capture.RefScanFull` or whose `AbsoluteRefs`-indexed symlink targets or file contents contain a moved output's absolute path (`<manifest.Home>/.local/lib/yolo-programs/<bin>` or a declared bin path), or any fork declaring an unsupported `$HOME/...` asset, refuses before touching `liveDir` with `yolo stop && yolo`.
-3. **Coherent `tillr` live upgrade:** Upgrading a pack whose `[[program]]` binary checks a revision marker in its companion `kind = "files"` tree either activates both surfaces without `yolo stop && yolo` (Option A) or refuses before swapping the binary and prints `yolo stop && yolo` (Option B), never leaving the running jail broken.
+3. **Coherent `tillr` live upgrade:** Upgrading a pack whose `[[program]]` binary checks a revision marker in its companion `kind = "files"` tree activates both surfaces via the `:ro` live-files anchor without `yolo stop && yolo` ([`OQ-LPU1`](#OQ-LPU1)), refusing half-upgrades on legacy jails without the anchor and refusing topology/mountpoint changes with `yolo stop && yolo`.
 4. **Immutable `.live` and TCB intact:** Before and after `yolo pack upgrade`, `pack-trees/.live` and the booted `pack-trees/<gen>` tree are byte-for-byte unchanged, `yolo attach` uses the booted tree without re-staging, and raw host paths remain refused with exit `2`.
-5. **Honest multi-jail / setup reporting:** If `--all` is adopted, `yolo pack upgrade --all <pack>` on the host builds once and swaps every eligible running consumer jail while reporting `apple-container-self` jails as relaunch-required; in-jail `--all` is refused with exit `2`.
+5. **Honest multi-jail / setup reporting:** `yolo pack upgrade --all <pack>` on the host builds once and swaps every eligible running consumer jail while reporting `apple-container-self` jails as relaunch-required; in-jail `--all` is refused with exit `2` ([`OQ-LPU2`](#OQ-LPU2)).
 
 ---
 
 ## 6. Open questions
 
-1. 💬 **OQ-LPU1: When a pack's companion read-only `files` change alongside its `[[program]]` binaries, should `yolo pack upgrade` live-swap them or fail closed?**
-
-   An operator runs `yolo pack upgrade tillr` inside a running consumer jail after `mschulkind-oss/tillr` bumps both its binary and `~/.local/share/tillr/support-revision`. Today [`LPU-D2`](live-pack-program-upgrade.md#LPU-D2) swaps only the binary into `~/.yolo/bin/live`, leaving `~/.local/share/tillr` on the launch-time pack tree and breaking `tillr-drain` until `yolo stop && yolo`. This collides two accepted rulings in [`live-pack-program-upgrade.md`](live-pack-program-upgrade.md): [`LPU-D1`](live-pack-program-upgrade.md#LPU-D1) (unprompted-relaunch trust equivalence) favors live-swapping pre-existing read-only `files` mounts because an unprompted relaunch would pull them in without widening host trust, whereas [`LPU-D2`](live-pack-program-upgrade.md#LPU-D2) restricts live staging to `[[program]]` binaries only. Live-swapping `files` relaxes `LPU-D2` for pre-existing read-only `files` mounts (adding a `:ro` `/run/yolo/live-files` anchor and a brief millisecond mismatch window between the per-pack `files` symlink flip and the subsequent binary renames); refusing preserves `LPU-D2` but keeps relaunches for `files`-coupled packs.
-
-   - **A — Live-swap existing companion read-only `files` trees via a `:ro` live-files anchor.** `yolo pack upgrade tillr` flips `<pack>/current` atomically and then renames each upgraded binary into `~/.yolo/bin/live`, updating both surfaces without relaunch (with a short millisecond mismatch window between the two steps) while `pack-trees/.live` stays immutable and new `files` mountpoints or other non-binary surfaces still require relaunch.
-   - **B — Keep `LPU-D2` binary-only and fail closed on `files` drift.** `yolo pack upgrade` compares booted vs. upgraded `files` digests and refuses the binary swap with `yolo stop && yolo` (overridable with `--force`) whenever companion `files` changed.
-
-   <!-- vantage: question id=OQ-LPU1 leaning="A (Live-swap existing companion read-only files trees via a :ro live-files anchor) — resolves the LPU-D1 vs. LPU-D2 tension for tillr while keeping pack-trees/.live immutable and refusing new mountpoints or trust widening." -->
-
-   _Leaning:_ A (Live-swap existing companion read-only `files` trees via a `:ro` live-files anchor) — resolves the `LPU-D1` vs. `LPU-D2` tension for `tillr` while keeping `pack-trees/.live` immutable and refusing new mountpoints or trust widening.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-LPU2: Should host-side `yolo pack upgrade` add an explicit `--all` flag to fan out across all running consumer jails?**
-
-   An operator has three workspaces with running jails that all selected `mschulkind-oss/tillr`, and runs `yolo pack upgrade` on the host after pushing a fix. Today host-side `yolo pack upgrade` updates only the single running jail for the current working directory, forcing the operator to `cd` into every consumer workspace and repeat the command. Fanning out by default would surprise single-workspace callers, whereas an explicit `--all` flag adds host-side jail enumeration, per-jail serialization, and per-setup reporting as a new CLI surface.
-
-   - **A — Add explicit `--all` on the host (single-workspace default, refused in-jail).** `yolo pack upgrade --all <pack>` builds once into `capture.Store` and atomically swaps every eligible running consumer jail selecting `<pack>`, reporting unsupported setups like Apple Container honestly.
-   - **B — Keep host-side `yolo pack upgrade` strictly single-workspace (`cwd` only).** Operators run the command per workspace or inside each jail; no cross-jail fan-out code is added.
-
-   <!-- vantage: question id=OQ-LPU2 leaning="A (Add explicit --all on the host, single-workspace default, refused in-jail) — builds once into capture.Store and updates every eligible running consumer jail without changing bare-command blast radius or cross-jail isolation." -->
-
-   _Leaning:_ A (Add explicit `--all` on the host, single-workspace default, refused in-jail) — builds once into `capture.Store` and updates every eligible running consumer jail without changing bare-command blast radius or cross-jail isolation.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
+All open questions are settled and recorded in the [Decision Ledger](#7-decision-ledger).
 
 ---
 
@@ -167,6 +139,8 @@ If [OQ-LPU1](#OQ-LPU1) chooses live-swapping companion read-only `files` trees:
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-LPU1"></a>[`OQ-LPU1`](#OQ-LPU1) | **Owner ruling (Option A):** Live-swap pre-existing companion read-only `files` trees via a separate `:ro` live-files anchor (`live-files/<launchID>/<pack>/current -> gen-<n>`), flipping `<pack>/current` atomically before renaming upgraded binaries into `~/.yolo/bin/live`. Resolves the `LPU-D1` vs. `LPU-D2` tension for `tillr` while keeping `pack-trees/.live` immutable and refusing new mountpoints, topology changes, or trust widening with `yolo stop && yolo`. | 2026-12-25 | [§3.2](#32-effectful-shell-and-one-writer-rules), [§3.3](#33-how-live-swapping-companion-files-preserves-immutability-and-tcb-invariants) | No |
+| <a id="OQ-LPU2"></a>[`OQ-LPU2`](#OQ-LPU2) | **Owner ruling (Option A):** Add explicit `--all` on host-side `yolo pack upgrade` (keeping single-workspace `cwd` default and refusing `--all` in-jail with exit `2`). Builds once into `capture.Store` and swaps every eligible running consumer jail in sorted `cname` order while reporting unsupported setups (`apple-container-self`) honestly. | 2026-12-25 | [§3.1](#31-pure-planning-internalcli-upgrade-planner), [§4](#4-failure-paths-concurrency-bounds-and-forbidden-behavior) | No |
 | <a id="LPUC-D1"></a>`LPUC-D1` | *Designer decision (reversible by the owner).* Pass `packsrc.ForkLockPath(paths.UserConfigPath())` (`forks.lock.json`) rather than `packsrc.LockPath(...)` (`packs.lock.json`) to `packload.RepinForks` in `internal/cli/packupgrade.go`, matching every other fork-pin caller. | 2026-12-24 | [§2](#2-the-three-residual-gaps-blocking-live-tillr-upgrades), [§3.2](#32-effectful-shell-and-one-writer-rules) | No |
 | <a id="LPUC-D2"></a>`LPUC-D2` | *Designer decision (reversible by the owner).* Do not re-implement the landed binary-swap architecture (`LPU-D1`–`LPU-D6`); keep `pack-trees/<gen>` and `pack-trees/.live` strictly immutable and never allow an in-jail doorway call to enumerate or mutate sibling jails. | 2026-12-24 | [§1](#1-what-is-already-landed--and-deliberately-not-re-implemented), [§4](#4-failure-paths-concurrency-bounds-and-forbidden-behavior) | Yes (base landed) |
 | <a id="LPUC-D3"></a>`LPUC-D3` | *Designer decision (reversible by the owner).* For multi-file `produces` captures whose outputs are bin-dir executables and/or `PackTreeProgramDir`, first read `capture.ReadManifest(entry.Root)` and refuse before touching `liveDir` with `yolo stop && yolo` if `manifest.RefScan != capture.RefScanFull`. Otherwise use `manifest.AbsoluteRefs` only as the index of entries to inspect against the moved outputs' absolute paths (`<manifest.Home>/.local/lib/yolo-programs/<bin>` and each declared bin path): compare recorded full targets (`ref.Value`) for `RefSymlinkTarget`, and read each `RefFileContent` file in `entry.Tree` to refuse only if its bytes contain a moved output's absolute path (preventing stale build-path interpreter, `RUNPATH`, or config self-references while still upgrading trees whose docs or tests harmlessly mention `manifest.Home`). When the gate passes, materialize the declared subtree into `liveDir/.trees/<bin>/<entry.Key>-<nonce>/` and atomically `os.Rename` relative symlinks `liveDir/<name>` pointing into it (pruning older `.trees/<bin>/` generations beyond `keep = 2`); refuse any non-bin `produces` path outside `PackTreeProgramDir` before touching `liveDir` with `yolo stop && yolo`. | 2026-12-24 | [§2](#2-the-three-residual-gaps-blocking-live-tillr-upgrades), [§3.1](#31-pure-planning-internalcli-upgrade-planner) | No |
