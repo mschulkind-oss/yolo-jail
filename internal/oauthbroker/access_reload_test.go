@@ -140,3 +140,51 @@ func TestClaudeAccessOnlyServesCanonicalReplacementAfterStart(t *testing.T) {
 		t.Fatalf("after canonical replacement token = %q, want account-b-access (stale startup snapshot)", got)
 	}
 }
+
+// TestClaudeAccessOnlyAdoptsNewerLegacyLoginAfterStart pins the split store's other writer: a
+// newer login in the legacy shared file (an interception jail's enrollment) is adopted into the
+// canonical by the next request (syncLocked, CL-D9) while the handler is live.
+func TestClaudeAccessOnlyAdoptsNewerLegacyLoginAfterStart(t *testing.T) {
+	upstreamCalls := failOnUpstream(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YOLO_BROKER_STATE_DIR", filepath.Join(home, "broker-state"))
+	saved := []string{RefreshLockPath, CanonicalPath, ViewRegistryDir, RelaySourcePath}
+	t.Cleanup(func() {
+		RefreshLockPath, CanonicalPath, ViewRegistryDir, RelaySourcePath = saved[0], saved[1], saved[2], saved[3]
+	})
+	ConfigureStore()
+
+	legacy := LegacyCredsPath()
+	writeAccessOnlyCreds(t, legacy, "account-a-access")
+	writeAccessOnlyCreds(t, CanonicalPath, "account-a-access")
+	sock := startAccessUnixServer(t, BuildAccessHandler(legacy))
+	if got := requestAccessToken(t, sock); got != "account-a-access" {
+		t.Fatalf("startup token = %q, want account-a-access", got)
+	}
+
+	writeAccessOnlyCreds(t, legacy, "account-b-access")
+	// Set the order explicitly: two writes in quick succession can share a modification time,
+	// and syncLocked adopts the legacy file only when it is strictly newer.
+	canonicalInfo, err := os.Stat(CanonicalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer := canonicalInfo.ModTime().Add(time.Second)
+	if err := os.Chtimes(legacy, newer, newer); err != nil {
+		t.Fatal(err)
+	}
+	if got := requestAccessToken(t, sock); got != "account-b-access" {
+		t.Fatalf("after newer legacy login token = %q, want account-b-access (legacy login not adopted)", got)
+	}
+	canonical, err := oauthFromCreds(CanonicalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := stringField(canonical, "accessToken"); got != "account-b-access" {
+		t.Fatalf("canonical token = %q, want account-b-access (served without adoption)", got)
+	}
+	if upstreamCalls.Load() != 0 {
+		t.Fatalf("upstream calls = %d, want 0", upstreamCalls.Load())
+	}
+}
