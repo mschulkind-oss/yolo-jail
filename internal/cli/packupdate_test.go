@@ -611,3 +611,40 @@ func TestPackInstallNeverCallsHostApply(t *testing.T) {
 		t.Error("pack install must never trigger host apply")
 	}
 }
+
+// TestRefreshBoundsAHungLauncherAndNamesItsSource: a refresh whose launcher never returns (an
+// installer download or update act that stalls, with no `agy` process to say why) must end
+// within its bound, and say which source it was refreshing and what to do next. Before the
+// bound it hung for as long as the stall lasted: `yolo pack update` printed "refreshing <url>"
+// and then nothing for 19m41s.
+//
+// The launcher is a stand-in that sleeps for far longer than the bound, and the bound is
+// passed to the runner, so the test measures wall time without waiting out the production
+// bound.
+func TestRefreshBoundsAHungLauncherAndNamesItsSource(t *testing.T) {
+	const source = "https://antigravity.google/cli/install.sh"
+	e := stageNpmPackRoot(t, `{"name":"acme","contributes":[`+
+		`{"kind":"program","bin":"agy","via":"installer","url":"`+source+`"}]}`)
+	launcher := filepath.Join(e.LaunchDir(), "agy")
+	if err := os.WriteFile(launcher, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errw bytes.Buffer
+	start := time.Now()
+	rc := refreshPrograms(e, richtext.Printer{W: &out}, &errw,
+		execLauncherUpdateWithin(io.Discard, io.Discard, 200*time.Millisecond))
+	// The stand-in sleeps 30s; the bound is 200ms. Ten seconds is far from either, so this proves
+	// the bound ended the launcher without being a timing race.
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("a hung refresh held `yolo pack update` for %v past its 200ms bound", elapsed)
+	}
+	if rc == 0 {
+		t.Error("a refresh that timed out must fail the update")
+	}
+	for _, want := range []string{"agy", source, "timed out", "yolo pack update"} {
+		if !strings.Contains(errw.String(), want) {
+			t.Errorf("the timeout must name %q and the next step:\n%s", want, errw.String())
+		}
+	}
+}

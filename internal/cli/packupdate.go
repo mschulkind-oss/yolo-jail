@@ -44,6 +44,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -212,12 +213,34 @@ func refreshSelectedPrograms(ctx context.Context, e *entrypoint.Env, pr richtext
 	return rc
 }
 
+// programRefreshTimeout bounds one launcher's refresh. The launcher's own update bound (shims.go
+// UPDATE_TIMEOUT) covers a declared verb, but an installer fallback's download and run have no
+// bound of their own, and nothing here waited on them at all: a stalled refresh held the whole
+// `yolo pack update` open. Ten minutes outlasts a healthy vendor install by a wide margin.
+const programRefreshTimeout = 10 * time.Minute
+
+// errRefreshTimedOut is what a launcher refresh returns when programRefreshTimeout (or the bound
+// it was given) ended it. The caller names the source, which the launcher runner does not know.
+var errRefreshTimedOut = errors.New("refresh timed out")
+
 // execLauncherUpdate runs a launcher with launcherUpdateEnv set. Output goes straight
 // through: the launcher's own "Updating x → y" / "already current" lines are the report,
 // and paraphrasing them here would give the same event two spellings.
 func execLauncherUpdate(out, errw io.Writer) launcherRunner {
+	return execLauncherUpdateWithin(out, errw, programRefreshTimeout)
+}
+
+// execLauncherUpdateWithin is execLauncherUpdate with its bound given, so a test can end a stalled
+// refresh in milliseconds. A refresh that the bound ended returns errRefreshTimedOut.
+func execLauncherUpdateWithin(out, errw io.Writer, timeout time.Duration) launcherRunner {
 	return func(bin, path string) error {
-		return execProgramPreparationTo(context.Background(), bin, path, entrypoint.ProgramFreshRefresh, out, errw)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		err := execProgramPreparationTo(ctx, bin, path, entrypoint.ProgramFreshRefresh, out, errw)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("%w after %s", errRefreshTimedOut, timeout)
+		}
+		return err
 	}
 }
 
@@ -314,7 +337,12 @@ func refreshPrograms(e *entrypoint.Env, pr richtext.Printer, errw io.Writer, run
 				continue
 			}
 			pr.Printf("[dim]%s: refreshing %s[/dim]", inst.Bin, declaredSource(inst))
-			if err := run(inst.Bin, launcher); err != nil {
+			if err := run(inst.Bin, launcher); errors.Is(err, errRefreshTimedOut) {
+				fmt.Fprintf(errw, "yolo pack update: %s: its refresh from %s did not finish (%v) and was stopped — "+
+					"the installed version may not have changed. Check the network to that source, then run `yolo pack update` again.\n",
+					inst.Bin, declaredSource(inst), err)
+				rc = 1
+			} else if err != nil {
 				fmt.Fprintf(errw, "yolo pack update: %s: %v\n", inst.Bin, err)
 				rc = 1
 			}
