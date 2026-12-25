@@ -165,17 +165,6 @@ func descends(rows []guestProcRow, byPID map[int]int, r guestProcRow, ancestor i
 	return false
 }
 
-// pathsUnder keeps the paths that lie inside root.
-func pathsUnder(root string, paths []string) []string {
-	var out []string
-	for _, p := range paths {
-		if inTree(root, p) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // inTree reports whether path is root or lies inside it. An empty root holds nothing.
 func inTree(root, path string) bool {
 	if root == "" {

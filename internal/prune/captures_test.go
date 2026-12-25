@@ -38,6 +38,9 @@ func admitCapture(t *testing.T, store *capture.Store, id, body string) (string, 
 	if err := os.WriteFile(filepath.Join(tree, "probetool"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := capture.WriteManifest(staged, &capture.Manifest{Schema: capture.ManifestSchema, Entries: []capture.ManifestEntry{}, AbsoluteRefs: []capture.AbsoluteRef{}}); err != nil {
+		t.Fatal(err)
+	}
 	entry, err := store.AdmitEntry(staged)
 	if err != nil {
 		t.Fatal(err)
