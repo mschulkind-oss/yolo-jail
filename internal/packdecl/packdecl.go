@@ -224,6 +224,12 @@ type Manifest struct {
 	// unknown key instead of dropping a contribution. Read it through WorkspaceMCPSources().
 	WorkspaceMCPSourceDecls []WorkspaceMCPSource `json:"workspace_mcp_sources,omitempty"`
 
+	// WorktreeRootDecls are the workspace directories this pack's tools create git worktrees in,
+	// spelled `worktree_roots` (worktreeroots.go; docs/design/pack-worktree-visibility-and-pruning.md
+	// PW-D1). Top-level, so an older reader ignores the unknown key instead of dropping a
+	// contribution. Read it through WorktreeRoots().
+	WorktreeRootDecls []WorktreeRoot `json:"worktree_roots,omitempty"`
+
 	// Agent is the pack-scope agent identity (`agent = "pi"`) that owns the pack's `exposes`
 	// slots (docs/reference/pack-system.md#OQ-D5).
 	Agent string `json:"agent,omitempty"`
@@ -1163,6 +1169,7 @@ func (m *Manifest) Validate() []string {
 	problems = append(problems, m.validateUpdateProbes()...)
 	problems = append(problems, m.validateAdvisoryMinVersions()...)
 	problems = append(problems, m.validateWorkspaceMCPSources()...)
+	problems = append(problems, m.validateWorktreeRoots()...)
 	problems = append(problems, m.validateDirectoryCredentials()...)
 	return append(problems, m.validateMCP()...)
 }

@@ -404,6 +404,14 @@ var knownReleaseBreaks = []knownReleaseBreak{
 	{release: "v0.21.0", pack: "pi", problem: `unknown kind "workspace-mcp-sources"`,
 		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
 		repair: dropKey("workspace_mcp_sources")},
+	// Measured against v0.23.0 on 2026-12-25: claude declares the pack-wide `worktree_roots`
+	// (docs/design/pack-worktree-visibility-and-pruning.md PW-D1), read only by `yolo stores`.
+	// v0.23.0's grouped-kind TOML reader takes the array-valued root key for a contribution kind
+	// and skips it as unknown; the claude program itself is kept. An old jail keeps its staged
+	// tree on attach, and a fresh launch uses this tree's binaries.
+	{release: "v0.23.0", pack: "claude", problem: `does not know the kind "worktree-roots"`,
+		guard: guardNoRestageOnAttach, pinnedBy: pinAttachLeavesAnOlderJailsTree,
+		repair: dropKey("worktree_roots")},
 	// Measured against v0.20.0 on 2026-11-24: pi, copilot and omp declare the pack-wide
 	// `per_setup_state` carve-outs (docs/design/unified-workspace-home.md §6.3). The older
 	// grouped-kind TOML reader takes any array-valued root key for a contribution kind and skips
@@ -1251,7 +1259,9 @@ func knownSkippedBreakFor(release, pack, skipped string) int {
 		strings.Contains(skipped, "skipping the hook contribution") ||
 		strings.Contains(skipped, "skipping the briefing contribution") ||
 		strings.Contains(skipped, "skipping the skills contribution")
-	kindSkip := strings.Contains(skipped, "skipping unknown kind")
+	// Two wordings name an unknown grouped kind: v0.21's "skipping unknown kind" and the
+	// "this yolo does not know the kind" note a release from v0.22 on writes (internal/packdecl/skew.go).
+	kindSkip := strings.Contains(skipped, "skipping unknown kind") || strings.Contains(skipped, "this yolo does not know the kind")
 	if !fieldSkip && !kindSkip {
 		return -1
 	}
@@ -1262,7 +1272,7 @@ func knownSkippedBreakFor(release, pack, skipped string) int {
 		if (fieldSkip && (strings.HasPrefix(b.problem, `unknown field "`) ||
 			strings.HasPrefix(b.problem, `unknown provider model field "`) ||
 			strings.Contains(b.problem, `without its unknown field "`))) ||
-			(kindSkip && strings.HasPrefix(b.problem, `unknown kind "`)) {
+			(kindSkip && (strings.HasPrefix(b.problem, `unknown kind "`) || strings.HasPrefix(b.problem, `does not know the kind "`))) {
 			return i
 		}
 	}

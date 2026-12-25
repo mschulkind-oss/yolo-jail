@@ -53,6 +53,9 @@ provider_env = { claude = { surface = "claude/settings", pointer = "/env" } }
 agent = "claude"
 name = "claude"
 workspace_mcp_sources = [{ path = ".mcp.json", keys = ["/mcpServers"] }]
+# The git worktrees Claude Code's subagents create inside the workspace (PW-D1,
+# docs/design/pack-worktree-visibility-and-pruning.md): read by `yolo stores` to surface stale ones.
+worktree_roots = [{ path = ".claude/worktrees", pattern = "agent-*", label = "Claude agent worktrees" }]
 # Deliver the wrapped footer plugin in skills/yolo/ whole (docs/research/claude-code-extensions-footer.md,
 # CM-D1..CM-D3). Regular pack skills (skills/yolo-claude/) stay flat per PN-D9.
 skills_tier = "namespaced"
