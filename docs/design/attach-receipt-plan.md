@@ -4,7 +4,7 @@ date: 2026-12-25
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build r3: list the config files a load read, and record pack loopholes by name"
+next: "Build r8: gather the attach receipt's stamp"
 depends-on:
   - attach-receipt.md
 tags: [plan, performance, attach, packs, config, v0.25]
@@ -13,7 +13,7 @@ summary: "Ten serial tasks that build the attach receipt: measure, store, stamp,
 
 # Plan: build the attach receipt
 
-**Status:** 2026-12-25. r1 is built. r2 is built as far as the file format, the reader and writer, the comparison, and removal with the tree (`4918170ff`). The rest of r2 moved on: gathering a stamp to [r8](#task-r8-gather-the-stamp) and [r6](#task-r6-stamp-every-pack-source), and storing packs to [r7](#task-r7-store-the-loaded-packs). Two builds of r3 stopped because it was too large. The second got through its first two steps, so r3 is now just those, and r8, r9 and r10 are the rest of it. r3 to r10 are not built.
+**Status:** 2026-12-25. r1 is built. r2 is built as far as the file format, the reader and writer, the comparison, and removal with the tree (`4918170ff`). The rest of r2 moved on: gathering a stamp to [r8](#task-r8-gather-the-stamp) and [r6](#task-r6-stamp-every-pack-source), and storing packs to [r7](#task-r7-store-the-loaded-packs). Two builds of r3 stopped because it was too large. The second got through its first two steps, so r3 was narrowed to those and is built (`f93881caf`), and r8, r9 and r10 are the rest of it. r8 to r10 and r4 to r7 are not built.
 
 **Written against:** `26d8bd076`, and r3 and r8 to r10 again against `8ec77f920`, 2026-12-25. **Design:** [`attach-receipt.md`](attach-receipt.md).
 
@@ -59,6 +59,7 @@ If you find an input that the [stamp table](attach-receipt.md#41-the-rows) lacks
 | `internal/cli/run/attachreceipt_test.go` | New: every attach test below | r1, r2, r8–r10, r4, r6, r7 |
 | `internal/cli/run/loopholeretire.go` | Let the loophole record be updated from stored names | r3 |
 | `internal/cli/run/changetime_linux.go` and `changetime_darwin.go` | New: a file's change time, which each platform names differently | r8 |
+| `internal/cli/run/scopedpackdiff_test.go`, `scopedpackgitrecord_test.go`, `scopedpackrecord_test.go`, `scopedpackrefresh_test.go` | Restore process-wide pack records with `t.Cleanup(packRecordScope())` in direct-staging tests | r8 |
 | `internal/cli/run/run.go` | Two attributes on the `attach.fast_pack_path` span | r10 |
 | `internal/config/sourcefiles.go` and its test | New: the files a config load read | r3 |
 | `internal/packsrc/existingcommits.go` and its test | New: the commits the mirrors name now, and marking a checkout used | r6 |
@@ -426,13 +427,23 @@ type packLoopholeNames struct {
 - **After:** r3
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/changetime_linux.go`, `internal/cli/run/changetime_darwin.go`, `internal/cli/run/attachreceipt_test.go`
-- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead' && GOOS=darwin go vet ./internal/cli/run`
+- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/changetime_linux.go`, `internal/cli/run/changetime_darwin.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/scopedpackdiff_test.go`, `internal/cli/run/scopedpackgitrecord_test.go`, `internal/cli/run/scopedpackrecord_test.go`, `internal/cli/run/scopedpackrefresh_test.go`
+- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestDirectScoped|TestPodmanMacHostModeDoesNotShareMacNetns|TestAPodmanClientFailureWhileTheJailRunsIsSaid' && GOOS=darwin go vet ./internal/cli/run`
 - **Criteria:**
   - **c1:** changing any one input changes that input's row, and changes nothing when only a per-launch variable moves.
   - **c2:** a selection that this task cannot stamp exactly is reported as such.
+  - **c3:** the four direct-staging scoped-pack tests restore process-wide pack records with `t.Cleanup(packRecordScope())`, so running them ahead of `TestPodmanMacHostModeDoesNotShareMacNetns` and `TestAPodmanClientFailureWhileTheJailRunsIsSaid` does not leak `corpus-chosen` skill registrations across tests.
 
-Nothing calls this code yet, so no launch changes. It runs no git and stores no pack; the [design](attach-receipt.md#31-built-in-steps) says why that is safe.
+Nothing calls the stamp code yet, so no launch changes. It runs no git and stores no pack; the [design](attach-receipt.md#31-built-in-steps) says why that is safe.
+
+**Pre-existing test isolation leak in `internal/cli/run` (fix in scope here).** Four direct-staging scoped-pack tests call `o.stagePacks` and `o.prepareFreshSkillPayloads` without `Run`'s `packRecordScope()` bracket (`run.go`), leaving `corpus` skill sources (including duplicate `corpus-chosen` entries from `TestDirectScopedSameHandleRootsReplayAndCompareSeparately`) in process-wide `jailcontent`/`loopholes` state. When a leaking direct-staging test runs in the same test process ahead of `TestPodmanMacHostModeDoesNotShareMacNetns` (`sharednetwork_test.go`) or `TestAPodmanClientFailureWhileTheJailRunsIsSaid` (`stopreason_test.go`) without an intervening reset of `jailcontent.SetPackSkillDirs`, stale `corpus` skill registrations leak across tests (causing the `corpus-chosen` skill-name collision seen in prior runs):
+
+- `TestDirectScopedSameHandleRootsReplayAndCompareSeparately` in `internal/cli/run/scopedpackdiff_test.go`
+- `TestDirectScopedGitMixedRecordedRowsIgnoreDeletedSourceAndCache` in `internal/cli/run/scopedpackgitrecord_test.go`
+- `TestDirectScopedPackRecordedAttachIgnoresDeletedSource` in `internal/cli/run/scopedpackrecord_test.go`
+- `TestDirectScopedRefreshFailureKeepsAdvancedPinWithoutPublication` in `internal/cli/run/scopedpackrefresh_test.go`
+
+Add `t.Cleanup(packRecordScope())` before `o.stagePacks` in each of those four tests (matching `packrecords.go` and existing direct-staging tests in `launchrecord_test.go`, `keeperhandoff_test.go`, and `keeperplancheck_test.go`). Do not raise a `trunk` obstacle for that `corpus-chosen` collision: gate replay on the base did not report `go-affected` red, and the four leaking test files are in scope here so the build fixes the leak directly.
 
 **The two change-time files.** Copy [`internal/prune/changetime_linux.go`](../../internal/prune/changetime_linux.go) and its `_darwin` twin into `internal/cli/run`, and change only the package name and comment. The function is `statChangeTime(st *syscall.Stat_t) time.Time`.
 
@@ -776,12 +787,12 @@ func TestAttachReceiptStampSeesEachInput(t *testing.T) {
 If a change above moves an earlier row too, or breaks the fixture, pick another change to the same input. Do not reorder the rows. Also required:
 
 - `TestAttachReceiptStampSeesTheProfileFlag`: setting `o.ProfileName` changes `command-line`.
-- `TestAttachReceiptStampSeesIncludes`: a line moved in an included config file, and a missing include that appears, each change `config`.
+- `TestAttachReceiptStampSeesIncludes`: both a line moved in an included config file and a missing include that appears each change `config`.
 - `TestAttachReceiptNeedsAStampableSelection`: `stampablePacks` refuses a fetched entry, an entry with `Local` set, a `file://` pack whose directory is missing, and one with a `//` source. `gatherStamp` refuses a dangling link in a pack.
 
 The `yolo` row has no test here, because a test cannot change its own executable. Say so in the commit body.
 
-**Fence.** Do not change `configCacheKey`, `fingerprintDir` or `localTreeFingerprint`. Nothing outside the scope.
+**Fence.** Do not change `configCacheKey`, `fingerprintDir` or `localTreeFingerprint`. In the four `scopedpack*_test.go` files, add only `t.Cleanup(packRecordScope())`. Nothing outside the scope. No [`CODEOWNERS`](../../.github/CODEOWNERS) path, so no `TCB-Audit:` trailer.
 
 **Commit.** `feat(run): gather the attach receipt's stamp`
 
