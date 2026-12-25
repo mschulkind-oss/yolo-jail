@@ -129,10 +129,13 @@ Override records live in per-setup persistent home storage, immediately beside `
 
 ### 2.3 <a id="SDO-D3"></a>SDO-D3: Source launcher fast path, Go resolver helper, and preserved pre-exec contract
 
-Each generated source launcher (`internal/entrypoint/forklauncher.go`) bakes two additional quoted literals:
+Each generated source launcher (`internal/entrypoint/forklauncher.go`) bakes one additional quoted literal and derives its two home-relative paths from runtime `$HOME`:
 
-- `OWNER_PACK=__YOLO_OWNER_PACK__` (the `sourceOwner(inst, d)` value).
-- `OVERRIDE_FILE=__YOLO_DEV_OVERRIDE_FILE__` (`filepath.Join(DevOverrideDir(home), bin+".json")`).
+- `OWNER_PACK=__YOLO_OWNER_PACK__` (the `shquote.Quote(sourceOwner(inst, d))` literal; `sourceAgentLauncherSegmentsWithTmpdir` keeps its existing signature with no extra `home` parameter).
+- `OVERRIDE_FILE="$HOME/.local/state/yolo/dev-overrides/$BIN.json"` (runtime `$HOME`, matching `REAL_BIN="$HOME/"__YOLO_PROGRAM_PATH__`, `capture-materialize --home="$HOME"`, and `refresh-servers --home="$HOME"`).
+- `GENERATED_BIN_DIR="$HOME/.yolo/bin"` (runtime `$HOME`, matching `e.GeneratedBinDir()`).
+
+Deriving `OVERRIDE_FILE` and `GENERATED_BIN_DIR` from `$HOME` guarantees that the fast-path file check, `--home="$HOME"`, and `--generated-bin-dir="$GENERATED_BIN_DIR"` always agree on the same home directory.
 
 **Zero-overhead fast path:** when neither `[ -e "$OVERRIDE_FILE" ]` nor `[ -L "$OVERRIDE_FILE" ]` holds, the launcher spawns no extra subprocess and executes its existing path verbatim.
 
@@ -142,6 +145,8 @@ Each generated source launcher (`internal/entrypoint/forklauncher.go`) bakes two
 YOLO_BYPASS_SHIMS=1 yolo internal dev-override-resolve \
     --home="$HOME" --bin="$BIN" --owner="$OWNER_PACK" --generated-bin-dir="$GENERATED_BIN_DIR"
 ```
+
+`dev-override-resolve` requires `--bin` and `--owner`, and accepts optional `--home` and `--generated-bin-dir` (defaulting to `entrypoint.JailEnvFromOS().Home` and `filepath.Join(home, ".yolo", "bin")` when omitted, and rejecting explicit empty values with exit `12`).
 
 Using a single Go helper (sharing `internal/entrypoint/devoverride.go` with boot reconciliation and the CLI) avoids brittle shell JSON parsing, enforces `O_NOFOLLOW` regular-file reads and `GeneratedBinDir()` rejection, and makes the parser fuzz-testable (`FuzzParseDevOverrideRecord`).
 
@@ -178,9 +183,9 @@ Complete truth table:
 
 | `YOLO_PACK_UPDATE` | `YOLO_INSTALL_ONLY` | No override (`rc=10` / absent) | Valid override (`rc=0`) | Stale override (`rc=11`) | Corrupt / owner-mismatch (`rc=12`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `1` | `0` | Existing fork update note; exit `0` | Fork update note + active-override note; exit `0` | Fork update note + stale warning + `clear` cmd; exit `0` | Fork update note + corrupt warning + `clear` cmd; exit `0` |
-| `1` | `1` | Existing fork update note; exit `0` (`YOLO_PACK_UPDATE=1` wins) | Fork update note + active-override note; exit `0` (`YOLO_PACK_UPDATE=1` wins) | Fork update note + stale warning + `clear` cmd; exit `0` (`YOLO_PACK_UPDATE=1` wins) | Fork update note + corrupt warning + `clear` cmd; exit `0` (`YOLO_PACK_UPDATE=1` wins; boot never bricked) |
-| `0` | `1` | Existing materialize `$KEY`; exit `0`/`1` | Skip materialize + disclosure to stderr; exit `0` | Skip materialize + stale warning + `clear` cmd; exit `0` (boot never bricked) | Skip materialize + corrupt warning + `clear` cmd; exit `0` (boot never bricked) |
+| `1` | `0` | Existing fork update note; exit `0` | Fork update note + active-override disclosure + `clear` cmd; exit `0` | Fork update note + stale warning + `clear` cmd; exit `0` | Fork update note + corrupt warning + `clear` cmd; exit `0` |
+| `1` | `1` | Existing fork update note; exit `0` (`YOLO_PACK_UPDATE=1` wins) | Fork update note + active-override disclosure + `clear` cmd; exit `0` (`YOLO_PACK_UPDATE=1` wins) | Fork update note + stale warning + `clear` cmd; exit `0` (`YOLO_PACK_UPDATE=1` wins) | Fork update note + corrupt warning + `clear` cmd; exit `0` (`YOLO_PACK_UPDATE=1` wins; boot never bricked) |
+| `0` | `1` | Existing materialize `$KEY`; exit `0`/`1` | Skip materialize + disclosure + `clear` cmd to stderr; exit `0` | Skip materialize + stale warning + `clear` cmd; exit `0` (boot never bricked) | Skip materialize + corrupt warning + `clear` cmd; exit `0` (boot never bricked) |
 | `0` | `0` | Existing materialize `$KEY` + exec `$REAL_BIN` | Skip materialize + pre-exec contract + exec `$OVERRIDE_TARGET` | Refuse (no fallback, no materialize) + rebuild/`clear` cmd; exit `1` | Refuse (no fallback, no materialize) + `clear` cmd; exit `1` |
 
 ### 2.5 <a id="SDO-D5"></a>SDO-D5: Boot reconciliation, owner-pack identity check, multi-tab coherence, and jail restarts
