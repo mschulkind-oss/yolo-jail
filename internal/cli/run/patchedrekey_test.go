@@ -49,13 +49,21 @@ func admitLegacyBuild(t *testing.T, f packload.Fork, s *packsrc.Series) (*captur
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(staged, ".local", "bin"), 0o755); err != nil {
+	tree := capture.TreeDir(staged)
+	if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(staged, ".local", "bin", "tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(tree, ".local", "bin", "tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	entry, err := store.Admit(staged)
+	if err := capture.WriteManifest(staged, &capture.Manifest{
+		Schema:       capture.ManifestSchema,
+		Entries:      []capture.ManifestEntry{},
+		AbsoluteRefs: []capture.AbsoluteRef{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := store.AdmitEntry(staged)
 	if err != nil {
 		t.Fatal(err)
 	}
