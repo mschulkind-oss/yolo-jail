@@ -22,11 +22,9 @@ import (
 //
 // ONLY THE BACKENDS THAT PREPARE A TARGET CAN PIN ITS PLACEMENT. On podman the workspace overlay
 // holds only the selected packs' declared state dirs, and preparePackFiles considers a target
-// only under one of them (packFilesWorkspaceRel). ~/.oh-omp is one; opencode declares none, so
-// on podman the launch never prepares opencode's plugin at all and a case there would pass with
-// any placement. That case is therefore the assertion that podman still prepares nothing for
-// opencode, which is why the user's directory is safe there; Apple Container, which binds the
-// overlay over the whole home, is the case that pins opencode's placement.
+// only under one of them (packFilesWorkspaceRel). ~/.oh-omp is one. opencode's .config/opencode sits
+// beneath podman's .config bind, so podman routes its plugin through the workspace overlay and the
+// podman case pins that placement too (a user's own entry there is preserved, not overwritten).
 func TestFooterAdapterFilesLeaveTheAgentsOwnDirsAlone(t *testing.T) {
 	cases := []struct {
 		pack string
@@ -36,18 +34,8 @@ func TestFooterAdapterFilesLeaveTheAgentsOwnDirsAlone(t *testing.T) {
 		runtimes []string
 	}{
 		{"omp", ".oh-omp/agent/extensions", []string{"podman", "container"}},
-		{"opencode", ".config/opencode", []string{"container"}},
+		{"opencode", ".config/opencode", []string{"podman", "container"}},
 	}
-	t.Run("opencode/podman prepares nothing", func(t *testing.T) {
-		packs := []*packload.Pack{officialPack(t, "opencode")}
-		writable := packload.WritableDirs(packs)
-		for _, target := range packFilesTargets(packs, nil) {
-			if rel, ok := packFilesWorkspaceRel(target.Dest, writable, "podman"); ok {
-				t.Errorf("podman now prepares opencode's %s in the workspace overlay (at %s): add podman to "+
-					"opencode's runtimes above, so its placement is pinned there too", target.Dest, rel)
-			}
-		}
-	})
 	for _, c := range cases {
 		p := officialPack(t, c.pack)
 		for _, rt := range c.runtimes {

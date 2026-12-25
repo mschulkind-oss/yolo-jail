@@ -133,6 +133,13 @@ func packTreeLiveFilesPath(tree string) string {
 	return tree + ".live-files"
 }
 
+func writePackTreeLiveFiles(tree, launchID string) error {
+	if tree == "" || launchID == "" {
+		return fmt.Errorf("live-files requires a pack tree and launch ID")
+	}
+	return os.WriteFile(packTreeLiveFilesPath(tree), []byte(launchID+"\n"), 0o644)
+}
+
 func readPackTreeLiveFiles(tree string) string {
 	if tree == "" {
 		return ""

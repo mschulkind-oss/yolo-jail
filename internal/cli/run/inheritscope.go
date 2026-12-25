@@ -496,7 +496,11 @@ func (o *Options) userConfigMountArgsForAssembly(in *assembleInput, assembled []
 		in.packFilesPlan = planPackFilesMounts(in.packs, in.treeDirs, in.agentsPath)
 	}
 	homeBinds := append([]string(nil), assembled...)
-	homeBinds = append(homeBinds, plannedPackFilesBindArgs(in.packFilesPlan, in.rt)...)
+	var routed map[string]bool
+	if in.liveFilesDir != "" {
+		routed = in.liveFilesRouted
+	}
+	homeBinds = append(homeBinds, plannedPackFilesBindArgs(in.packFilesPlan, in.rt, routed)...)
 	mapDestination := func(rel string) (string, error) {
 		return mappedHomePath(in.wsState, homeBinds, "/home/agent/"+rel)
 	}

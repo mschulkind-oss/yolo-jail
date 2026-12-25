@@ -2759,9 +2759,27 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		return 1
 	}
 
+	var liveBoot *liveFilesBoot
+	if !o.Sealed && rt == "podman" && o.launchID() != "" { // parity: Honored — fresh unsealed Podman launches create the live-files anchor.
+		liveFilesDir := paths.LiveFilesDir(cname, o.launchID())
+		plan := planPackFilesMounts(loadedPacks, o.patchedTreeDirs(), filepath.Join(paths.AgentsDir(), cname))
+		err := os.MkdirAll(liveFilesDir, 0o755)
+		if err == nil {
+			err = writePackTreeLiveFiles(o.packTree, o.launchID())
+		}
+		if err == nil {
+			liveBoot, err = prepareLiveFilesBoot(liveFilesDir, cfg, loadedPacks, plan)
+		}
+		if err != nil {
+			out.printf("[bold red]Could not prepare live pack files: %s. Run yolo again after checking the launch storage.[/bold red]", err.Error())
+			lock.Close()
+			return 1
+		}
+	}
+
 	// ws_state overlay prep.
 	sp = o.Perf.Span("launch.prepare_ws_state")
-	wsState := o.prepareWsState(cfg, loadedPacks, rt)
+	wsState := o.prepareWsState(cfg, loadedPacks, rt, liveBoot)
 	sp.End()
 
 	// THE UNIFIED WORKSPACE HOME (unifyhome.go, UHP-D6): after prepareWsState, which makes the
@@ -3141,6 +3159,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		userEnv:              userEnv,
 		channel:              channel,
 	}
+	if liveBoot != nil {
+		in.packFilesPlan = liveBoot.plan
+		in.liveFilesDir = liveBoot.dir
+		in.liveFilesRouted = liveBoot.routed
+	}
 	// THE HOST'S CA TRUST (hostcatrust.go, PS-D16): read on the host and written as one file the
 	// jail's boot joins with its image's public roots. Here, on the fresh path only, because it
 	// writes that file; an attach keeps the trust its jail booted with. A sealed build gets it
@@ -3165,7 +3188,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// pins that flow. Apple Container builds none: it binds wsState whole at /home/agent.
 	if rt != "container" { // parity: HonoredBy — Apple Container binds this workspace's own wsState read-write at /home/agent, which needs no mountpoints and holds no other workspace's
 		sp = o.Perf.Span("launch.build_home_skeleton")
-		sk, err := buildHomeSkeleton(paths.HomeSkeletonRoot(cname), in.packs, in.cfg, in.hostFiles, in.treeDirs)
+		sk, err := buildHomeSkeleton(paths.HomeSkeletonRoot(cname), in.packs, in.cfg, in.hostFiles, in.treeDirs, liveBoot)
 		sp.End()
 		if err != nil {
 			out.printf("[bold red]%s[/bold red]", err.Error())
@@ -3211,6 +3234,17 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	o.prepareCPUPriority(rt, cfg)
 	sp.End()
 
+	if liveBoot != nil {
+		for _, w := range liveBoot.warnings {
+			out.printf("[yellow]Warning: %s[/yellow]", w)
+		}
+		if err := liveBoot.recordRoutes(); err != nil {
+			out.printf("[bold red]Could not record live pack file routes: %s. Run yolo again after checking launch storage.[/bold red]", err.Error())
+			discardUnheldSkeleton(cname, in.homeSkeleton)
+			lock.Close()
+			return 1
+		}
+	}
 	sp = o.Perf.Span("launch.assemble_argv")
 	runCmd := o.assembleRunCmd(in)
 	sp.End()

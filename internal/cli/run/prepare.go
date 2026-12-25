@@ -746,7 +746,7 @@ func blockedToolRecords(blocked []any) []jailcontent.BlockedTool {
 // wsState or `.yolo` gets nothing written below it (Run has already refused that launch; this
 // is the same check where the writes are), a podman bind source that is a link is replaced by
 // a real one and the launch says so, and the migrations and the seed sync never follow one.
-func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.Pack, rt string) string {
+func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.Pack, rt string, live ...*liveFilesBoot) string {
 	wsState := o.homeDir()
 	out := o.pr(o.Stderr)
 	if linked := linkedWorkspaceState(o.Workspace, wsState); linked != "" {
@@ -799,7 +799,7 @@ func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.
 	// ones outside every writable dir, and every skills and briefing destination, are the
 	// podman skeleton's (packFilesSkeletonEntries, buildHomeSkeleton). preparePackFiles
 	// follows the same per-backend layout itself (packFilesWorkspaceRel).
-	archivedFiles, retiredFiles := preparePackFilesReporting(loadedPacks, o.patchedTreeDirs(), wsState, rt)
+	archivedFiles, retiredFiles := preparePackFilesReporting(loadedPacks, o.patchedTreeDirs(), wsState, rt, live...)
 	for _, archived := range archivedFiles {
 		o.pr(o.Stderr).printf("[yellow]Archived an unclaimed zero-byte legacy pack-file mountpoint: %s[/yellow]", archived)
 	}

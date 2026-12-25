@@ -2,6 +2,7 @@ package run
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -622,4 +623,31 @@ func copyTreeBeneathExcept(src string, r *os.Root, rel, skip string) error {
 			return cloneOrCopyInto(in, w)
 		})
 	})
+}
+
+// installPackFilesLinkBeneath migrates only unchanged owned or empty scaffolds. All
+// inspection and replacement is rooted: a jail-controlled parent link cannot reach the host.
+func installPackFilesLinkBeneath(wsState, rel, target string, owned packFilesMountpoint) error {
+	r, err := openExistingStateRoot(wsState)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	info, err := r.Lstat(rel)
+	if err == nil {
+		if !packFilesMountpointUnchangedBeneath(r, rel, owned) &&
+			!packFilesMountpointUnchangedBeneath(r, rel, packFilesMountpoint{Kind: "file"}) &&
+			!packFilesMountpointUnchangedBeneath(r, rel, packFilesMountpoint{Kind: "dir"}) {
+			return fmt.Errorf("preserving existing %s at %s", info.Mode().Type(), rel)
+		}
+		if err := r.Remove(rel); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := mkdirParentBeneath(r, rel); err != nil {
+		return err
+	}
+	return r.Symlink(target, rel)
 }

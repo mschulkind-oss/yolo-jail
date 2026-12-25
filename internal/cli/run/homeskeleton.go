@@ -91,7 +91,7 @@ const homeFolderFatal = "yolo could not prepare the jail's home folder at %s: %w
 // (Options.patchedTreeDirs): a delivered one gets its directory mountpoint, and one with no copy
 // none.
 func buildHomeSkeleton(root string, packs []*packload.Pack, cfg *jsonx.OrderedMap,
-	hostFiles []config.HostFileEntry, trees map[string]string) (homeSkeleton, error) {
+	hostFiles []config.HostFileEntry, trees map[string]string, live ...*liveFilesBoot) (homeSkeleton, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return homeSkeleton{}, fmt.Errorf(homeFolderFatal+homeFolderStep, root, err)
 	}
@@ -160,11 +160,29 @@ func buildHomeSkeleton(root string, packs []*packload.Pack, cfg *jsonx.OrderedMa
 	}
 	// Pack `files` targets no pack writable dir covers; the leaf type follows the source,
 	// because a dir bind over a file (or the reverse) aborts container creation.
-	fileDirs, fileFiles := packFilesSkeletonEntries(packs, trees)
+	var boot *liveFilesBoot
+	if len(live) > 0 {
+		boot = live[0]
+	}
+	liveLinks := map[string]LiveFilesRoute{}
+	if boot != nil {
+		for dest, route := range boot.candidates {
+			if _, _, covered := podmanPackFilesWorkspaceRel(dest, podmanWritableHomeBinds(cfg, packs)); !covered {
+				liveLinks[dest] = route
+			}
+		}
+	}
+	fileDirs, fileFiles := packFilesSkeletonEntries(packs, trees, cfg)
 	for _, rel := range fileDirs {
+		if _, live := liveLinks[rel]; live {
+			continue
+		}
 		warn(b.mkdir(rel))
 	}
 	for _, rel := range fileFiles {
+		if _, live := liveLinks[rel]; live {
+			continue
+		}
 		warn(b.touch(rel))
 	}
 	for _, target := range packSkillTargets(packs) {
@@ -185,6 +203,14 @@ func buildHomeSkeleton(root string, packs []*packload.Pack, cfg *jsonx.OrderedMa
 			continue
 		}
 		warn(b.symlink(entry.Path, entry.SymlinkTarget()))
+	}
+
+	for dest, route := range liveLinks {
+		err := b.symlink(dest, liveFilesTarget(route))
+		warn(err)
+		if err == nil {
+			boot.routed[dest] = true
+		}
 	}
 
 	// THE CONTEXT LINK, LAST OF ALL (OQ-MM6). The home root is read-only in this jail, so the

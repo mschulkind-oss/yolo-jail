@@ -116,6 +116,8 @@ type assembleInput struct {
 	// podman so `yolo pack upgrade` can atomically rename(2) upgraded [[program]] binaries
 	// into BootPath without restarting the jail (LPU-D4).
 	liveProgramsDir string
+	liveFilesDir    string // host-owned anchor, mounted read-only and absent from the writable persistence map
+	liveFilesRouted map[string]bool
 	wsState         string // <workspace>/.yolo/home
 	// hostCAFile is the in-jail path of the host's CAs this fresh launch composed
 	// (prepareHostCATrust, hostcatrust.go), "" when it composed none. INPUT because composing it

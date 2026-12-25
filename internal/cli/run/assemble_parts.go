@@ -167,6 +167,9 @@ func podmanBaseMounts(rt string, runFlags []string, workspace string, in *assemb
 	for _, b := range podmanEarlyHomeBinds() {
 		runCmd = append(runCmd, "-v", filepath.Join(ws, b.Subtree)+":/home/agent/"+b.HomeRel)
 	}
+	if in.liveFilesDir != "" {
+		runCmd = append(runCmd, "-v", in.liveFilesDir+":/run/yolo/live-files:ro")
+	}
 	if in.liveProgramsDir != "" {
 		runCmd = append(runCmd, "-v", in.liveProgramsDir+":/home/agent/.yolo/bin/live:ro")
 	}

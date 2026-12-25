@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -139,8 +140,10 @@ type packFilesPlan struct {
 }
 
 type packFilesMountpointTarget struct {
-	Src   string
-	IsDir bool
+	Src      string
+	IsDir    bool
+	Target   string
+	BindRoot bool
 }
 
 func filesStagingName(dest string) string {
@@ -602,12 +605,15 @@ func planPackFilesMounts(packs []*packload.Pack, trees map[string]string, agents
 // plannedPackFilesBindArgs returns the bind arguments the emitter will use for an already
 // built plan, without materializing its single-file Apple Container copies. Assembly uses this
 // same plan for destination preflight and final emission.
-func plannedPackFilesBindArgs(plan *packFilesPlan, rt string) []string {
+func plannedPackFilesBindArgs(plan *packFilesPlan, rt string, routed ...map[string]bool) []string {
 	if plan == nil {
 		return nil
 	}
 	var args []string
 	for _, mount := range plan.Mounts {
+		if rt == "podman" && len(routed) > 0 && routed[0][mount.Dest] { // parity: Honored — Podman routes live-eligible destinations through the read-only live-files anchor.
+			continue
+		}
 		if mount.IsDir || rt != "container" { // parity: HonoredBy — Apple single files are materialized; only its directory binds reach destination preflight.
 			args = append(args, "-v", mount.Src+":/home/agent/"+mount.Dest+":ro")
 		}
@@ -626,6 +632,9 @@ func (o *Options) packFilesMountArgs(in *assembleInput) []string {
 	}
 	var args []string
 	for _, m := range plan.Mounts {
+		if in.rt == "podman" && in.liveFilesDir != "" && in.liveFilesRouted[m.Dest] { // parity: Honored — only actually-routed Podman destinations drop their direct :ro bind.
+			continue
+		}
 		if m.IsDir {
 			args = append(args, "-v", m.Src+":/home/agent/"+m.Dest+":ro")
 		} else {
@@ -712,20 +721,43 @@ type packFilesMountpointManifest struct {
 type packFilesMountpoint struct {
 	Kind   string `json:"kind"`
 	SHA256 string `json:"sha256,omitempty"`
+	Target string `json:"target,omitempty"`
 }
 
 // preparePackFilesReporting is preparePackFiles that also returns every path it RETIRED, relative
 // to wsState, so the launch can name each removal (a launch has no quiet mode).
-func preparePackFilesReporting(packs []*packload.Pack, trees map[string]string, wsState, rt string) (archived, retired []string) {
+func preparePackFilesReporting(packs []*packload.Pack, trees map[string]string, wsState, rt string, live ...*liveFilesBoot) (archived, retired []string) {
+	var boot *liveFilesBoot
+	if rt == "podman" && len(live) > 0 { // parity: Honored — Podman prepares live-eligible overlay symlinks beneath its writable binds.
+		boot = live[0]
+	}
 	manifestPath := filepath.Join(filepath.Dir(wsState), packFilesMountpointManifestName)
 	previous := loadPackFilesMountpointManifest(manifestPath)
 	current := map[string]packFilesMountpointTarget{}
 	if rt != "macos-user" { // parity: NotApplicable — macos-user copies `files` trees through the home overlay (buildMacosHomeOverlay), which needs no mountpoint.
 		writable := packload.WritableDirs(packs)
 		plan := planPackFilesMounts(packs, trees, "")
+		var cfg *jsonx.OrderedMap
+		if boot != nil {
+			plan = boot.plan
+			cfg = boot.cfg
+		}
 		for _, m := range plan.Mounts {
-			if rel, ok := packFilesWorkspaceRel(m.Dest, writable, rt); ok {
-				current[rel] = packFilesMountpointTarget{Src: m.Src, IsDir: m.IsDir}
+			if rel, ok := packFilesWorkspaceRelWithConfig(m.Dest, writable, rt, cfg, packs); ok {
+				t := packFilesMountpointTarget{Src: m.Src, IsDir: m.IsDir}
+				if boot != nil {
+					if route, eligible := boot.candidates[m.Dest]; eligible {
+						_, bind, _ := podmanPackFilesWorkspaceRel(m.Dest, podmanWritableHomeBinds(cfg, packs))
+						if m.Dest == bind.HomeRel {
+							t.IsDir = true // Keep the host bind source a directory even for a file contribution.
+							t.BindRoot = true
+							boot.warn(m.Dest, "destination equals a writable directory bind root; preserving its host bind-source directory")
+						} else {
+							t.Target = liveFilesTarget(route)
+						}
+					}
+				}
+				current[rel] = t
 			}
 		}
 	}
@@ -752,6 +784,26 @@ func preparePackFilesReporting(packs []*packload.Pack, trees map[string]string, 
 		next.Version = packFilesMountpointManifestVersion
 	}
 	for rel, t := range current {
+		if t.BindRoot {
+			// Never own a host bind source: dropping this files contribution must not
+			// retire a directory podmanBaseMounts still binds on the next launch.
+			mountpointBeneath(wsState, rel, "dir")
+			continue
+		}
+		if t.Target != "" {
+			owned := previous.Entries[rel]
+			if installPackFilesLinkBeneath(wsState, rel, t.Target, owned) == nil {
+				next.Entries[rel] = packFilesMountpoint{Kind: "symlink", Target: t.Target}
+				for dest, route := range boot.candidates {
+					if liveFilesTarget(route) == t.Target {
+						boot.routed[dest] = true
+					}
+				}
+			} else {
+				boot.warn(rel, "preserving an existing user entry or inaccessible path; keeping its direct read-only bind")
+			}
+			continue
+		}
 		dest := filepath.Join(wsState, rel)
 		kind := "file"
 		if t.IsDir {
@@ -833,7 +885,10 @@ func retirePackFileMountpoints(wsState string, previous *packFilesMountpointMani
 			if claimed.IsDir {
 				claimedKind = "dir"
 			}
-			if claimedKind == owned.Kind {
+			if claimed.Target != "" {
+				claimedKind = "symlink"
+			}
+			if claimed.BindRoot || claimedKind == "symlink" || claimedKind == owned.Kind {
 				continue
 			}
 		}
@@ -965,10 +1020,17 @@ func openExistingStateRoot(dir string) (*os.Root, error) {
 }
 
 // packFilesMountpointUnchangedBeneath is packFilesMountpointUnchanged for rel below r: a link
-// at rel is never unchanged, and a file's digest is read only from a regular file beneath r.
+// at rel is unchanged only at its recorded target; file digests are read only beneath r.
 func packFilesMountpointUnchangedBeneath(r *os.Root, rel string, owned packFilesMountpoint) bool {
 	info, err := r.Lstat(rel)
-	if err != nil || info.Mode()&os.ModeSymlink != 0 {
+	if err != nil {
+		return false
+	}
+	if owned.Kind == "symlink" {
+		target, err := r.Readlink(rel)
+		return err == nil && info.Mode()&os.ModeSymlink != 0 && target == owned.Target
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
 		return false
 	}
 	switch owned.Kind {
@@ -1101,25 +1163,19 @@ func pathUnderAny(rel string, roots []string) bool {
 }
 
 func packFilesWorkspaceRel(dest string, writable []string, rt string) (string, bool) {
-	dest = filepath.Clean(filepath.FromSlash(dest))
-	if rt == "container" { // parity: Honored — Apple Container binds wsState over the whole home.
-		return dest, true
+	return packFilesWorkspaceRelWithConfig(dest, writable, rt, nil, nil)
+}
+
+func packFilesWorkspaceRelWithConfig(dest string, writable []string, rt string, cfg *jsonx.OrderedMap, packs []*packload.Pack) (string, bool) {
+	if rt == "container" { // parity: Honored — whole-home bind.
+		return filepath.Clean(filepath.FromSlash(dest)), true
 	}
-	// Podman binds <wsState>/<state-without-leading-dot> over the declared home
-	// path, so the host-side mountpoint spelling is not the home-relative spelling.
-	// Prefer the deepest state root in case declarations ever nest.
-	best := ""
-	for _, root := range writable {
-		root = filepath.Clean(filepath.FromSlash(root))
-		if (dest == root || strings.HasPrefix(dest, root+string(filepath.Separator))) && len(root) > len(best) {
-			best = root
-		}
+	binds := podmanWritableHomeBinds(cfg, packs)
+	for _, d := range writable {
+		binds = append(binds, homeBind{HomeRel: d, Subtree: strings.TrimPrefix(d, ".")})
 	}
-	if best == "" {
-		return "", false
-	}
-	remainder := strings.TrimPrefix(strings.TrimPrefix(dest, best), string(filepath.Separator))
-	return filepath.Join(strings.TrimPrefix(best, "."), remainder), true
+	rel, _, ok := podmanPackFilesWorkspaceRel(dest, binds)
+	return rel, ok
 }
 
 func safePackFilesManifestRel(rel string) bool {
@@ -1181,7 +1237,14 @@ func savePackFilesMountpointManifest(path string, m *packFilesMountpointManifest
 
 func packFilesMountpointUnchanged(path string, owned packFilesMountpoint) bool {
 	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink != 0 {
+	if err != nil {
+		return false
+	}
+	if owned.Kind == "symlink" {
+		target, err := os.Readlink(path)
+		return err == nil && info.Mode()&os.ModeSymlink != 0 && target == owned.Target
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
 		return false
 	}
 	switch owned.Kind {
@@ -1230,8 +1293,15 @@ func fileSHA256(path string) string {
 // every podman jail mounted — so one workspace's pack `files` mountpoints showed up in every
 // other jail on the machine. The backend gate that function carried is the builder's call
 // site's now: only podman builds a skeleton (runContainer).
-func packFilesSkeletonEntries(packs []*packload.Pack, trees map[string]string) (dirs, files []string) {
-	writable := packload.WritableDirs(packs)
+func packFilesSkeletonEntries(packs []*packload.Pack, trees map[string]string, configs ...*jsonx.OrderedMap) (dirs, files []string) {
+	var cfg *jsonx.OrderedMap
+	if len(configs) > 0 {
+		cfg = configs[0]
+	}
+	var writable []string
+	for _, b := range podmanWritableHomeBinds(cfg, packs) {
+		writable = append(writable, b.HomeRel)
+	}
 	plan := planPackFilesMounts(packs, trees, "")
 	for _, m := range plan.Mounts {
 		if pathUnderAny(m.Dest, writable) {
