@@ -18,7 +18,6 @@ paths = ["docs/design", "docs/plans"]
 # `tillr-drain scale --lanes N --express M` rather than committed here.
 
 [drain]
-profile = "copilot-floor"
 gate = "tillr-loop gate"
 land = "tillr-loop land"
 verdict = "tillr-loop verdict"
