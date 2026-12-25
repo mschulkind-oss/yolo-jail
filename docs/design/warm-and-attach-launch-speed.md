@@ -80,13 +80,13 @@ Top measured bottlenecks driving every win below:
 
 ## 6. Implementation Status
 
-Status as of `97a96892b` on `main`. Each item below names the landed commit(s) or the reason it is not landed. Items not listed are not started.
+Status as of `97a96892b` on `main`, except `A1` and `A2`, which are as of `808a15efe`. Each item below names the landed commit(s) or the reason it is not landed. Items not listed are not started.
 
 | Item | Status | Evidence |
 | :--- | :--- | :--- |
 | `W1` | Already satisfied | `internal/cli/run/run.go` runs `housekeeping.slot` as a detached post-ready handoff (`housekeepingSlots.Go`) after `child.spawned`. |
-| `A1` | In flight | Early single-`inspect` running-jail gate at the top of `Run()` has not landed. |
-| `A2` | Landed | `b6884d01c`: `tryFastWarmAttachPacks()` fallthrough diagnostics and `packStageMeta` comparison. |
+| `A1` | Landed, in part | `d8a38ad9b`, `554629744`: early running-jail gate at the top of `Run()`, for Podman. Repairs: `c5e10ba47` takes the project lock first and drops the gate's answers with the lock; `00a6a5293` skips the early config approval on a hit and keeps fresh launches off the attach pack path. Not built: bypassing `launch.prepare_pack_pins`, and a gate for Apple Container ([Blockers 1 and 3](warm-and-attach-launch-speed-plan.md#blockers)). |
+| `A2` | Landed, in part | `b6884d01c`: `tryFastWarmAttachPacks()` fallthrough diagnostics and `packStageMeta` comparison. `808a15efe`: the comparison reads the booted tree's recorded digests. Not built: the persisted running-jail contract digest ([Blocker 2](warm-and-attach-launch-speed-plan.md#blockers)). |
 | `A3` | Landed | `82ecdb5f1`: `recordLaunchContext` reuses the persisted `.pack-tree-digests.json`. |
 | `A4` | Landed | `28e7a38aa`: `WriteBriefing` returns `(changed bool, err error)`. `c804d9704`: `deliverChannel` Podman digest gate; Apple Container always delivers. |
 | `A5` | Dropped | Real Podman already performs a single `env+mounts` inspect, so there is nothing to deduplicate. |
@@ -100,3 +100,5 @@ Status as of `97a96892b` on `main`. Each item below names the landed commit(s) o
 | `W3` | Landed | `29e5ed669`: parallel `startLoopholesMatching` with deterministic canonical-index refusal order. |
 | `W4` | Landed | `26db39840`: `FBD-D1`-safe exact-mark cache in `internal/capture/exactmarks.go` skips the full `capture.Scan` on warm plain-fork hits. `launch.prepare_fresh_skills` intentionally has no serialized `SkillRowPlan` cache. |
 | `W5` | In flight (companion) | Entrypoint single-load, parallel boot lanes, and boot-artifact cache, tracked in [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md). |
+
+**Measured attach.** The `< 500 ms` attach target is **not met** in the one measurement taken since `A1` and `A2` landed: a median of 624 ms to `child.spawned`, on Podman nested in a jail on a loaded machine, so not a host time. The spans, the traces and the limits of that run are in [the plan's Evidence section](warm-and-attach-launch-speed-plan.md#measured-attach-after-s1s3).

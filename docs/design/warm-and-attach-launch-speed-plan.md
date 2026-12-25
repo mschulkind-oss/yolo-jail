@@ -3,7 +3,7 @@ title: "Implementation plan: warm and attach launch speed"
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "s1: give the early attach gate the project-lock-first order and drop its answers with the lock"
+next: "s1–s4 are done; the measured attach missed < 500 ms, so the design's author decides what to do about the remaining spans and the Blockers"
 depends-on:
   - warm-and-attach-launch-speed.md
 tags: [performance, startup, attach, locks, plan]
@@ -77,7 +77,52 @@ The five tests in the tasks below were run on 2026-12-24. All five fail on the u
 | `attach.live_apply` | 54 |
 | `launch.channel` | 50 |
 
-Removing the runtime probe and the early approval leaves about 1.7 s. **The design's `< 500 ms` is therefore not shown to be reachable by this plan.** No trace of an early-gate hit existed when this was written; s4 records one.
+Removing the runtime probe and the early approval leaves about 1.7 s. **The design's `< 500 ms` is therefore not shown to be reachable by this plan.** No trace of an early-gate hit existed when this was written; s4 recorded the ones below.
+
+### Measured attach after s1–s3
+
+**Result: `< 500 ms` to `child.spawned` is not met.** The median of three attaches took **624 ms** (the others took 569 ms and 646 ms). The largest remaining spans are `attach.fast_pack_path` (212 ms), `launch.early_attach` (93 ms, of which the orphan sweep is 36 ms), `attach.check_contract` (45 ms), `launch.select_home` (39 ms), `process.pre_collector` (38 ms) and `launch.probe.ensure_storage` (38 ms).
+
+| Fact | Value |
+| :--- | :--- |
+| Date | 2026-12-25 |
+| Commit | `808a15efe23bb6390320179a9532095f4b51f92d`, from `just build-dev-bundle` |
+| Median trace | `7fcdc6f41d06b93e847554ea48158680` |
+| Other two traces | `8ee42db07ae70fd089e23baf9254afd1` (569 ms), `3d41418c93cd727c6807653182252ef6` (646 ms) |
+| `podman info --format '{{.Host.Security.Rootless}}'` | `false` |
+| Where | Podman inside a yolo jail. **These are nested times, not the host's.** |
+| Load | 1-minute load average 57 on 30 CPUs, from other work on the machine |
+| Packs | 13: eight shipped with yolo and five from git |
+
+Total and offsets count from the start of the process, so they include `process.pre_collector`, the time before the recorder starts. In all three traces `launch.early_attach` ended with `early_attach=hit` and `attach.fast_pack_path` with `outcome=fast`, and neither `launch.early_config_approval` nor `launch.probe.runtime` ran. The table lists every span of 3 ms or more that started before `child.spawned` in the median trace, except the enclosing `invocation` and `attach.exec`, which run past it.
+
+| Span | Start (ms) | Duration (ms) |
+| :--- | ---: | ---: |
+| `process.pre_collector` | 0 | 38 |
+| `process.wire_pipeline` | 32 | 8 |
+| `launch.probe.ensure_storage` | 41 | 38 |
+| `launch.probe.config` | 80 | 20 |
+| `launch.early_attach` | 103 | 93 |
+| `launch.reap_orphaned_jails` (inside `launch.early_attach`) | 104 | 36 |
+| `launch.source_skew` | 197 | 12 |
+| `launch.select_home` | 209 | 39 |
+| `attach.fast_pack_path` | 249 | 212 |
+| `launch.prepare_pack_pins` | 461 | 6 |
+| `launch.channel` | 467 | 27 |
+| `launch.note_network` | 498 | 12 |
+| `launch.jail_daemons` | 510 | 20 |
+| `attach.check_contract` | 535 | 45 |
+| `attach.live_apply` | 581 | 4 |
+| `launch.refresh_jail_briefings` | 591 | 20 |
+| `launch.refresh_jail_briefings.inputs` (inside `launch.refresh_jail_briefings`) | 592 | 15 |
+| **`child.spawned`** | **624** | |
+
+**What this does not show.**
+
+- It is not a before-and-after comparison with the 2,530 ms trace above, which came from another place and another pack set.
+- The pack set is smaller than the 29 this jail's config selects. With all 29, the nested jail refused to start or to be attached to: the wire bridge's port was already taken on the shared network, and the patched `pi` fork is built only on the host. The packs for agents and model providers, and the local-path packs, were therefore left out. A larger set may cost more in `attach.fast_pack_path`.
+- An attach that misses the fast pack path is much slower. Three earlier hits, with one more pack that had no pin in the lock file, fell through to staging and took 1,374 to 1,539 ms (median trace `ad63e0871b40454c280a6d26b06a5730`, 1,452 ms). The recorded reason was `default-ref pack has no installed lock pin`.
+- A host measurement is still open: attach three times with `perf_logging` on, then read `yolo trace show`.
 
 ## Map
 
