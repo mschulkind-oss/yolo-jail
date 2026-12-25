@@ -427,6 +427,10 @@ func TestStoreGCMixedVersionIsolationAndInspection(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(legacyDir, ".yolo-capture-complete"), []byte("done\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A legacy entry is complete only with a usable manifest (entryComplete), as automatic entries are.
+	if err := capture.WriteManifest(legacyDir, &capture.Manifest{Schema: capture.ManifestSchema, Entries: []capture.ManifestEntry{}, AbsoluteRefs: []capture.AbsoluteRef{}}); err != nil {
+		t.Fatal(err)
+	}
 	if !store.IsLegacyEntry(legacyKey) {
 		t.Fatalf("IsLegacyEntry(%s) = false, want true", legacyKey)
 	}
