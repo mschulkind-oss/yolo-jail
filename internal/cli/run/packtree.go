@@ -108,6 +108,11 @@ func discardPackTree(cname, dir string) {
 		_ = os.RemoveAll(paths.LiveProgramsDir(cname, launchID))
 	}
 	_ = os.Remove(packTreeLiveProgramsPath(dir))
+	// And the companion-files anchor the same launch wrote (OQ-LPU1), with its sidecar.
+	if launchID := readPackTreeLiveFiles(dir); launchID != "" && filepath.IsLocal(launchID) && filepath.Base(launchID) == launchID {
+		_ = os.RemoveAll(paths.LiveFilesDir(cname, launchID))
+	}
+	_ = os.Remove(packTreeLiveFilesPath(dir))
 	removeTreeCopies(dir)
 }
 
@@ -120,6 +125,23 @@ func writePackTreeLivePrograms(tree, launchID string) {
 		return
 	}
 	_ = os.WriteFile(packTreeLiveProgramsPath(tree), []byte(launchID+"\n"), 0o644)
+}
+
+// packTreeLiveFilesPath is the sidecar recording the launch whose live-files anchor belongs to
+// tree (OQ-LPU1), beside <tree>.live-programs.
+func packTreeLiveFilesPath(tree string) string {
+	return tree + ".live-files"
+}
+
+func readPackTreeLiveFiles(tree string) string {
+	if tree == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(packTreeLiveFilesPath(tree))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 func readPackTreeLivePrograms(tree string) string {

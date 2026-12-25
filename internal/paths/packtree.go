@@ -55,6 +55,19 @@ func LiveProgramsDir(cname, launchID string) string {
 	return filepath.Join(LiveProgramsRoot(cname), launchID)
 }
 
+// LiveFilesRoot returns AGENTS_DIR/<cname>/live-files, the directory holding per-launch host-owned
+// read-only anchors for companion `kind = "files"` trees (docs/design/live-pack-upgrade-coherence.md
+// OQ-LPU1). Its contents are bound :ro into a podman jail, so nothing in the jail can write them.
+func LiveFilesRoot(cname string) string {
+	return filepath.Join(AgentsDir(), cname, "live-files")
+}
+
+// LiveFilesDir returns AGENTS_DIR/<cname>/live-files/<launchID>, the per-launch live-files anchor
+// bound read-only at /run/yolo/live-files inside a podman jail.
+func LiveFilesDir(cname, launchID string) string {
+	return filepath.Join(LiveFilesRoot(cname), launchID)
+}
+
 // LegacyPackStagingDir returns AGENTS_DIR/<cname>/packs, the ONE shared staging tree every
 // launch of a workspace wrote before per-launch trees. A jail launched before that change still
 // binds it at /ctx/packs, so nothing writes it any more: an attach to such a jail reads it, and

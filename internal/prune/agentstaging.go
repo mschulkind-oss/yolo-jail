@@ -273,7 +273,10 @@ func PruneStaleAgentSubdirsGuarded(agentsDir string, known map[string]struct{}, 
 					continue
 				}
 				entry := filepath.Join(subDir, name)
+				// The .live-programs and .live-files sidecars name their tree's teardown
+				// association, so they are kept with the tree (LPU-D4, OQ-LPU1).
 				treeName := strings.TrimSuffix(strings.TrimSuffix(name, ".forks.json"), ".digests.json")
+				treeName = strings.TrimSuffix(strings.TrimSuffix(treeName, ".live-programs"), ".live-files")
 				stale := func() bool {
 					st, err := os.Lstat(entry)
 					if err != nil || now.Sub(st.ModTime()) < grace {
