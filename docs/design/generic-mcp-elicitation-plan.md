@@ -4,11 +4,11 @@ date: 2026-12-25
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build Task s4: add the opt-in host elicitation doorway"
+next: "Finish Task s1's remaining foundation fixes, then build Task s4: add the opt-in host elicitation doorway"
 depends-on:
   - generic-mcp-elicitation.md
 tags: [plan, mcp, approvals, broker, elicitation, browser, proxy]
-summary: "Tree-grounded hand-off for GME-D1 through GME-D11. The broker, read-only browser projection, and host MCP proxy slices are present; the opt-in in-jail elicitation doorway remains to be built."
+summary: "Tree-grounded hand-off for GME-D1 through GME-D11. The initial broker, read-only browser projection, and host MCP proxy slices are landed; Task s1 closes remaining broker/CLI/notifier defects and test gaps, and Task s4 adds the opt-in in-jail elicitation doorway."
 ---
 
 # Implementation plan: generic MCP form and URL elicitation
@@ -21,7 +21,7 @@ summary: "Tree-grounded hand-off for GME-D1 through GME-D11. The broker, read-on
 
 | Task | Area | State at this base |
 | :--- | :--- | :--- |
-| `s1` | Broker, CLI and notifications | Landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790`: validators, elicitation lifecycle, distinct toasts, and `yolo approve` flows are present. |
+| `s1` | Broker, CLI and notifications | Initial foundation landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790` (validators, elicitation lifecycle, distinct toasts, and `yolo approve` flows). Remaining foundation fixes: preserve empty `{}` `ElicitResult.Content` maps across JSON round-trip, skip elicitations in `printTimedOffers`, assert losing `ErrAlreadyDecided` errors in the concurrency test, add `KindElicitationURL` notification fixtures, and align the 15-name vendor guard across all five elicitation source files. |
 | `s2` | Read-only browser projection | Landed in `41cbb992a`: elicitation model projection and safe disabled previews are present, with no elicitation POST or host-open route. At that commit, the browser mutation slice (`POST /api/decision`, `view_digest`, nonces, and T14–T21) was still unbuilt, so s2 correctly did **not** claim or depend on reusing code that did not exist. That shared layer subsequently landed in `baea8185d` and `2f941a20e`; neither changes s2's zero-new-mutation-route contract. Interactive `/api/elicit` and `/api/elicit-open` remain a later, separate follow-up behind the [browser trust boundary](approval-experience/browser-trust-boundary.md#6-the-mutation-slice-per-action-binding), not work in this plan. |
 | `s3` | Host MCP proxy | Landed in `48e0c9c96`: `internal/mcpproxy` has pure protocol parsing plus an effectful Streamable HTTP/SSE mediator over `brokerstore`. `internal/elicitbroker` does not exist. |
 | `s4` | Opt-in client doorway | Remaining: no `internal/elicitbroker`, `allow_jail_client_url` user-scope key, or elicitation doorway pack is present. |
@@ -57,21 +57,28 @@ The table is a checkpoint, not permission to overwrite landed behavior. A builde
 - **Scope:** `internal/brokerstore/`, `internal/cli/`, `internal/approvalnotify/`
 - **Verify:** `go test -short -timeout 120s ./internal/brokerstore/... ./internal/cli/... ./internal/approvalnotify/...`
 - **Criteria:**
-  - **c1:** `internal/brokerstore` validates constrained flat `form_schema` and `https://` URLs, rejecting nested objects, `$ref`, oversized input and secret-bearing fields fail closed.
-  - **c2:** `brokerstore.Request` carries the host-asserted elicitation fields and structured result, defaults to a 5-minute TTL, supports caller cancellation, preserves legacy `host_grant` records, and never creates a `Grant`.
-  - **c3:** `yolo approve` visibly separates elicitations from host capability grants, renders the non-secret warning, supports typed interaction plus `--accept-json`, `--decline` and `--cancel`, and exposes elicitation fields through `--json`.
-  - **c4:** `internal/approvalnotify` labels elicitation notifications distinctly and never offers one-click form acceptance.
-  - **c5:** The Verify command passes and a repository search finds no vendor or service names in the core packages.
+  - **c1:** `internal/brokerstore` validates constrained flat `form_schema` (`ValidateFormSchema`, `ParseFormSchema`, `ValidateFormContent`) and `https://` URLs (`ValidateElicitationURL`), rejecting nested objects, `$ref`, oversized input, and secret-bearing fields fail closed, with boundary tests in `internal/brokerstore/elicitschema_test.go` covering positive `items.anyOf` multi-select enums, accepted string formats (`email`, `uri`, `date-time`), and aggregate `MaxFormContentBytes` overflow.
+  - **c2:** `brokerstore.Request` carries the host-asserted elicitation fields and `ElicitResult` (`DecideElicitation`, `ElicitationOutcome`, `CancelElicitation`), defaults to `ElicitationLife` (5 minutes), preserves legacy `host_grant` records, and never creates a `Grant`. `ElicitResult` JSON marshaling preserves a non-nil empty `Content` map (`"content":{}`) across disk round-trip for accepted all-optional `KindElicitationForm` requests (while omitting `"content"` when `Content == nil` for `KindElicitationURL`, `ActionDecline`, and `ActionCancel`), and `TestElicitationConcurrentDecisionsHaveOneWinner` asserts every losing error is `ErrAlreadyDecided`.
+  - **c3:** `yolo approve` visibly separates elicitations from host capability grants, renders the non-secret warning, supports typed interaction plus `--accept-json`, `--decline`, and `--cancel`, exposes elicitation fields through `--json`, and skips elicitations (`q.IsElicitation()`) in `printTimedOffers` (`internal/cli/approve.go`) so stores with `TimedLimit != nil` never print host-grant `--for` / `Allow once` timed-offer lines for pending elicitations.
+  - **c4:** `internal/approvalnotify` labels both `KindElicitationForm` and `KindElicitationURL` notifications distinctly on Linux (`Run`) and macOS (`RunDarwin`) and never offers one-click acceptance, pinned by `KindElicitationURL` fixtures in `internal/approvalnotify/elicit_test.go`.
+  - **c5:** The Verify command passes and the automated source-name checks pin zero vendor or service names across all five elicitation core source files (`internal/brokerstore/elicitschema.go`, `internal/brokerstore/elicit.go`, `internal/cli/approveelicit.go`, `internal/approvalnotify/notifier.go`, and `internal/approvalnotify/terminalnotifier.go`) using the shared 15-name vocabulary (`vendorNames` in `internal/brokerstore/elicitschema_test.go`).
 
-**State:** landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790`. Check these existing seams before beginning a dependent task; do not duplicate them.
+**State:** Initial foundation landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790`. Preserve those seams without duplicating them, and close the remaining foundation defects and test gaps below (this task requires a real code-and-test commit; it is **not** a no-op).
 
-**Tests first.** Re-run the existing validator, state-race, CLI and notifier tests if a dependent slice needs to change this foundation.
+**Tests first.** Write failing tests before editing production code:
+- `internal/brokerstore/elicit_test.go`: accept an all-optional `KindElicitationForm` with an empty non-nil `map[string]any{}` via `DecideElicitation` and assert `"content":{}` on disk and non-nil empty `Content` from `ElicitationOutcome` and `RequestView`; also drain `losses` in `TestElicitationConcurrentDecisionsHaveOneWinner` and assert `len(losses) == 7` with `errors.Is(err, ErrAlreadyDecided)` on every loss.
+- `internal/brokerstore/elicitschema_test.go`: add positive `items.anyOf` multi-select enum, accepted `email`/`uri`/`date-time` string format, and aggregate `MaxFormContentBytes` overflow cases.
+- `internal/cli/approveelicit_test.go`: exercise `printTimedOffers` (through `yolo approve`) on a store with `TimedLimit != nil` and `NativeTimedPolicy: false` holding both a pending elicitation and a pending host grant, asserting zero timed-offer output for the elicitation while the host grant still prints its offer; extend `TestApproveElicitationSourceNamesNoVendor` to the full 15-name `vendorNames` list (`stripe`, `salesforce`, `figma`, `sentry`).
+- `internal/approvalnotify/elicit_test.go`: add `KindElicitationURL` fixtures for both `Run` and `RunDarwin` verifying distinct summaries, `Not a yolo permission` body, and `Open in approval UI` / `Decline` actions only, plus a vendor-name source guard scanning `notifier.go` and `terminalnotifier.go` with the same 15-name list.
 
-**Change.** Keep additive compatibility: reject invalid input before a write, decide atomically, and keep elicitation control flow separate from host-grant verbs.
+**Change.** Keep additive schema-1 compatibility and leave existing landed seams intact outside these targeted fixes:
+1. In `internal/brokerstore/elicit.go`, replace `ElicitResult`'s default `json:"content,omitempty"` encoding (which drops empty maps `{}`) with custom `MarshalJSON` (or equivalent marshaling) so `Content != nil` always emits `"content"` (preserving `"content":{}` on accepted all-optional forms) while `Content == nil` omits `"content"` (for `KindElicitationURL`, `ActionDecline`, and `ActionCancel`).
+2. In `internal/cli/approve.go`, add `q.IsElicitation()` to the `continue` guard in `printTimedOffers`, matching `printApproveList`.
+3. Add the regression and source-name tests above across `internal/brokerstore/`, `internal/cli/`, and `internal/approvalnotify/`.
 
-**Fence.** Stop if the work requires a schema-version migration, grants elicitation authority to a host capability, or renders secret input in any surface.
+**Fence.** Stop if the work requires a schema-version migration, grants elicitation authority to a host capability, renders secret input in any surface, or rewrites unrelated non-elicitation host-grant files (`internal/brokerstore/workingresource.go`, `internal/brokerstore/store.go` comments).
 
-**Commit.** Use a conventional message naming the affected broker/CLI surface and only the paths in Scope.
+**Commit.** Use `fix(brokerstore): harden elicitation empty-form results, timed-offer isolation, and tests` (or a matching conventional message) touching only the paths in Scope.
 
 ### Task s2: Preserve the read-only browser elicitation projection
 
@@ -145,9 +152,9 @@ The table is a checkpoint, not permission to overwrite landed behavior. A builde
 
 ## Order
 
-1. **s1 → s2 and s3:** the landed broker foundation is the common prerequisite. `s1`'s commit references above are the tree evidence, not future work.
+1. **s1 (finish remaining foundation fixes) → s2 and s3 (landed):** the initial broker foundation landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790`; finish `s1`'s remaining empty-form result round-trip, `printTimedOffers` exclusion, and regression-test fixes before starting `s4`.
 2. **s2 remains read-only:** its original build deliberately did not reuse absent `POST /api/decision` code. The shared mutation layer has since landed, but enabling elicitation submission/opening is outside this plan and must be a separate task with that layer in `After`.
-3. **s4 is the only remaining build task.** It waits on `s1`, not `s2` or `s3`: the doorway files through the broker and can be implemented independently of browser rendering and remote-MCP transport.
+3. **s4 follows s1:** once `s1`'s remaining foundation fixes land, `s4` is the remaining new-feature build task. It waits on `s1`, not `s2` or `s3`: the doorway files through the broker and can be implemented independently of browser rendering and remote-MCP transport.
 4. Run each task's targeted Verify command and the plan checker before considering its hand-off complete.
 
 ## Ships with
