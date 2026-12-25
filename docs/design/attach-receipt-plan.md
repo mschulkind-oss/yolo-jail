@@ -4,7 +4,7 @@ date: 2026-12-25
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build r8: gather the attach receipt's stamp"
+next: "Build r9: write the attach receipt"
 depends-on:
   - attach-receipt.md
 tags: [plan, performance, attach, packs, config, v0.25]
@@ -13,7 +13,7 @@ summary: "Ten serial tasks that build the attach receipt: measure, store, stamp,
 
 # Plan: build the attach receipt
 
-**Status:** 2026-12-25. r1 is built. r2 is built as far as the file format, the reader and writer, the comparison, and removal with the tree (`4918170ff`). The rest of r2 moved on: gathering a stamp to [r8](#task-r8-gather-the-stamp) and [r6](#task-r6-stamp-every-pack-source), and storing packs to [r7](#task-r7-store-the-loaded-packs). Two builds of r3 stopped because it was too large. The second got through its first two steps, so r3 was narrowed to those and is built (`f93881caf`), and r8, r9 and r10 are the rest of it. r8 to r10 and r4 to r7 are not built.
+**Status:** 2026-12-25. r1 is built. r2 is built as far as the file format, the reader and writer, the comparison, and removal with the tree (`4918170ff`). The rest of r2 moved on: gathering a stamp to [r8](#task-r8-gather-the-stamp) and [r6](#task-r6-stamp-every-pack-source), and storing packs to [r7](#task-r7-store-the-loaded-packs). Two builds of r3 stopped because it was too large. The second got through its first two steps, so r3 was narrowed to those and is built (`f93881caf`), and r8 is built (`2642cca76`). r9, r10, and r4 to r7 are not built.
 
 **Written against:** `26d8bd076`, and r3 and r8 to r10 again against `8ec77f920`, 2026-12-25. **Design:** [`attach-receipt.md`](attach-receipt.md).
 
@@ -60,6 +60,7 @@ If you find an input that the [stamp table](attach-receipt.md#41-the-rows) lacks
 | `internal/cli/run/loopholeretire.go` | Let the loophole record be updated from stored names | r3 |
 | `internal/cli/run/changetime_linux.go` and `changetime_darwin.go` | New: a file's change time, which each platform names differently | r8 |
 | `internal/cli/run/scopedpackdiff_test.go`, `scopedpackgitrecord_test.go`, `scopedpackrecord_test.go`, `scopedpackrefresh_test.go` | Restore process-wide pack records with `t.Cleanup(packRecordScope())` in direct-staging tests | r8 |
+| `internal/cli/run/packselection_test.go` | Snapshot and reset process-wide pack records in `packHome` so tests neither inherit nor leak staged records across shards | r9 |
 | `internal/cli/run/run.go` | Two attributes on the `attach.fast_pack_path` span | r10 |
 | `internal/config/sourcefiles.go` and its test | New: the files a config load read | r3 |
 | `internal/packsrc/existingcommits.go` and its test | New: the commits the mirrors name now, and marking a checkout used | r6 |
@@ -801,14 +802,30 @@ The `yolo` row has no test here, because a test cannot change its own executable
 - **After:** r8
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`
-- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestAttachNamesReusableWork|PackTree|WarmAttach|EarlyAttach'`
+- **Scope:** `internal/cli/run/attachreceipt.go`, `internal/cli/run/attachreceipt_test.go`, `internal/cli/run/packtree.go`, `internal/cli/run/packselection_test.go`, `internal/cli/run/testdata/fuzz/FuzzAttachReceiptRead/`
+- **Verify:** `go test -short ./internal/cli/run -run 'TestAttachReceipt|FuzzAttachReceiptRead|TestAttachNamesReusableWork|PackTree|WarmAttach|EarlyAttach' && go test -short ./internal/cli/run -run '^Test(LaunchBannerQualifiesAGatedEnvVariable|AnApprovedLegacyWorkspaceLaunchesWithNoPrompt)$' -shuffle=2`
 - **Criteria:**
   - **c1:** an attach that ran the full pack check leaves a receipt that reads back.
   - **c2:** it is written only under the launch lock, after the running tree is confirmed.
   - **c3:** a write that is skipped or fails changes nothing about the attach, and its reason is recorded.
+  - **c4:** *(designer's decision [`AR-D14`](attach-receipt.md#decision-ledger), which the owner may overturn)* `packHome` in `internal/cli/run/packselection_test.go` restores process-wide pack records on cleanup via `t.Cleanup(packRecordScope())` and resets them on entry (`loopholes.ResetPackModules()`, `loopholes.ResetPackSupersessions()`, `jailcontent.SetPackSkillDirs(nil)`, `jailcontent.SetPackSkillTargets(nil)`, `jailcontent.SetLSPServers(nil)`), so `TestAnApprovedLegacyWorkspaceLaunchesWithNoPrompt` passes even after a test that leaves `loopholes.SetPackModules(...)` recorded (such as `TestLaunchBannerQualifiesAGatedEnvVariable`).
 
 Nothing reads the receipt yet. Until r10 lands, each attach pays for two stamps and one more config load and gains nothing, so do not cut a release between the two.
+
+**Pre-existing test isolation leak in `internal/cli/run` (fix in scope here; designer's decision [`AR-D14`](attach-receipt.md#decision-ledger), which the owner may overturn).** `tools/devgate` (`pkgshard.go` calling `partitionTests` in `shard.go` with `nil` weights) shards `./internal/cli/run` by lexicographically sorted round-robin, so adding r9's four tests to `attachreceipt_test.go` shifts shard membership and can place `TestAnApprovedLegacyWorkspaceLaunchesWithNoPrompt` (`legacyworkspacegrant_test.go`) after an existing test that either stages/adopts pack records without `packRecordScope()` or cleans up with `loopholes.SetPackModules(nil)` (which leaves `packModulesSet = true` in `internal/loopholes/discover.go`, suppressing the `HOME`-keyed lazy resolver `resolvePackLoopholeModules`). Because `packHome(t)` (`internal/cli/run/packselection_test.go`) only sets `HOME`, `TestAnApprovedLegacyWorkspaceLaunchesWithNoPrompt` inherits `packModulesSet = true` — and `Run`'s `packRecordScope()` (`run.go`) snapshots and preserves that polluted entry state — causing `loopholeScopeEnableProblems` (`internal/config/validate_loopholes.go`) to reject `host-processes` as `not installed on this machine`.
+
+As the designer's chosen mechanism (which the owner may overturn) — rather than patching individual leaking tests across the package or raising a `trunk` obstacle — in `packHome(t)` (`internal/cli/run/packselection_test.go`), after `t.Setenv("HOME", home)`, add:
+
+```go
+t.Cleanup(packRecordScope())
+loopholes.ResetPackModules()
+loopholes.ResetPackSupersessions()
+jailcontent.SetPackSkillDirs(nil)
+jailcontent.SetPackSkillTargets(nil)
+jailcontent.SetLSPServers(nil)
+```
+
+Import `github.com/mschulkind-oss/yolo-jail/internal/jailcontent` and `github.com/mschulkind-oss/yolo-jail/internal/loopholes`. `ResetPackModules()` and `ResetPackSupersessions()` clear the staged records, their `Set` flags, and their per-home caches while leaving the registered lazy resolvers intact; `t.Cleanup(packRecordScope())` restores the incoming snapshot on exit so `packHome` tests also stop leaking their own staged records to later tests. Verify the fix with the shuffled-pair command added to **Verify** above (also part of the designer's decision [`AR-D14`](attach-receipt.md#decision-ledger), owner-overridable). Do not raise a `trunk` obstacle for `TestAnApprovedLegacyWorkspaceLaunchesWithNoPrompt`: gate replay on the base did not report `go-affected` red under the base shard partition, and `internal/cli/run/packselection_test.go` is in scope here so the build fixes the isolation defect directly.
 
 **1. What the receipt holds.** Add these fields to `attachReceipt`. The version stays 1, because no released yolo has written one.
 
@@ -935,7 +952,7 @@ Also required:
 - `TestAttachReceiptWriteFailureIsHarmless`: put a directory where the receipt belongs. `writeOwedReceipt` says `write-failed`, and an attach through `attachThroughRun` still succeeds. Do not test with an unwritable directory: a test running as root can write there.
 - One more fuzz seed: a receipt with every field set.
 
-**Fence.** In `packtree.go`, only the two places named and the new field. Nothing in `run.go`, `packs.go` or `preflight.go`. No change to `attach.check_contract`, `launch.prepare_pack_pins`, or any gate.
+**Fence.** In `packtree.go`, only the two places named and the new field. In `packselection_test.go`, only the `packHome` pack-record snapshot and reset (and its two imports). Nothing in `run.go`, `packs.go` or `preflight.go`. No change to `attach.check_contract`, `launch.prepare_pack_pins`, or any gate. No [`CODEOWNERS`](../../.github/CODEOWNERS) path, so no `TCB-Audit:` trailer.
 
 **Commit.** `feat(run): write an attach receipt after a full pack check`
 
