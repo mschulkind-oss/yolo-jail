@@ -385,6 +385,9 @@ func TestNestedTmpdirLauncherFixtureRestoresStrictPackReads(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "pack.json"), `{"name":"probe","contributes":[`+
 		`{"kind":"env","vars":{"A":"1"},"field_from_a_newer_yolo":1}]}`)
+	// Pin the authoring read strict here: the fixture's restore returns whatever mode came before
+	// it, and a test that ran earlier may have left the process-wide decoder tolerant.
+	t.Cleanup(packload.OverrideSkewTolerance(false))
 	if _, problems := packload.LoadDir(dir, "probe"); len(problems) == 0 ||
 		!strings.Contains(strings.Join(problems, "\n"), `unknown field "field_from_a_newer_yolo"`) {
 		t.Fatalf("the strict authoring read after fixture generation must reject the unknown field by name, got %v", problems)

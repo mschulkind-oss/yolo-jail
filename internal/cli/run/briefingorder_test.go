@@ -22,9 +22,17 @@ import (
 // briefing refreshJailBriefings writes for cfg.
 func stagedClaudeBriefing(t *testing.T, home string, configure func(cfg map[string]any)) string {
 	t.Helper()
+	return stagedClaudeBriefingIn(t, home, t.TempDir(), configure)
+}
+
+// stagedClaudeBriefingIn is stagedClaudeBriefing for a launch whose workspace is workspace. The
+// briefing names the workspace path twice, so a size budget measured over it depends on TMPDIR
+// unless the caller pins the path.
+func stagedClaudeBriefingIn(t *testing.T, home, workspace string, configure func(cfg map[string]any)) string {
+	t.Helper()
 	pinLauncherInJail(t, false)
 	emptyLoopholeDirs(t)
-	o := goldenOptions(t.TempDir(), home)
+	o := goldenOptions(workspace, home)
 	o.Stdout, o.Stderr = discardBuf(), discardBuf()
 	_, packs, proses, err := o.stagePacks("yolo-ws-abcd1234")
 	if err != nil {
@@ -123,13 +131,17 @@ func TestAForkedShippedPackIsUserProse(t *testing.T) {
 // selected (docs/reference/agent-briefings.md#budgets-and-the-size-line, BD-D4): 9.7% of the 26,867 bytes it replaced.
 const yoloBlockBudget = 2600
 
+// budgetWorkspace is the workspace path the budget is measured at. The block names it twice, so
+// measuring at the temp dir would charge the budget for the length of TMPDIR, not for yolo's text.
+const budgetWorkspace = "/home/user/projects/yolo-jail"
+
 // With no user prose the file is yolo's block alone, with no rule, and that block fits its budget.
 // Measured through the launch's own composer over the reference selection, with the facts that add
 // lines: a forwarded port, the durable dir, the guardrails blocks.
 func TestYolosBlockAloneHasNoRuleAndFitsItsBudget(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `["claude", "git", "github", "guardrails"]`)
-	body := stagedClaudeBriefing(t, home, func(cfg map[string]any) {
+	body := stagedClaudeBriefingIn(t, home, budgetWorkspace, func(cfg map[string]any) {
 		cfg["network"] = newConfig("forward_host_ports", []any{8919})
 	})
 	if !strings.HasPrefix(stripBriefingStamp(t, body), "# YOLO Environment") {

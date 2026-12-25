@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 // skewedSkillsContribution is the fixture's unreadable contribution: the pack's own skills, with
@@ -37,6 +39,8 @@ func skewedPackHome(t *testing.T, extra string) (home, packDir string) {
 // `yolo pack lint` STAYS STRICT: the authoring read refuses the field a launch skips, naming it,
 // so an author still hears about a typo.
 func TestPackLintRefusesAFieldALaunchSkips(t *testing.T) {
+	// The host authoring read is strict; pin it so an earlier test's tolerant switch cannot leak in.
+	t.Cleanup(packload.OverrideSkewTolerance(false))
 	dir := filepath.Join(t.TempDir(), "acme")
 	writeFile(t, filepath.Join(dir, "pack.json"), `{"name":"acme","contributes":[`+
 		`{"kind":"env","vars":{"A":"1"},"field_from_a_newer_yolo":1}]}`)
