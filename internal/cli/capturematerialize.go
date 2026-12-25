@@ -262,8 +262,6 @@ func materializeCapture(a materializeArgs, errw io.Writer) int {
 		}
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
-	fmt.Fprintf(errw, "  Unpacked %s from saved copy %s by %s (%d files, %s).\n",
-		a.bin, entry.Key, res.Mechanism(), res.Files, humanBytes(res.Bytes))
 	// A RELOCATED materialize says so, and names both homes. The files it rewrote are this
 	// home's own bytes rather than the store's, and a program that misbehaves after a move
 	// is one whose first suspect is the rewrite, so the line that would send a reader there
@@ -381,8 +379,6 @@ func materializeForkBuild(store *capture.Store, a materializeArgs, platform stri
 		}
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
-	fmt.Fprintf(errw, "  Unpacked %s from fork build %s (commit %s) by %s (%d files, %s).\n",
-		a.bin, entry.Key, rec.Revision, res.Mechanism(), res.Files, humanBytes(res.Bytes))
 	if err := writeForkKeyStamp(a.home, a.bin, entry.Key); err != nil {
 		fmt.Fprintf(errw, "  yolo: (the fork key stamp could not be written: %v)\n", err)
 	}

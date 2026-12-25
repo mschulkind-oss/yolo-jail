@@ -125,6 +125,37 @@ func TestInternalCaptureMaterializeMaterializesThroughTheHiddenSwitch(t *testing
 	}
 }
 
+// A ROUTINE UNPACK IS SILENT: each binary a launch materializes from the store leaves its record in
+// the workspace's receipts, not a stderr line per binary (roadmap v0.25.0 #2). Two captures in one
+// home name no per-binary "Unpacked" line.
+func TestCaptureMaterializeOfSeveralBinariesPrintsNoPerBinaryUnpackLine(t *testing.T) {
+	home := t.TempDir()
+	store := &capture.Store{Dir: t.TempDir()}
+	admitCaptureEntry(t, store, "probeone", "probeone", capture.Platform(),
+		home, "#!/bin/sh\necho one\n", time.Now())
+	admitCaptureEntry(t, store, "probetwo", "probetwo", capture.Platform(),
+		home, "#!/bin/sh\necho two\n", time.Now())
+	receipts := filepath.Join(t.TempDir(), "ws", ".yolo", "receipts.jsonl")
+
+	var errw bytes.Buffer
+	for _, bin := range []string{"probeone", "probetwo"} {
+		if rc := materializeCapture(materializeArgs{store: store.Dir, home: home, bin: bin,
+			receipts: receipts}, &errw); rc != 0 {
+			t.Fatalf("materialize %s exited %d: %q", bin, rc, errw.String())
+		}
+	}
+	if strings.Contains(errw.String(), "Unpacked") {
+		t.Errorf("a routine materialize printed a per-binary Unpacked line: %q", errw.String())
+	}
+	data, err := os.ReadFile(receipts)
+	if err != nil {
+		t.Fatalf("no receipts at %s: %v", receipts, err)
+	}
+	if n := strings.Count(string(data), `"act":"materialize"`); n != 2 {
+		t.Errorf("materialize receipts = %d, want 2 (one per binary):\n%s", n, data)
+	}
+}
+
 // A MISS is one line and a non-zero exit, never an error the launcher has to interpret: the
 // fallback to the vendor installer is not removable (install-capture.md, Blockers).
 func TestCaptureMaterializeMissesWithoutWritingAnything(t *testing.T) {

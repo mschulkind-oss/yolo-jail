@@ -525,8 +525,8 @@ func TestBuildSlotCachedGoodRunsThroughGeneratedLauncherAndCaptureMaterializer(t
 	if err := readiness.Run(); err != nil {
 		t.Fatalf("generated launcher readiness materialization failed: %v\nstdout:\n%s\nstderr:\n%s", err, readyOut.String(), readyErr.String())
 	}
-	if readyOut.Len() != 0 || !strings.Contains(readyErr.String(), "Unpacked tool from fork build "+key) {
-		t.Errorf("readiness did not materialize the exact old entry via production capture-materialize: stdout=%q stderr=%q", readyOut.String(), readyErr.String())
+	if readyOut.Len() != 0 {
+		t.Errorf("readiness wrote to stdout: stdout=%q stderr=%q", readyOut.String(), readyErr.String())
 	}
 	installed, err := os.ReadFile(filepath.Join(home, ".local", "bin", "tool"))
 	if err != nil || string(installed) != body {
@@ -570,9 +570,6 @@ func TestBuildSlotCachedGoodRunsThroughGeneratedLauncherAndCaptureMaterializer(t
 	}
 	if !strings.Contains(stdout.String(), "old-good-stdout"+"\n") || !strings.Contains(stderr.String(), "old-good-stderr"+"\n") {
 		t.Errorf("old Good program streams differ: stdout=%q stderr=%q", stdout.String(), stderr.String())
-	}
-	if !strings.Contains(stderr.String(), "Unpacked tool from fork build "+key) {
-		t.Errorf("stale target was not repaired by the production materializer: stderr=%q", stderr.String())
 	}
 	repaired, err := os.ReadFile(target)
 	if err != nil || string(repaired) != body {

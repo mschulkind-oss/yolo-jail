@@ -277,12 +277,9 @@ func TestForkLauncherRematerializesKeyAOverTreeFromKeyBWhenStampNamesA(t *testin
 		return stdout.String(), stderr.String()
 	}
 
-	stdout, stderr := launch()
+	stdout, _ := launch()
 	if strings.TrimSpace(stdout) != "FORK_A_RAN" {
 		t.Errorf("stdout = %q, want FORK_A_RAN", stdout)
-	}
-	if !strings.Contains(stderr, "Unpacked pi from fork build "+entryA.Key) {
-		t.Errorf("expected re-materialization of A in stderr, got %q", stderr)
 	}
 	if gotStamp, err := os.ReadFile(stamp); err != nil || string(gotStamp) != entryA.Key+"\n" {
 		t.Errorf("fork key stamp = %q (err=%v), want %q", gotStamp, err, entryA.Key+"\n")
@@ -306,7 +303,17 @@ func TestForkLauncherRematerializesKeyAOverTreeFromKeyBWhenStampNamesA(t *testin
 	if strings.TrimSpace(stdout2) != "FORK_A_RAN" {
 		t.Errorf("second launch stdout = %q, want FORK_A_RAN", stdout2)
 	}
-	if strings.Contains(stderr2, "Unpacked pi") {
-		t.Errorf("second launch unexpectedly re-materialized: %q", stderr2)
+	recs2, err := entrypoint.ReadBuildReceipts(receipts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotA2 int
+	for _, r := range recs2 {
+		if r.Act == entrypoint.ReceiptActMaterialize && r.Key == entryA.Key && r.Revision == "rev-a" {
+			gotA2++
+		}
+	}
+	if gotA2 != gotA {
+		t.Errorf("second launch unexpectedly re-materialized A: %d materialize receipts, want %d; stderr=%q", gotA2, gotA, stderr2)
 	}
 }

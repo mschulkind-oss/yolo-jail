@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -118,7 +117,7 @@ func TestForkLauncherMaterializesThroughDarwinDirectoryBindings(t *testing.T) {
 			if err := os.Chmod(filepath.Join(helperBin, "yolo"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			launch := func(wantRepair bool) {
+			launch := func() {
 				t.Helper()
 				cmd := exec.Command(filepath.Join(e.LaunchDir(), "tool"))
 				cmd.Dir = workspace
@@ -131,11 +130,8 @@ func TestForkLauncherMaterializesThroughDarwinDirectoryBindings(t *testing.T) {
 				if stdout.String() != "admitted-fork\n" {
 					t.Fatalf("ran wrong program: %q", stdout.String())
 				}
-				if strings.Contains(stderr.String(), "Unpacked tool") != wantRepair {
-					t.Fatalf("repair=%t, stderr=%q", wantRepair, stderr.String())
-				}
 			}
-			launch(false)
+			launch()
 			if boundDirectory != "" {
 				info, err := os.Stat(boundDirectory)
 				if err != nil || info.Mode().Perm() != 0o700 {
@@ -149,8 +145,10 @@ func TestForkLauncherMaterializesThroughDarwinDirectoryBindings(t *testing.T) {
 			if err := os.WriteFile(target, []byte("#!/bin/sh\necho stale\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			launch(true)
-			launch(false)
+			launch()
+			if got, err := os.ReadFile(target); err != nil || string(got) != body {
+				t.Fatalf("stale target was not rematerialized from the admitted entry: err=%v body=%q", err, got)
+			}
 			got, err := os.Readlink(filepath.Join(home, ".local"))
 			if err != nil || got != localTarget {
 				t.Fatalf("repair changed native binding: %q, %v", got, err)
