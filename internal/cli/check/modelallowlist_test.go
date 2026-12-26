@@ -60,13 +60,16 @@ func TestProviderModelAllowlistReport(t *testing.T) {
 		]
 	}`)
 
+	restorePackModules := loopholes.SnapshotPackModules()
 	loopholes.SetPackModules([]loopholes.PackModule{{
 		Dir:              filepath.Join(awsAuth.Root, "loopholes", "aws-auth"),
 		Pack:             "aws-auth",
 		PackRoot:         awsAuth.Root,
 		HostExecApproved: true,
 	}})
-	t.Cleanup(func() { loopholes.SetPackModules(nil) })
+	// Restore the set flag as well as the value: SetPackModules(nil) would leave the record
+	// marked as recorded-but-empty, and later tests in this package would see no packs.
+	t.Cleanup(restorePackModules)
 
 	packs := []*packload.Pack{pi, bedrock, awsAuth, modelsPack, onlyPack}
 
