@@ -568,14 +568,22 @@ reverse it.
 - **Seat:** build
 - **After:** none
 - **Waits on questions:** none
-- **Scope:** `internal/config/`, `internal/agentcfg/luahook/`, `internal/entrypoint/`, `internal/cli/host.go`, `internal/cli/hostrun.go`, `internal/cli/hostmcponce.go`, `internal/cli/config_ref.txt`, `packs/codex/derive.lua`
+- **Scope:** `internal/config/`, `internal/agentcfg/luahook/`, `internal/entrypoint/`, `internal/cli/host.go`, `internal/cli/hostrun.go`, `internal/cli/hostmcponce.go`, `internal/cli/config_ref.txt`, `packs/codex/derive.lua`, `internal/cli/run/`. For the gate repair below, test files only.
+- **Gate repair (design seat, 2026-12-26; the owner may overturn it):** this task also changes `internal/entrypoint` and `internal/cli/run`, so the `go-affected` gate check fails on the same four tests that [Task m1](#task-m1-live-sync-between-running-codex-jails--watch-adopt-propagate) names under **Gate repair**. This task's change does not cause those failures: all four fail without it, under the second and third **Verify** commands. Start from the preserved attempt your brief names, keep its work, and do the following:
+  - If the trunk does not yet carry the repairs, make them in this task, exactly as Task m1 describes: set `YOLO_NO_LAUNCH_FLAGS` to `0` for the launcher each of the two `internal/entrypoint` tests starts, and call `skillGlobalsRestored(t)` at the start of `TestProvenanceHoldsForFetchedGitPacks`. If the trunk carries them, change nothing. Whichever task lands first makes the repair; do not wait for Task m1.
+  - Task m1's limits apply here too: do not report these tests as a `trunk` obstacle, do not skip or weaken a test, and do not change production code for the repair. A green replay on the base commit does not by itself show that the four tests pass there, because the replay can select other packages.
+  - A worker lane refuses `go test` on a whole package with more than 25 tests. That refusal is lane policy, not an obstacle. Use the narrowed commands under **Verify**, commit, and let `land` or `offer-check` prove the whole packages.
 - **Criteria:**
   - **c1:** User-only `mcp_sign_in_store` (`"agent"` default or `"file"`) is added to `config.go`, `schema.go`, and `config_ref.txt`, and refused in workspace config naming `yolo config set mcp_sign_in_store file --user` (`MA-D19`).
   - **c2:** `DeriveCtx.MCPSignInStore` is set to `"file"` in container jails and to the config value on host/macos-user callers; `packs/codex/derive.lua` renders `mcp_oauth_credentials_store = "file"` only when `"file"`.
   - **c3:** Linux `yolo host` writes a `{ "root": { "dir": <home> } }` replica share and spawns `mcp-auth-broker` when `mcp_sign_in_store = "file"`, and otherwise emits the `MA-D20` not-shared notice naming `yolo config set mcp_sign_in_store file --user`.
 - **Tests first:** add red-first tests in `internal/config/`, `internal/entrypoint/`, and `internal/cli/` covering workspace refusal of `mcp_sign_in_store`, `DeriveCtx.MCPSignInStore` `"file"` vs `"agent"` Codex rendering, and Linux `yolo host` replica share vs `MA-D20` notice.
 - **Change:** wire `mcp_sign_in_store` (`MA-D19`, `MA-D20`, [§10](mcp-auth-sharing.md#10-parity-every-backend-and-notch)) through config, `DeriveCtx`, `packs/codex/derive.lua`, and the Linux `yolo host` launch path.
-- **Verify:** `go test -short -timeout 60s ./internal/config ./internal/agentcfg/luahook ./internal/entrypoint ./internal/cli ./internal/cli/run`
+- **Verify:**
+  1. `go test -short -count=1 -timeout 120s -run '<this task's new tests>' ./internal/config ./internal/agentcfg/luahook ./internal/entrypoint ./internal/cli ./internal/cli/run`. Replace the placeholder with a pattern that matches every test this task adds; use exact names if the lane refuses a pattern.
+  2. `YOLO_NO_LAUNCH_FLAGS=1 go test -count=1 -timeout 100s -run '^(TestBrewTapLauncherExecsDeliveredBinaryAndChecksReadiness|TestShippedCopilotVersionCompatibilityTriesProbeAlternatives)$' ./internal/entrypoint`
+  3. `go test -short -count=1 -timeout 120s -run '^(TestProvenanceHoldsForFetchedGitPacks|TestAnAttachNeedingAnUnstartedAdapterTakesTheSkewDisposition|TestTheBriefingStatesASharedNetwork)$' ./internal/cli/run`
+  4. The `go-affected` check through `land` or `offer-check`, after committing: it reads committed changes only. Do not run `devgate affected` directly in the lane.
 
 ### Task m4: User-wide mcp_sign_in = "once" opt-in and oauth.client_secret_command
 
