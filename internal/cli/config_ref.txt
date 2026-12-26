@@ -1410,8 +1410,11 @@
     through the json codec would sort keys and DROP COMMENTS).
 
     [bold]Modes[/bold] — what happens across boots, and to an in-jail edit:
-      readonly  re-rendered every boot at 0444; a host-side edit propagates on
-                the next launch.  [bold]Default for a source-bearing entry.[/bold]
+      readonly  re-rendered every boot at 0444 (0555 for an executable); a host-side
+                edit propagates on the next launch.  0444/0555 is an ADVISORY DAC
+                posture, not kernel enforcement: a UID-0 agent ignores mode bits, and
+                `chmod +w` undoes it.  For kernel-enforced read-only, use `mounts`.
+                [bold]Default for a source-bearing entry.[/bold]
       once      seeded when absent, then never touched.  In-jail edits simply
                 persist (no sidecar); later host edits do NOT propagate.
                 [bold]Default for a source-less entry.[/bold]  To re-seed, DELETE

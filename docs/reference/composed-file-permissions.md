@@ -272,7 +272,7 @@ postures plus one seed flag**, which is the same taxonomy as above:
 
 | Mode | Its posture | Note |
 | :--- | :--- | :--- |
-| `readonly` | Derived | The host file is the truth, so **non-persistence is the actual goal**, not unwriteability — which is why the honest implementation is a `:ro` mount where one is available, else a copy plus a header, never a bare chmod |
+| `readonly` | Derived | The host file is the truth, so **non-persistence is the actual goal**, not unwriteability. The argument here favors a `:ro` mount where one is available; the settled decision keeps the `0o444`/`0o555` chmod as an advisory posture and points kernel enforcement at `mounts` (see the settled ruling below) |
 | `copy` | Derived | Differs from `readonly` only in the chmod, which is the part that does not work |
 | `once` | seed-then-leave-alone | The genuine case for a source-less file: no sidecar, no precedence puzzle, the cheapest correct posture |
 | `capture` | Shared | The only mode that writes sidecars, and never a default — a captured edit outranks the host layer forever |
@@ -281,13 +281,27 @@ The locked mode is derived per source rather than fixed: an executable host sour
 `0o555` and unlocks to `0o755`, everything else `0o444`/`0o644`. That pairing is load-bearing —
 unlocking an executable to `0o644` and re-locking it to `0o444` silently strips the execute bit.
 
-> [!NOTE]
-> **Whether `readonly` should become a real `:ro` mount, and `copy` then merge into it, is one
-> open decision tracked outside this document** — as `E1`/`E2` in
-> [`../plans/BACKLOG.md`](../plans/BACKLOG.md) and as `OQ-B` (the host-side twin) in
-> [`../plans/pack-host-management-plan.md`](../plans/pack-host-management-plan.md). Those IDs are
-> the API; the sections above are that cluster's *argument*. Anyone answering one of them is
-> answering all of them, so do not mint a fourth name for it.
+**Settled: [`OQ-BK2`](../plans/BACKLOG.md#OQ-BK2) (`E1` and `E2`, with the host-side twin `OQ-B`
+in [`../plans/pack-host-management-plan.md`](../plans/pack-host-management-plan.md#open-questions)),
+designer decision of 2026-12-21, overturnable by the owner.** The question of whether `readonly`
+should become a real `:ro` mount, with `copy` merged into it, is closed for now:
+
+- **All four modes stay** (`readonly`, `once`, `copy`, `capture`). `copy` and `readonly` answer
+  different questions, and collapsing them would break shipped `mode = "copy"` configs.
+- **The `0o444`/`0o555` pairing stays** in both the jail (`hostFileModes`) and the host notch
+  (`hostFileTreeMode`). It is advisory DAC, not kernel enforcement: it is a speed bump for
+  non-root agents, and it does nothing against a UID-0 agent or a `chmod +w`.
+- **Kernel-enforced read-only is `mounts`.** A user who needs that guarantee is pointed there; the
+  `readonly` mode is not rewritten to supply it.
+- **Wording only, no runtime change.** `config_ref.txt` states the advisory posture on the
+  `readonly` mode line, and this document records the ruling. No mode table, mode-bit constant,
+  render path, or render fingerprint changes.
+- **Reopen trigger:** Phase 7.2 (Linux guest, `landlock-yolo-account`) landing with a non-root agent
+  whose DAC bits enforce, or a concrete non-root threat model that requires kernel-enforced
+  composed binds.
+
+The `E1`/`E2`/`OQ-B` IDs remain the API for this decision; the sections above are its *argument*.
+Anyone answering one of them is answering all of them, so do not mint a new name for it.
 
 ## How a `host_files` entry becomes a surface
 
