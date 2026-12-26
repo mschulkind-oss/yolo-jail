@@ -630,6 +630,9 @@ const DryRunUnpinnedSource = "(no pinned yolo: this launch resolved none, or the
 // pack env fold, then the three wire tables), layers the caller's sandbox_env, sets the jail
 // marker over all of them, then builds the plan.
 func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
+	// Each phase below is spanned as macos_user.build_plan.<phase> on the launch's collector, so a
+	// slow build_plan says which part took the time (docs/reference/perf-logging.md). Nil-safe.
+	endEnv := planPhase(deps.Perf, "env")
 	env := MacosSandboxEnv(deps, opts.Config)
 	// Trust the workspace's mise configs, for the same reason the container gets this on its
 	// `-e` line: we ENTER this environment through a `yolo` command, so the launch env is ours
@@ -690,6 +693,8 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	// (the container path wires the same warn callback; a no-op here would
 	// silently drop the line).
 	out := printer{w: deps.Out, color: deps.Color}
+	endEnv()
+	endDisclosures := planPhase(deps.Perf, "disclosures")
 	// THE REST OF WHAT THIS BACKEND CANNOT DO, said at the same boundary and for the
 	// same reason as per_side_paths below. Each of these renders, validates and reads
 	// exactly like it does on a container backend, and then does nothing here — which
@@ -766,6 +771,8 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	if selfExe == "" && opts.DryRun {
 		selfExe = DryRunUnpinnedSource
 	}
+	endDisclosures()
+	endNodeFloor := planPhase(deps.Perf, "node_floor")
 	// AR-L3 (docs/reference/agent-program-runtimes.md): a Node floor the staged packs declare starts
 	// the provisioning stage unless the host can show it met. Asked HERE, host-side, because the
 	// plan builder below is pure and this backend has no mount namespace: the package-floor
@@ -790,8 +797,12 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 		met = func(floor string) bool { return deps.NodeFloorMet(floor, loginPath, home) }
 	}
 	floors := floorStageFor(opts.HostPackRoot, met)
+	endNodeFloor()
+	endProgramReadiness := planPhase(deps.Perf, "program_readiness")
 	programs := programReadinessStageFor(opts.HostPackRoot, home, opts.Workspace,
 		homes.Home, loginPath, config.MergeMiseTools(opts.Config), env)
+	endProgramReadiness()
+	endFastPath := planPhase(deps.Perf, "provision_fast_path")
 	// THE NO-OP FAST PATH (provisionstate.go, MPP-D4): a stage the receipt proves has nothing to do
 	// is skipped. Asked here, host-side, beside the other stage-admission checks the pure plan
 	// builder cannot make; it fails closed on every doubt and on YOLO_LAUNCH_UPDATE=1.
@@ -807,21 +818,37 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 		Workspace: opts.Workspace, PackRoot: opts.HostPackRoot, MiseTools: config.MergeMiseTools(opts.Config),
 		NpmPrefix: npmPrefix, MiseDataDir: SandboxMiseData(homes.Machine), Home: home, PathIsDir: deps.PathIsDir,
 	}, update, floors, programs)
+	endFastPath()
 	// THE STAGED OVERLAY'S CURRENCY, asked here for floorStageFor's reason: it reads the staging
 	// root, and the plan builder below is pure. The plan keys the staged copy on the same
 	// spelling (cnameFor of the resolved workspace).
+	endHomeOverlay := planPhase(deps.Perf, "home_overlay")
 	cname := cnameFor(resolvePathAbs(opts.Workspace), opts.Setup.Name)
 	overlay := opts.HostHomeOverlay
 	overlay.StagedCurrent = homeOverlayStagedCurrent(overlay.Tree, cname, "")
+	endHomeOverlay()
+	endPackTrees := planPhase(deps.Perf, "pack_trees")
 	packTreeCurrent := packTreeStagedCurrent(opts.HostPackRoot, cname, "")
+	endPackTrees()
+	endTmpdir := planPhase(deps.Perf, "darwin_user_tmpdir")
+	darwinTmp := deps.darwinUserTempDir(opts.Mode)
+	endTmpdir()
+	endAssemble := planPhase(deps.Perf, "assemble")
+	defer endAssemble()
 	return BuildRunPlanWithStages(opts.Workspace, opts.Config, opts.Agents, opts.AgentArgv,
 		selfExe, opts.HostPackRoot, overlay, opts.HostCtx, env, darwin,
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
 		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, KeeperOwnedLiveDirs: opts.KeeperOwnedLiveDirs, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, PackTreeStagedCurrent: packTreeCurrent, HostHome: opts.HostHome, HostUser: opts.HostUser,
-			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune,
+			DarwinUserTempDir: darwinTmp, SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune,
 			PodmanWorkloadsSocket: opts.HostCtx.PodmanWorkloads.Socket,
 			PodmanBinDir:          podmanBinDir(opts.HostCtx.PodmanWorkloads)})
+}
+
+// planPhase opens macos_user.build_plan.<name> on log and returns the func that ends it. A nil
+// collector records nothing, and so does the returned func.
+func planPhase(log *perf.Log, name string) func() {
+	return log.Span("macos_user.build_plan." + name).End
 }
 
 // programReadinessStageFor is JR-D2's host-side stage-admission check. The same staged pack
@@ -1073,6 +1100,8 @@ func RunMacosUser(deps Deps, opts Options) int {
 			opts.JailDaemons.GuestBinSource == "" {
 			opts.JailDaemons.GuestBinSource = PrebuiltGuestBinDir(opts.RepoRoot)
 		}
+		// A dry run times nothing (TestADryRunRecordsNoSpan): the plan builder's phase spans go off.
+		plainDeps.Perf = nil
 		plan := buildPlan(plainDeps, opts, nil)
 		problems := PlanInvariants(plan)
 		PrintPlan(deps.Out, plan, problems)
