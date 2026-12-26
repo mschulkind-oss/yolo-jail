@@ -26,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
 
@@ -34,7 +35,7 @@ import (
 // reader or writer yet; a later task wires them into the attach.
 
 // attachReceiptVersion is the only format version a reader accepts.
-const attachReceiptVersion = 1
+const attachReceiptVersion = 2
 
 // attachReceiptMaxBytes bounds what a reader will open (design §3, 8 MiB).
 const attachReceiptMaxBytes = 8 << 20
@@ -53,6 +54,7 @@ type attachReceipt struct {
 	Removed    []string
 	Changed    []string
 	Workspace  []receiptWorkspacePack // what noteWorkspacePacks prints
+	ConfigKey  string                 // the config cache key of the clean config check this receipt stands for
 }
 
 // receiptWorkspacePack is one workspace-selected pack line the attach prints.
@@ -212,9 +214,10 @@ type receiptLocalPack struct{ Name, Dir string }
 
 // stampInputs is what gatherStamp cannot find by itself.
 type stampInputs struct {
-	CName, Tree string
-	Files       []config.SourceFile // what the config load read
-	Local       []receiptLocalPack
+	CName, Setup, Tree string
+	Files              []config.SourceFile // what the config load read
+	Local              []receiptLocalPack
+	ConfigDump         string // the merged config, dumped once straight after the load
 }
 
 // stampablePacks keeps what the stamp needs of each entry, or returns false when one of them
@@ -359,7 +362,7 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 		s.tree(dir, "", map[string]bool{}, &n)
 	}
 	row("running-jail", func(s stampHash) {
-		s.text(in.CName, o.Setup.Name, filepath.Base(in.Tree), readLiveLaunchID(in.CName))
+		s.text(in.CName, in.Setup, filepath.Base(in.Tree), readLiveLaunchID(in.CName))
 	})
 	row("booted-tree", func(s stampHash) {
 		s.contents(filepath.Join(in.Tree, packload.PackTreeRecordName))
@@ -381,12 +384,13 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 		s.identity(exe, fi)
 	})
 	row("config", func(s stampHash) {
-		if o.stagingCfg == nil {
-			bad = true
-			return
+		merged := in.ConfigDump
+		if merged == "" && o.stagingCfg != nil {
+			// The config gate's dump is the one every stamp of this attach shares; a caller that did
+			// not take it dumps the same merged config here.
+			merged, _ = jsonx.DumpsCompact(o.stagingCfg)
 		}
-		merged, err := jsonx.DumpsCompact(o.stagingCfg)
-		if err != nil {
+		if merged == "" {
 			bad = true
 			return
 		}
@@ -465,11 +469,11 @@ func (o *Options) startReceipt(cname, tree string) (*attachReceipt, string) {
 	if !ok {
 		return nil, "unstampable"
 	}
-	rows, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local})
+	rows, _, ok := o.gatherStamp(o.stampInputsFor(cname, tree, o.configSources.Files(), local))
 	if !ok {
 		return nil, "unstampable"
 	}
-	return &attachReceipt{Stamp: rows, Local: local}, ""
+	return &attachReceipt{Stamp: rows, Local: local, ConfigKey: o.configReceiptKey}, ""
 }
 
 // fill adds the pack results of a full check to r. It returns false, and the receipt is not
@@ -499,14 +503,14 @@ func (o *Options) writeOwedReceipt(cname, tree string, owed *attachReceipt) stri
 	if o.launchLock == nil || o.launchLock.isClosed() {
 		return "unlocked"
 	}
-	if _, ok := o.configCacheKey(o.stagingCfg, ""); !ok {
+	if owed.ConfigKey == "" {
 		return "config-cache"
 	}
 	_, src, err := config.LoadConfigWithSourcesAndTrial(o.Workspace, true, func(string) {}, nil)
 	if err != nil {
 		return "unstampable"
 	}
-	rows, newest, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: src.Files(), Local: owed.Local})
+	rows, newest, ok := o.gatherStamp(o.stampInputsFor(cname, tree, src.Files(), owed.Local))
 	if !ok {
 		return "unstampable"
 	}
@@ -535,7 +539,7 @@ func (o *Options) lookUpReceipt(cname, tree string) (*attachReceipt, receiptUse)
 	if reason != "" {
 		return nil, receiptUse{Outcome: "miss", Reason: reason}
 	}
-	now, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: r.Local})
+	now, _, ok := o.gatherStamp(o.stampInputsFor(cname, tree, o.configSources.Files(), r.Local))
 	if !ok {
 		return nil, receiptUse{Outcome: "miss", Reason: "unstampable"}
 	}
@@ -570,4 +574,88 @@ func receiptSpanAttrs(use receiptUse) []perf.Attr {
 		attrs = append(attrs, perf.Attr{Key: "receipt_reason", Value: use.Reason})
 	}
 	return attrs
+}
+
+// receiptEligibleConfig reports whether this launch's config check may use or store a receipt: the
+// cache mode must be the plain one the stamp describes. A dry run, a container, a sealed build, a
+// trial layer or a narrowed selection each change what the check reads or what its key means.
+func (o *Options) receiptEligibleConfig() bool {
+	return !o.DryRun && !o.inContainer() && !o.Sealed && o.TrialLayer == nil && o.OnlyPacks == nil
+}
+
+// stampInputsFor is the stamp inputs of a pack check: this launch's setup and the config dump the
+// config gate took once, straight after the load, so every stamp of one attach reads the same value.
+func (o *Options) stampInputsFor(cname, tree string, files []config.SourceFile, local []receiptLocalPack) stampInputs {
+	return stampInputs{CName: cname, Setup: o.Setup.Name, Tree: tree, Files: files, Local: local, ConfigDump: o.attachCfgDump}
+}
+
+// configReceiptCheck is the config gate's receipt step, run once the config is loaded and before
+// its capability check starts. It dumps the merged config once, for every stamp of this attach,
+// then looks for the receipt beside the running jail's pack tree. On a match whose stamp still
+// holds and whose config cache entry still reads, hit is true and warnings are what that clean
+// validation printed: the capability check and full validation are then skipped. A miss, or a
+// launch with no setup name or no running tree to read, runs the full check as before. It
+// prints nothing and sets no state beyond the attach's own fields.
+func (o *Options) configReceiptCheck(cfg *jsonx.OrderedMap, src *config.Sources) (key string, warnings []string, hit bool) {
+	o.attachCfgDump, o.configReceiptKey, o.configFullRan, o.configReceiptUse = "", "", false, receiptUse{}
+	if !o.receiptEligibleConfig() {
+		return "", nil, false
+	}
+	dump, err := jsonx.DumpsCompact(cfg)
+	if err != nil {
+		return "", nil, false
+	}
+	o.attachCfgDump = dump
+	name := o.receiptSetupName()
+	if name == "" {
+		return "", nil, false
+	}
+	cname := yoloruntime.JailName(o.Workspace, name)
+	tree, unfound := configReceiptTreeLookup(cname, "")
+	if tree == "" || unfound != "" {
+		return "", nil, false
+	}
+	r, reason := readAttachReceipt(tree)
+	if reason != "" {
+		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: reason}
+		return "", nil, false
+	}
+	now, _, ok := o.gatherStamp(stampInputs{CName: cname, Setup: name, Tree: tree, Files: src.Files(), Local: r.Local, ConfigDump: dump})
+	if !ok {
+		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: "unstampable"}
+		return "", nil, false
+	}
+	if row := firstStampDifference(r.Stamp, now); row != "" {
+		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: row}
+		return "", nil, false
+	}
+	if r.ConfigKey == "" {
+		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: "config-cache"}
+		return "", nil, false
+	}
+	w, ok := o.readConfigCache(r.ConfigKey)
+	if !ok {
+		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: "config-cache"}
+		return "", nil, false
+	}
+	o.configReceiptKey = r.ConfigKey
+	o.configReceiptUse = receiptUse{Outcome: "hit"}
+	return r.ConfigKey, w, true
+}
+
+// configReceiptTreeLookup finds the running jail's pack tree for the config gate's receipt step. A
+// package variable so a test can count the lookups a launch makes.
+var configReceiptTreeLookup = runningJailPackTree
+
+// receiptSetupName is the setup name the flag or the user config names, "" when neither does. The
+// receipt step reads only what a named setup says: a launch that would take a default setup does
+// no lookup at all. It never prompts or refuses.
+func (o *Options) receiptSetupName() string {
+	if o.SetupName != "" {
+		return o.SetupName
+	}
+	if name, _, set := config.SelectedSetupFromConfig(); set {
+		return name
+	}
+	return ""
 }

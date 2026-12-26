@@ -345,6 +345,15 @@ type Options struct {
 	sharedUsed     bool
 	// configFastPath is "hit" or "miss" once the config gate has run.
 	configFastPath string
+	// attachCfgDump is the merged config dumped once straight after the load: the config row of
+	// every receipt stamp this attach takes (attachreceipt.go).
+	attachCfgDump string
+	// configReceiptKey is the config cache key the config gate settled on, from a receipt match or
+	// a clean full check; configFullRan is set when a full check was clean and so can be stored.
+	configReceiptKey string
+	configFullRan    bool
+	// configReceiptUse is what the config gate's receipt step did, for the launch.probe.config span.
+	configReceiptUse receiptUse
 	// launchGuard is a container launch's signal arm from its pack staging until an arm of its own
 	// takes over, and what it would discard on a signal before then (launchguard.go). nil on
 	// macos-user and in a caller that never stages.

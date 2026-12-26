@@ -58,6 +58,10 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		out.printf("[bold red]%s[/bold red]", configMessageText(err.Error()))
 		return nil, false
 	}
+	// The receipt step (attachreceipt.go), straight after the load: on a match the clean verdict
+	// stands for this config, so the capability check and full validation below are skipped, and
+	// the notices that clean check printed are replayed in the same place and order.
+	reuseKey, reuseWarnings, reuseHit := o.configReceiptCheck(cfg, src)
 	for _, msg := range loadWarnings {
 		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
 	}
@@ -81,7 +85,7 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		capErr  error
 		capWG   sync.WaitGroup
 	)
-	if !o.selectionNarrowed() {
+	if !o.selectionNarrowed() && !reuseHit {
 		capWG.Add(1)
 		go func() {
 			defer capWG.Done()
@@ -92,15 +96,25 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 	}
 	var configErrors, configWarnings []string
 	cacheMode := fmt.Sprint(sealedNarrowed, o.DryRun, o.inContainer())
-	keySp := o.Perf.Span("launch.probe.config.cache_key")
-	cacheKey, cacheable := o.configCacheKey(cfg, cacheMode)
-	keySp.End()
+	var cacheKey string
+	var cacheable bool
 	cached := false
-	if cacheable {
-		if w, ok := o.readConfigCache(cacheKey); ok {
-			// A clean validation of exactly these inputs: replay its warnings verbatim.
-			configWarnings, cached = w, true
-			o.configFastPath = "hit"
+	if reuseHit {
+		// The receipt matched and its key's entry still reads: that clean validation's warnings
+		// are replayed verbatim, with no key computed and no validation run.
+		cacheKey, cacheable = reuseKey, true
+		configWarnings, cached = reuseWarnings, true
+		o.configFastPath = "hit"
+	} else {
+		keySp := o.Perf.Span("launch.probe.config.cache_key")
+		cacheKey, cacheable = o.configCacheKey(cfg, cacheMode)
+		keySp.End()
+		if cacheable {
+			if w, ok := o.readConfigCache(cacheKey); ok {
+				// A clean validation of exactly these inputs: replay its warnings verbatim.
+				configWarnings, cached = w, true
+				o.configFastPath = "hit"
+			}
 		}
 	}
 	if cached {
@@ -133,6 +147,14 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		configErrors = append(configErrors, config.AllowPackSwitchErrors()...)
 	}
 	capWG.Wait()
+	// The verdict a receipt may store: a clean config check (no schema or pack-switch error) with
+	// no unmet capability, in the plain cache mode. A receipt match stands for its own key.
+	switch {
+	case reuseHit:
+		o.configReceiptKey = reuseKey
+	case cacheable && o.receiptEligibleConfig() && len(configErrors) == 0 && len(missing) == 0 && capErr == nil:
+		o.configReceiptKey, o.configFullRan = cacheKey, true
+	}
 
 	for _, msg := range configWarnings {
 		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))

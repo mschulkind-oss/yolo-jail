@@ -263,7 +263,7 @@ func Run(opts Options) (rc int) {
 	}()
 	cfgSp := o.Perf.Span("launch.probe.config")
 	cfg, ok := o.loadAndValidateConfig()
-	cfgSp.EndWith(fastpathAttr(o.configFastPathOutcome()))
+	cfgSp.EndWith(append([]perf.Attr{fastpathAttr(o.configFastPathOutcome())}, receiptSpanAttrs(o.configReceiptUse)...)...)
 	if !ok {
 		return 1
 	}

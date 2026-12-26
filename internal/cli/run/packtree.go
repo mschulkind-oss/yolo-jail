@@ -797,11 +797,19 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 		adoptPackRecords(booted)
 		o.noteWorkspacePacks(kept.workspacePacks())
 		o.recordAndRetireLoopholeNames(kept.Configured)
+		keptDiff := kept.diff(use)
+		if o.configFullRan && o.configReceiptKey != "" {
+			// The config check ran in full and the pack check matched: the stored pack results stand,
+			// and the receipt is rewritten under the config's new key.
+			owed := *kept
+			owed.ConfigKey = o.configReceiptKey
+			keptDiff.receipt.Owed = &owed
+		}
 		return stagedPacks{
 			root:      liveDir,
 			packs:     booted,
 			briefings: quietPackBriefings(booted),
-		}, kept.diff(use), ""
+		}, keptDiff, ""
 	}
 	configured, wsRes, reason := o.configuredPacksForAttachDiff()
 	if reason != "" {

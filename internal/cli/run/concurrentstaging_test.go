@@ -347,6 +347,13 @@ type attachRun struct {
 // what the pack-tree root holds at that moment, and exits 0.
 func attachThroughRun(t *testing.T, ws string, mutate func(*Options)) attachRun {
 	t.Helper()
+	return attachThroughRunOr(t, ws, mutate, false)
+}
+
+// attachThroughRunOr is attachThroughRun, but with refusalOK a launch that refuses before the attach
+// arm returns its output with an empty execArgv instead of failing the test.
+func attachThroughRunOr(t *testing.T, ws string, mutate func(*Options), refusalOK bool) attachRun {
+	t.Helper()
 	cname := yoloruntime.JailName(ws, "podman-self")
 	bin := t.TempDir()
 	rec := t.TempDir()
@@ -377,6 +384,9 @@ func attachThroughRun(t *testing.T, ws string, mutate func(*Options)) attachRun 
 	}
 	_ = Run(*o)
 	if !strings.Contains(errOut.String(), "Attaching to existing jail") {
+		if refusalOK {
+			return attachRun{stdout: out.String(), stderr: errOut.String()}
+		}
 		t.Fatalf("the launch did not take the attach arm, so this test says nothing about it\n"+
 			"stdout:\n%s\nstderr:\n%s", out.String(), errOut.String())
 	}

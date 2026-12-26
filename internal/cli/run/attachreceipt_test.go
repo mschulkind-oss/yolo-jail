@@ -2,9 +2,11 @@ package run
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,7 +154,8 @@ func TestAttachReceiptVersionMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := attachReceiptPath(tree)
-	overwrite(t, p, bytes.Replace(slurp(t, p), []byte(`"version":1`), []byte(`"version":2`), 1))
+	other := fmt.Sprintf(`"version":%d`, attachReceiptVersion+1)
+	overwrite(t, p, bytes.Replace(slurp(t, p), []byte(fmt.Sprintf(`"version":%d`, attachReceiptVersion)), []byte(other), 1))
 	if _, reason := readAttachReceipt(tree); reason != "version" {
 		t.Fatalf("reason = %q, want version", reason)
 	}
@@ -606,5 +609,284 @@ func TestAttachReceiptIneligibleLaunch(t *testing.T) {
 	}
 	if _, err := os.Stat(attachReceiptPath(tree)); err == nil {
 		t.Error("an ineligible launch wrote a receipt")
+	}
+}
+
+// TestAttachReceiptSkipsConfigChecksOnSecondAttach: a match on the config verdict runs no
+// capability check and no cache key, and reads the config cache entry instead of validating.
+func TestAttachReceiptSkipsConfigChecksOnSecondAttach(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, _, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	second := traceOneAttach(t, ws, nil)
+	if a := second.attrs["launch.probe.config"]; a["receipt"] != "hit" {
+		t.Fatalf("launch.probe.config: %v, want a match", a)
+	}
+	for _, name := range []string{"launch.probe.config.capabilities", "launch.probe.config.cache_key"} {
+		if n := second.starts[name]; n != 0 {
+			t.Errorf("span %s ran %d times on a config match, want 0", name, n)
+		}
+	}
+}
+
+// writeReceiptNoticeFixture makes the attach print two config notices on every launch: a
+// deprecated key in the workspace file (a validation warning, cached with the clean verdict)
+// and a workspace `[]` that wipes a user-scope list (printed after the validation warnings).
+func writeReceiptNoticeFixture(t *testing.T, home, local, ws string) {
+	t.Helper()
+	_ = local
+	dir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "config.jsonc"), []byte(`{"repo_path": "/home/matt/code/yolo-jail", "security": {"blocked_tools": ["grep"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "yolo-jail.toml"), []byte("[security]\nblocked_tools = []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// normAttachRun blanks what differs between two runs of one test: the session id and the
+// per-run temp flake path. Nothing else may differ between a match and a full check.
+func normAttachRun(r attachRun, test string) attachRun {
+	sub := func(x string) string {
+		x = regexp.MustCompile(`YOLO_SESSION_ID=[0-9a-f]+`).ReplaceAllString(x, "YOLO_SESSION_ID=ID")
+		return regexp.MustCompile(`[^ (]*`+regexp.QuoteMeta(test)+`[0-9]+/[0-9]+`).ReplaceAllString(x, "FLAKE")
+	}
+	r.stdout, r.stderr, r.execArgv = sub(r.stdout), sub(r.stderr), sub(r.execArgv)
+	return r
+}
+
+// TestAttachReceiptReprintsNotices: a config match replays the cached validation warning and
+// still prints the workspace list reset, in the same order and on the same streams as a full check.
+func TestAttachReceiptReprintsNotices(t *testing.T) {
+	skillGlobalsRestored(t)
+	home, ws, tree, local := attachStagingFixture(t)
+	writeReceiptNoticeFixture(t, home, local, ws)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	if a := traceOneAttach(t, ws, nil).attrs["launch.probe.config"]; a["receipt"] != "hit" {
+		t.Fatalf("launch.probe.config: %v, want a match", a)
+	}
+	match := attachThroughRun(t, ws, nil)
+	if err := os.Remove(attachReceiptPath(tree)); err != nil {
+		t.Fatal(err)
+	}
+	full := attachThroughRun(t, ws, nil)
+	const name = "TestAttachReceiptReprintsNotices"
+	match, full = normAttachRun(match, name), normAttachRun(full, name)
+	for _, want := range []string{"repo_path", "wipes your user-scope"} {
+		if !strings.Contains(match.stderr, want) {
+			t.Fatalf("the match did not print %q on stderr:\n%s", want, match.stderr)
+		}
+		if strings.Contains(match.stdout, want) {
+			t.Errorf("%q went to stdout, want stderr", want)
+		}
+	}
+	if strings.Index(match.stderr, "repo_path") > strings.Index(match.stderr, "wipes your user-scope") {
+		t.Errorf("the validation warning came after the list reset:\n%s", match.stderr)
+	}
+	if match.stdout != full.stdout || match.stderr != full.stderr || match.execArgv != full.execArgv {
+		t.Fatalf("a config match changed the output:\nmatch stdout=%q stderr=%q\nfull  stdout=%q stderr=%q",
+			match.stdout, match.stderr, full.stdout, full.stderr)
+	}
+}
+
+// TestAttachReceiptNeverStoresARefusal: a refused config leaves no receipt, and an unmet
+// capability leaves none even when its override is set (the launch then runs, but its verdict
+// is not clean enough to store).
+func TestAttachReceiptNeverStoresARefusal(t *testing.T) {
+	skillGlobalsRestored(t)
+	for _, tc := range []struct {
+		name     string
+		ws       string
+		override bool
+		refused  bool
+	}{
+		{"invalid config", "[security]\nblocked_tools = \"grep\"\n", false, true},
+		{"unmet capability", "required_capabilities = [\"no-such-capability\"]\n", false, true},
+		{"unmet capability with override", "required_capabilities = [\"no-such-capability\"]\n", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ws, tree, _ := attachStagingFixture(t)
+			if err := os.WriteFile(filepath.Join(ws, "yolo-jail.toml"), []byte(tc.ws), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			laterReceiptClock(t)
+			mutate := func(o *Options) {
+				if tc.override {
+					o.Getenv = func(k string) string {
+						if k == AllowUnmetCapabilitiesEnv {
+							return "1"
+						}
+						return os.Getenv(k)
+					}
+				}
+			}
+			for i := 0; i < 2; i++ {
+				run := attachThroughRunOr(t, ws, mutate, tc.refused)
+				if tc.refused && run.execArgv != "" {
+					t.Fatalf("attach %d reached the runtime, want a refusal:\n%s", i+1, run.stderr)
+				}
+				if _, err := os.Stat(attachReceiptPath(tree)); err == nil {
+					t.Fatalf("attach %d stored a receipt for a %s", i+1, tc.name)
+				}
+			}
+		})
+	}
+}
+
+// TestAttachReceiptConfigEditIsRechecked: a config made invalid after a match is refused, and
+// the match does not carry it through.
+func TestAttachReceiptConfigEditIsRechecked(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
+		t.Fatalf("the second attach was not a match: %v", a)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "yolo-jail.toml"), []byte("[security]\nblocked_tools = \"grep\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := attachThroughRunOr(t, ws, nil, true)
+	if run.execArgv != "" {
+		t.Fatalf("an invalid config after a match reached the runtime:\n%s", run.stderr)
+	}
+	if !strings.Contains(run.stderr, "Invalid jail config") && !strings.Contains(run.stderr, "security") {
+		t.Errorf("the refusal did not name the config problem:\n%s", run.stderr)
+	}
+	if _, err := os.Stat(attachReceiptPath(tree)); err != nil {
+		t.Errorf("the refused attach removed the receipt it did not replace: %v", err)
+	}
+}
+
+// TestAttachReceiptNeedsTheConfigCacheEntry: with the config cache entry deleted after a match,
+// the config check reports miss with reason config-cache and validates in full.
+func TestAttachReceiptNeedsTheConfigCacheEntry(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	r, reason := readAttachReceipt(tree)
+	if reason != "" || r.ConfigKey == "" {
+		t.Fatalf("the first attach stored no config verdict: reason=%q key=%q", reason, r.ConfigKey)
+	}
+	if a := traceOneAttach(t, ws, nil).attrs["launch.probe.config"]; a["receipt"] != "hit" {
+		t.Fatalf("launch.probe.config: %v, want a match before the cache entry is deleted", a)
+	}
+	entry := filepath.Join((&Options{}).launchCacheBase(), "config-"+r.ConfigKey+".json")
+	if err := os.Remove(entry); err != nil {
+		t.Fatalf("removing the config cache entry: %v", err)
+	}
+	got := traceOneAttach(t, ws, nil)
+	if a := got.attrs["launch.probe.config"]; a["receipt"] != "miss" || a["receipt_reason"] != "config-cache" {
+		t.Fatalf("launch.probe.config: %v, want miss/config-cache", a)
+	}
+	if n := got.starts["launch.probe.config.cache_key"]; n != 1 {
+		t.Errorf("the cache key was computed %d times on a deleted entry, want 1", n)
+	}
+}
+
+// TestAttachReceiptNotWrittenForAnUncacheableConfig: configCacheKey is the verdict's only source of
+// a key. A launch it cannot key (here a trial layer, which configCacheKey refuses outright) gets no
+// key back, so the owed receipt it builds carries none and writeOwedReceipt writes nothing.
+func TestAttachReceiptNotWrittenForAnUncacheableConfig(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	r, reason := readAttachReceipt(tree)
+	if reason != "" {
+		t.Fatalf("the first attach wrote no readable receipt: %s", reason)
+	}
+	if err := os.Remove(attachReceiptPath(tree)); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	o := &Options{Workspace: ws, Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }, launchLock: &workspaceLock{}}
+	cfg, _, _, err := o.loadConfigFileStage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.TrialLayer = &config.TrialLayer{}
+	key, ok := o.configCacheKey(cfg, "validate")
+	if ok || key != "" {
+		t.Fatalf("configCacheKey with a trial layer = (%q, %v), want no key", key, ok)
+	}
+	r.ConfigKey = key
+	cname := yoloruntime.JailName(ws, "podman-self")
+	if got := o.writeOwedReceipt(cname, tree, &r); got != "config-cache" {
+		t.Fatalf("writeOwedReceipt = %q, want config-cache", got)
+	}
+	if _, err := os.Stat(attachReceiptPath(tree)); err == nil {
+		t.Error("an uncacheable config left a receipt")
+	}
+}
+
+// TestAttachReceiptWithoutASetupName: with no setup in the flag or the user config, the config check
+// makes no receipt lookup, prints nothing and leaves the verdict to the full path.
+func TestAttachReceiptWithoutASetupName(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, _, _ := attachStagingFixture(t)
+	lookups := 0
+	prev := configReceiptTreeLookup
+	configReceiptTreeLookup = func(cname, rt string) (string, string) {
+		lookups++
+		return prev(cname, rt)
+	}
+	t.Cleanup(func() { configReceiptTreeLookup = prev })
+	var stdout, stderr bytes.Buffer
+	o := &Options{Workspace: ws, Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }}
+	cfg, src, _, err := o.loadConfigFileStage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _, hit := o.configReceiptCheck(cfg, src)
+	if hit || key != "" {
+		t.Fatalf("a launch with no setup named matched a receipt (key=%q)", key)
+	}
+	if lookups != 0 {
+		t.Errorf("a launch with no setup named made %d receipt lookups, want 0", lookups)
+	}
+	if o.configReceiptUse != (receiptUse{}) {
+		t.Errorf("a launch with no setup named recorded a receipt use: %+v", o.configReceiptUse)
+	}
+	if stdout.Len()+stderr.Len() != 0 {
+		t.Errorf("the lookup printed output:\nstdout=%q\nstderr=%q", stdout.String(), stderr.String())
+	}
+}
+
+// TestAttachReceiptHostFactOutputIsUnchanged: deleting a mount's host source after a match prints
+// the same bytes as the same attach run with its receipt deleted first. The receipt neither fixes
+// nor widens the inherited host-fact gap (attach-receipt.md#43-host-facts-are-left-out).
+func TestAttachReceiptHostFactOutputIsUnchanged(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, tree, _ := attachStagingFixture(t)
+	host := filepath.Join(t.TempDir(), "hostfact")
+	if err := os.MkdirAll(host, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeWorkspaceConfig(t, ws, `{"mounts": [{"host": "`+host+`", "at": "/ctx/hostfact", "mode": "ro"}]}`)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	if a := traceOneAttach(t, ws, nil).attrs["launch.probe.config"]; a["receipt"] != "hit" {
+		t.Fatalf("launch.probe.config: %v, want a match", a)
+	}
+	if err := os.RemoveAll(host); err != nil {
+		t.Fatal(err)
+	}
+	const name = "TestAttachReceiptHostFactOutputIsUnchanged"
+	match := normAttachRun(attachThroughRun(t, ws, nil), name)
+	if err := os.Remove(attachReceiptPath(tree)); err != nil {
+		t.Fatal(err)
+	}
+	full := normAttachRun(attachThroughRun(t, ws, nil), name)
+	if match.stdout != full.stdout || match.stderr != full.stderr || match.execArgv != full.execArgv {
+		t.Fatalf("a match changed the host-fact output:\nmatch stdout=%q stderr=%q\nfull  stdout=%q stderr=%q",
+			match.stdout, match.stderr, full.stdout, full.stderr)
 	}
 }
