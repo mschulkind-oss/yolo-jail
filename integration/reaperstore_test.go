@@ -62,6 +62,7 @@ var reaperStampNames = []string{
 	"last-loophole-state-reap",
 	"last-captures-reap",
 	"last-pack-trees-reap",
+	"last-staged-packs-reap",
 	"last-host-floor-reap",
 	"last-host-trees-reap",
 	"last-skill-imports-reap",
