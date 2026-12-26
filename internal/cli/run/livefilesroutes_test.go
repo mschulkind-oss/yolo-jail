@@ -23,6 +23,7 @@ func TestLiveFilesRoutesRoundTrip(t *testing.T) {
 	want := LiveFilesRoutes{Version: 1, Routes: []LiveFilesRoute{
 		{Pack: "tillr", Dest: ".local/share/tillr", Slot: LiveFilesSlot(".local/share/tillr"), IsDir: true},
 		{Pack: "herdr", Dest: ".pi/agent/x.ts", Slot: LiveFilesSlot(".pi/agent/x.ts")},
+		{Pack: "yolo-packs/matt-mods", Dest: ".config/matt-mods", Slot: LiveFilesSlot(".config/matt-mods"), IsDir: true},
 	}}
 	raw, err := json.Marshal(want)
 	if err != nil {
@@ -34,8 +35,11 @@ func TestLiveFilesRoutesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("round trip: %v", err)
 	}
-	if got.Version != 1 || len(got.Routes) != 2 || got.Routes[0] != want.Routes[0] || got.Routes[1] != want.Routes[1] {
+	if got.Version != 1 || len(got.Routes) != 3 || got.Routes[0] != want.Routes[0] || got.Routes[1] != want.Routes[1] || got.Routes[2] != want.Routes[2] {
 		t.Fatalf("round trip = %+v, want %+v", got, want)
+	}
+	if packDir := LiveFilesPackDir("yolo-packs/matt-mods"); filepath.Base(packDir) != packDir || !filepath.IsLocal(packDir) {
+		t.Fatalf("LiveFilesPackDir(multi-segment) = %q, want single local element", packDir)
 	}
 	if r, ok := got.RouteFor("tillr", ".local/share/tillr"); !ok || r != want.Routes[0] {
 		t.Errorf("RouteFor exact = %+v, %v", r, ok)
@@ -80,7 +84,8 @@ func TestReadLiveFilesRoutesFailsClosed(t *testing.T) {
 		"unclean dest":         `{"version":1,"routes":[` + ok("tillr", "a//b") + `]}`,
 		"home dot dest":        `{"version":1,"routes":[` + ok("tillr", ".") + `]}`,
 		"escaping pack":        `{"version":1,"routes":[` + ok("../tillr", ".x") + `]}`,
-		"slashed pack":         `{"version":1,"routes":[` + ok("a/tillr", ".x") + `]}`,
+		"unclean pack":         `{"version":1,"routes":[` + ok("a//tillr", ".x") + `]}`,
+		"dot pack":             `{"version":1,"routes":[` + ok(".", ".x") + `]}`,
 		"wrong slot":           `{"version":1,"routes":[{"pack":"tillr","dest":".x","slot":"../escape","is_dir":false}]}`,
 		"duplicate route":      `{"version":1,"routes":[` + ok("tillr", ".x") + `,` + ok("tillr", ".x") + `]}`,
 	}

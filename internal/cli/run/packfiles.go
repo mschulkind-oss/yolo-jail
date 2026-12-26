@@ -1758,6 +1758,20 @@ func LiveFilesSlot(dest string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// LiveFilesPackDir maps a validated pack name to one deterministic local directory element under
+// the per-launch live-files anchor. Single-segment pack names stay as-is; multi-segment names
+// (such as "yolo-packs/matt-mods") map to a collision-free flat element.
+func LiveFilesPackDir(pack string) string {
+	if filepath.Base(pack) == pack {
+		return pack
+	}
+	return "pack-" + LiveFilesSlot(pack)
+}
+
+func validLiveFilesPack(pack string) bool {
+	return pack != "" && pack != "." && filepath.IsLocal(pack) && filepath.ToSlash(filepath.Clean(pack)) == pack
+}
+
 // LiveFilesRoute records a destination actually delivered through the read-only anchor.
 type LiveFilesRoute struct {
 	Pack  string `json:"pack"`
@@ -1802,8 +1816,8 @@ func ReadLiveFilesRoutes(dir string) (*LiveFilesRoutes, error) {
 	}
 	seen := map[string]bool{}
 	for _, r := range routes.Routes {
-		key := r.Pack + "/" + r.Dest
-		if !filepath.IsLocal(r.Pack) || filepath.Base(r.Pack) != r.Pack || !filepath.IsLocal(r.Dest) || r.Dest == "." || filepath.ToSlash(filepath.Clean(r.Dest)) != r.Dest || r.Slot != LiveFilesSlot(r.Dest) || seen[key] {
+		key := r.Pack + "\x00" + r.Dest
+		if !validLiveFilesPack(r.Pack) || !filepath.IsLocal(r.Dest) || r.Dest == "." || filepath.ToSlash(filepath.Clean(r.Dest)) != r.Dest || r.Slot != LiveFilesSlot(r.Dest) || seen[key] {
 			return nil, fmt.Errorf("invalid live-files route for %q at %q", r.Pack, r.Dest)
 		}
 		seen[key] = true

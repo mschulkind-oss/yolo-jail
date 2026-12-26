@@ -1658,7 +1658,7 @@ func companionGenerationNumber(name string) (int, bool) {
 }
 
 func (p *companionFilesPlan) stage(ctx context.Context) (*preparedCompanionFiles, error) {
-	dir := filepath.Join(p.dir, p.pack)
+	dir := filepath.Join(p.dir, run.LiveFilesPackDir(p.pack))
 	current, err := os.Readlink(filepath.Join(dir, "current"))
 	if err != nil {
 		return nil, fmt.Errorf("reading companion current: %w", err)

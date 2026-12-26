@@ -78,7 +78,7 @@ func (b *liveFilesBoot) warn(dest, reason string) {
 }
 
 func liveFilesTarget(r LiveFilesRoute) string {
-	return "/run/yolo/live-files/" + r.Pack + "/current/" + r.Slot
+	return "/run/yolo/live-files/" + LiveFilesPackDir(r.Pack) + "/current/" + r.Slot
 }
 
 // prepareLiveFilesBoot stages immutable launch copies before any workspace links are laid.
@@ -98,18 +98,19 @@ func prepareLiveFilesBoot(dir string, cfg *jsonx.OrderedMap, packs []*packload.P
 			continue
 		}
 		r := LiveFilesRoute{Pack: m.Packs[0], Dest: m.Dest, Slot: LiveFilesSlot(m.Dest), IsDir: m.IsDir}
-		if !filepath.IsLocal(r.Pack) || filepath.Base(r.Pack) != r.Pack {
+		if !validLiveFilesPack(r.Pack) {
 			return nil, fmt.Errorf("invalid live-files pack %q", r.Pack)
 		}
-		rel := filepath.Join(r.Pack, "gen-0", r.Slot)
+		packDir := LiveFilesPackDir(r.Pack)
+		rel := filepath.Join(packDir, "gen-0", r.Slot)
 		if err := copyTreeLinksBeneath(m.Src, root, rel, stagedFileMode); err != nil {
 			return nil, err
 		}
-		staged[r.Pack] = true
+		staged[packDir] = true
 		boot.candidates[m.Dest] = r
 	}
-	for pack := range staged {
-		if err := root.Symlink("gen-0", filepath.Join(pack, "current")); err != nil {
+	for packDir := range staged {
+		if err := root.Symlink("gen-0", filepath.Join(packDir, "current")); err != nil {
 			return nil, err
 		}
 	}
