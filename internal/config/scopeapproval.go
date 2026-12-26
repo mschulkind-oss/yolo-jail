@@ -609,7 +609,7 @@ type scopeOutcome struct {
 func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) scopeOutcome {
 	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, approvedDefaultRoots: map[string][]DefaultCallRoot{}, inactiveDeclarations: len(check.Sources) > 0}
 	for _, source := range check.Sources {
-		if len(source.Disclosure) == 0 || source.active() {
+		if len(source.Disclosure) == 0 || source.concrete() {
 			out.inactiveDeclarations = false
 		}
 	}
@@ -622,16 +622,21 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 	for _, s := range check.Sources {
 		declarationKey := selectedDeclarationRecordKey(s)
 		declarationChanged := selectedDeclarationChanged(s, old[declarationKey])
-		if s.Dormant || len(s.Disclosure) > 0 && !s.active() && len(old[s.Source]) == 0 {
+		if s.Dormant {
 			out.approved[s.Label] = []ScopeRepo{}
 			// BB-D110 preserves inert historical records while keeping them out of current
 			// launch authority. FirstRead still presents all scope and grants as added.
 			continue
 		}
-		// Default roots are handed over only once the dormant guard has passed (SBP-D26), keeping
-		// their full metadata (alias, files, origin) for the launch's composition.
+		// User-derived read-only defaults come from host-user config and apply to every jail,
+		// never from workspace state, so they are handed over without triggering a per-workspace
+		// approval prompt or writing into workspace .scope.json.
 		if len(s.Defaults) > 0 {
 			out.approvedDefaultRoots[s.Label] = append([]DefaultCallRoot(nil), s.Defaults...)
+		}
+		if len(s.Disclosure) > 0 && !s.concrete() && len(old[s.Source]) == 0 {
+			out.approved[s.Label] = []ScopeRepo{}
+			continue
 		}
 		if declarationChanged {
 			out.next[declarationKey] = append([]string(nil), s.Disclosure...)
@@ -655,10 +660,7 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			out.nextSources[s.Source] = srcs
 		} else {
 			delete(out.next, s.Source)
-			// A source still activated by user-derived defaults keeps its declaration record (SBP-D26).
-			if len(s.Defaults) == 0 {
-				delete(out.next, declarationKey)
-			}
+			delete(out.next, declarationKey)
 			delete(out.next, policyModelRecordKey(s.Source))
 			delete(out.nextSources, s.Source)
 		}

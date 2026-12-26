@@ -491,10 +491,11 @@ func TestNativeBrokerDeclarationDiffIsHumanReadableAndHidesRawSHA256(t *testing.
 	}
 }
 
-// TestScopedBrokerGateDefaultsOnlyActivationPromptsOnceAndRetainsDeclarationKey pins SBP-D26 for a
-// declaration activated only by user-derived defaults: one prompt that records the declaration
-// key, never the user-derived root under the source's own key, and no prompt once recorded.
-func TestScopedBrokerGateDefaultsOnlyActivationPromptsOnceAndRetainsDeclarationKey(t *testing.T) {
+// TestScopedBrokerGateDefaultsOnlyActivationNeverPromptsAndWritesNothing pins the owner ruling
+// that user-wide read-only defaults apply to every jail from host-user config without triggering a
+// per-workspace approval prompt or writing into workspace .scope.json, while still handing over
+// ApprovedDefaultRootDetails for the launch.
+func TestScopedBrokerGateDefaultsOnlyActivationNeverPromptsAndWritesNothing(t *testing.T) {
 	input, _ := scopedPolicyFixture(t, `packs = ["aws"]
 [scopes.public]
 source = "aws"
@@ -522,14 +523,13 @@ always = ["read"]
 	}
 	key := selectedDeclarationRecordKey(check.Sources[0])
 	first := compareScope(check, scopeRecord{}, sourcesRecord{})
-	if !first.changed || len(first.next[key]) == 0 {
-		t.Fatalf("defaults-only activation did not prompt and record the declaration: changed=%v next=%v", first.changed, first.next)
+	if first.changed {
+		t.Fatalf("defaults-only activation prompted per workspace: block=%v counts=%v", first.block, first.counts)
 	}
-	if _, ok := first.next["aws"]; ok || len(first.nextSources["aws"]) != 0 {
-		t.Fatalf("user-derived root written under source key: next=%v sources=%v", first.next["aws"], first.nextSources["aws"])
+	if len(first.next[key]) != 0 || len(first.next["aws"]) != 0 || len(first.nextSources["aws"]) != 0 {
+		t.Fatalf("defaults-only activation wrote workspace scope records: next=%v sources=%v", first.next, first.nextSources)
 	}
-	second := compareScope(check, first.next, first.nextSources)
-	if second.changed {
-		t.Fatalf("recorded defaults-only declaration prompted again: %+v", second.block)
+	if got := first.approvedDefaultRoots["aws"]; len(got) != 1 || got[0].Resource != "s3://demo-bucket/team/" {
+		t.Fatalf("defaults-only activation dropped default roots: %+v", got)
 	}
 }
