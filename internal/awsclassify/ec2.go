@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -127,38 +128,54 @@ var ssmFlags = map[string]bool{
 	"query":             true,
 }
 
-// parseEC2FenceRoot selects only an approved root; an explicit selector never adds authority.
+// parseEC2FenceRoot selects only an effective root; an explicit selector never adds authority.
+// Precedence (AR-D4): an explicit YOLO_AWS_FENCE may name any workspace or default fence; with
+// it unset, exactly one workspace fence wins over default fences; otherwise a sole default
+// fence is selected, and anything ambiguous still requires YOLO_AWS_FENCE.
 func parseEC2FenceRoot(input callbroker.CLIInput) (fenceName, rootID string, errMsg string) {
+	workspace := ec2FenceNames(input.Roots)
+	var defaults []string
+	for _, name := range ec2FenceNames(input.DefaultReadOnlyRoots) {
+		if !slices.Contains(workspace, name) {
+			defaults = append(defaults, name)
+		}
+	}
+	effective := append(append([]string(nil), workspace...), defaults...)
+	sort.Strings(effective)
+	if len(effective) == 0 {
+		return "", "", "no approved ec2://<fence> root is configured for this workspace"
+	}
+	if input.AWSFence != "" {
+		if !ec2FenceNameRE.MatchString(input.AWSFence) || !slices.Contains(effective, input.AWSFence) {
+			return "", "", "YOLO_AWS_FENCE does not select a configured EC2 fence; configured fences: " + strings.Join(effective, ", ")
+		}
+		return input.AWSFence, "ec2://" + input.AWSFence, ""
+	}
+	if len(workspace) == 1 {
+		return workspace[0], "ec2://" + workspace[0], ""
+	}
+	if len(workspace) == 0 && len(defaults) == 1 {
+		return defaults[0], "ec2://" + defaults[0], ""
+	}
+	return "", "", "multiple ec2://<fence> roots are configured; select one explicitly with YOLO_AWS_FENCE; configured fences: " + strings.Join(effective, ", ")
+}
+
+// ec2FenceNames lists the distinct valid ec2://<fence> names in roots, sorted.
+func ec2FenceNames(roots []string) []string {
 	seen := map[string]bool{}
 	var found []string
-	for _, raw := range input.Roots {
+	for _, raw := range roots {
 		if !strings.HasPrefix(raw, "ec2://") {
 			continue
 		}
-		name := strings.TrimPrefix(raw, "ec2://")
-		name = strings.TrimSuffix(name, "/")
-		if !ec2FenceNameRE.MatchString(name) {
-			continue
-		}
-		if !seen[name] {
+		name := strings.TrimSuffix(strings.TrimPrefix(raw, "ec2://"), "/")
+		if ec2FenceNameRE.MatchString(name) && !seen[name] {
 			seen[name] = true
 			found = append(found, name)
 		}
 	}
-	if len(found) == 0 {
-		return "", "", "no approved ec2://<fence> root is configured for this workspace"
-	}
 	sort.Strings(found)
-	if input.AWSFence != "" {
-		if !ec2FenceNameRE.MatchString(input.AWSFence) || !seen[input.AWSFence] {
-			return "", "", "YOLO_AWS_FENCE does not select a configured EC2 fence; configured fences: " + strings.Join(found, ", ")
-		}
-		return input.AWSFence, "ec2://" + input.AWSFence, ""
-	}
-	if len(found) > 1 {
-		return "", "", "multiple ec2://<fence> roots are configured; select one explicitly with YOLO_AWS_FENCE; configured fences: " + strings.Join(found, ", ")
-	}
-	return found[0], "ec2://" + found[0], ""
+	return found
 }
 
 func ec2FenceNextStep(input callbroker.CLIInput) string {

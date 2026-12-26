@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -330,7 +331,8 @@ func TestSnapshotCarriesDefaultReadOnlyRootsDigestCovered(t *testing.T) {
 	f, p, path := snapshotFixture(t)
 	p.DefaultReadOnlyRoots = []string{"s3://public-data"}
 	f.PolicySnapshot = prepareSnapshot(t, f, p)
-	f.Repos = append(f.Repos, p.DefaultReadOnlyRoots...)
+	f.Form = FormCallRoot
+	f.DefaultReadOnlyRoots = slices.Clone(p.DefaultReadOnlyRoots)
 	if _, err := Write(f); err != nil {
 		t.Fatal(err)
 	}
@@ -349,5 +351,22 @@ func TestSnapshotRefusesDefaultRootThatShadowsWorkspaceRoot(t *testing.T) {
 	p.DefaultReadOnlyRoots = []string{"team:alpha"}
 	if _, err := PreparePolicyLocked(f, p); err == nil {
 		t.Fatal("default read-only root shadowing a workspace root admitted")
+	}
+}
+
+func TestScopeFileMirrorsDisjointDefaultReadOnlyRoots(t *testing.T) {
+	f := File{Source: "aws", LaunchID: "l", Form: FormCallRoot, Repos: []string{"ec2://a"}, DefaultReadOnlyRoots: []string{"ec2://b"}}
+	if err := validateDefaultReadOnlyRoots(f); err != nil {
+		t.Fatalf("disjoint defaults refused: %v", err)
+	}
+	shadow := f
+	shadow.DefaultReadOnlyRoots = []string{"ec2://a"}
+	if err := validateDefaultReadOnlyRoots(shadow); err == nil {
+		t.Fatal("default root shadowing a workspace root admitted")
+	}
+	wrongForm := f
+	wrongForm.Form = ""
+	if err := validateDefaultReadOnlyRoots(wrongForm); err == nil {
+		t.Fatal("default roots admitted outside call-root form")
 	}
 }

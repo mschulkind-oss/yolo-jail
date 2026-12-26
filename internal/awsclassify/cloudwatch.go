@@ -148,7 +148,11 @@ func classifyCloudWatch(answer callbroker.Answer, input callbroker.CLIInput) cal
 		return cwUnsupported(answer)
 	}
 
+	// Two passes (AR-D4): workspace-approved roots first, then user-derived read-only defaults.
 	matchedRoot, ok := cwMatchRoot(input.Roots, namespaces)
+	if !ok {
+		matchedRoot, ok = cwMatchRoot(input.DefaultReadOnlyRoots, namespaces)
+	}
 	if !ok {
 		want := "cloudwatch://host-login"
 		if len(namespaces) > 0 {

@@ -13,17 +13,19 @@ import (
 // AccessStatus is a call broker's workspace-only readout (schema yolo.access/1).
 // It omits request argv, hook output, host paths, and configuration values.
 type AccessStatus struct {
-	Schema       string             `json:"schema"`
-	Source       string             `json:"source"`
-	State        string             `json:"state"`
-	Read         string             `json:"read"`
-	Next         string             `json:"next"`
-	Repositories []string           `json:"repositories"`
-	ScopeGrants  []accessScopeGrant `json:"scope_grants"`
-	Requests     []accessRequest    `json:"requests"`
-	Grants       []accessGrant      `json:"grants"`
-	WorkingSet   []accessWorking    `json:"working_set"`
-	Limits       accessLimits       `json:"limits"`
+	Schema       string   `json:"schema"`
+	Source       string   `json:"source"`
+	State        string   `json:"state"`
+	Read         string   `json:"read"`
+	Next         string   `json:"next"`
+	Repositories []string `json:"repositories"`
+	// DefaultReadOnlyRoots lists user-derived roots that admit reads only (OQ-AR2).
+	DefaultReadOnlyRoots []string           `json:"default_read_only_roots,omitempty"`
+	ScopeGrants          []accessScopeGrant `json:"scope_grants"`
+	Requests             []accessRequest    `json:"requests"`
+	Grants               []accessGrant      `json:"grants"`
+	WorkingSet           []accessWorking    `json:"working_set"`
+	Limits               accessLimits       `json:"limits"`
 }
 
 type accessScopeGrant struct {
@@ -86,6 +88,7 @@ func (h *CLIHandler) accessStatus(ctx context.Context, jail string) (AccessStatu
 		return out, err
 	}
 	repos := h.input.Roots
+	defaults := h.input.DefaultReadOnlyRoots
 	if h.classifier.ReadGrant {
 		out.Read = "granted"
 	}
@@ -93,6 +96,7 @@ func (h *CLIHandler) accessStatus(ctx context.Context, jail string) (AccessStatu
 		sf, _, authErr := h.currentAuthority()
 		if authErr == nil {
 			repos = sf.Repos
+			defaults = sf.DefaultReadOnlyRoots
 			out.Read = "granted"
 		} else {
 			sfLive, liveErr := brokercore.Live(h.input.Source, h.scopePath, h.bound, h.start)
@@ -100,12 +104,19 @@ func (h *CLIHandler) accessStatus(ctx context.Context, jail string) (AccessStatu
 				return out, liveErr
 			}
 			repos = sfLive.Repos
+			defaults = sfLive.DefaultReadOnlyRoots
 			out.Read = "not-granted"
 			out.Next = termsafe.Visible(authErr.Error())
 		}
 	}
 	for _, repo := range repos {
 		out.Repositories = append(out.Repositories, termsafe.Visible(repo))
+	}
+	for _, root := range defaults {
+		out.Repositories = append(out.Repositories, termsafe.Visible(root))
+	}
+	for _, root := range defaults {
+		out.DefaultReadOnlyRoots = append(out.DefaultReadOnlyRoots, termsafe.Visible(root))
 	}
 	requests, grants, working, now, err := h.store.InspectContext(ctx)
 	if err != nil {

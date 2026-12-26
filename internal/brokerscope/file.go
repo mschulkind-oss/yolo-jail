@@ -121,6 +121,10 @@ type File struct {
 	// gate, from that gate's own result. In the remote-url form, every remote URL of the
 	// workspace, verbatim, and no entry.
 	Repos []string `json:"repos"`
+	// DefaultReadOnlyRoots are user-derived default call roots that admit reads only
+	// (OQ-AR2). They are disjoint from Repos, mirrored atomically from the policy snapshot
+	// with it, and never writable. Only call-root form may carry them.
+	DefaultReadOnlyRoots []string `json:"default_read_only_roots,omitempty"`
 	// Widened is no longer written (WW-D12). It was the user-scope widening entry's list, read
 	// from the user config with no approval, until that form was retired; it stays decodable,
 	// and a broker still adds it to the scope, so a file a previous build wrote reads as it did.
@@ -178,6 +182,9 @@ func write(f File) (string, error) {
 	f.Version = FileVersion
 	if f.Repos == nil {
 		f.Repos = []string{}
+	}
+	if err := validateDefaultReadOnlyRoots(f); err != nil {
+		return "", err
 	}
 	path := paths.BrokerScopeFile(f.Source, f.LaunchID)
 	dir := filepath.Dir(path)
@@ -240,6 +247,9 @@ func ReadFile(path string) (File, error) {
 	}
 	if f.Version != FileVersion {
 		return f, fmt.Errorf("scope file %s has version %d, this build reads %d", path, f.Version, FileVersion)
+	}
+	if err := validateDefaultReadOnlyRoots(f); err != nil {
+		return File{}, err
 	}
 	if f.PolicySnapshot != nil {
 		if _, err := ReadPolicy(f, f.PolicySnapshot.DeclarationHash, f.PolicySnapshot.InputDigest); err != nil {
@@ -449,4 +459,28 @@ func BindCallCLI(path string, expect File, cliPath, sha256 string) error {
 		_, err = write(f)
 		return err
 	})
+}
+
+// validateDefaultReadOnlyRoots refuses default read-only roots that are not call roots, are
+// malformed, repeat, or share an entry with the workspace-approved Repos. The two sets are
+// disjoint by construction, so a default can never shadow or widen a workspace root.
+func validateDefaultReadOnlyRoots(f File) error {
+	if len(f.DefaultReadOnlyRoots) == 0 {
+		return nil
+	}
+	if f.Form != FormCallRoot || len(f.DefaultReadOnlyRoots) > 4096 {
+		return errors.New("scope file: default read-only roots are only valid for call-root scope")
+	}
+	seen := map[string]bool{}
+	for _, r := range f.Repos {
+		seen[EntryKey(f.Form, r)] = true
+	}
+	for _, r := range f.DefaultReadOnlyRoots {
+		k := EntryKey(f.Form, r)
+		if !validEntry(f.Form, r) || seen[k] {
+			return errors.New("scope file: invalid, duplicate, or workspace-shadowed default read-only root")
+		}
+		seen[k] = true
+	}
+	return nil
 }

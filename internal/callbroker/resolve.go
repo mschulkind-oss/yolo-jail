@@ -26,8 +26,13 @@ func (h *CLIHandler) resolveAndRun(ctx context.Context, q brokerstore.Request, b
 			return CLIResult{}, nil, err
 		}
 		classifier.Roots = slices.Clone(sf.Repos)
+		classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 	}
 	answer, err := classifier.ClassifyCLIDigest(ctx, q.OriginalArgv, q.StdinDigest, h.lookupReader(q.Jail, classifier, true))
+	var readOnly *ReadOnlyDefaultRootError
+	if errors.As(err, &readOnly) {
+		return CLIResult{}, nil, readOnly
+	}
 	if err != nil {
 		return CLIResult{}, nil, err
 	}

@@ -111,7 +111,7 @@ func classifyCE(answer callbroker.Answer, input callbroker.CLIInput) callbroker.
 		canon = append(canon, parsed...)
 	}
 	covered := false
-	for _, root := range input.Roots {
+	for _, root := range append(append([]string(nil), input.Roots...), input.DefaultReadOnlyRoots...) {
 		covered = covered || root == "ce://host-login"
 	}
 	if !covered {

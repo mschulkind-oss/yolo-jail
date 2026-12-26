@@ -100,7 +100,7 @@ func MainWithServiceTokenProvider(args []string, provider func(ctx context.Conte
 		return 1
 	}
 	sf, err := brokerscope.ReadFile(h.input.ScopeFile)
-	if err != nil || sf.Form != brokerscope.FormCallRoot || sf.CallInput != *input || sf.Source != h.input.Source || sf.Workspace != workspace || !sameRoots(sf.Repos, h.input.Roots) {
+	if err != nil || sf.Form != brokerscope.FormCallRoot || sf.CallInput != *input || sf.Source != h.input.Source || sf.Workspace != workspace || (h.input.Version != callbrokerinput.SnapshotLaunchVersion && (!sameRoots(sf.Repos, h.input.Roots) || !sameRoots(sf.DefaultReadOnlyRoots, h.input.DefaultReadOnlyRoots))) {
 		fmt.Fprintln(os.Stderr, "The pack's broker did not start because the jail's scope and pack settings do not match. Start the jail again.")
 		return 1
 	}

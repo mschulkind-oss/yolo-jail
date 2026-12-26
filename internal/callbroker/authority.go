@@ -201,6 +201,12 @@ func (e policyRefusalError) Error() string { return e.next }
 
 // revalidate runs under the store's transaction, including from yolo approve.
 // The classifier sees only the recorded hash, never retained stdin or facts.
+// readAdmitted reports whether a read may be served from id: workspace roots or user-derived
+// read-only defaults (OQ-AR2). Writes never use this; they stay workspace-only.
+func readAdmitted(sf brokerscope.File, id string) bool {
+	return slices.Contains(sf.Repos, id) || slices.Contains(sf.DefaultReadOnlyRoots, id)
+}
+
 func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, error) {
 	sf, user, err := h.currentAuthority()
 	if err != nil {
@@ -211,8 +217,13 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 	}
 	classifier := h.classifier
 	classifier.Roots = slices.Clone(sf.Repos)
+	classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 	held, heldAt, _ := q.WorkingState()
 	answer, err := classifier.ClassifyCLIDigest(snapshotTransactionContext(withWorkingState(q.ExecutionContext(), held, heldAt)), q.OriginalArgv, q.StdinDigest, h.lookupWithClassifier(q.Jail, classifier))
+	var readOnly *ReadOnlyDefaultRootError
+	if errors.As(err, &readOnly) {
+		return brokerstore.Policy{}, readOnly
+	}
 	if err != nil {
 		return brokerstore.Policy{}, err
 	}
@@ -254,7 +265,12 @@ func (h *CLIHandler) revalidate(q brokerstore.Request) (brokerstore.Policy, erro
 		return brokerstore.Policy{}, err
 	}
 	for _, op := range call.Operations {
-		if len(op.Chain) == 0 || !slices.Contains(sf.Repos, op.Chain[len(op.Chain)-1].ID) {
+		// Reads may use a user-derived read-only default; writes stay on workspace roots (OQ-AR2).
+		admitted := len(op.Chain) != 0 && slices.Contains(sf.Repos, op.Chain[len(op.Chain)-1].ID)
+		if op.Kind == brokerpolicy.Read {
+			admitted = len(op.Chain) != 0 && readAdmitted(sf, op.Chain[len(op.Chain)-1].ID)
+		}
+		if !admitted {
 			return brokerstore.Policy{}, errors.New("one part of this command would act outside what this workspace may use, so nothing ran. If it should be allowed, ask the human to run yolo config apply on the host, then run the command again")
 		}
 	}

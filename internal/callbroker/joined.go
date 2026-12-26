@@ -46,7 +46,7 @@ func (c Classifier) ExtractCLIJoined(ctx context.Context, canonical Classificati
 		executed[w.Cell] = true
 	}
 	input := CLIInput{Version: typedClassifierVersion, Front: "cli", Argv: slices.Clone(canonical.Argv),
-		StdinSHA256: canonical.StdinSHA256, Roots: slices.Clone(c.Roots), Facts: slices.Clone(lookupFacts),
+		StdinSHA256: canonical.StdinSHA256, Roots: slices.Clone(c.Roots), DefaultReadOnlyRoots: nil, Facts: slices.Clone(lookupFacts),
 		Execution: executionForClassifier(result), AWSFence: awsFenceSelectorOf(ctx)}
 	ctx, cancel := context.WithTimeout(ctx, classificationBudget)
 	defer cancel()
@@ -70,6 +70,9 @@ func (c Classifier) ExtractCLIJoined(ctx context.Context, canonical Classificati
 		}
 		if err := c.validateChain(joined.Chain); err != nil {
 			return nil, fmt.Errorf("extraction chain rejected: %w", err)
+		}
+		if len(joined.Chain) == 0 || !slices.Contains(c.Roots, joined.Chain[len(joined.Chain)-1].ID) {
+			return nil, errors.New("extraction chain is not rooted in a workspace-approved root")
 		}
 		if pin := joins[rule].Resource; pin != "" && joined.Chain[0].Type != pin {
 			return nil, errors.New("extraction joined a leaf of a different resource type than the rule pins")
@@ -163,6 +166,9 @@ func (h *CLIHandler) joinCreated(ctx context.Context, q brokerstore.Request, cal
 		h.audit.Append(brokeraudit.Event{Event: name, Service: h.input.Source, Jail: q.Jail, Set: "write", Outcome: outcome, Reason: reason, CommandDigest: q.Digest})
 	}
 	classifier := h.classifier
+	// Creation extraction admits workspace-approved roots only (OQ-AR2): a stale launch-time
+	// default must never join a working set.
+	classifier.DefaultReadOnlyRoots = nil
 	if h.start != "" {
 		sf, _, err := h.currentAuthority()
 		if err != nil {

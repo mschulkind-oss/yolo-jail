@@ -80,7 +80,7 @@ func (h *HTTPHandler) revalidateHTTP(q brokerstore.Request) (brokerstore.Policy,
 		return brokerstore.Policy{}, err
 	}
 	for _, read := range q.CallReads {
-		if len(read.Chain) == 0 || !slices.Contains(sf.Repos, read.Chain[len(read.Chain)-1].ID) {
+		if len(read.Chain) == 0 || !readAdmitted(sf, read.Chain[len(read.Chain)-1].ID) {
 			return brokerstore.Policy{}, errors.New("this read is outside the projects this workspace may use, so nothing was sent. Run yolo request for the project you meant, ask the human to run yolo config apply on the host, then send the request again")
 		}
 	}
@@ -163,6 +163,7 @@ func (h *HTTPHandler) boundHTTPWrite(ctx context.Context, op, jail string, origi
 		}
 		classifier := h.classifier
 		classifier.Roots = slices.Clone(sf.Repos)
+		classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 		heldWorking, heldNow, _ := currentRequest.WorkingState()
 		ctx = withWorkingState(ctx, heldWorking, heldNow)
 		current, err := classifier.ClassifyHTTPWithLookups(ctx, original, h.input.HTTPBinding.HTTP.RequestHeaders, h.lookupHTTP(jail))

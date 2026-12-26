@@ -119,7 +119,7 @@ func newCLIHandler(inputFile, workspace string, store *brokerstore.Store, audit 
 		return nil, errors.New("the program this pack runs for requests is not valid, so the broker did not start. Restart the jail with the pack selected")
 	}
 	c := Classifier{Source: input.Source, Argv: input.Classifier, Identities: input.ProgramIdentities,
-		Roots: input.Roots, Resources: input.Resources, Cells: input.Cells, Lookups: input.Lookups, Joins: input.Joins,
+		Roots: input.Roots, DefaultReadOnlyRoots: slices.Clone(input.DefaultReadOnlyRoots), Resources: input.Resources, Cells: input.Cells, Lookups: input.Lookups, Joins: input.Joins,
 		ReadGrant: input.Version == callbrokerinput.SnapshotLaunchVersion || input.ReadStanding || input.ReadGrantStanding != ""}
 	return &CLIHandler{inputFile: inputFile, original: append([]byte(nil), data...), input: input,
 		workspace: workspace, shutdown: context.Background(), classifier: c, program: program, lookupProgram: lookupProgram, store: store, audit: audit}, nil
@@ -206,6 +206,7 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 			return Verdict{Verdict: "refused", Next: currentErr.Error()}, CLIResult{}, currentErr
 		}
 		classifier.Roots = slices.Clone(sf.Repos)
+		classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 	}
 	answer, err := classifier.ClassifyCLI(ctx, argv, stdin, h.lookupWithClassifier(jail, classifier))
 	if err != nil {
@@ -213,6 +214,11 @@ func (h *CLIHandler) serveCLI(ctx context.Context, op, jail string, argv []strin
 		if errors.As(err, &withheld) {
 			auditReason = "read-withheld"
 			return Verdict{Verdict: "refused", Rule: "a lookup needs approval first", Next: err.Error()}, CLIResult{}, nil
+		}
+		var readOnly *ReadOnlyDefaultRootError
+		if errors.As(err, &readOnly) {
+			auditReason = "read-only-default-root"
+			return Verdict{Verdict: "refused", Rule: "a default read-only root cannot be written", Next: readOnly.NextStep()}, CLIResult{}, nil
 		}
 		auditReason = "classifier-failed"
 		return Verdict{Verdict: "refused", Next: "The pack could not tell what this command would change, so nothing ran. This is a bug in the pack: report it to the pack's author. Running it again will fail the same way."}, CLIResult{}, err
@@ -378,6 +384,7 @@ func (h *CLIHandler) lookupReader(jail string, classifier Classifier, force bool
 				}
 				current := classifier
 				current.Roots = slices.Clone(sf.Repos)
+				current.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 				data, err = h.lookupReader(jail, current, force)(ctx, declared, args)
 				return err
 			})
@@ -689,6 +696,7 @@ func (h *CLIHandler) probeStreamStdin(ctx context.Context, jail string, argv []s
 			return false
 		}
 		classifier.Roots = slices.Clone(sf.Repos)
+		classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 	}
 	const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	ans, err := classifier.ClassifyCLIDigest(ctx, argv, emptySHA256, h.lookupWithClassifier(jail, classifier))

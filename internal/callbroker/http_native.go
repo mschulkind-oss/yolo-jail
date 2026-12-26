@@ -104,8 +104,9 @@ func (h *HTTPHandler) readHTTPNativeParentWithFact(ctx context.Context, jail str
 	original := HTTPCall{Method: "GET", Path: path}
 	classifier := h.classifier
 	classifier.Roots = slices.Clone(sf.Repos)
+	classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 	classified, err := classifier.ClassifyHTTP(ctx, original, h.input.HTTPBinding.HTTP.RequestHeaders)
-	if err != nil || classified.Refused != nil || len(classified.Writes) != 0 || len(classified.Reads) != 1 || len(classified.Reads[0]) == 0 || classified.Reads[0][0] != child || !slices.Contains(sf.Repos, classified.Reads[0][len(classified.Reads[0])-1].ID) || !sameHTTPBytes(original, classified.Canonical) {
+	if err != nil || classified.Refused != nil || len(classified.Writes) != 0 || len(classified.Reads) != 1 || len(classified.Reads[0]) == 0 || classified.Reads[0][0] != child || !readAdmitted(sf, classified.Reads[0][len(classified.Reads[0])-1].ID) || !sameHTTPBytes(original, classified.Canonical) {
 		return "", errors.New("a lookup this pack makes is not the plain read the pack declares, so nothing was sent. This is a bug in the pack: report it to the pack's author")
 	}
 	if err := h.gateHTTPLookup(ctx, classified); err != nil {

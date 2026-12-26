@@ -358,7 +358,23 @@ func (c Classifier) refuseDefaultOnlyWrite(chain []Resource) error {
 		return nil
 	}
 	if slices.Contains(c.DefaultReadOnlyRoots, scope) {
-		return errors.New("this write targets a default read-only root, so nothing ran. Add the root to the workspace's approved scope to write to it")
+		return &ReadOnlyDefaultRootError{Root: scope, Source: c.Source}
 	}
 	return nil
+}
+
+// ReadOnlyDefaultRootError refuses a write whose scope is admitted only as a user-derived
+// read-only default (OQ-AR2). Its Next step names the one workspace verb that makes it writable.
+type ReadOnlyDefaultRootError struct {
+	Root   string
+	Source string
+}
+
+func (e *ReadOnlyDefaultRootError) Error() string {
+	return "this write targets " + e.Root + ", which this workspace may only read, so nothing ran. " + e.NextStep()
+}
+
+// NextStep is the actionable instruction for a default-only write refusal.
+func (e *ReadOnlyDefaultRootError) NextStep() string {
+	return "Run `yolo config add call_roots." + e.Source + " " + e.Root + " --project` in this workspace, then `yolo config apply` on the host, and run the command again."
 }

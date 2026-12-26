@@ -61,7 +61,9 @@ type httpClassifierInput struct {
 	Front   string                `json:"front"`
 	Request httpClassifierRequest `json:"request"`
 	Roots   []string              `json:"roots"`
-	Facts   []LookupFact          `json:"facts,omitempty"`
+	// DefaultReadOnlyRoots are user-derived read-only roots (OQ-AR2); reads only.
+	DefaultReadOnlyRoots []string     `json:"default_read_only_roots,omitempty"`
+	Facts                []LookupFact `json:"facts,omitempty"`
 }
 
 type httpBodyRewrite struct {
@@ -121,7 +123,7 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 	if c.Source == "" || len(c.Argv) == 0 {
 		return HTTPResult{}, errors.New("yolo cannot find this pack's settings, so nothing was sent. Restart the jail with the pack selected")
 	}
-	if !validHTTPRoots(c.Roots) {
+	if !validHTTPRoots(c.Roots) || !validHTTPRoots(c.DefaultReadOnlyRoots) {
 		return HTTPResult{}, errors.New("this pack names more projects than yolo can check at once, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way")
 	}
 	prepared, err := prepareHTTPCall(original, allowedHeaders)
@@ -130,7 +132,7 @@ func (c Classifier) ClassifyHTTPWithLookups(ctx context.Context, original HTTPCa
 	}
 	originalDigest := digestHTTPCall(original, nil, nil)
 	input := httpClassifierInput{Version: "yolo.call-broker-classifier/1", Front: "http", Roots: append([]string(nil), c.Roots...),
-		Request: httpClassifierRequest{Method: prepared.Method, Path: prepared.Path, Query: prepared.Query,
+		DefaultReadOnlyRoots: append([]string(nil), c.DefaultReadOnlyRoots...), Request: httpClassifierRequest{Method: prepared.Method, Path: prepared.Path, Query: prepared.Query,
 			Headers: prepared.Headers, BodyPresent: prepared.BodyPresent, BodyBase64: base64.StdEncoding.EncodeToString(prepared.Body)}}
 	ctx, cancel := context.WithTimeout(ctx, classificationBudget)
 	defer cancel()

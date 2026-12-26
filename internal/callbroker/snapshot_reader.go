@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"slices"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerpolicy"
@@ -47,7 +46,7 @@ func (h *CLIHandler) validateSnapshotReadRoots(call Classification) error {
 		return err
 	}
 	for _, chain := range call.Reads {
-		if len(chain) == 0 || !slices.Contains(sf.Repos, chain[len(chain)-1].ID) {
+		if len(chain) == 0 || !readAdmitted(sf, chain[len(chain)-1].ID) {
 			return errors.New("this read would go outside what this workspace may use, so nothing ran. If it should be allowed, ask the human to run yolo config apply on the host, then run the command again")
 		}
 	}

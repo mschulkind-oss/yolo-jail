@@ -51,7 +51,7 @@ func newHTTPHandler(inputFile, workspace string, store *brokerstore.Store, audit
 		}
 	}
 	c := Classifier{Source: in.Source, Argv: in.Classifier, Identities: in.ProgramIdentities,
-		Roots: in.Roots, Resources: in.Resources, Cells: in.Cells, Lookups: in.Lookups,
+		Roots: in.Roots, DefaultReadOnlyRoots: slices.Clone(in.DefaultReadOnlyRoots), Resources: in.Resources, Cells: in.Cells, Lookups: in.Lookups,
 		ReadOverPost: slices.Clone(in.HTTPBinding.ReadOverPost), ReadGrant: in.Version == callbrokerinput.SnapshotLaunchVersion || in.ReadStanding || in.ReadGrantStanding != ""}
 	return &HTTPHandler{CLIHandler: &CLIHandler{inputFile: inputFile, original: bytes.Clone(data), input: in,
 		workspace: workspace, shutdown: context.Background(), classifier: c, store: store, audit: audit},
@@ -102,7 +102,13 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 	}
 	classifier := h.classifier
 	classifier.Roots = slices.Clone(sf.Repos)
+	classifier.DefaultReadOnlyRoots = slices.Clone(sf.DefaultReadOnlyRoots)
 	classified, err := classifier.ClassifyHTTPWithLookups(ctx, original, h.input.HTTPBinding.HTTP.RequestHeaders, h.lookupHTTP(jail))
+	var readOnly *ReadOnlyDefaultRootError
+	if errors.As(err, &readOnly) {
+		reason = "read-only-default-root"
+		return Verdict{Verdict: "refused", Rule: "a default read-only root cannot be written", Next: readOnly.NextStep()}, HTTPExecution{}, nil
+	}
 	if err != nil {
 		reason = "classifier-failed"
 		return Verdict{Verdict: "refused", Next: "The pack could not tell what this request would change, so nothing was sent. This is a bug in the pack: report it to the pack's author. Running the call again will fail the same way."}, response, err
@@ -122,7 +128,7 @@ func (h *HTTPHandler) serveHTTP(ctx context.Context, op, jail string, original H
 		}
 	}
 	for _, chain := range call.Reads {
-		if len(chain) == 0 || !slices.Contains(sf.Repos, chain[len(chain)-1].ID) {
+		if len(chain) == 0 || !readAdmitted(sf, chain[len(chain)-1].ID) {
 			reason = "native-facts-unavailable"
 			return Verdict{Verdict: "refused", Rule: "this read is outside the projects this workspace may use", Next: "Run yolo request for the project you meant, then ask the human to run yolo config apply on the host.", Digest: digest}, response, nil
 		}
