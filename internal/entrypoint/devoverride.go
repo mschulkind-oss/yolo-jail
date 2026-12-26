@@ -450,14 +450,26 @@ func ResolveDevOverrideIn(home, generatedBinDir, bin, owner string) (string, int
 // longer eligible or whose owner pack changed, but only when the record's bytes still match what was
 // planned. A corrupt record is warned about and left in place for the user to clear.
 func ReconcileDevOverrides(e *Env, eligible map[string]string) error {
+	return reconcileDevOverrides(e, eligible, nil)
+}
+
+// reconcileDevOverrides is ReconcileDevOverrides with a seam: afterPlan, when set, runs between planning
+// and the pruning re-read, so a test can replace a record in that window.
+func reconcileDevOverrides(e *Env, eligible map[string]string, afterPlan func()) error {
 	entries, err := ReadDevOverrideEntries(e.Home)
 	if err != nil {
 		return err
 	}
 	plan := PlanDevOverrideReconcile(entries, eligible)
+	for _, k := range plan.Keep {
+		e.warn(fmt.Sprintf("Note: dev override for %s is set to %s (pack %s); run 'yolo programs override clear %s' to remove it.", k.Bin, k.Target, k.OwnerPack, k.Bin))
+	}
 	for _, c := range plan.Corrupt {
 		bin := strings.TrimSuffix(c.File, devOverrideRecordSuffix)
 		e.warn(fmt.Sprintf("Warning: dev override %s is corrupt (%v); it was left in place. Run 'yolo programs override clear %s' to remove it.", c.File, c.Err, bin))
+	}
+	if afterPlan != nil {
+		afterPlan()
 	}
 	for _, p := range plan.Prune {
 		path := DevOverrideFile(e.Home, p.Bin)

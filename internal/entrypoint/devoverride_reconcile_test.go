@@ -2,6 +2,8 @@ package entrypoint
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,5 +126,109 @@ func TestGenerateAgentLaunchersReconcilesDevOverrides(t *testing.T) {
 	}
 	if _, err := ReadDevOverrideFile(home, "nosuch"); err == nil {
 		t.Fatal("record for an unbuilt bin survived GenerateAgentLaunchers")
+	}
+}
+
+// TestReconcileDevOverridesNoticesKeptRecordWithStaleTarget pins c2: a kept record gets a boot notice naming
+// its target and the clear verb, and a target that no longer exists does not change that it is kept.
+func TestReconcileDevOverridesNoticesKeptRecordWithStaleTarget(t *testing.T) {
+	home := t.TempDir()
+	var stderr bytes.Buffer
+	e := &Env{Home: home, Vars: map[string]string{}, Stderr: &stderr}
+	stale := filepath.Join(home, "no-such-build", "pi")
+	if err := WriteDevOverrideAtomic(home, NewDevOverrideRecord("keepme", "fork-pack", stale, time.Unix(0, 0))); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReconcileDevOverrides(e, map[string]string{"keepme": "fork-pack"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadDevOverrideFile(home, "keepme"); err != nil {
+		t.Fatalf("kept record with a stale target was removed: %v", err)
+	}
+	if !strings.Contains(stderr.String(), stale) || !strings.Contains(stderr.String(), "yolo programs override clear keepme") {
+		t.Fatalf("kept record has no notice naming its target and the clear verb: %q", stderr.String())
+	}
+}
+
+// TestReconcileDevOverridesLeavesRecordChangedAfterPlanning pins c5: a record replaced between planning and
+// pruning is left in place, with its new bytes, and a warning says so.
+func TestReconcileDevOverridesLeavesRecordChangedAfterPlanning(t *testing.T) {
+	home := t.TempDir()
+	var stderr bytes.Buffer
+	e := &Env{Home: home, Vars: map[string]string{}, Stderr: &stderr}
+	at := time.Unix(0, 0)
+	if err := WriteDevOverrideAtomic(home, NewDevOverrideRecord("gone", "fork-pack", "/bin/sh", at)); err != nil {
+		t.Fatal(err)
+	}
+	replaced := NewDevOverrideRecord("gone", "fork-pack", "/bin/true", at)
+	err := reconcileDevOverrides(e, map[string]string{}, func() {
+		if werr := WriteDevOverrideAtomic(home, replaced); werr != nil {
+			t.Fatal(werr)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadDevOverrideFile(home, "gone")
+	if err != nil {
+		t.Fatalf("record replaced after planning was pruned: %v", err)
+	}
+	if got.Target != "/bin/true" {
+		t.Fatalf("record target = %q, want the replacement /bin/true", got.Target)
+	}
+	if !strings.Contains(stderr.String(), "changed while yolo reconciled it") {
+		t.Fatalf("no warning for the record left in place: %q", stderr.String())
+	}
+}
+
+// TestGenerateAgentLaunchersPrunesRecordOfReplacedOwnerPack pins c3 through the boot: pack A's fork declares
+// source-built bin pi, then pack B replaces A with the same bin; A's record is gone and a notice says why.
+func TestGenerateAgentLaunchersPrunesRecordOfReplacedOwnerPack(t *testing.T) {
+	home := t.TempDir()
+	forkTree := func(fork string) string {
+		root := t.TempDir()
+		write := func(dir, manifest string) {
+			if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, dir, "pack.json"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write("pi", `{"name":"pi","contributes":[{"kind":"program","bin":"pi","via":"npm","package":"pi-coding-agent"}]}`)
+		write(fork, `{"name":"`+fork+`","contributes":[{"kind":"program","bin":"pi","via":"source",
+			"fork_of":"pi","source":"git+https://example.invalid/pi-fork?ref=main","build":"make install",
+			"produces":[".local/bin/pi"]}]}`)
+		return root
+	}
+	boot := func(root string) (*Env, *bytes.Buffer) {
+		var stderr bytes.Buffer
+		e := NewEnv(map[string]string{
+			"JAIL_HOME": home, "YOLO_WORKSPACE": filepath.Join(home, "ws"),
+			"YOLO_PACK_ROOT": root, CapturesDirEnv: t.TempDir(),
+		})
+		e.Stderr = &stderr
+		return e, &stderr
+	}
+	eA, _ := boot(forkTree("pi-a"))
+	eligibleA, err := EligibleSourcePrograms(eA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eligibleA["pi"] != "pi-a" {
+		t.Fatalf("owner of pi under pack A = %q, want pi-a", eligibleA["pi"])
+	}
+	if err := WriteDevOverrideAtomic(home, NewDevOverrideRecord("pi", "pi-a", "/bin/sh", time.Unix(0, 0))); err != nil {
+		t.Fatal(err)
+	}
+	eB, stderr := boot(forkTree("pi-b"))
+	if err := GenerateAgentLaunchers(eB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadDevOverrideFile(home, "pi"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("record of replaced pack A survived the boot under pack B: err=%v", err)
+	}
+	if !strings.Contains(stderr.String(), "owner pack changed") {
+		t.Fatalf("no boot notice for the pruned record: %q", stderr.String())
 	}
 }
