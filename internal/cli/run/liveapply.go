@@ -56,10 +56,10 @@ var (
 		}
 		return out, err
 	}
-	replaceScopeReposSeam         = brokerscope.ReplaceScopeContext
+	replaceScopeReposSeam = brokerscope.ReplaceScopeContext
 	// replaceScopeRootsSeam is the /2 write of repositories, defaults and grants in one source
 	// transaction (c5), used only when the composed defaults must change.
-	replaceScopeRootsSeam = brokerscope.ReplaceScopeRootsContext
+	replaceScopeRootsSeam         = brokerscope.ReplaceScopeRootsContext
 	invalidateCtxMountRecordSeam  = invalidateCtxMountRecord
 	ctxMountsLiveSeam             = (*Options).ctxMountsLive
 	ctxMountRecordInvalidatedSeam = ctxMountRecordInvalidated
@@ -412,7 +412,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 		for _, s := range scope.ExecutableSources() {
 			d := scopeDelta{label: s.Label, source: s.Source, desired: s.Repos(),
 				desiredDefaults: composeDefaultReadOnlyRoots(callBrokerDeclaration(run.cfg, s.Label), s.Repos(), o.approvedDefaultRoots[s.Label]),
-				desiredGrants: s.Grants, recordChanged: changedLabels[s.Label], nonRepo: s.ScopeKind != ""}
+				desiredGrants:   s.Grants, recordChanged: changedLabels[s.Label], nonRepo: s.ScopeKind != ""}
 			if run.mode.running && run.rt != "container" { // parity: Warned — Apple Container starts no broker; the scope line says so
 				files, discoveryErr := liveScopeFilesSeam(discoveryCtx, s.Source, run.cname, o.Workspace)
 				d.files = files
