@@ -122,6 +122,7 @@ func TestProvenanceNamesAPackWhoseDeclarationDiffers(t *testing.T) {
 // The same equivalence for the remote shapes: a git skills import with `only` under a namespace
 // and a bare git pack, both fetched into the store the way a launch's refresh leaves them.
 func TestProvenanceHoldsForFetchedGitPacks(t *testing.T) {
+	skillGlobalsRestored(t)
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

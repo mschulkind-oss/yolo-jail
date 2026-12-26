@@ -31,6 +31,7 @@ func namespaceClashConfig(t *testing.T, packs string) string {
 }
 
 func TestALaunchRefusesTwoEntriesInOneNamespace(t *testing.T) {
+	skillGlobalsRestored(t)
 	namespaceClashConfig(t, `["acme/x", "local/acme"]`)
 	o := &Options{Workspace: t.TempDir(), Stdout: &strings.Builder{}}
 	_, _, _, err := o.stagePacks("yolo-test-pack-namespace")

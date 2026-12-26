@@ -43,6 +43,7 @@ func TestMCPProducerCarriesExpectedClientNotJustItsDigest(t *testing.T) {
 // This wraps the production fresh-launch path but stops at the frozen keeper
 // plan. No runtime, program or installer is executed.
 func TestRunResolvesOnlyUserSelectedDeliveredSignInPoints(t *testing.T) {
+	skillGlobalsRestored(t)
 	t.Setenv("YOLO_NO_PROGRAM_READINESS", "1")
 	t.Setenv("YOLO_NO_AUTO_CAPTURE", "1")
 	// The no-canonical-state assertion below is about launch INSPECTION on Linux podman,

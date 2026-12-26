@@ -293,6 +293,8 @@ func TestShippedCopilotVersionProbeAcceptsVendorLabelAndNumericComparison(t *tes
 }
 
 func TestShippedCopilotVersionCompatibilityTriesProbeAlternatives(t *testing.T) {
+	// The launcher must add its default flags; a worker's inherited YOLO_NO_LAUNCH_FLAGS=1 would drop them.
+	t.Setenv(NoLaunchFlagsEnv, "0")
 	orig := imageProbeBase
 	imageProbeBase = t.TempDir()
 	t.Cleanup(func() { imageProbeBase = orig })

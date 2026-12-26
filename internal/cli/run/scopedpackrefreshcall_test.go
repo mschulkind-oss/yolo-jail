@@ -21,6 +21,7 @@ import (
 )
 
 func TestRunRefreshesDirectScopedHandleOnceBeforeStage(t *testing.T) {
+	skillGlobalsRestored(t)
 	repo := refreshGitRepo(t)
 	if err := os.MkdirAll(filepath.Join(repo, "skills/other"), 0755); err != nil {
 		t.Fatal(err)

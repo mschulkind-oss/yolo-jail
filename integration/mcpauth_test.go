@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	goruntime "runtime"
 	"strings"
 	"testing"
@@ -140,6 +141,158 @@ PY`
 	}
 	if !strings.Contains(result.stderr, "mcp-auth-broker") {
 		t.Fatal("selected broker was not disclosed")
+	}
+}
+
+// TestMcpAuthBrokerPropagatesBetweenRunningJails verifies that a store write in one running
+// Codex jail (sign-out) is detected by its broker's directory watch, adopted under canonical
+// lock, and propagated live to a second running jail's replica under its liveness and agent locks.
+func TestMcpAuthBrokerPropagatesBetweenRunningJails(t *testing.T) {
+	requireJail(t)
+	if detectRuntime() != "podman" || goruntime.GOOS != "linux" {
+		t.Skip("Codex MCP sharing slice is Linux podman only")
+	}
+	configText := "packs = [\"codex\"]\n[active_provider]\ncodex = \"codex\"\n[mcp_servers.linear]\nurl = \"https://mcp.example.test/mcp\"\n"
+	home := mcpAuthHome(t, configText)
+	workspaceA := writeProject(t, `{}`)
+	workspaceB := writeProject(t, `{}`)
+
+	state := loopholes.StateDirFor("mcp-auth-broker")
+	canonical, err := mcpauth.NewCanonicalStore(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "https://mcp.example.test/mcp"
+	identitySum := sha256.Sum256([]byte(`{"client_id":"","headers":{},"transport":"http","url":"https://mcp.example.test/mcp"}`))
+	identity := hex.EncodeToString(identitySum[:])
+	keySum := sha256.Sum256([]byte(`{"headers":{},"type":"http","url":"https://mcp.example.test/mcp"}`))
+	key := "linear|" + hex.EncodeToString(keySum[:8])
+	entry, _ := json.Marshal(map[string]any{
+		"server_url":    url,
+		"access_token":  "fake-access-seed",
+		"refresh_token": "fake-refresh-seed",
+		"expires_at":    time.Now().Add(24 * time.Hour).UnixMilli(),
+		"client_id":     "fake-client",
+	})
+	record := mcpauth.Record{
+		Server:       "linear",
+		Identity:     identity,
+		URL:          url,
+		Generation:   1,
+		State:        "live",
+		Entry:        entry,
+		AccessToken:  "fake-access-seed",
+		RefreshToken: "fake-refresh-seed",
+	}
+	if err := canonical.WithLock(func(file *mcpauth.CanonicalFile) error {
+		file.Records = []mcpauth.Record{record}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	scriptA := `python3 - <<'PY'
+import json, os, fcntl, time
+p = os.path.expanduser('~/.codex/.credentials.json')
+lock = os.path.expanduser('~/.codex/mcp-oauth-locks/file-store.lock')
+with open(lock, 'a') as f:
+    fcntl.flock(f, fcntl.LOCK_EX)
+    with open(p) as src:
+        data = json.load(src)
+assert '` + key + `' in data, f"missing key in {data}"
+print('SEEDED_A' + '=yes', flush=True)
+while not os.path.exists('/workspace/do-signout'):
+    time.sleep(0.1)
+with open(lock, 'a') as f:
+    fcntl.flock(f, fcntl.LOCK_EX)
+    os.remove(p)
+print('SIGNED_OUT_A' + '=yes', flush=True)
+while not os.path.exists('/workspace/stop-a'):
+    time.sleep(0.1)
+PY`
+
+	scriptB := `python3 - <<'PY'
+import json, os, fcntl, time
+p = os.path.expanduser('~/.codex/.credentials.json')
+lock = os.path.expanduser('~/.codex/mcp-oauth-locks/file-store.lock')
+with open(lock, 'a') as f:
+    fcntl.flock(f, fcntl.LOCK_EX)
+    with open(p) as src:
+        data = json.load(src)
+assert '` + key + `' in data, f"missing key in {data}"
+print('SEEDED_B' + '=yes', flush=True)
+while os.path.exists(p):
+    time.sleep(0.1)
+print('PROPAGATED_B' + '=yes', flush=True)
+while not os.path.exists('/workspace/stop-b'):
+    time.sleep(0.1)
+PY`
+
+	jailA := startYoloBackground(t, "jailA", workspaceA, scriptA, "YOLO_NO_AUTO_IMAGE_REAP=1")
+	jailB := startYoloBackground(t, "jailB", workspaceB, scriptB, "YOLO_NO_AUTO_IMAGE_REAP=1")
+	t.Cleanup(func() {
+		_ = os.WriteFile(filepath.Join(workspaceA, "do-signout"), []byte("go\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(workspaceA, "stop-a"), []byte("go\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(workspaceB, "stop-b"), []byte("go\n"), 0o644)
+	})
+
+	awaitOutput := func(run *bgRun, pattern string) {
+		t.Helper()
+		re := regexp.MustCompile(pattern)
+		deadline := time.Now().Add(jailTimeout())
+		for !re.MatchString(run.combined()) {
+			select {
+			case err := <-run.done:
+				daemonLog, _ := os.ReadFile(filepath.Join(paths.GlobalStorageUnder(home), "logs", "host-service-mcp-auth-broker.log"))
+				cur, curErr := canonical.Read()
+				t.Fatalf("%s exited early (%v) before %s:\n%s\ndaemonLog:\n%s\ncanonical: %+v (%v)", run.name, err, pattern, run.combined(), daemonLog, cur, curErr)
+			default:
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s did not emit %s within %s:\n%s", run.name, pattern, jailTimeout(), run.combined())
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+
+	awaitOutput(jailA, `SEEDED_A=yes`)
+	awaitOutput(jailB, `SEEDED_B=yes`)
+
+	if err := os.WriteFile(filepath.Join(workspaceA, "do-signout"), []byte("go\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	awaitOutput(jailA, `SIGNED_OUT_A=yes`)
+	awaitOutput(jailB, `PROPAGATED_B=yes`)
+
+	if err := os.WriteFile(filepath.Join(workspaceA, "stop-a"), []byte("go\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspaceB, "stop-b"), []byte("go\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-jailA.done; err != nil {
+		t.Fatalf("jailA failed: %v\n%s", err, jailA.combined())
+	}
+	if err := <-jailB.done; err != nil {
+		t.Fatalf("jailB failed: %v\n%s", err, jailB.combined())
+	}
+
+	current, err := canonical.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(current.Records) != 0 {
+		t.Fatalf("expected canonical records to be empty after sign-out propagation, got %+v", current.Records)
+	}
+	audit, err := os.ReadFile(filepath.Join(paths.BrokerDir(), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(audit), `"event":"sign-out"`) || !strings.Contains(string(audit), `"event":"seed-remove"`) {
+		t.Fatalf("expected sign-out and seed-remove in audit, got:\n%s", string(audit))
+	}
+	if strings.Contains(string(audit), "fake-refresh-") || strings.Contains(string(audit), "fake-access-") {
+		t.Fatal("credential data leaked into audit")
 	}
 }
 

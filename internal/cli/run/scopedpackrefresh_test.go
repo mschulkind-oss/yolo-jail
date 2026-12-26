@@ -18,6 +18,7 @@ import (
 )
 
 func TestDirectScopedRefreshFailureKeepsAdvancedPinWithoutPublication(t *testing.T) {
+	skillGlobalsRestored(t)
 	repo := t.TempDir()
 	runGit := func(args ...string) string {
 		t.Helper()

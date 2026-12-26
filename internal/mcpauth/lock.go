@@ -18,6 +18,18 @@ var ErrStoreBusy = errors.New("mcp-auth: timed out waiting for store lock")
 var storeLockNow = time.Now
 var storeLockSleep = time.Sleep
 
+// ExportLockHooksForTest overrides the store-lock clock and sleep for deterministic tests.
+func ExportLockHooksForTest(now func() time.Time, sleep func(time.Duration)) (func() time.Time, func(time.Duration)) {
+	prevNow, prevSleep := storeLockNow, storeLockSleep
+	if now != nil {
+		storeLockNow = now
+	}
+	if sleep != nil {
+		storeLockSleep = sleep
+	}
+	return prevNow, prevSleep
+}
+
 func lockFile(file *os.File, wait time.Duration) (*fileLock, error) {
 	deadline := storeLockNow().Add(wait)
 	for {

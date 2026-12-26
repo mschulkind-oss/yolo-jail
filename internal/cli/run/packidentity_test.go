@@ -14,6 +14,7 @@ import (
 // `yolo host apply` runs moves a renamed pack's pin to its new handle before anything reads it.
 // Delete the ReconcilePackRecords call from refreshConfiguredPacks and this goes red.
 func TestTheLaunchRefreshMovesARenamedPacksPin(t *testing.T) {
+	skillGlobalsRestored(t)
 	home := hostRefreshEnv(t)
 	src := filepath.Join(home, "src")
 	if err := os.MkdirAll(filepath.Join(src, "x"), 0o755); err != nil {

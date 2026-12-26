@@ -12,6 +12,8 @@ import (
 )
 
 func TestBrewTapLauncherExecsDeliveredBinaryAndChecksReadiness(t *testing.T) {
+	// The launcher must add its default flags; a worker's inherited YOLO_NO_LAUNCH_FLAGS=1 would drop them.
+	t.Setenv(NoLaunchFlagsEnv, "0")
 	tmp := t.TempDir()
 	deliveredDir := filepath.Join(tmp, "delivered")
 	if err := os.MkdirAll(deliveredDir, 0o755); err != nil {

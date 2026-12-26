@@ -10,6 +10,7 @@ import (
 )
 
 func TestLazySelectedCallBrokerResolverRetainsSelectedProgramRootBeforeStaging(t *testing.T) {
+	skillGlobalsRestored(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "")

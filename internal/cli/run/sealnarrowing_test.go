@@ -381,6 +381,7 @@ writable_home_dirs = ["relative-dir"]
 }
 
 func TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing(t *testing.T) {
+	skillGlobalsRestored(t)
 	home := packHome(t)
 	t.Setenv("YOLO_VERSION", "")
 	t.Setenv("YOLO_PACK_ROOT", "")

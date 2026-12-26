@@ -19,6 +19,7 @@ import (
 )
 
 func TestDirectScopedGitMixedRecordedRowsIgnoreDeletedSourceAndCache(t *testing.T) {
+	skillGlobalsRestored(t)
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

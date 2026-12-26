@@ -48,6 +48,15 @@ type broker struct {
 	// warn, when set, takes the one-sign-in tier's lines instead of stderr (onceWarn).
 	warn func(string)
 	poll *oncePoll // fixed before the daemon listener starts
+
+	// Live replica sync seams (nil uses production defaults).
+	syncNow       func() time.Time
+	newSyncTicks  func() (<-chan time.Time, func())
+	newRetryTimer func(time.Duration) (<-chan time.Time, func())
+	propLockWait  time.Duration
+	afterSyncPass func()
+	onWatchReady  func()
+	syncLog       func(string)
 }
 
 func Main(args []string) int {
@@ -159,7 +168,7 @@ func Main(args []string) int {
 			"mcp-auth-broker: cannot lock launch replica; repair host state permissions and retry: "+err.Error())
 		return 1
 	}
-	if err = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = acquireLiveOwnerLock(lockFile.Fd()); err != nil {
 		lockFile.Close()
 		lockRoot.Close()
 		refuseStartup("internal", "replica already has a live owner", "Retry after the existing jail exits.",
@@ -238,16 +247,20 @@ func refuseStartup(class, reason, remedy, logMsg string) {
 	fmt.Fprintln(os.Stderr, logMsg)
 }
 
-// serve answers status on socket until stop closes, with the one-sign-in poll running beside
-// it after readiness; the poll is stopped and waited for before serve returns, so the final
-// harvest never races it (MA-D17).
+// serve answers status on socket until stop closes, with the one-sign-in poll and
+// live replica sync running beside it after readiness; both are stopped and waited for
+// before serve returns, so the final harvest never races them (MA-D17).
 func (b *broker) serve(socket string, stop <-chan struct{}) error {
 	onceStop, onceDone := make(chan struct{}), make(chan struct{})
+	syncStop, syncDone := make(chan struct{}), make(chan struct{})
 	b.poll = newOncePoll(len(b.share.Once))
 	go func() { b.runOnce(onceStop); close(onceDone) }()
+	go func() { b.runSync(syncStop); close(syncDone) }()
 	err := hostservice.ServeFrontedUnix(b.handleStatus, socket, stop)
 	close(onceStop)
+	close(syncStop)
 	<-onceDone
+	<-syncDone
 	return err
 }
 
@@ -491,6 +504,14 @@ func (b *broker) seed() error {
 }
 
 func (b *broker) seedReplica(file *mcpauth.CanonicalFile, replica mcpauth.Replica) error {
+	wait, waitErr := b.waitForStore()
+	if waitErr != nil {
+		return waitErr
+	}
+	return b.seedReplicaWithOptions(file, replica, wait, true, true)
+}
+
+func (b *broker) seedReplicaWithOptions(file *mcpauth.CanonicalFile, replica mcpauth.Replica, wait time.Duration, launchBoundary, warnUnproved bool) error {
 	if err := b.startupRemaining(); err != nil {
 		return err
 	}
@@ -511,15 +532,10 @@ func (b *broker) seedReplica(file *mcpauth.CanonicalFile, replica mcpauth.Replic
 	}
 	adapter, err := mcpauth.AdapterFor(&replica.Decl)
 	if err == nil {
-		wait, waitErr := b.waitForStore()
-		if waitErr != nil {
-			roots.close()
-			return waitErr
-		}
 		var events []mcpauth.Event
 		var managedUpdates = map[string]json.RawMessage{}
 		seededKeys := map[string]bool{}
-		err = adapter.SeedFileWithLockRoot(roots.storeRoot, roots.lockRoot, replica.Store, wait, true, func(store mcpauth.Store) (mcpauth.Store, error) {
+		err = adapter.SeedFileWithLockRoot(roots.storeRoot, roots.lockRoot, replica.Store, wait, launchBoundary, func(store mcpauth.Store) (mcpauth.Store, error) {
 			var eligible []mcpauth.SharedServer
 			for _, server := range replica.Servers() {
 				var record *mcpauth.Record
@@ -556,7 +572,9 @@ func (b *broker) seedReplica(file *mcpauth.CanonicalFile, replica mcpauth.Replic
 				// Only an absent entry or an exact previously broker-written copy
 				// may be replaced or removed.
 				if exists && (managed == nil || !sameNativeJSON(current, managed.Entry)) {
-					fmt.Fprintf(os.Stderr, "mcp-auth-broker: server %q has an unproved native sign-in; it was not seeded from canonical or shared. Keep this workspace's sign-in private; repair the native entry before relaunching if the user-level credential is needed.\n", server.Server)
+					if warnUnproved {
+						fmt.Fprintf(os.Stderr, "mcp-auth-broker: server %q has an unproved native sign-in; it was not seeded from canonical or shared. Keep this workspace's sign-in private; repair the native entry before relaunching if the user-level credential is needed.\n", server.Server)
+					}
 					continue
 				}
 				if exists {
@@ -643,11 +661,25 @@ func (b *broker) seedReplica(file *mcpauth.CanonicalFile, replica mcpauth.Replic
 	return nil
 }
 
-func (b *broker) harvest() error      { return b.observe(true) }
-func (b *broker) adoptAtStart() error { return b.observe(false) }
+func (b *broker) harvest() error {
+	_, err := b.observeEvents(true, true)
+	return err
+}
 
-func (b *broker) observe(allowSignOut bool) error {
+func (b *broker) adoptAtStart() error {
+	_, err := b.observeEvents(false, false)
+	return err
+}
+
+func (b *broker) observeEvents(allowSignOut, isHarvest bool) ([]mcpauth.Event, error) {
 	var problems []error
+	var allEvents []mcpauth.Event
+	if b.seeded == nil {
+		b.seeded = map[string]uint64{}
+	}
+	if b.seededEntry == nil {
+		b.seededEntry = map[string]json.RawMessage{}
+	}
 	for _, replica := range b.share.Replicas {
 		if len(replica.Shared) == 0 {
 			continue
@@ -674,6 +706,7 @@ func (b *broker) observe(allowSignOut bool) error {
 		// Observe beneath the native lock. Canonical is committed before any replica
 		// refresh token is stripped. A failed canonical write leaves its original intact.
 		var adopted map[string]json.RawMessage
+		var signedOut []mcpauth.SharedServer
 		err = b.canonicalFor(replica).WithLock(func(file *mcpauth.CanonicalFile) error {
 			wait, waitErr := b.waitForStore()
 			if waitErr != nil {
@@ -692,6 +725,16 @@ func (b *broker) observe(allowSignOut bool) error {
 						if managed != nil && managed.Identity == server.Identity && sameNativeJSON(raw, managed.Entry) {
 							if err := b.matchSharedEntry(replica, server, raw); err != nil {
 								return err
+							}
+							key := replica.Pack + "|" + server.Server + "|" + server.Identity
+							for _, r := range file.Records {
+								if r.Server == server.Server && r.Identity == server.Identity {
+									if stripped, stripErr := mcpauth.StripRefresh(r.Entry, server.RefreshTokenPath); stripErr == nil && sameNativeJSON(stripped, managed.Entry) {
+										b.seeded[key] = r.Generation
+										b.seededEntry[key] = append(json.RawMessage(nil), r.Entry...)
+									}
+									break
+								}
 							}
 						}
 						continue
@@ -716,11 +759,18 @@ func (b *broker) observe(allowSignOut bool) error {
 				file.Records = next
 				events = planned
 				adopted = map[string]json.RawMessage{}
+				signedOut = nil
 				for _, e := range events {
 					if e.Action == "adopt" {
 						for _, server := range shared {
 							if server.Server == e.Server {
 								adopted[server.Key] = append(json.RawMessage(nil), store.Entries[server.Key]...)
+							}
+						}
+					} else if e.Action == "sign-out" {
+						for _, server := range shared {
+							if server.Server == e.Server {
+								signedOut = append(signedOut, server)
 							}
 						}
 					}
@@ -730,6 +780,13 @@ func (b *broker) observe(allowSignOut bool) error {
 		})
 		if err == nil {
 			b.auditEvents(events)
+			allEvents = append(allEvents, events...)
+			for _, server := range signedOut {
+				_ = b.writeManaged(replica, server, nil)
+				key := replica.Pack + "|" + server.Server + "|" + server.Identity
+				delete(b.seeded, key)
+				delete(b.seededEntry, key)
+			}
 			// If an agent wrote a *different* sign-in while canonical committed, do not
 			// strip that new token: it will be harvested on the next launch.
 			if len(adopted) > 0 {
@@ -748,7 +805,7 @@ func (b *broker) observe(allowSignOut bool) error {
 					return store, nil
 				})
 			}
-			if err == nil {
+			if err == nil && isHarvest {
 				for _, event := range events {
 					if allowSignOut && (event.Action == "adopt" || event.Action == "sign-out") {
 						b.auditEvents([]mcpauth.Event{{Action: "harvest", Server: event.Server, Generation: event.Generation}})
@@ -761,5 +818,5 @@ func (b *broker) observe(allowSignOut bool) error {
 			problems = append(problems, fmt.Errorf("%s: %w", replica.Pack, err))
 		}
 	}
-	return errors.Join(problems...)
+	return allEvents, errors.Join(problems...)
 }

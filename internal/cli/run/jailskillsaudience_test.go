@@ -185,6 +185,7 @@ func containsName(names []string, want string) bool {
 }
 
 func TestJailSkillSourcesThreadsNamespaceStep(t *testing.T) {
+	skillGlobalsRestored(t)
 	const step = "`yolo config set pack_sources.acme.bare false --user`"
 	p := &packload.Pack{
 		Name:          "acme/tools",

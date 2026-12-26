@@ -81,6 +81,7 @@ func jailReadsCrossed(t *testing.T, o *Options, files []inheritScopeFile) {
 // none of which a jail inherits. Fails if the crossing refuses the scope again, respells the
 // handle, or carries the block (or an `allow` table made from it) into the jail.
 func TestTheOwnersMixedScopeCrossesAsTOML(t *testing.T) {
+	skillGlobalsRestored(t)
 	o := crossingFixture(t, `# A migrated user config.
 packs = [
   "sample-packs/house-rules",
@@ -134,6 +135,7 @@ bare = true
 // crossing still delivers, and says so once (not once per scope file), naming the host file that
 // wrote the switch. Fails if the switch is refused again, or dropped without a word.
 func TestASelectedPacksLegacyOffSwitchIsDisclosedOnce(t *testing.T) {
+	skillGlobalsRestored(t)
 	o := crossingFixture(t, "packs = [\"sample-packs/house-rules\", \"aws-auth\"]\n\n"+
 		"[pack_sources.sample-packs]\npath = \"~/sample-dotfiles/sample-packs\"\nbare = true\n",
 		`{"loopholes": {"aws-auth": {"enabled": false}}}`,
@@ -158,6 +160,7 @@ func TestASelectedPacksLegacyOffSwitchIsDisclosedOnce(t *testing.T) {
 // TOML handle is read as a legacy path again (the crossing then left it out), or if the legacy
 // path crosses as a path the jail's TOML reader refuses.
 func TestAMixedPacksListRespellsOnlyItsLegacyEntries(t *testing.T) {
+	skillGlobalsRestored(t)
 	o := crossingFixture(t, "include_if_found = [\"extra.jsonc\"]\npacks = [\"sample-packs/house-rules\"]\n\n"+
 		"[pack_sources.sample-packs]\npath = \"~/sample-dotfiles/sample-packs\"\nbare = true\n",
 		`{"loopholes": {"journal": {"enabled": true}}}`,
