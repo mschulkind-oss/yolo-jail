@@ -579,11 +579,20 @@ drifts from the first.
 A captured key sits at `overlay`; a promoted key lands at `config-overlay:<pack>`, below it. The
 risk class is small: the overlay cannot hold a `computed` or `managed` leaf (`narrowOverlay`
 strips them), and the local pack folds last, so for `--to local` nothing outranks the promoted
-key except the overlay it just left. The residue is `--to pack:<name>` for a pack ordered
-before another overlay on the same key — BACKLOG's
-[`OQ-CO`](../plans/BACKLOG.md#OQ-CO), silent last-one-wins between overlays, seen from the
-promote side. (A pack pulled in through `needs` is appended after local; none declares a
-`config-overlay` today.)
+key except the overlay it just left.
+
+Cross-pack overlays are refused when they collide ([`OQ-CO`](../plans/BACKLOG.md#OQ-CO)). Two
+packs' active `config-overlay` contributions that write one leaf keypath of a surface, or a keypath
+and one of its descendants, are refused at boot and by a writing `yolo host apply` before any write.
+`yolo config promote` refuses a key that a later-folding pack's overlay sets (`outranked`, above).
+The boot refusal covers the pairs promote does not catch, such as a `--to pack:<name>` destination
+ordered after another pack's overlay on the same key. Three pairs are never refused, and an order
+decides them instead: two overlays gated on different active profiles (the active-set order decides,
+[AP-D20](providers.md#AP-D20)); any pair with the `local` pack (pack order, with local folding last);
+and two appended arrays at one keypath (entry order). Disjoint keys compose, `config-list` is never
+refused, and only overlays that can be active are compared. The full rule is in
+[pack-system.md](pack-system.md#when-two-packs-want-one-config-file). (A pack pulled in through
+`needs` is appended after local; none declares a `config-overlay` today.)
 
 So the precedence check stays, two-sided (*wins now* and *wins after*), and a key that fails it
 is **refused by name with the losing layer**, never promoted with a warning. Promote never

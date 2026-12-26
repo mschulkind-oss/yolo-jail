@@ -20,13 +20,14 @@ import (
 	"testing"
 )
 
-// THE FIELD-REPORT INVOCATION: `claude` plus two overlay packs both asking for acceptEdits.
-// The report names the key, names both packs, names the posture that owns it, and the file
-// still carries the guarded value.
+// THE FIELD-REPORT INVOCATION: `claude` plus an overlay pack asking for acceptEdits. The report
+// names the key, names the pack, names the posture that owns it, and the file still carries the
+// guarded value. This used to be two overlay packs asking for the same key; two packs writing one
+// leaf key are now a refused collision (OQ-CO, docs/reference/pack-system.md), so the one-pack
+// shape is the outranked case that can still reach a report.
 func TestApplyHostNamesTheOutrankedOverlayKey(t *testing.T) {
 	home := writeOverlayFixtureUnder(t, map[string]string{
 		"p1": claudeDefaultModeOverlayJSON("p1"),
-		"p2": claudeDefaultModeOverlayJSON("p2"),
 	}, "own")
 	// `claude` is embedded, so it joins the fixture's `packs` by bare name — and it declares
 	// `program claude`, which a writing apply's dependency gate refuses when it is missing.
@@ -45,8 +46,8 @@ func TestApplyHostNamesTheOutrankedOverlayKey(t *testing.T) {
 	line := lineContaining(t, report, ": ignored.")
 	for _, want := range []string{
 		"permissions.defaultMode", // the key that lost
-		"p1", "p2",                // who declared it
-		"autonomy posture", // and why it lost — a policy, not a bug
+		"p1",                      // who declared it
+		"autonomy posture",        // and why it lost — a policy, not a bug
 	} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the outranked line is missing %q — the loss is still illegible while the "+

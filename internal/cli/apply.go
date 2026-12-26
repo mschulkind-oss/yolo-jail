@@ -901,6 +901,16 @@ func applyHostSurveyed(out, errw io.Writer, color bool, write bool, stdin io.Rea
 		// Named in the verdict by the kind this line leads with.
 		survey.noteStageFailureAs(stageOverlays, kind)
 	}
+	// A writing apply stops on a config-overlay leaf collision (OQ-CO) before anything is written,
+	// and before the dependency gate and the loss confirmation, which both ask the user something
+	// a refused run must not ask. The colliding overlays would still land, in pack order, so the
+	// stop is the only thing standing between the user and a silent winner. A dry run keeps going:
+	// its output is the finding, and the lines above already name each collision.
+	if write && len(overlays.Collisions) > 0 {
+		pr.Printf("[bold red]host apply: refused — %s. Nothing was written.[/bold red]",
+			plural(len(overlays.Collisions), "a config-overlay collision", "config-overlay collisions"))
+		return 1
+	}
 	for _, orphan := range overlays.Orphans {
 		// R2: inert, and named. Not an error — a pack the user did not select is not a
 		// mistake — but never silent either, which is the whole no-silent-skip invariant

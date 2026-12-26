@@ -691,7 +691,7 @@ the semantic axis, and it is short:
 | **Shared** | many independent claimants are the ordinary case | `program` with no recipe ([a need](#program-needs)) · `reads-host` · `mount` · `instructions` |
 | **Merge** | many inputs into one target is the feature | `skills` · `env` (a key claimed twice collides) |
 | **Concat** | ordered concatenation | `briefing` |
-| **Overlay** | ordered after the target's owner, never a collision | `config-overlay` (later wins, per-key provenance) · [`config-list`](#adding-entries-to-an-array-config-list) (entries appended, first occurrence wins) · `models` (a provider's model list: every `add` appended, then every `only` intersected, the user's own `providers.<name>.models` last; [providers.md](providers.md#model-lists-shaped-by-packs)) |
+| **Overlay** | ordered after the target's owner; refused when two packs write one leaf key, or a key and one of its descendants, outside the exceptions ([below](#when-two-packs-want-one-config-file)) | `config-overlay` (per-key provenance; a shared leaf key is refused, disjoint keys compose) · [`config-list`](#adding-entries-to-an-array-config-list) (entries appended, first occurrence wins) · `models` (a provider's model list: every `add` appended, then every `only` intersected, the user's own `providers.<name>.models` last; [providers.md](providers.md#model-lists-shaped-by-packs)) |
 | **Scoped** | the same subtree at two scopes is an error | `state` |
 | **PerHook** | per hook name | `hook` |
 
@@ -2996,7 +2996,8 @@ host gets:
   after the decode and before the owner check: an unselected posture is a clean skip, and a
   selected one whose surface has no owner is inert and reported, led by `autonomy`. Order is
   config-overlay's, pack order then declaration order, with a posture's entries at the
-  `autonomy` contribution's position, and later wins.
+  `autonomy` contribution's position. A posture overlay is refused against another pack's overlay of
+  the same leaf key by the rule for every `config-overlay` ([below](#when-two-packs-want-one-config-file)).
 - **Rendering.** Once placed it is a config-overlay layer from its pack: the one slot below
   the owner's `managed` (the owner still wins a conflict), `config-overlay:<pack>` provenance,
   the boot's "config-overlay keys from" line, and `yolo config diff`, `yolo config ls` and
@@ -3018,9 +3019,10 @@ Use a posture list for an entry in an array and a posture overlay for a key: a k
 
 A pack declares at most one `autonomy` contribution, with both postures inside it.
 `yolo pack lint`, `yolo check` and the launch refuse a second one, and a jail's read skips it
-with a warning, so no reader there sees postures that do not render. `autonomy` never collides
-across packs: a posture overlay folds at config-overlay's slot, where later wins by pack
-order as it does for every overlay, and a list only appends.
+with a warning, so no reader there sees postures that do not render. An `autonomy` list never
+collides across packs: a list only appends. A posture overlay folds at config-overlay's slot, and
+it is refused against another pack's overlay of the same leaf key, or of a key and its descendant,
+as every overlay is.
 
 <a id="ns-p1"></a>**Content conditional on confinement lives in `autonomy`** (principle P1 of the
 notch-scoped contributions design this part graduated from). The notch decides the posture, and
@@ -3215,9 +3217,14 @@ defaults < host < workspace < config-overlay < config-list < capture-overlay < l
   [`OQ-CO8`](config-ownership.md#oq-co8)'s condition: a
   workspace config is writable from inside the jail, so this layer must never reach a real home.
 - **`config-overlay`** carries the keys OTHER packs contribute to a surface this one owns, in
-  the one pack order (later wins): `packs`-list order, then the packs a `needs` pulled in, then
-  the local pack, at every notch ([OQ-NC4](../plans/notch-convergence.md#7-decision-ledger)). Below
-  `managed`, so the owner still wins a genuine conflict.
+  the one pack order: `packs`-list order, then the packs a `needs` pulled in, then the local pack,
+  at every notch ([OQ-NC4](../plans/notch-convergence.md#7-decision-ledger)). Below `managed`, so
+  the owner still wins a genuine conflict. Two packs may not write one leaf key of the same
+  surface, or a key and one of its descendants; that is refused, except for the three pairs
+  named [below](#when-two-packs-want-one-config-file). Where two overlays on one key are allowed, an
+  order decides the winner: the active-set order between two profiles
+  ([AP-D20](providers.md#AP-D20)), pack order for the `local` pack against any other pack, and the
+  entry order of two appended arrays.
 - **`config-list`** is not a merge-patch layer. It appends entries to one array each, after
   every `config-overlay` ([below](#adding-entries-to-an-array-config-list)).
 - **`capture-overlay`** carries a user's in-jail edits across regeneration, for `stateful`
@@ -3376,6 +3383,37 @@ against the (not selection-gated) embedded set and **warn** by name, with the
 `config-overlay` shape to copy. A warning rather than a lint failure: whether two packs are
 ever selected together is a config question these commands cannot answer, so the refusal
 stays where the pack set is known.
+
+**Cross-pack key collisions (OQ-CO).** Two distinct packs whose active `config-overlay` contributions
+write the same leaf keypath of one surface, or a keypath and one of its strict descendants (`a.b`
+and `a.b.c`), are refused: pack order would otherwise pick a winner silently. The refusal names both
+packs, the surface, each colliding keypath, and the next step: `yolo pack remove <name>`, or take the
+key out of one pack's overlay. It stops a jail boot or launch, and a writing `yolo host apply`
+before any write. `yolo pack footprint` and `yolo check` report the same pair across the packs they
+load. A leaf is a scalar, an array, an explicit `null` tombstone, or an empty object below the top
+level. An empty top-level `{}` claims nothing.
+
+Disjoint keys collaborate: two packs writing `a.b` and `a.c` under one parent both land. Three
+pairs that write one leaf key are never refused:
+
+- **Different active profiles.** Both overlays are gated, on different profile names. The active-set
+  order picks the winner ([AP-D20](providers.md#AP-D20)), so the primary profile wins and nothing is
+  refused.
+- **The local pack.** Either overlay comes from the pack named `local`, matched by name. It folds
+  last, and a promotion into it must not break the next launch.
+- **Two appended arrays at one keypath**, when both overlays append, so every entry lands. An array
+  against another value, or against a replacing overlay, is still a collision.
+
+The static footprint check (`yolo pack footprint` and `yolo check`) also skips three kinds of pair
+that can never be active together: opposite autonomy postures, a `host_only` overlay against an
+autonomous-posture overlay, and an overlay whose `when_pack` names a pack outside the set being
+checked.
+
+The gate boundary: only an active overlay can collide. An inactive profile, a `host_only` overlay at
+the other notch, and a `when_pack` naming an unselected pack contribute nothing. Two overlays gated on
+the same profile, and a gated overlay against an ungated one, are compared. Conventional `overlays/`
+files are compared at the active collection only, not in the static footprint. A `config-list` is
+never refused, because its entries append and each one lands.
 
 Two things the exclusivity refusal is deliberately NOT. An `autonomy` posture patching a
 surface the same pack owns is not a second declaration — it merges into the base surface's

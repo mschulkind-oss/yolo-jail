@@ -79,6 +79,10 @@ type Claim struct {
 type Footprint struct {
 	Pack   string
 	Claims []Claim
+	// Overlays are the leaf-keypath claims of this pack's config-overlay contributions and its
+	// cross-pack posture overlays (OverlayClaim), the input Collisions compares for OQ-CO. They
+	// are not Claim lines: the claim lines above still name each one by surface.
+	Overlays []OverlayClaim
 }
 
 // DisclosureSentence renders one Claim the way the LAUNCH BANNER prints it: as a
@@ -993,8 +997,8 @@ func FootprintOf(p *Pack) Footprint {
 	// someone else's config file" is squarely that. It was omitted while the kind was
 	// INERT, where saying nothing was accurate; now that it applies at both render paths,
 	// the omission would mean the one report a user reads before trusting a pack cannot
-	// show its most collaborative claim. It does not collide (CombineOverlay), so it is a
-	// claim line only.
+	// show its most collaborative claim. It collides only on a leaf keypath another pack also
+	// writes, on the same surface (OQ-CO): see Overlays and overlayKeyCollisions.
 	//
 	// A `profile`-gated overlay CLAIMS UNCONDITIONALLY, like every other kind, because the
 	// footprint reports what a pack WANTS and selection is a launch fact — the same
@@ -1008,6 +1012,7 @@ func FootprintOf(p *Pack) Footprint {
 		}
 		add(packdecl.KindConfigOverlay, ov.Surface, detail, false)
 	}
+	fp.Overlays = overlayClaimsOf(p)
 
 	// config-list → one claim per contribution, keyed by the surface identity AND the array
 	// it appends to (docs/reference/pack-system.md#config-list-visibility). Reported for
@@ -1182,9 +1187,9 @@ type Collision struct {
 // state at different scopes. Merge/concat/shared kinds never collide — that is
 // the feature — so they are not reported.
 //
-// config-overlay is NOT resolved here (the assembler records the override at
-// render time); a config-overlay claim simply does not collide with the config
-// it targets.
+// config-overlay is compared leaf by leaf (OQ-CO): two packs writing one leaf
+// keypath of one surface, or a leaf and one of its descendants, collide here.
+// Every other pair of overlays is ordered by the assembler at render time.
 func Collisions(packs []*Pack) []Collision {
 	// Group claims by (kind, target), preserving which packs made each.
 	type key struct {
@@ -1247,6 +1252,11 @@ func Collisions(packs []*Pack) []Collision {
 			Reason: reason,
 		})
 	}
+
+	// config-overlay leaf keys (OQ-CO): two packs writing one leaf, or a leaf and one of its
+	// descendants, on one surface. Compared over the packs given, so a pair one of which is
+	// selected away by when_pack is not a collision in this set.
+	out = append(out, overlayKeyCollisions(packs)...)
 
 	// State: overlapping subtrees at DIFFERENT scopes conflict (a path that is
 	// per-workspace in one pack and machine-wide in another is ambiguous). Same

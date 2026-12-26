@@ -421,6 +421,7 @@ const (
 	CombineConcat
 	// CombineOverlay: ordered after the target's owner, later-wins, with per-key
 	// provenance required so an override is reported not silent (config-overlay).
+	// Two packs writing one leaf keypath of one surface are refused instead (OQ-CO).
 	CombineOverlay
 	// CombineShared: many claimants on one target, no combine and no conflict —
 	// each is an independent read (reads-host).

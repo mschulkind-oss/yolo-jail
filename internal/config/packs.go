@@ -527,7 +527,7 @@ func hasPackNamed(entries []PackEntry, name string) bool {
 // A configured pack may take this name, and then it WINS: LoadPacks skips the implicit entry
 // rather than appending a second pack with one name (see hasPackNamed). An explicit config
 // line outranks a convention.
-const LocalPackName = "local"
+const LocalPackName = packload.LocalPackName
 
 // localPackEntry is the implicitly-included entry for paths.LocalPackDir, or ok=false when
 // there is no such directory.

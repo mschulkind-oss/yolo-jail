@@ -79,7 +79,15 @@ type OverlaySet struct {
 	// Problems are malformed overlays (an unparseable target, a body that redeclares
 	// the surface, an empty body). Loud like every other manifest problem: an overlay
 	// the author wrote wrong must not read as an overlay that simply lost a conflict.
+	// Every Collisions entry's Reason is also here, so the jail boot refuses on it.
 	Problems []string
+
+	// Collisions are the cross-pack config-overlay leaf collisions among the overlays placed
+	// (docs/plans/BACKLOG.md, OQ-CO): two distinct packs writing one leaf keypath of one surface,
+	// or a leaf and a descendant. Recorded apart from Problems so a writing `yolo host apply` can
+	// stop on one before its loss confirmation. The colliding overlays stay placed, in today's
+	// order.
+	Collisions []packload.OverlayCollision
 }
 
 // OrphanOverlay is one overlay with no owner: enough to report it by name, including
@@ -326,6 +334,7 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 	// the end of Pass 2 so the primary profile wins shared keys (AP-D20).
 	selected := packdecl.PostureOf(autonomy)
 	gatedSlots := map[manifest.SurfaceKey][]gatedSlot{}
+	var claims []packload.OverlayClaim
 	for _, p := range packs {
 		for _, ov := range p.Decl.OverlayContributions() {
 			kind := packdecl.KindConfigOverlay
@@ -439,7 +448,12 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 				set.posturePlaced[p.Name] = true
 			}
 			set.byTarget[key] = append(set.byTarget[key], agentcfg.Overlay{
-				Pack: p.Name, Data: data, AppendArrays: overlayAppendsArrays(ov),
+				Pack: p.Name, Data: data, AppendArrays: packload.OverlayAppendsArrays(ov),
+			})
+			claims = append(claims, packload.OverlayClaim{
+				Pack: p.Name, Surface: key.String(), Profile: ov.Profile, Posture: ov.Posture,
+				HostOnly: ov.HostOnly, WhenPack: ov.WhenPack, Append: packload.OverlayAppendsArrays(ov),
+				Leaves: packload.FlattenOverlayLeaves(data),
 			})
 			if profIdx >= 0 {
 				gatedSlots[key] = append(gatedSlots[key], gatedSlot{
@@ -448,10 +462,19 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 			}
 		}
 		for _, file := range p.OverlayFiles {
-			placeConventionalOverlay(set, p, file, owners, knownSurfaces, autonomy, activeProfiles, gatedSlots)
+			placeConventionalOverlay(set, p, file, owners, knownSurfaces, autonomy, activeProfiles, gatedSlots, &claims)
 		}
 	}
 	reorderProfileGatedOverlays(set.byTarget, gatedSlots)
+
+	// The cross-pack leaf collisions among what Pass 2 placed (OQ-CO), after every gate above and
+	// before Pass 4's instructions, which win their keys by ruling (IF-D9) and are not checked here.
+	// A collision is a Problem, so the jail boot refuses on it; it is also recorded apart, so
+	// `yolo host apply` can stop on it before anything is written.
+	for _, c := range packload.OverlayCollisions(claims, selectedPacks) {
+		set.Collisions = append(set.Collisions, c)
+		set.Problems = append(set.Problems, c.Reason)
+	}
 
 	// Pass 3: place each list the same way — pack order, then declaration order, which is
 	// the order the entries append in (pack-system.md#config-list-order). Two declarations
@@ -556,12 +579,6 @@ func Collect(packs []*packload.Pack, autonomy bool, activeProfiles map[string][]
 		return set.Orphans[i].kindName() < set.Orphans[j].kindName()
 	})
 	return set
-}
-
-// overlayAppendsArrays applies the grouped-manifest default using the metadata attached to
-// this exact declaration row. Legacy manifests and explicit replace retain array replacement.
-func overlayAppendsArrays(overlay packdecl.ConfigOverlay) bool {
-	return overlay.Origin.Format == packdecl.ManifestFormatTOML && !overlay.Replace
 }
 
 // gatedSlot records one profile-gated overlay's slot in OverlaySet.byTarget[key] and its
