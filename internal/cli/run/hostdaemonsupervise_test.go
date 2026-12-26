@@ -711,6 +711,7 @@ func TestRestartInputExitWitnessWaitsForCurrentProcess(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			return nil, nil, err
 		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
 		exited := make(chan struct{})
 		go func() { _ = cmd.Wait(); close(exited) }()
 		return cmd, exited, nil
@@ -780,6 +781,7 @@ func TestAStopByTheVerbDuringARestartsReadinessWaitIsNotRestarted(t *testing.T) 
 		if err := cmd.Start(); err != nil {
 			return nil, nil, err
 		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
 		exited := make(chan struct{})
 		go func() { _ = cmd.Wait(); close(exited) }()
 		return cmd, exited, nil
