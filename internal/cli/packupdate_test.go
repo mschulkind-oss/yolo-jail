@@ -99,6 +99,12 @@ func TestJailTreeFixturesRestoreTheStrictDecoder(t *testing.T) {
 		}
 	})
 	strict(t, "a refresh over stageNpmPackRoot's tree")
+	t.Run("newDevLoop", func(t *testing.T) {
+		l := newDevLoop(t)
+		l.setPack("src", "key-a")
+		l.regenerate()
+	})
+	strict(t, "newDevLoop + regenerate")
 	t.Run("UpdateReachesTheLauncherInUpdateMode", TestUpdateReachesTheLauncherInUpdateMode)
 	strict(t, "TestUpdateReachesTheLauncherInUpdateMode")
 	t.Run("programsJail", func(t *testing.T) {

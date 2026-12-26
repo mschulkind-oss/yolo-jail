@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 	"github.com/mschulkind-oss/yolo-jail/internal/testutil"
@@ -34,6 +35,7 @@ type devLoop struct {
 
 func newDevLoop(t *testing.T) *devLoop {
 	t.Helper()
+	t.Cleanup(packload.OverrideSkewTolerance(false))
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
