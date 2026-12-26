@@ -472,7 +472,7 @@ func (s *Store) gitCmd(ctx context.Context, dir string, args ...string) *exec.Cm
 // The caller must call cleanup (defer) after the command has run. On error there is nothing to
 // clean up.
 func (s *Store) gitCmdOutsideRepo(ctx context.Context, args ...string) (*exec.Cmd, func(), error) {
-	tmp, err := os.MkdirTemp("", "yolo-packsrc-ls-remote-*")
+	tmp, err := paths.MkdirTemp("yolo-packsrc-ls-remote-*")
 	if err != nil {
 		return nil, nil, fmt.Errorf("yolo could not make a directory to run git in: %w", err)
 	}

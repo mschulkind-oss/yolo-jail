@@ -10,7 +10,7 @@ import (
 
 // The resolved pack commit reaches Pack.Commit by origin (PKC-D1): the full SHA for a fetched git
 // pack, the origin's SHA for a clone that fell back to its origin, and "" for every other origin.
-// Each subtest pins one row of the table in docs/design/pack-build-commit-env.md#pkc-d1.
+// Each subtest pins one row of the table in docs/design/pack-build-commit-env.md#PKC-D1.
 func TestResolvePackCarriesTheResolvedCommitByOrigin(t *testing.T) {
 	useProfileKeysHome(t)
 	repo := gitPackRepo(t, map[string]string{
