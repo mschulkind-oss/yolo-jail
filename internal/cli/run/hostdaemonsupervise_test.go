@@ -540,7 +540,7 @@ func TestADetachTeardownSignalsNoProcessAlreadyReaped(t *testing.T) {
 	}
 	strangerExited := make(chan struct{})
 	go func() { _ = stranger.Wait(); close(strangerExited) }()
-	t.Cleanup(func() { _ = stranger.Process.Kill() })
+	t.Cleanup(func() { _ = stranger.Process.Kill(); <-strangerExited })
 	reaped := make(chan struct{})
 	close(reaped)
 	hd := &loopholes.HostDaemon{Detach: true}
@@ -711,9 +711,9 @@ func TestRestartInputExitWitnessWaitsForCurrentProcess(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			return nil, nil, err
 		}
-		t.Cleanup(func() { _ = cmd.Process.Kill() })
 		exited := make(chan struct{})
 		go func() { _ = cmd.Wait(); close(exited) }()
+		t.Cleanup(func() { _ = cmd.Process.Kill(); <-exited })
 		return cmd, exited, nil
 	}
 	first, firstExited, err := spawn()
@@ -781,9 +781,9 @@ func TestAStopByTheVerbDuringARestartsReadinessWaitIsNotRestarted(t *testing.T) 
 		if err := cmd.Start(); err != nil {
 			return nil, nil, err
 		}
-		t.Cleanup(func() { _ = cmd.Process.Kill() })
 		exited := make(chan struct{})
 		go func() { _ = cmd.Wait(); close(exited) }()
+		t.Cleanup(func() { _ = cmd.Process.Kill(); <-exited })
 		return cmd, exited, nil
 	}
 	first, firstExited, err := spawn()

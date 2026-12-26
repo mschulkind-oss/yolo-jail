@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/notty"
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 func sharedDemandGuard(t *testing.T) time.Duration {
@@ -225,8 +226,8 @@ func newSharedDemandProcessFixtureBehindGood(t *testing.T) *sharedDemandProcessF
 	if rc, _, out := fx.hostLaunch(t); rc != 0 {
 		t.Fatalf("host-floor fixture seed rc=%d\n%s", rc, out)
 	}
-	// A short owned temporary path keeps AF_UNIX usable on both hosts; resolve where minted.
-	dir, err := os.MkdirTemp("", "yolo-demand-")
+	// A short owned temporary path keeps AF_UNIX usable on both hosts even under deep lane TMPDIRs.
+	dir, err := os.MkdirTemp(testtmp.ShortDir(), "yolo-demand-")
 	if err != nil {
 		t.Fatal(err)
 	}
