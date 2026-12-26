@@ -22,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
+	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
@@ -1090,5 +1091,165 @@ func TestPackUpgradeDaemonCompanionFlags(t *testing.T) {
 	}
 	if cfg.liveFilesDir != "files" || cfg.packTreeDir != "tree" {
 		t.Fatalf("config: %+v", cfg)
+	}
+}
+
+func TestPackUpgradeAllRefusedInsideJailBeforeDialing(t *testing.T) {
+	t.Setenv(paths.PackUpgradeEndpointEnv, filepath.Join(t.TempDir(), "no-such.endpoint"))
+	var out, errw bytes.Buffer
+	if rc := packUpgrade([]string{"--all", "claude"}, &out, &errw, false); rc != 2 {
+		t.Fatalf("in-jail --all rc = %d, want 2 (err=%q)", rc, errw.String())
+	}
+	if !strings.Contains(errw.String(), "refused inside a jail") {
+		t.Errorf("errw = %q, want in-jail --all refusal", errw.String())
+	}
+	if strings.Contains(errw.String(), "cannot reach host pack-upgrade doorway") {
+		t.Errorf("errw = %q: --all must refuse before dialing the doorway", errw.String())
+	}
+}
+
+func TestPackUpgradeDoorwayRefusesAllRequest(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	go handlePackUpgradeConn(context.Background(), server, packUpgradeDaemonConfig{})
+	go func() {
+		_, _ = client.Write([]byte(`{"packs":["claude"],"all":true}` + "\n"))
+	}()
+	var resp packUpgradeStreamEvent
+	if err := json.NewDecoder(client).Decode(&resp); err != nil {
+		t.Fatalf("decode doorway reply: %v", err)
+	}
+	if resp.Final == nil || resp.Final.ExitCode != 2 || !strings.Contains(resp.Final.Error, "host-only") {
+		t.Fatalf("doorway reply = %+v, want exit 2 host-only refusal", resp.Final)
+	}
+}
+
+func TestSelectAllUpgradeTargetsFiltersSortsAndPartitions(t *testing.T) {
+	recs := []allJailRecord{
+		{cname: "zeta", backend: "podman", selectedPacks: []string{"tillr"}, launchID: "L3"},
+		{cname: "alpha", backend: "macos-user", selectedPacks: []string{"tillr", "x"}, launchID: "L1"},
+		{cname: "mid-other", backend: "podman", selectedPacks: []string{"other"}, launchID: "L9"},
+		{cname: "beta", backend: "container", selectedPacks: []string{"tillr"}, launchID: "L2"},
+		{cname: "legacy", backend: "podman", selectedPacks: []string{"tillr"}, launchID: ""},
+		{cname: "host-one", backend: "", selectedPacks: []string{"tillr"}, launchID: "L4"},
+	}
+	got := selectAllUpgradeTargets(recs, "tillr")
+	names := func(rs []allJailRecord) []string {
+		var n []string
+		for _, r := range rs {
+			n = append(n, r.cname)
+		}
+		return n
+	}
+	if want := []string{"alpha", "zeta"}; !slices.Equal(names(got.eligible), want) {
+		t.Errorf("eligible = %v, want %v", names(got.eligible), want)
+	}
+	if want := []string{"beta", "host-one", "legacy"}; !slices.Equal(names(got.unsupported), want) {
+		t.Errorf("unsupported = %v, want %v", names(got.unsupported), want)
+	}
+}
+
+func TestPackUpgradeAllFailsClosedWhenRuntimeUnreachable(t *testing.T) {
+	deps := psDefaults(psDeps{
+		GOOS:      "linux",
+		HasBinary: func(bin string) bool { return bin == "podman" },
+		RunCmd: func(ctx context.Context, argv []string) (string, error) {
+			return "", errors.New("podman: connection refused")
+		},
+		PathIsDir:   func(string) bool { return true },
+		SessionBase: t.TempDir(),
+	})
+	recs, refusal := enumerateLiveJailsForAll(deps)
+	if refusal == "" || recs != nil {
+		t.Fatalf("enumerate with unreachable podman = (%v, %q), want refusal and no records", recs, refusal)
+	}
+	if !strings.Contains(refusal, "podman") {
+		t.Errorf("refusal = %q, want it to name podman", refusal)
+	}
+}
+
+func TestPackUpgradeAllZeroTargetsExitsZeroWithoutBuilding(t *testing.T) {
+	recs := []allJailRecord{{cname: "other", backend: "podman", selectedPacks: []string{"other"}, launchID: "L"}}
+	var out, errw bytes.Buffer
+	rc := runPackUpgradeAll(recs, "tillr", false, &out, &errw, false, func(r *packUpgradeRunner) {
+		t.Errorf("zero-target fan-out must not build (runner created for %s)", r.workspace)
+	})
+	if rc != 0 {
+		t.Fatalf("zero-target rc = %d, want 0 (err=%q)", rc, errw.String())
+	}
+	if !strings.Contains(out.String(), "nothing to upgrade") {
+		t.Errorf("out = %q, want zero-targets summary", out.String())
+	}
+}
+
+func TestPackUpgradeAllRunsSortedOneJailAtATimeWithSharedStorePerRuntime(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	recs := []allJailRecord{
+		{cname: "c-podman-2", workspace: "/ws/c", backend: "podman", selectedPacks: []string{"tillr"}, launchID: "L3"},
+		{cname: "a-mac", workspace: "/ws/a", backend: "macos-user", selectedPacks: []string{"tillr"}, launchID: "L1"},
+		{cname: "b-podman", workspace: "/ws/b", backend: "podman", selectedPacks: []string{"tillr"}, launchID: "L2"},
+	}
+	for _, r := range recs {
+		if err := os.MkdirAll(filepath.Dir(paths.LiveLaunchIDRecord(r.cname)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(paths.LiveLaunchIDRecord(r.cname), []byte(r.launchID+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var order []string
+	stores := map[string]*capture.Store{} // by workspace
+	var out, errw bytes.Buffer
+	rc := runPackUpgradeAll(recs, "tillr", false, &out, &errw, false, func(r *packUpgradeRunner) {
+		order = append(order, r.workspace)
+		stores[r.workspace] = r.sharedStore
+		if r.sharedStore == nil {
+			t.Errorf("runner for %s has no shared store", r.workspace)
+		}
+		// Refuse the resolve so no real build runs; the jail still went through the lock path.
+		r.resolvePack = func(ref, ws, dest string) (*packload.Pack, error) { return nil, errors.New("test: no build") }
+	})
+	if rc != 1 {
+		t.Errorf("rc = %d, want 1 (resolve refused)", rc)
+	}
+	if want := []string{"/ws/a", "/ws/b", "/ws/c"}; !slices.Equal(order, want) {
+		t.Errorf("per-jail order = %v, want sorted by cname %v", order, want)
+	}
+	if stores["/ws/b"] == nil || stores["/ws/b"] != stores["/ws/c"] {
+		t.Errorf("the two podman jails must share one capture store (got %p, %p)", stores["/ws/b"], stores["/ws/c"])
+	}
+	if stores["/ws/a"] == stores["/ws/b"] {
+		t.Errorf("macos-user and podman must not share a capture store")
+	}
+}
+
+func TestPackUpgradeAllTargetResolutionByBackend(t *testing.T) {
+	p, _ := allLiveDirs("jail", "L1", "podman")
+	if want := paths.LiveProgramsDir("jail", "L1"); p != want {
+		t.Errorf("podman liveDir = %s, want %s", p, want)
+	}
+	m, mf := allLiveDirs("jail", "L1", "macos-user")
+	if want := macosuser.StagedLiveProgramsDir("jail", "L1", ""); m != want {
+		t.Errorf("macos-user liveDir = %s, want %s", m, want)
+	}
+	if want := macosuser.StagedLiveFilesDir("jail", "L1", ""); mf != want {
+		t.Errorf("macos-user liveFilesDir = %s, want %s", mf, want)
+	}
+}
+
+func TestPackUpgradeAllReportsAppleContainerHonestly(t *testing.T) {
+	recs := []allJailRecord{{cname: "apple", workspace: "/ws/apple", backend: "container", selectedPacks: []string{"tillr"}, launchID: "L"}}
+	var out, errw bytes.Buffer
+	rc := runPackUpgradeAll(recs, "tillr", false, &out, &errw, false, func(r *packUpgradeRunner) {
+		t.Errorf("apple-container-self must not build or swap")
+	})
+	if rc != 1 {
+		t.Errorf("rc = %d, want 1 for unsupported-only fan-out", rc)
+	}
+	if !strings.Contains(out.String(), "yolo stop && yolo") || !strings.Contains(out.String(), "apple") {
+		t.Errorf("out = %q, want honest relaunch guidance naming apple", out.String())
 	}
 }

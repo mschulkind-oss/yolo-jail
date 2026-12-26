@@ -150,6 +150,14 @@ func handlePackUpgradeConn(ctx context.Context, conn net.Conn, cfg packUpgradeDa
 		})
 		return
 	}
+	if req.All {
+		// Defense in depth (OQ-LPU2): only the host CLI fans out across jails.
+		writePackUpgradeFinal(conn, packUpgradeResponse{
+			Error:    "pack upgrade --all is host-only; a jail may not upgrade sibling jails",
+			ExitCode: 2,
+		})
+		return
+	}
 	if len(req.Packs) == 0 {
 		writePackUpgradeFinal(conn, packUpgradeResponse{
 			Error:    "at least one pack name or remote pack reference is required",

@@ -56,6 +56,7 @@ const packUpgradeUsage = "usage: yolo pack upgrade <pack>... [--force]"
 // packUpgradeHelp is what `yolo pack upgrade --help` prints. The verb answers its own help here
 // rather than the generic `yolo pack` text, which packMain prints for every other verb's --help.
 const packUpgradeHelp = `usage: yolo pack upgrade <pack>... [--force]
+       yolo pack upgrade --all <pack> [--force]
 
 Install or upgrade a pack's [[program]] binaries in a running jail, without a relaunch.
 Each <pack> is a shipped pack, a host-configured pack name, or a git pack reference
@@ -69,6 +70,11 @@ Where to run it:
 
 Flags:
   --force           rebuild even when the binary is already current
+  --all             host only: upgrade <pack> in every running jail that selects it (podman
+                    and macos-user), building once per runtime and locking one jail at a time
+                    in cname order. Apple Container and legacy jails are reported as needing
+                    'yolo stop && yolo'. Refused inside a jail (exit 2); refuses when any
+                    runtime did not answer, so run 'yolo ps' first.
   --help, -h        this text
 
 What swaps live and what needs a relaunch:
@@ -85,6 +91,8 @@ type packUpgradeRequest struct {
 	Workspace string   `json:"workspace,omitempty"`
 	Runtime   string   `json:"runtime,omitempty"`
 	Platform  string   `json:"platform,omitempty"`
+	// All asks for the host-side fan-out (`--all`); a doorway request never carries it (OQ-LPU2).
+	All bool `json:"all,omitempty"`
 }
 
 // packUpgradeProgramResult records the outcome for one [[program]] binary.
@@ -114,6 +122,7 @@ type packUpgradeStreamEvent struct {
 type packUpgradeOptions struct {
 	packs []string
 	force bool
+	all   bool
 }
 
 func parsePackUpgradeArgs(args []string) (packUpgradeOptions, error) {
@@ -122,6 +131,8 @@ func parsePackUpgradeArgs(args []string) (packUpgradeOptions, error) {
 		switch {
 		case a == "--force":
 			o.force = true
+		case a == "--all":
+			o.all = true
 		case strings.HasPrefix(a, "-"):
 			return o, fmt.Errorf("unknown flag %q", a)
 		default:
@@ -193,6 +204,10 @@ type packUpgradeRunner struct {
 	resolvePack   func(ref, workspace, destDir string) (*packload.Pack, error)
 	buildForkFn   func(b forkBuild, mode buildMode, out, errw io.Writer, color bool) (*capture.Entry, error)
 	captureNative func(ctx context.Context, store *capture.Store, p *packload.Pack, inst packdecl.Install, platform, rt string, out, errw io.Writer, color bool) (*capture.Entry, error)
+
+	// sharedStore, when set, is the capture store a fan-out shares across jails of one runtime
+	// (`--all`), so the pack is built once and later jails reuse the capture.
+	sharedStore *capture.Store
 }
 
 func (r *packUpgradeRunner) effectiveCapturesDir() string {
@@ -438,7 +453,10 @@ func (r *packUpgradeRunner) upgrade(ctx context.Context, req packUpgradeRequest)
 		return resp
 	}
 
-	store := &capture.Store{Dir: r.effectiveCapturesDir()}
+	store := r.sharedStore
+	if store == nil {
+		store = &capture.Store{Dir: r.effectiveCapturesDir()}
+	}
 	rt := r.effectiveRuntime()
 	platform := r.effectivePlatform()
 	overrides := config.ProgramOverrides(nil)
@@ -1303,7 +1321,14 @@ func packUpgrade(args []string, out, errw io.Writer, color bool) int {
 
 	writeVersionHeader(errw)
 	if config.InJail() || os.Getenv(paths.PackUpgradeEndpointEnv) != "" {
+		if opts.all {
+			fmt.Fprintln(errw, "yolo pack upgrade --all: refused inside a jail — a jail may not reach sibling jails; run `yolo pack upgrade --all <pack>` on the host")
+			return 2
+		}
 		return upgradePacksViaDoorway(opts, out, errw, color)
+	}
+	if opts.all {
+		return upgradePacksAllOnHost(opts, out, errw, color)
 	}
 	return upgradePacksOnHost(opts, out, errw, color)
 }

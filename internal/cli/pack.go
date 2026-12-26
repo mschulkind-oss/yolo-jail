@@ -279,9 +279,14 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               to what its ref names now. Run the npm half inside the jail —
                               that is where an agent CLI is installed
   yolo pack upgrade <pack>... [--force]
-                              install or upgrade a pack's [[program]] binaries live in a running
-                              jail, without a relaunch; --force rebuilds when already current.
-                              Non-binary surfaces (skills, config, briefing, and the rest) still
+                              install or upgrade a pack's [[program]] binaries and routed
+                              companion files live in a running jail, without a relaunch;
+                              --force rebuilds when already current.
+  yolo pack upgrade --all <pack> [--force]
+                              host only: upgrade <pack> live in every running jail that selects
+                              it (binaries and routed companion files), building once per
+                              runtime; in-jail --all is refused (exit 2).
+                              Other surfaces (skills, config, briefing, and the rest) still
                               need a relaunch
   yolo pack build [<pack>...] [--force] [--setup <name>]
                               run the build a launch would run for each program a selected
