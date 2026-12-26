@@ -174,6 +174,8 @@ func readableUserOnlyAdvice(path []string, value any) ([]string, func(unsetFlag 
 		return []string{setupsKey, name}, func(string) string { return setupsProjectRefusal(name, table) }
 	case workspaceSetsKey:
 		return path, workspaceSetsProjectRefusal
+	case MCPSignInStoreKey:
+		return path, func(string) string { return mcpSignInStoreProjectRefusal() }
 	}
 	return nil, nil
 }

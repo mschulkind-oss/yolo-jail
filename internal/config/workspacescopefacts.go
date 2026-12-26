@@ -30,6 +30,7 @@ var legacyNullAcceptedWholeWorkspaceScopeKeys = map[string]struct{}{
 	"image_paste":             {},
 	"local_clones":            {},
 	"macos_user_shared_tmp":   {},
+	"mcp_sign_in_store":       {},
 	"perf_logging":            {},
 	"promotion_target":        {},
 	"setup":                   {},

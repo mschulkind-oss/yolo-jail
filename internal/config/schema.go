@@ -785,7 +785,7 @@ func fieldSensitivePath(path string) bool {
 
 func legacySchemaType(path string) SchemaType {
 	switch path {
-	case "setup", "mise_store", "scratch_dir", "ephemeral_storage", "ephemeral_storage_size", "agents_md_extra", "on_request", "promotion_target", "shipped_skill_prefix",
+	case "setup", "mise_store", "mcp_sign_in_store", "scratch_dir", "ephemeral_storage", "ephemeral_storage_size", "agents_md_extra", "on_request", "promotion_target", "shipped_skill_prefix",
 		"setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin",
 		"envs.*.description", "envs.*.setup", "envs.*.network", "envs.*.workdir", "envs.*.scratch_root",
 		"envs.*.packs.*", "envs.*.packages.*", "envs.*.loopholes.*", "envs.*.shims.*", "envs.*.profile.*", "envs.*.env.*",

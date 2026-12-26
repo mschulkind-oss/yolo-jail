@@ -436,6 +436,7 @@ var lockedFieldSets = map[string]string{
 	"HostFields key:loopholes":               "KeyHonored",
 	"HostFields key:lsp_servers":             "KeyHonored",
 	"HostFields key:macos_user_shared_tmp":   "KeyNotApplicable",
+	"HostFields key:mcp_sign_in_store":       "KeyHonored", // why: user-only host opt-in (MA-D19) that renders Codex's file MCP credential store at yolo host; container jails always use the file store
 	"HostFields key:mcp_servers":             "KeyHonored",
 	"HostFields key:mise_store":              "KeyNotApplicable",
 	// why: YOLO-JAIL-32 dedicated Tier-2 local scratch mount is container-only
@@ -539,6 +540,7 @@ var lockedFieldSets = map[string]string{
 	"HostYoloAccountFields key:loopholes":             "KeyHonored",
 	"HostYoloAccountFields key:lsp_servers":           "KeyHonored",
 	"HostYoloAccountFields key:macos_user_shared_tmp": "KeyHonored",
+	"HostYoloAccountFields key:mcp_sign_in_store":     "KeyHonored", // why: user-only host opt-in (MA-D19) that renders Codex's file MCP credential store at yolo host
 	"HostYoloAccountFields key:mcp_servers":           "KeyHonored",
 	"HostYoloAccountFields key:mise_store":            "KeyNotApplicable",
 	// why: YOLO-JAIL-32 dedicated Tier-2 local scratch mount is container-only
@@ -673,6 +675,7 @@ var lockedCensus = map[string]string{
 	"loopholes":                   "Honored Honored Warned HonoredBy",
 	"lsp_servers":                 "Honored Honored Honored Honored",
 	"macos_user_shared_tmp":       "NotApplicable NotApplicable NotApplicable Honored",
+	"mcp_sign_in_store":           "NotApplicable NotApplicable NotApplicable Honored", // why: container jails always use the file store, so the key is read only by macos-user (Seatbelt) at this census
 	"mcp_servers":                 "Honored Honored Honored Honored",
 	"mise_store":                  "Honored Refused Refused Refused",
 	// why: YOLO-JAIL-32 dedicated Tier-2 local scratch mount (honored on containers, warned on macos-user)

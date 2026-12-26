@@ -160,6 +160,8 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"`yolo env run` / generated shims, including on a host setup"},
 	"share_host_fonts": {KeyNotApplicable, "shares the user's font folder into a jail that does " +
 		"not run as them; under `yolo host` the agent already is the user and reads its own fonts"},
+	"mcp_sign_in_store": {KeyHonored, "controls whether `yolo host` leaves agents on their own " +
+		"credential store (`agent`, default) or switches them to the file store (`file`) so the broker can share sign-ins"},
 	"image_paste": {KeyNotApplicable, "controls the terminal proxy's Ctrl+V image paste arm in a " +
 		"jail; under `yolo host` the agent reads the clipboard natively"},
 	"macos_user_shared_tmp": {KeyNotApplicable, "opens the shared /tmp to a macos-user launch's " +
@@ -322,6 +324,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"setup":                   {KeyHonored, "validateSetups checks it at every launch and config.SelectSetup reads it from user config, which is how host-yolo-account is chosen"},
 	"setups":                  {KeyHonored, "validateSetups decodes each table at every launch; config.UserSetups reads it from user config alone"},
 	"share_host_fonts":        {KeyHonored, "the separate-account mode reads a yolo-owned copy of ~/Library/Fonts that its fonts.conf names; account mode is that mode"},
+	"mcp_sign_in_store":       {KeyHonored, "controls whether packs declaring a file store setting render it on macos-user (`agent` default or `file`)"},
 	"shipped_skill_prefix":    {KeyHonored, "read from user scope by the host when it stages skills (config.ShippedSkillPrefix)"},
 	"skill_imports":           {KeyHonored, "Run's macos-user branch calls Options.resolveFreshSkillImports, which the account launch shares"},
 	"update_check":            {KeyHonored, "gates this machine's own update check (config.UpdateCheckEnabled)"},

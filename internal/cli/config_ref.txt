@@ -2066,6 +2066,18 @@
     Example (~/.config/yolo-jail/config.toml):
       share_host_fonts = true
 
+  [bold]mcp_sign_in_store[/bold] (string): Choose where agents store MCP OAuth sign-ins at `yolo host` and `macos-user`.  Default `"agent"`.
+    `"agent"` leaves each agent on its own default credential store (Secret Service on
+    Linux, Keychain on macOS), so Codex's MCP sign-ins are not shared by the broker.
+    `"file"` makes every agent pack that declares a file-store setting render it
+    (Codex: `mcp_oauth_credentials_store = "file"`), so the broker can share sign-ins
+    with jails on Linux.  Container jails have no host keychain and always use `"file"`.
+
+    USER SCOPE ONLY.  Refused in a workspace config; set with
+    `yolo config set mcp_sign_in_store file --user`.
+    Example (~/.config/yolo-jail/config.toml):
+      mcp_sign_in_store = "file"
+
   [bold]image_paste[/bold] (boolean): Enable the terminal proxy's Ctrl+V image paste arm.  Default TRUE.
     When true and a clipboard reader (`wl-paste` or `xclip` on Linux; `osascript` on macOS)
     is available on the host, pressing Ctrl+V while the program in the jail has bracketed

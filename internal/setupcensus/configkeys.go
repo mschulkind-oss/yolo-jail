@@ -726,6 +726,13 @@ var configKeys = map[string]Entry{
 			"changes nothing there; unverified on a Mac"),
 		Guide: []string{"`share_host_fonts`"},
 	},
+	"mcp_sign_in_store": {
+		PodmanLinux:    notApplicable("container jails have no host keychain, so the file store is always used"),
+		PodmanMac:      notApplicable("container jails have no host keychain, so the file store is always used"),
+		AppleContainer: notApplicable("container jails have no host keychain, so the file store is always used"),
+		MacosUser:      honored("controls whether packs declaring a file store setting render it on macos-user (`agent` default or `file`, user config only)"),
+		Guide:          []string{"`mcp_sign_in_store`"},
+	},
 	"image_paste": {
 		PodmanLinux: honored("the host terminal proxy's Ctrl+V paste arm saves a host clipboard " +
 			"image into .yolo/paste/ and types its in-jail path as a bracketed paste; default true, " +

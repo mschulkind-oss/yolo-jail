@@ -74,6 +74,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		// Contracts a launch writes into the container's environment, so a launch nested in
 		// that container inherits them.
 		paths.HoldExecEnv, paths.ReadOnlyContextMountsEnv, ioprio.EnvVar, config.BootBaselineDigestEnv, mcpsignin.WireEnv,
+		entrypoint.MCPSignInStoreWireEnv,
 		claudesecurity.EnvVar, paths.LaunchUpdateEnv, paths.LaunchInvocationEnv, paths.LaunchIDEnv, paths.ServedAddressesEnv,
 		entrypoint.StoreProfilesEnv, entrypoint.StoreFHSProfilesEnv, entrypoint.SealedBuildEnv,
 		entrypoint.TreeBuildEnv, entrypoint.ProgramCapturesEnv, entrypoint.HostCAFileEnv,

@@ -221,6 +221,7 @@ func composeHostInputs(cfg *jsonx.OrderedMap, packs []*packload.Pack, home strin
 	lsp, omitted := hostServerTable(cfg, "lsp_servers", home)
 	c.omitted = append(c.omitted, omitted...)
 	vars[entrypoint.LSPServersWireEnv] = wireJSON(lsp)
+	vars[entrypoint.MCPSignInStoreWireEnv] = config.MCPSignInStoreFrom(cfg)
 	c.lsp = lsp
 
 	// The retired key does nothing at the host either; the host notch runs no full validation,

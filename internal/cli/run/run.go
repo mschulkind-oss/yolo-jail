@@ -1628,6 +1628,7 @@ func Run(opts Options) (rc int) {
 			body, _ := json.Marshal(o.launchInputMCP.SignIn)
 			launchEnv.Set(mcpsignin.WireEnv, string(body))
 		}
+		launchEnv.Set(entrypoint.MCPSignInStoreWireEnv, config.MCPSignInStore())
 		stopOnce := o.startOnceSession(rt, cname, staged.packs)
 		sp = o.Perf.Span("launch.macos_user")
 		traceCtx := o.keeperTraceContext(sp)
