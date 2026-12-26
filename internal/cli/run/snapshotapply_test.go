@@ -110,7 +110,7 @@ func TestSnapshotApplyCarriesDefaultReadOnlyRootsAndMirrorsUnion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.DefaultReadOnlyRoots) != 1 || got.DefaultReadOnlyRoots[0] != "team:public" || len(read.Repos) != 2 {
+	if len(got.DefaultReadOnlyRoots) != 1 || got.DefaultReadOnlyRoots[0] != "team:public" || len(read.Repos) != 1 || read.Repos[0] != "team:beta" {
 		t.Fatalf("default roots not snapshotted and mirrored: snapshot=%+v repos=%v", got, read.Repos)
 	}
 }
