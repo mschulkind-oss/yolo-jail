@@ -488,6 +488,11 @@ func TestAuthenticatedAttachRefreshPreservesCompleteMechanicsSnapshot(t *testing
 }
 
 func TestSuccessfulNextSessionFoldFeedsTheNextAttachBriefingAndWorkspaceSkills(t *testing.T) {
+	// Start from no pack-skill sources: an earlier test's leftover demo/corpus source must not
+	// decide this one's skill payloads.
+	skillGlobalsRestored(t)
+	jailcontent.SetPackSkillDirs(nil)
+	jailcontent.SetPackSkillTargets(nil)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
