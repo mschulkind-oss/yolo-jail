@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -376,6 +377,17 @@ func TestAttachReceiptNeedsAStampableSelection(t *testing.T) {
 }
 
 // laterReceiptClock sets the writer's clock an hour ahead, so a fixture's files are not fresh.
+// skillGlobalsRestored puts back the process-wide pack-skill globals a warm attach overwrites
+// (adoptPackRecords), so a test's match leaves the next test in this package the state it found.
+func skillGlobalsRestored(t *testing.T) {
+	t.Helper()
+	dirs, targets := jailcontent.PackSkillDirs(), jailcontent.PackSkillTargets()
+	t.Cleanup(func() {
+		jailcontent.SetPackSkillDirs(dirs)
+		jailcontent.SetPackSkillTargets(targets)
+	})
+}
+
 func laterReceiptClock(t *testing.T) {
 	t.Helper()
 	saved := receiptNow
@@ -503,6 +515,7 @@ func TestAttachReceiptWriteFailureLeavesTheAttachAlone(t *testing.T) {
 }
 
 func TestAttachReceiptSkipsPackWorkOnSecondAttach(t *testing.T) {
+	skillGlobalsRestored(t)
 	_, ws, _, _ := attachStagingFixture(t)
 	laterReceiptClock(t)
 
@@ -523,6 +536,7 @@ func TestAttachReceiptSkipsPackWorkOnSecondAttach(t *testing.T) {
 }
 
 func TestAttachReceiptMissTakesTheFullPath(t *testing.T) {
+	skillGlobalsRestored(t)
 	for _, tc := range []struct {
 		reason string
 		change func(t *testing.T, tree, local string)
@@ -554,6 +568,7 @@ func TestAttachReceiptMissTakesTheFullPath(t *testing.T) {
 }
 
 func TestAttachReceiptMatchOutputEqualsFullPath(t *testing.T) {
+	skillGlobalsRestored(t)
 	_, ws, tree, _ := attachStagingFixture(t)
 	laterReceiptClock(t)
 	traceOneAttach(t, ws, nil)
@@ -579,6 +594,7 @@ func TestAttachReceiptMatchOutputEqualsFullPath(t *testing.T) {
 }
 
 func TestAttachReceiptIneligibleLaunch(t *testing.T) {
+	skillGlobalsRestored(t)
 	_, ws, tree, _ := attachStagingFixture(t)
 	laterReceiptClock(t)
 	got := traceOneAttach(t, ws, func(o *Options) { o.EnvPacks = []string{} })
