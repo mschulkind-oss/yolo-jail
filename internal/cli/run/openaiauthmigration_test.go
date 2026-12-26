@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -88,11 +89,14 @@ func TestLivingLegacyOpenAIDaemonIsDetectedBeforeItCanCreateRelativeState(t *tes
 	// the sibling tests in these packages use for "published nothing yet".
 	cmd := exec.Command("sh", "-c", "sleep 30; :",
 		"openai-auth-broker", "--state-file", "{state}/credentials.json")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
+		// Kill the whole process group so the child `sleep 30` forked by `sh -c "sleep 30; :"`
+		// does not outlive the test and trip the leak gate.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Wait()
 	})
 	deps := broker.LegacyDeps(openaiauth.LoopholeName)
