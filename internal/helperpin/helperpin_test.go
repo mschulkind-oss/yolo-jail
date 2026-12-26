@@ -205,8 +205,39 @@ func TestAPinIsAcceptedOnlyFromABundleOfTheLaunchersBuild(t *testing.T) {
 			t.Fatalf("refusal does not name %q: %v", want, err)
 		}
 	}
-	if _, err := ResolveForBuild(root, "linux", "amd64", "0.2.0", "abcdef123456"); err == nil {
-		t.Fatal("a bundle of another version must be refused")
+	if _, err := ResolveForBuild(root, "linux", "amd64", "0.2.0", "999999999999"); err == nil {
+		t.Fatal("a bundle of another version and commit must be refused")
+	}
+}
+
+// Two clean builds of one commit are the same build even when a fetch of tags gave each a different
+// version; a dirty build of that commit is not, and neither is a build of another commit.
+func TestTwoCleanBuildsOfOneCommitAreTheSameBuild(t *testing.T) {
+	root := realTemp(t)
+	writeHost(t, root, "linux", "amd64", "yolo")
+	const commit = "a978c8a9ce2b"
+	cases := []struct {
+		name, stamp, wantVersion, wantCommit string
+		accepted                             bool
+	}{
+		{"same commit, different clean tag versions", `{"version":"0.24.0+173.ga978c8a9ce2b","commit":"a978c8a9ce2b"}`,
+			"0.23.0+399.ga978c8a9ce2b", commit, true},
+		{"same commit, bundle dirty, launcher clean", `{"version":"0.24.0+173.ga978c8a9ce2b.dirty","commit":"a978c8a9ce2b"}`,
+			"0.23.0+399.ga978c8a9ce2b", commit, false},
+		{"same commit, launcher dirty, bundle clean", `{"version":"0.24.0+173.ga978c8a9ce2b","commit":"a978c8a9ce2b"}`,
+			"0.23.0+399.ga978c8a9ce2b.dirty", commit, false},
+		{"different commits", `{"version":"0.24.0+173.gdeadbeef0000","commit":"deadbeef0000"}`,
+			"0.23.0+399.ga978c8a9ce2b", commit, false},
+	}
+	for _, c := range cases {
+		writeStamp(t, root, c.stamp)
+		_, err := ResolveForBuild(root, "linux", "amd64", c.wantVersion, c.wantCommit)
+		if c.accepted && err != nil {
+			t.Fatalf("%s: must be accepted: %v", c.name, err)
+		}
+		if !c.accepted && err == nil {
+			t.Fatalf("%s: must be refused", c.name)
+		}
 	}
 }
 

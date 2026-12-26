@@ -92,7 +92,12 @@ func checkBuild(root, wantVersion, wantCommit string) error {
 	if known(st.Version) {
 		haveVersion = version.Normalize(st.Version)
 	}
-	versionDiffers := known(wantVersion) && haveVersion != "" && haveVersion != wantVersion
+	// Two clean builds of one commit are one build, whatever tag each one described: a fetch of new
+	// tags moves the version (0.23.0+399.g<hash> becomes 0.24.0+173.g<hash>) and not the code. A
+	// dirty build is not that commit's code alone, so a version difference still refuses it.
+	sameCleanCommit := known(wantCommit) && known(st.Commit) && st.Commit == wantCommit &&
+		!isDirty(wantVersion) && !isDirty(haveVersion)
+	versionDiffers := known(wantVersion) && haveVersion != "" && haveVersion != wantVersion && !sameCleanCommit
 	commitDiffers := known(wantCommit) && known(st.Commit) && st.Commit != wantCommit
 	if !versionDiffers && !commitDiffers {
 		return nil
@@ -104,6 +109,13 @@ func checkBuild(root, wantVersion, wantCommit string) error {
 }
 
 func known(s string) bool { return s != "" && s != "unknown" }
+
+// isDirty reports whether a normalized version carries the dirty marker version.Normalize puts
+// last: "0.1.0+dirty" or "0.1.0+3.gabcdef1.dirty".
+func isDirty(normalized string) bool {
+	i := strings.LastIndexAny(normalized, "+.")
+	return i >= 0 && normalized[i+1:] == "dirty"
+}
 
 func orUnknown(s string) string {
 	if !known(s) {
