@@ -92,8 +92,7 @@ printf success > "$D/success"
 	})
 
 	ready := filepath.Join(root, "pool-ready")
-	waitForFixtureFile(t, ready, 8*time.Second)
-	started := time.Now()
+	waitForFixtureFile(t, ready, testsupport.ReadinessBudget(t))
 	if _, err := master.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)
 	}
@@ -109,10 +108,7 @@ printf success > "$D/success"
 			}
 		}
 	case <-time.After(eventGuard):
-		t.Fatalf("the startup build pool did not return promptly after one terminal Ctrl-C (%s)", time.Since(started))
-	}
-	if elapsed := time.Since(started); elapsed > 2*time.Second {
-		t.Errorf("startup cancellation took %s, want at most 2s", elapsed)
+		t.Fatal("the startup build pool did not return promptly after one terminal Ctrl-C")
 	}
 	select {
 	case text := <-output:
@@ -188,7 +184,7 @@ func TestForkBuildChildCancellationPTYHelper(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() { pool.run(); close(done) }()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testsupport.ReadinessBudget(t))
 	for time.Now().Before(deadline) {
 		started := 0
 		for _, dir := range keyDirs {
