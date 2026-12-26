@@ -76,7 +76,7 @@ func stageMacosLiveFiles(dir string, targets []packFilesTarget, packs []*packloa
 		}
 		packDir := LiveFilesPackDir(t.Pack)
 		r := LiveFilesRoute{Pack: t.Pack, Dest: t.Dest, Slot: LiveFilesSlot(t.Dest), IsDir: isDir(t.Src)}
-		if err := copyTreeLinksBeneath(t.Src, root, filepath.Join(packDir, "gen-0", r.Slot), stagedFileMode); err != nil {
+		if err := copyTreeLinksBeneath(t.Src, root, filepath.Join(packDir, "gen-0", filepath.FromSlash(r.Dest)), stagedFileMode); err != nil {
 			return nil, err
 		}
 		staged[packDir] = true
@@ -122,7 +122,7 @@ func routedAnchorPaths(dir string, targets []packFilesTarget, routed map[string]
 	out := map[string]string{}
 	for _, t := range targets {
 		if routed[t.Dest] {
-			out[t.Dest] = filepath.Join(dir, LiveFilesPackDir(t.Pack), "current", LiveFilesSlot(t.Dest))
+			out[t.Dest] = filepath.Join(dir, LiveFilesPackDir(t.Pack), "current", filepath.FromSlash(t.Dest))
 		}
 	}
 	return out

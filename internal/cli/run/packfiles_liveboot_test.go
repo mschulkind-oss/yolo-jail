@@ -290,7 +290,7 @@ func TestLiveBootSkeletonRoutesAndBestEffortFallback(t *testing.T) {
 				if err != nil || got != liveFilesTarget(boot.candidates[dest]) {
 					t.Fatalf("skeleton link=%q %v", got, err)
 				}
-				staged := filepath.Join(boot.dir, "support", "current", LiveFilesSlot(dest))
+				staged := filepath.Join(boot.dir, "support", "current", filepath.FromSlash(dest))
 				if dest == "support-dir" {
 					staged = filepath.Join(staged, "revision")
 				}
@@ -489,5 +489,43 @@ func TestLiveBootPrepareWsStateRoutesThroughLaunchCaller(t *testing.T) {
 	}
 	if !boot.routed[".yolo/bin/support"] {
 		t.Fatal("prepareWsState lost routing result")
+	}
+}
+
+// TestLiveFilesPreservesRelativeSiblingPaths pins that live-files stages each destination at its
+// home-relative path under gen-0/<dest> so symlink realpaths preserve filenames, extensions, and
+// sibling relative imports (e.g. extensions/tok-stats.ts -> ./tok-stats/pi-adapter.ts).
+func TestLiveFilesPreservesRelativeSiblingPaths(t *testing.T) {
+	root := evalTempDir(t)
+	packRoot := filepath.Join(root, "pack")
+	if err := os.MkdirAll(filepath.Join(packRoot, "ext/tok-stats"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(packRoot, "ext/tok-stats.ts"), []byte("import './tok-stats/pi-adapter.ts'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(packRoot, "ext/tok-stats/pi-adapter.ts"), []byte("export const ok = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := filesPack(t, "support", "files", "support-target", nil)
+	p.Name = "yolo-packs/matt-mods"
+	p.Root = packRoot
+	p.Decl.Contributes = []packdecl.Contribution{
+		{Kind: packdecl.KindFiles, From: "ext/tok-stats.ts", Into: ".pi/agent/extensions/tok-stats.ts"},
+		{Kind: packdecl.KindFiles, From: "ext/tok-stats", Into: ".pi/agent/extensions/tok-stats"},
+	}
+	plan := planPackFilesMounts([]*packload.Pack{p}, nil, root)
+	boot, err := prepareLiveFilesBoot(filepath.Join(root, "live-files"), newConfig(), []*packload.Pack{p}, plan)
+	if err != nil {
+		t.Fatalf("prepareLiveFilesBoot: %v", err)
+	}
+	packDir := LiveFilesPackDir(p.Name)
+	entry := filepath.Join(boot.dir, packDir, "current", ".pi/agent/extensions/tok-stats.ts")
+	sibling := filepath.Join(filepath.Dir(entry), "tok-stats", "pi-adapter.ts")
+	if _, err := os.Stat(entry); err != nil {
+		t.Fatalf("entry missing at home-relative path %s: %v", entry, err)
+	}
+	if _, err := os.Stat(sibling); err != nil {
+		t.Fatalf("relative sibling missing from realpath dir %s: %v", sibling, err)
 	}
 }

@@ -914,9 +914,9 @@ func TestPackUpgradeCompanionFiles(t *testing.T) {
 			write(filepath.Join(live, "coherent-tool"), "old-binary")
 			files := filepath.Join(root, "files")
 			slot := run.LiveFilesSlot(".local/share/coherent")
-			write(filepath.Join(files, "coherent/gen-0", slot, "support-revision"), "r0")
+			write(filepath.Join(files, "coherent/gen-0/.local/share/coherent/support-revision"), "r0")
 			extraSlot := run.LiveFilesSlot(".config/coherent-extra")
-			write(filepath.Join(files, "coherent/gen-0", extraSlot, "unchanged-slot"), "unchanged")
+			write(filepath.Join(files, "coherent/gen-0/.config/coherent-extra/unchanged-slot"), "unchanged")
 			write(filepath.Join(files, "other/gen-0/untouched"), "other-pack")
 			if err := os.Symlink("gen-0", filepath.Join(files, "other/current")); err != nil {
 				t.Fatal(err)
@@ -1014,11 +1014,11 @@ func TestPackUpgradeCompanionFiles(t *testing.T) {
 						t.Fatal("unchanged files mutated")
 					}
 				} else {
-					data, err := os.ReadFile(filepath.Join(files, "coherent/current", slot, "support-revision"))
+					data, err := os.ReadFile(filepath.Join(files, "coherent/current/.local/share/coherent/support-revision"))
 					if err != nil || string(data) != "r1" {
 						t.Fatalf("support revision %q: %v", data, err)
 					}
-					extra, err := os.ReadFile(filepath.Join(files, "coherent/current", extraSlot, "unchanged-slot"))
+					extra, err := os.ReadFile(filepath.Join(files, "coherent/current/.config/coherent-extra/unchanged-slot"))
 					if err != nil || string(extra) != "unchanged" {
 						t.Fatalf("unchanged routed slot not staged: %q, %v", extra, err)
 					}

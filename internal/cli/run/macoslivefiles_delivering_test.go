@@ -73,14 +73,13 @@ into = ".config/merged"
 	if len(routes.Routes) != 1 || routes.Routes[0].Dest != ".local/share/alpha" {
 		t.Fatalf("routes: %+v", routes)
 	}
-	slot := LiveFilesSlot(".local/share/alpha")
-	if body, err := os.ReadFile(filepath.Join(anchor, "alpha/gen-0", slot, "revision")); err != nil || string(body) != "initial" {
+	if body, err := os.ReadFile(filepath.Join(anchor, "alpha/gen-0/.local/share/alpha/revision")); err != nil || string(body) != "initial" {
 		t.Fatalf("%q %v", body, err)
 	}
 	if link, err := os.Readlink(filepath.Join(anchor, "alpha/current")); err != nil || link != "gen-0" {
 		t.Fatalf("%s %v", link, err)
 	}
-	if link, err := os.Readlink(filepath.Join(overlay.Tree, ".local/share/alpha")); err != nil || link != filepath.Join(anchor, "alpha/current", slot) {
+	if link, err := os.Readlink(filepath.Join(overlay.Tree, ".local/share/alpha")); err != nil || link != filepath.Join(anchor, "alpha/current/.local/share/alpha") {
 		t.Fatalf("%s %v", link, err)
 	}
 	for _, dest := range []string{".cache/alpha", ".config/built", ".config/merged"} {
@@ -105,7 +104,7 @@ into = ".config/merged"
 	if link, _ := os.Readlink(filepath.Join(anchor, "alpha/current")); link != "gen-1" {
 		t.Fatal(link)
 	}
-	if body, _ := os.ReadFile(filepath.Join(anchor, "alpha/gen-0", slot, "revision")); string(body) != "initial" {
+	if body, _ := os.ReadFile(filepath.Join(anchor, "alpha/gen-0/.local/share/alpha/revision")); string(body) != "initial" {
 		t.Fatalf("restaged: %q", body)
 	}
 }

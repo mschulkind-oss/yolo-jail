@@ -31,8 +31,7 @@ func TestStageMacosLiveFilesRoutesOnlyEligibleTargets(t *testing.T) {
 	if !routed[".config/alpha/a.md"] || len(routed) != 1 {
 		t.Fatalf("routed = %v, want only .config/alpha/a.md", routed)
 	}
-	slot := LiveFilesSlot(".config/alpha/a.md")
-	if _, err := os.Stat(filepath.Join(dir, "alpha", "current", slot)); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "alpha", "current", ".config/alpha/a.md")); err != nil {
 		t.Fatalf("routed copy missing: %v", err)
 	}
 	routes, err := ReadLiveFilesRoutes(dir)

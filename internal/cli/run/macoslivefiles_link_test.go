@@ -82,7 +82,7 @@ func TestBuilderLinksRoutedFileThroughLaunchPath(t *testing.T) {
 		t.Fatalf("routed destination is a copy, want a symlink into the anchor")
 	}
 	got, err := os.Readlink(dst)
-	if err != nil || got != filepath.Join(anchor, "alpha", "current", LiveFilesSlot(".config/alpha/a.md")) {
+	if err != nil || got != filepath.Join(anchor, "alpha", "current", ".config/alpha/a.md") {
 		t.Fatalf("link = %q, %v", got, err)
 	}
 	body, err := os.ReadFile(dst)

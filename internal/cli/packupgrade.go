@@ -1698,7 +1698,10 @@ func (p *companionFilesPlan) stage(ctx context.Context) (*preparedCompanionFiles
 		if info.IsDir() != source.route.IsDir {
 			return nil, fmt.Errorf("companion destination %s changed kind — run `yolo stop && yolo`", source.route.Dest)
 		}
-		target := filepath.Join(gen, source.route.Slot)
+		target := filepath.Join(gen, filepath.FromSlash(source.route.Dest))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return nil, fmt.Errorf("staging companion destination %s: %w", source.route.Dest, err)
+		}
 		if err := copySourceTreeSkipping(ctx, source.src, target, nil, source.root); err != nil {
 			return nil, fmt.Errorf("staging companion destination %s: %w", source.route.Dest, err)
 		}

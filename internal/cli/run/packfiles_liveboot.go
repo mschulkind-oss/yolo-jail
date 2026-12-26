@@ -78,7 +78,7 @@ func (b *liveFilesBoot) warn(dest, reason string) {
 }
 
 func liveFilesTarget(r LiveFilesRoute) string {
-	return "/run/yolo/live-files/" + LiveFilesPackDir(r.Pack) + "/current/" + r.Slot
+	return "/run/yolo/live-files/" + LiveFilesPackDir(r.Pack) + "/current/" + r.Dest
 }
 
 // prepareLiveFilesBoot stages immutable launch copies before any workspace links are laid.
@@ -102,7 +102,7 @@ func prepareLiveFilesBoot(dir string, cfg *jsonx.OrderedMap, packs []*packload.P
 			return nil, fmt.Errorf("invalid live-files pack %q", r.Pack)
 		}
 		packDir := LiveFilesPackDir(r.Pack)
-		rel := filepath.Join(packDir, "gen-0", r.Slot)
+		rel := filepath.Join(packDir, "gen-0", filepath.FromSlash(r.Dest))
 		if err := copyTreeLinksBeneath(m.Src, root, rel, stagedFileMode); err != nil {
 			return nil, err
 		}
