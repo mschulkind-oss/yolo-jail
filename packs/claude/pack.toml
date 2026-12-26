@@ -179,3 +179,34 @@ hook = "shared_credentials"
 [[hook]]
 from = ".claude/history.jsonl"
 hook = "per_jail_history"
+
+# THE PLUGIN SEED (MOD-D2, docs/research/claude-code-mods-management.md). A jail on the host's own
+# OS and architecture receives the host's installed plugin state read-only, so Claude Code there
+# loads the plugins the host enabled without fetching them again. Only the three read-only parts
+# below cross: the plugin cache, the marketplace clones and the marketplace index. The state's
+# data/ and store/ subtrees never cross, so each jail keeps its own saved plugin state. Every
+# part is optional: a host with none of them delivers nothing, and no warning is printed.
+[[mount]]
+host = ".claude/plugins/cache"
+into = "claude-plugin-seed/cache"
+optional = true
+same_platform = true
+
+[[mount]]
+host = ".claude/plugins/marketplaces"
+into = "claude-plugin-seed/marketplaces"
+optional = true
+same_platform = true
+
+[[mount]]
+host = ".claude/plugins/known_marketplaces.json"
+into = "claude-plugin-seed/known_marketplaces.json"
+optional = true
+same_platform = true
+
+# The seed directory is named only when the marker file (the marketplace index) crossed, so a jail
+# with no host index exports no variable. It is jail-only: a host run never sees the seed.
+[[env]]
+jail_only = true
+when_mount = "claude-plugin-seed/known_marketplaces.json"
+vars = { CLAUDE_CODE_PLUGIN_SEED_DIR = "/ctx/claude-plugin-seed" }

@@ -17,7 +17,7 @@ at launch, and what is planned.
 | [Add a plugin repository as a pack](#add-or-wrap-it-as-a-pack) | Every jail, and your own machine with `yolo host apply` | A plugin or mod you want everywhere, pinned in `packs.lock.json` |
 | [Enable a marketplace plugin from a pack](#enable-a-marketplace-plugin-from-a-pack) | Every jail, and your own machine with `yolo host apply` | A shared or team pack declaring a marketplace plugin with its own dependencies |
 | [Keep it in the project](#keep-it-in-the-project) | Every jail of that project, and everyone who clones it | A mod for one repository |
-| [Enable it on your machine](#use-the-plugins-you-enable-on-your-machine) | Every jail, each project downloading its own copy | A marketplace plugin you already use |
+| [Enable it on your machine](#use-the-plugins-you-enable-on-your-machine) | Jails on your machine's operating system and processor type, read from a seed; others download their own copy | A marketplace plugin you already use |
 | [Install it in a jail, then share it](#install-it-in-a-jail-then-share-it) | That project, then every jail | Trying a plugin before you keep it |
 
 ### Add or wrap it as a pack
@@ -115,11 +115,25 @@ and install a plugin on your machine, with `claude plugin marketplace add` and
 `claude plugin install`, Claude Code records both in that file, so the next jail you start has the
 plugin enabled too.
 
-The plugin's files do not come along. Inside the jail, Claude Code fetches the marketplace and the
-plugin in the background after a session starts, and each project keeps its own copy. If the plugin
-is missing from the first session in a project, run `/reload-plugins` or start Claude Code again.
+A jail that runs the same operating system and processor type as your machine also gets your
+machine's plugin files, read-only. yolo mounts them from your `~/.claude/plugins/` folder into the
+jail as a **seed**: a folder that Claude Code reads plugins from, so it does not have to fetch them
+again. Claude Code enables only the plugins that the settings yolo composes for the jail name, so a
+plugin you installed and then disabled stays off.
 
-Two cases do not work this way:
+- **A part your machine does not have is skipped.** When `~/.claude/plugins/` lacks a part of the
+  seed, the jail goes without that part and prints no warning. Claude Code then fetches the
+  marketplace and the plugin in the background after a session starts, as before, and each project
+  keeps its own copy. If the plugin is missing from the first session in a project, run
+  `/reload-plugins` or start Claude Code again.
+- **Saved plugin state stays in the workspace.** The `data/` and `store/` folders of the plugin
+  state never cross, so what a plugin saves is kept per project, as described in
+  [Good to know](#good-to-know).
+- **Other jails fetch their own copy.** A jail on a different operating system or processor type
+  from your machine, such as a Linux jail on a Mac, and a `macos-user` launch, get no seed. They
+  fetch the plugins as described above.
+
+Two cases still need more than the fetch:
 
 - **A marketplace in a private repository.** Your host's git credentials are not in the jail, so
   Claude Code there cannot fetch it unless the jail has a login of its own; see
@@ -235,7 +249,4 @@ check this allowlist, so it can say mods can load while the allowlist still stop
 
 ## Planned
 
-- Letting every matching-OS/arch jail mount the plugins installed on your machine read-only as a
-  seed directory (`CLAUDE_CODE_PLUGIN_SEED_DIR`), once a live relocated-seed check confirms the
-  behavior.
 - A launch notice when an organization's policy will stop yolo's plugins from loading.

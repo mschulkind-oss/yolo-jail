@@ -140,10 +140,17 @@ func mountDests(ms []packCtxMount) string {
 func launchWithPacks(t *testing.T, packs []*packload.Pack) (argv []string, channel *packChannel, env map[string]string, disclosure string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
 	if err := os.MkdirAll(filepath.Join(home, ".there"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	return launchWithPacksIn(t, home, packs)
+}
+
+// launchWithPacksIn is launchWithPacks over a caller-built host home, so a test can stage the
+// host paths a pack's mounts name.
+func launchWithPacksIn(t *testing.T, home string, packs []*packload.Pack) (argv []string, channel *packChannel, env map[string]string, disclosure string) {
+	t.Helper()
+	t.Setenv("HOME", home)
 	setSamePlatform(t, true)
 	var stderr bytes.Buffer
 	o := &Options{Workspace: t.TempDir(), Getenv: func(string) string { return "" },
