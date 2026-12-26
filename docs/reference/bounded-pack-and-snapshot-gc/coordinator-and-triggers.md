@@ -43,19 +43,20 @@ Individual reclaimers keep storage bounded only when they run automatically acro
 
 `internal/cli/storegc.go` binds `storeGCPass` directly to `run.RunStoreGCPass`. `storeGCMain` refuses in-jail execution whenever `YOLO_VERSION != ""` and runs through `storegc.Runner` holding the nonblocking pass lock.
 
-`internal/storegc/families.go` defines ten `Family` identifiers (`captures`, `runtime-images`, `image-gc-roots`, `flake-generations`, `embedded-pack-trees`, `pack-trees`, `host-floor`, `host-trees`, `skill-imports`, `housekeeping-classes`). `runStoreGCPassWithRuntime` executes authorities in this exact order ("container-only" means `rt != "" && rt != "macos-user"`):
+`internal/storegc/families.go` defines eleven `Family` identifiers (`captures`, `runtime-images`, `image-gc-roots`, `flake-generations`, `embedded-pack-trees`, `pack-trees`, `staged-packs`, `host-floor`, `host-trees`, `skill-imports`, `housekeeping-classes`). `runStoreGCPassWithRuntime` executes authorities in this exact order ("container-only" means `rt != "" && rt != "macos-user"`):
 
 1. `FamilyImages` — container-only (`autoReapOldImages`)
 2. `FamilyImageRoots` — container-only (`reapBuildStateLinks`, ahead of store outputs)
 3. `FamilyEmbeddedTrees` (`reapEmbeddedPackTrees`)
 4. `FamilyPackTrees` (`reapPackTrees`)
-5. `FamilyHostFloor` (`reapHostFloor`)
-6. `FamilyHostTrees` (`reapHostTrees`)
-7. `FamilySkillImports` — container-only (`reapSkillImports`)
-8. `FamilyClasses` — in order: `capSharedCacheSize`, `reapSupersededStoreOutputs` (container-only), `reapSealedBuildCache`, `reapHostArchiveBuckets`, followed by either container classes (`reapCopilotPkgVersions`, `reapSmallAutomaticClasses` [orphan agents, intra-`<cname>` stale subdirs, retired loophole state], `reapOrphanCnameState`, `reapImageTars`) or, on non-container macOS, `reapMacosUserCopilotPkgVersions` and `reapOrphanCnameStateMacosUser`
-9. `FamilyGenerations` — container-only (`reapFlakeBundleGenerations`, then `reapDevBundles` if pass budget remains)
-10. `FamilyCaptures` (`capturesAuthority`)
-11. Second `FamilyClasses` — container-only (`reapScratchVolumes`)
+5. `FamilyStagedPacks` (`reapStagedPackTrees`, daily debounce `staged-packs`)
+6. `FamilyHostFloor` (`reapHostFloor`)
+7. `FamilyHostTrees` (`reapHostTrees`)
+8. `FamilySkillImports` — container-only (`reapSkillImports`)
+9. `FamilyClasses` — in order: `capSharedCacheSize`, `reapSupersededStoreOutputs` (container-only), `reapSealedBuildCache`, `reapHostArchiveBuckets`, followed by either container classes (`reapCopilotPkgVersions`, `reapSmallAutomaticClasses` [orphan agents, intra-`<cname>` stale subdirs, retired loophole state], `reapOrphanCnameState`, `reapImageTars`) or, on non-container macOS, `reapMacosUserCopilotPkgVersions` and `reapOrphanCnameStateMacosUser`
+10. `FamilyGenerations` — container-only (`reapFlakeBundleGenerations`, then `reapDevBundles` if pass budget remains)
+11. `FamilyCaptures` (`capturesAuthority`)
+12. Second `FamilyClasses` — container-only (`reapScratchVolumes`)
 
 **Per-family isolation:** `runStoreGCFamilyIsolated` (and `storegc.Coordinator.Maintain`) recovers panics as `VerdictFailed` and continues executing sibling families. Between families, the loop polls cancellation and `p.Done()`: budget exhaustion records `VerdictSkipped` (`pass budget spent`) and sets `PassResult.Reclaimable = true`; `VerdictUnknown` sets `PassResult.Unresolved = true`; `VerdictFailed` does not set `Unresolved`.
 

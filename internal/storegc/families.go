@@ -20,6 +20,7 @@ const (
 	FamilyGenerations   Family = "flake-generations"
 	FamilyEmbeddedTrees Family = "embedded-pack-trees"
 	FamilyPackTrees     Family = "pack-trees"
+	FamilyStagedPacks   Family = "staged-packs"
 	FamilyHostFloor     Family = "host-floor"
 	FamilyHostTrees     Family = "host-trees"
 	FamilySkillImports  Family = "skill-imports"

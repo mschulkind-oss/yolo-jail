@@ -16,6 +16,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
 	"github.com/mschulkind-oss/yolo-jail/internal/flakebundle"
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
@@ -1123,6 +1124,31 @@ func (o *Options) reapPackTrees(guard prune.Guard) storegc.Result {
 	done()
 	if n := res.RemovedCount(); n > 0 {
 		o.housekeepingNote("pack trees: reclaimed %s across %d tree(s)", prune.FmtBytes(res.Bytes), n)
+	}
+	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+// reapStagedPackTrees reclaims the configured-pack snapshots in staged-packs/ that no process
+// holds a lease on (prune.PruneStagedPackTrees: a held or unprobeable lease keeps its tree, and
+// a final tree with no lease file at all is kept). Debounced like the other pack-tree classes.
+func (o *Options) reapStagedPackTrees() storegc.Result {
+	if o.inJail() {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+	}
+	if o.Getenv(autoReapOptOutEnv) != "" {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "opted out"}
+	}
+	due, done := o.classDebounce("staged-packs")
+	if !due {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "debounced"}
+	}
+	res := prune.PruneStagedPackTrees(packload.StagedPacksDir(), true, o.Now())
+	if res.Declined != "" {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: res.Declined}
+	}
+	done()
+	if n := res.RemovedCount(); n > 0 {
+		o.housekeepingNote("staged pack trees: reclaimed %s in %d tree(s)", prune.FmtBytes(res.Bytes), n)
 	}
 	return storegc.Result{Verdict: storegc.VerdictDone}
 }
