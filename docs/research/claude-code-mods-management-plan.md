@@ -4,7 +4,7 @@ date: 2026-12-21
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Task m5, the post-build human live loader check; Tasks m1–m4 are done and MOD-D2 is recorded as built"
+next: "Task m5, write the human live loader check into the design as an open, UNMEASURED check; Tasks m1–m4 are done and MOD-D2 is recorded as built"
 depends-on:
   - claude-code-mods-management.md
 tags: [plan, research, claude, mods, plugins, packs, mounts, seed-directory]
@@ -21,8 +21,9 @@ organization-policy notice belongs to the `claude` directory-map rollout
 [AM-D30](../reference/agent-directory-map.md#AM-D30)).
 
 **Status:** 2026-12-26. Tasks m1–m4 are done and MOD-D2 is built (`488e93598`, `779b8cfc3`, `371707503`;
-[build evidence](claude-code-mods-management.md#mod-d2-build-evidence)). Task m5, the human live loader check,
-is open: it has no result yet, and no rollback has been made.
+[build evidence](claude-code-mods-management.md#mod-d2-build-evidence)). Task m5 is open: it
+writes the human live loader check into the design, with its steps and how to read the result. It does not run
+the check or wait for it. The check has no result yet, and no rollback has been made.
 
 G5/MOD-D2 was the last automatable build in the design; its other build steps came first.
 It is a generic pack-manifest feature plus four declarations in the `claude` pack, not a Claude
@@ -135,10 +136,70 @@ specific installer or shared read-write cache.
 - **After:** m4
 - **Seat:** verify
 - **Waits on questions:** none
-- **Verify:** one ordinary human Claude session on a matching Linux host with at least one host-enabled marketplace plugin, plus a fresh-workspace fallback check with no marker file.
+- **Verify:** `scripts/vantage-check.sh check --strict docs/research/claude-code-mods-management.md docs/research/claude-code-mods-management-plan.md`
+- **Scope (designer decision, 2026-12-26; the owner may overturn it):** this task records an open check. It does
+  not run the check, wait for it, or need its result. Only a person may start a live Claude session
+  ([AGENTS.md](../../AGENTS.md#testing--workflow), "No agent tests"), so an unattended worker can never produce
+  the result, and its absence is not an obstacle to this task. This follows the footer's outstanding human check
+  ([agent-footer.md](../reference/agent-footer.md#what-has-and-has-not-been-observed)).
 - **Criteria:**
-  - **c1:** The witness confirms `CLAUDE_CODE_PLUGIN_SEED_DIR=/ctx/claude-plugin-seed` loads the host-enabled plugin from the relocated read-only seed and records the host/jail platform, plugin id, mount read-only observation, and loader result. The automated build verifier does not start an agent or model/API session to manufacture this evidence.
-  - **c2:** The same follow-up records the zero-effect fallback on a host without the marker: the variable is absent, normal per-workspace fetching remains available, and no host `data/` or `store/` content is visible in the jail.
-  - **c3:** Record the human result separately from the MOD-D2 Built cell: add follow-up evidence on success, or record a confirmed Claude relocation-loader failure without rewriting the automated build fact.
-  - **c4:** On a confirmed loader failure, revert only the four `packs/claude` seed declarations, keep the rollback and failure evidence explicit, and leave the generic gates independently usable only if their automated tests and footprint contract still stand under a separately reviewed decision.
-- **Fence:** This human check is post-build evidence, not a condition for recording the MOD-D2 build. It may never be replaced by `claude plugin list`, `details`, or `marketplace list`, which the design measured as not reading a seed.
+  - **c1:** The design has a new subsection, `### MOD-D2 live check`, directly after its "MOD-D2 build evidence".
+    It says that only a person runs the check and gives the **seed case** below as steps: what must hold first,
+    the command, and what passes. Its result row reads `UNMEASURED, no session reported`.
+  - **c2:** The same subsection gives the **fallback case** below, with its own result row. That row cites the
+    build evidence for what the nested jail already MEASURED on a host with no `~/.claude/plugins` at all (no seed
+    mount, the variable unset) and marks only normal per-workspace fetching `UNMEASURED`. It does not cite that
+    evidence for a host that lacks only the marker file, `known_marketplaces.json`.
+  - **c3:** The subsection says how to record a reported result: date, host and jail platform, yolo and Claude
+    Code versions, plugin id, mount lines, the plugin's reported `path`, and any error text. A result changes only
+    its own row and the prose that calls the check open, never the MOD-D2 Built cell. If a person has already
+    reported a result when this task runs, record it; otherwise leave both rows `UNMEASURED`.
+  - **c4:** The subsection carries the **reading a failure** rules below and states that no rollback has been made.
+    This task changes no file under `packs/`.
+  - **c5:** The design's `next:`, status paragraph, G5 verdict and [§3](claude-code-mods-management.md#3-recommendation)
+    step 5 link to the new subsection as the open human check, instead of to this task. This plan's status and
+    `next:` say that Tasks m1–m5 are done and that the human check is open in the design.
+- **Seed case.** What must hold first:
+  - the installed yolo contains `371707503`, and the jail was started after that install;
+  - the host is Linux and the jail has the same processor type;
+  - the host has `~/.claude/plugins/known_marketplaces.json`, the plugin's marketplace under
+    `~/.claude/plugins/marketplaces/`, and its files under `~/.claude/plugins/cache/<marketplace>/<plugin>/`;
+  - the plugin is `true` under `enabledPlugins` in the jail's `~/.claude/settings.json`;
+  - the workspace is new, so its own `~/.claude/plugins/` holds no copy;
+  - no organization policy blocks the marketplace
+    ([G6](claude-code-mods-management.md#g6-an-organization-policy-silently-blocks-the-whole-route)).
+
+  In the jail, the person first records the platform, the variable and the mounts, then runs Claude Code's
+  [documented seed check](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci), which makes one
+  model call:
+
+  ```bash
+  uname -sm; echo "$CLAUDE_CODE_PLUGIN_SEED_DIR"; rg claude-plugin-seed /proc/self/mountinfo
+  claude -p "Reply with ok" --output-format stream-json --verbose |
+    jq -c 'select(.type == "system" and .subtype == "init") | .plugins'
+  ```
+
+  It passes when the variable is `/ctx/claude-plugin-seed`, every seed mount is `ro`, and the plugin's `path`
+  starts with `/ctx/claude-plugin-seed/cache/`. A path under the workspace's own `~/.claude/plugins/` means that
+  Claude fetched a copy, so the seed was not what loaded it.
+- **Fallback case.** Use a host account that has no `~/.claude/plugins` directory; never move or delete that
+  directory in an account that has one. In a new workspace's jail, the variable is unset and
+  `/ctx/claude-plugin-seed` is absent, so no host `data/` or `store/` is visible there. It passes when
+  `/plugin install <plugin>@<marketplace>` in an ordinary session installs the plugin into the workspace's own
+  `~/.claude/plugins/` and the plugin loads.
+
+  A host that lacks only `known_marketplaces.json` is a different case. `when_mount` gates the variable, not the
+  mounts, so the variable is unset while `cache/` and `marketplaces/`, where the host has them, are still mounted
+  read-only under `/ctx/claude-plugin-seed`. `TestClaudeSeedNamesItsDirectoryOnlyWithTheMarkerFile`
+  ([claudepluginseed_test.go](../../internal/cli/run/claudepluginseed_test.go)) pins this for `cache/`, so the
+  person does not need to repeat it.
+- **Reading a failure.** It is a **confirmed loader failure** only when everything listed for the seed case held,
+  the variable and mounts were right, and the plugin was still missing or loaded from another path. A blocked
+  marketplace, a plugin the host never cached or a platform mismatch is a failed setup: fix it and run again. A
+  confirmed loader failure is recorded in the result row and filed as its own change, which reverts only the four
+  `packs/claude` seed declarations, with the tests and guide text that describe them. The generic `optional`,
+  `same_platform` and `when_mount` gates stay unless a separate reviewed decision removes them.
+- **Fence:** Documentation only, in the design and this plan. Start no Claude session and make no model call, and
+  never write or imply a result nobody reported. The check is post-build evidence, not a condition for the MOD-D2
+  build or for finishing this task. `claude plugin list`, `details` and `marketplace list` never replace it: the
+  design measured them as not reading a seed.
