@@ -231,7 +231,7 @@ func stampNow(t *testing.T, o *Options, cname, tree string) []receiptRow {
 	if sp == nil {
 		t.Fatal("the pack entries did not load")
 	}
-	local, clones, ok := stampablePacks(sp.entries)
+	local, clones, _, ok := stampablePacks(sp.entries)
 	if !ok {
 		t.Fatal("the fixture's packs are not stampable")
 	}
@@ -363,7 +363,7 @@ func TestAttachReceiptNeedsAStampableSelection(t *testing.T) {
 		{"repo-relative source", config.PackEntry{Name: "r", Source: "file://" + repoSrc, LocalPath: repoSrc}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, _, ok := stampablePacks([]config.PackEntry{tc.entry}); ok {
+			if _, _, _, ok := stampablePacks([]config.PackEntry{tc.entry}); ok {
 				t.Fatal("stampablePacks accepted an entry it cannot stamp")
 			}
 		})
@@ -1033,7 +1033,7 @@ func TestAttachReceiptStampCoversRepoRelativeSources(t *testing.T) {
 				fpGit(t, repo, "commit", "-qm", "change")
 			}
 			if tc.missing {
-				local, clones, ok := stampablePacks(o.loadSharedPacks().entries)
+				local, clones, _, ok := stampablePacks(o.loadSharedPacks().entries)
 				if ok {
 					_, _, ok = o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local, Clones: clones})
 				}
