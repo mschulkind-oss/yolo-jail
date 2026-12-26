@@ -3,61 +3,86 @@ package run
 import (
 	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/callbrokerinput"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 )
 
-// TestCallBrokerLaunchInputDisjointRootsV2AndSnapshotOnlyV3 pins the /2 producer: Roots is
-// workspace-only and DefaultReadOnlyRoots carries the non-suppressed defaults, disjoint, and the
-// /3 launch authority omits both lists on the wire.
-func TestCallBrokerLaunchInputDisjointRootsV2AndSnapshotOnlyV3(t *testing.T) {
-	decl := &loopholedecl.CallBroker{Source: "aws", Front: "cli", Program: "aws", Cells: []loopholedecl.CallBrokerCell{{Name: "list", Kind: "read"}}}
-	lp := &loopholes.Loophole{Name: "aws", Pack: "aws", Source: loopholes.SourcePack, Enabled: true, CallBroker: decl}
-	policy := map[string]map[string]config.CallBrokerCellPolicy{"aws": {"list": {}}}
-	in, err := selectedCallBrokerLaunchInputWithDefaults(lp,
-		map[string][]config.ScopeRepo{"aws": {{Repo: "s3://ws/"}}},
-		map[string][]config.DefaultCallRoot{"aws": {{Resource: "s3://ws/"}, {Resource: "s3://pub/"}}},
-		policy, nil, config.AuthServiceGrantResult{}, "")
-	if err != nil {
+// frozenAuthorityFields are the six launch-input keys that carried workspace authority in /2. A
+// /3 input holds none of them, not even as null: the policy snapshot is the one place it lives.
+var frozenAuthorityFields = []string{"roots", "default_read_only_roots", "effective_cells", "read_standing", "read_grant_standing", "read_withheld"}
+
+func wantNoFrozenAuthority(t *testing.T, data []byte) {
+	t.Helper()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if in.Version != "yolo.call-broker-launch/2" {
-		t.Fatalf("producer version = %q; the production producer stays /2", in.Version)
+	if got := string(fields["version"]); got != `"`+callbrokerinput.SnapshotLaunchVersion+`"` {
+		t.Fatalf("launch input version = %s, want %q", got, callbrokerinput.SnapshotLaunchVersion)
 	}
-	if !reflect.DeepEqual(in.Roots, []string{"s3://ws/"}) {
-		t.Fatalf("Roots = %v; defaults must not enter the workspace list", in.Roots)
+	for _, key := range frozenAuthorityFields {
+		if value, exists := fields[key]; exists {
+			t.Errorf("/3 launch input carries frozen workspace authority %s=%s", key, value)
+		}
 	}
-	if !reflect.DeepEqual(in.DefaultReadOnlyRoots, []string{"s3://pub/"}) {
-		t.Fatalf("DefaultReadOnlyRoots = %v", in.DefaultReadOnlyRoots)
+}
+
+// TestCallBrokerLaunchCarriesNoRootsAndItsSnapshotKeepsThemDisjoint pins both halves of the /3
+// launch: the input omits every workspace authority field, and the snapshot built from the same
+// approvals holds the workspace roots alone in Roots and only the defaults they do not cover in
+// DefaultReadOnlyRoots.
+func TestCallBrokerLaunchCarriesNoRootsAndItsSnapshotKeepsThemDisjoint(t *testing.T) {
+	decl := &loopholedecl.CallBroker{Source: "aws", Front: "cli", Program: "aws", Cells: []loopholedecl.CallBrokerCell{{Name: "list", Kind: "read"}}}
+	lp := &loopholes.Loophole{Name: "aws", Pack: "aws", Source: loopholes.SourcePack, Enabled: true, CallBroker: decl}
+	o := &Options{
+		approvedScopes:       map[string][]config.ScopeRepo{"aws": {{Repo: "s3://ws/"}}},
+		approvedDefaultRoots: map[string][]config.DefaultCallRoot{"aws": {{Resource: "s3://ws/"}, {Resource: "s3://pub/"}}},
+		callBrokerCells:      map[string]map[string]config.CallBrokerCellPolicy{"aws": {"list": {}}},
+		callBrokerDelivered:  noDeliveredAsks("aws"),
+	}
+	in, err := selectedCallBrokerLaunchInputWithDefaults(lp, o.approvedScopes, o.approvedDefaultRoots, o.callBrokerCells, nil, config.AuthServiceGrantResult{}, "")
+	if err != nil {
+		t.Fatal(err)
 	}
 	data, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantNoFrozenAuthority(t, data)
 	if err := callbrokerinput.ValidateAuthorityVersion(*in, data); err != nil {
-		t.Fatalf("/2 launch refused: %v", err)
+		t.Fatalf("/3 launch refused: %v", err)
 	}
-
-	snap := *in
-	snap.Version = callbrokerinput.SnapshotLaunchVersion
-	snap.Roots, snap.DefaultReadOnlyRoots = nil, nil
-	snap.EffectiveCells, snap.ReadStanding, snap.ReadGrantStanding, snap.ReadWithheld = nil, false, "", false
-	data, err = json.Marshal(snap)
+	if err := callbrokerinput.ValidateAuthorityVersion(*in, []byte(`{"roots":null,"version":"yolo.call-broker-launch/3"}`)); err == nil {
+		t.Fatal("/3 launch carrying a roots key was accepted")
+	}
+	produce := launchInputProducers()["call-broker-scope"].Produce
+	if _, err := produce(LaunchInputContext{CallBroker: in}); err != nil {
+		t.Fatalf("the producer refused its own /3 input: %v", err)
+	}
+	legacy := *in
+	legacy.Version = "yolo.call-broker-launch/2"
+	if _, err := produce(LaunchInputContext{CallBroker: &legacy}); err == nil {
+		t.Fatal("the producer fell back to a /2 input")
+	}
+	snap, err := o.proposedSnapshot(decl, "aws", brokerscope.PolicySnapshot{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), `"roots"`) || strings.Contains(string(data), `"default_read_only_roots"`) {
-		t.Fatalf("/3 launch serialized frozen roots: %s", data)
+	if !reflect.DeepEqual(snap.Roots, []string{"s3://ws/"}) {
+		t.Fatalf("Roots = %v; defaults must not enter the workspace list", snap.Roots)
 	}
-	if err := callbrokerinput.ValidateAuthorityVersion(snap, data); err != nil {
-		t.Fatalf("/3 launch refused: %v", err)
+	if !reflect.DeepEqual(snap.DefaultReadOnlyRoots, []string{"s3://pub/"}) {
+		t.Fatalf("DefaultReadOnlyRoots = %v", snap.DefaultReadOnlyRoots)
 	}
-	if err := callbrokerinput.ValidateAuthorityVersion(snap, []byte(`{"roots":null,"version":"yolo.call-broker-launch/3"}`)); err == nil {
-		t.Fatal("/3 launch carrying a roots key was accepted")
-	}
+}
+
+// noDeliveredAsks is what the config gate captures for a broker whose workspace asks for
+// nothing, for a test that builds its Options without running the gate.
+func noDeliveredAsks(name string) map[string]brokerscope.DeliveredAsks {
+	return map[string]brokerscope.DeliveredAsks{name: {Requests: json.RawMessage(`{}`), Scopes: json.RawMessage(`{}`), PackRead: json.RawMessage(`null`), Model: "legacy/1"}}
 }

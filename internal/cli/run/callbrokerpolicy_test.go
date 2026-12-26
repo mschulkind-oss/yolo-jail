@@ -143,8 +143,12 @@ func TestGatePolicySurvivesBothKeeperPlansWithoutReloading(t *testing.T) {
 			if err := json.Unmarshal(raw, &published); err != nil {
 				t.Fatal(err)
 			}
-			if published.Version != "yolo.call-broker-launch/2" || published.EffectiveCells["update"].Tables["all"].Decision != tc.want {
-				t.Fatalf("published policy=%+v", published.EffectiveCells)
+			wantNoFrozenAuthority(t, raw)
+			snap := readCommittedPolicy(t, o, selected.Name, raw)
+			wantAsks := `{"working_set":{"update":true}` + tc.ask + `}`
+			if snap.Sequence != 1 || snap.Model != "legacy/1" || snap.Asks.SourceRead != "absent" || len(snap.Asks.Scopes) != 0 ||
+				!sameDeliveredJSON(snap.Asks.Requests, json.RawMessage(wantAsks)) {
+				t.Fatalf("committed asks=%+v (%s), want %s", snap, snap.Asks.Requests, wantAsks)
 			}
 			// A keeper owns deep copies, not an alias of the gate's mutable map.
 			o.callBrokerCells["tasks"]["update"].Tables["all"] = config.CallBrokerTablePolicy{Decision: "refuse"}

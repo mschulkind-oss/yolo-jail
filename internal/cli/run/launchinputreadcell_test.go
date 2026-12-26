@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
@@ -38,20 +39,20 @@ func TestKeeperPlanRoundTripsApprovedDefaultRoots(t *testing.T) {
 
 func TestLaunchInputMergesDefaultRootsReadOnlyAndWorkspaceRootsWin(t *testing.T) {
 	decl := &loopholedecl.CallBroker{Source: "aws", Front: "cli", Program: "aws", Cells: []loopholedecl.CallBrokerCell{{Name: "list", Kind: "read"}}}
-	lp := &loopholes.Loophole{Name: "aws", Pack: "aws", Source: loopholes.SourcePack, Enabled: true, CallBroker: decl}
-	policy := map[string]map[string]config.CallBrokerCellPolicy{"aws": {"list": {}}}
-	in, err := selectedCallBrokerLaunchInputWithDefaults(lp,
-		map[string][]config.ScopeRepo{"aws": {{Repo: "s3://shared/"}}},
-		map[string][]config.DefaultCallRoot{"aws": {{Resource: "s3://shared/"}, {Resource: "s3://public/"}}},
-		policy, nil, config.AuthServiceGrantResult{}, "")
+	o := &Options{
+		approvedScopes:       map[string][]config.ScopeRepo{"aws": {{Repo: "s3://shared/"}}},
+		approvedDefaultRoots: map[string][]config.DefaultCallRoot{"aws": {{Resource: "s3://shared/"}, {Resource: "s3://public/"}}},
+		callBrokerDelivered:  noDeliveredAsks("aws"),
+	}
+	snap, err := o.proposedSnapshot(decl, "aws", brokerscope.PolicySnapshot{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(in.Roots, []string{"s3://shared/"}) {
-		t.Fatalf("Roots = %v; defaults must never enter the workspace list", in.Roots)
+	if !reflect.DeepEqual(snap.Roots, []string{"s3://shared/"}) {
+		t.Fatalf("Roots = %v; defaults must never enter the workspace list", snap.Roots)
 	}
-	if !reflect.DeepEqual(in.DefaultReadOnlyRoots, []string{"s3://public/"}) {
-		t.Fatalf("DefaultReadOnlyRoots = %v; explicit overlap must remain full authority", in.DefaultReadOnlyRoots)
+	if !reflect.DeepEqual(snap.DefaultReadOnlyRoots, []string{"s3://public/"}) {
+		t.Fatalf("DefaultReadOnlyRoots = %v; explicit overlap must remain full authority", snap.DefaultReadOnlyRoots)
 	}
 }
 

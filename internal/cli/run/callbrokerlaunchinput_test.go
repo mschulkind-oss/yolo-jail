@@ -108,6 +108,9 @@ func TestSelectedCallBrokerScopeUsesPrivateLaunchInputCarrier(t *testing.T) {
 	}
 	o.callBrokerCells = map[string]map[string]config.CallBrokerCellPolicy{lp.Name: policy}
 	o.approvedLoopholeGrants = map[string]map[string]config.LoopholeGrantStanding{lp.Name: {"read": {Standing: config.LoopholeGrantGranted}}}
+	// This test skips the config gate, so it supplies what the gate captures.
+	o.callBrokerDelivered = map[string]brokerscope.DeliveredAsks{lp.Name: {Requests: json.RawMessage(`{"source":{"all":{"update":"ask"}}}`),
+		Scopes: json.RawMessage(`{}`), PackRead: json.RawMessage(`null`), Model: "legacy/1"}}
 	replicas := filepath.Join(private, "replicas")
 	publishedPath := filepath.Join(replicas, "pack-call-scope.json")
 	previousBind := bindCallInput
@@ -123,12 +126,11 @@ func TestSelectedCallBrokerScopeUsesPrivateLaunchInputCarrier(t *testing.T) {
 		bytes:      map[string][]byte{lp.Name: []byte("{}")},
 		checked:    map[string]bool{lp.Name: false},
 	}
-	fakeBin := t.TempDir()
 	spawnMarker := filepath.Join(t.TempDir(), "call-broker-spawned")
-	if err := os.WriteFile(filepath.Join(fakeBin, "yolo"), []byte("#!/bin/sh\nprintf called > "+spawnMarker+"\nexit 97\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// A host daemon runs from the launch's pin, never from PATH: without one no daemon could start
+	// and the marker's absence would prove nothing.
+	pin := fixturePin(t, []byte("#!/bin/sh\nprintf called > "+spawnMarker+"\nexit 97\n"))
+	o.helperPin = &pin
 	o.ServiceReadyTimeout = time.Second
 	handles := o.startLoopholesMatching(selected, "pack-call-scope", "podman", jsonx.NewOrderedMap(), func(name string) bool {
 		return name == lp.Name
@@ -208,25 +210,36 @@ func TestSelectedCallBrokerScopeUsesPrivateLaunchInputCarrier(t *testing.T) {
 		t.Fatalf("a classifier with no declared lookups must publish the same nil form the host rereads, got %#v", got.Lookups)
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte("#!/bin/sh\nexit 0\n")))
-	if got.Version != "yolo.call-broker-launch/2" || got.Source != "tasks" || len(got.Roots) != 1 || got.Roots[0] != "team:ENG" || got.ProgramIdentities["classifier"].SHA256 != hash || len(got.Cells) != 1 || got.EffectiveCells["update"].Tables["all"].Ceiling != "on_request" || got.EffectiveCells["update"].Tables["all"].Decision != "ask" || !got.ReadStanding || got.ReadGrantStanding != config.LoopholeGrantGranted {
-		t.Fatalf("unapproved or incomplete selected snapshot: %+v", got)
+	if got.Source != "tasks" || got.ProgramIdentities["classifier"].SHA256 != hash || len(got.Cells) != 1 {
+		t.Fatalf("incomplete selected launch input: %+v", got)
+	}
+	// The approved read grant is in o.approvedLoopholeGrants, and still no read approval, root or
+	// cell decision is in the input: the committed snapshot is the only carrier.
+	wantNoFrozenAuthority(t, raw)
+	snap := readCommittedPolicy(t, o, lp.Name, raw)
+	if snap.Sequence != 1 || !reflect.DeepEqual(snap.Roots, []string{"team:ENG"}) || len(snap.DefaultReadOnlyRoots) != 0 ||
+		!sameDeliveredJSON(snap.Asks.Requests, json.RawMessage(`{"all":{"update":"ask"}}`)) {
+		t.Fatalf("committed policy is not the approved one: %+v", snap)
 	}
 	if strings.Contains(string(raw), "credential_paths") || strings.Contains(string(raw), "env_from_host") {
 		t.Fatalf("credential configuration leaked into input")
 	}
-	declaredGrants := lp.Grants
-	lp.Grants = nil
-	withoutGrant, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells, o.approvedLoopholeGrants, config.AuthServiceGrantResult{}, "")
-	if err != nil || withoutGrant.ReadStanding || withoutGrant.ReadGrantStanding != "" {
-		t.Fatalf("undeclared read standing became authority: %+v, %v", withoutGrant, err)
-	}
-	lp.Grants = declaredGrants
-	// The gate's withheld read request must stay distinguishable from an
-	// absent grant or a requestable one in the private input.
-	withheld, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells,
-		map[string]map[string]config.LoopholeGrantStanding{lp.Name: {"read": {Standing: config.LoopholeGrantNotAllowed, Withheld: true}}}, config.AuthServiceGrantResult{}, "")
-	if err != nil || withheld.ReadStanding || withheld.ReadGrantStanding != config.LoopholeGrantNotAllowed || !withheld.ReadWithheld {
-		t.Fatalf("withheld read grant was collapsed: %+v, %v", withheld, err)
+	// Whatever the gate said about the read grant, the input is the same: no standing, granted or
+	// withheld, may reach the broker frozen.
+	for name, standing := range map[string]config.LoopholeGrantStanding{
+		"granted":  {Standing: config.LoopholeGrantGranted},
+		"withheld": {Standing: config.LoopholeGrantNotAllowed, Withheld: true},
+	} {
+		in, err := selectedCallBrokerLaunchInput(lp, o.approvedScopes, o.callBrokerCells,
+			map[string]map[string]config.LoopholeGrantStanding{lp.Name: {"read": standing}}, config.AuthServiceGrantResult{}, "")
+		if err != nil {
+			t.Fatalf("%s read grant: %v", name, err)
+		}
+		data, err := json.Marshal(in)
+		if err != nil {
+			t.Fatalf("%s read grant: %v", name, err)
+		}
+		wantNoFrozenAuthority(t, data)
 	}
 	delete(o.approvedScopes, lp.Name)
 	if o.writeLaunchInput(lp, "another-launch") {

@@ -101,7 +101,7 @@ func realOlderBroker(t *testing.T, binary, classifier string, modern ...bool) *r
 	}
 	write(filepath.Join(home, ".config", "yolo-jail", "config.toml"), "packs=['src/fixture']\n[pack_sources]\nsrc='"+home+"'\n[allow.\"src/fixture\"]\non_request=['read']\n[allow.fixture-tasks]\non_request=['all.change']\n", 0600)
 	write(filepath.Join(home, "bin", "tasks"), "#!/bin/sh\nprintf 'effect\\n' >> \"$HOME/effects\"\nprintf 'done\\n'\n", 0700)
-	write(filepath.Join(home, "bin", "podman"), "#!/bin/sh\ncase \"$1\" in info) printf '{}\\n';; ps) printf 'running\\n';; inspect) printf 'YOLO_VERSION="+olderYolo+"\\n';; *) exit 1;; esac\n", 0700)
+	write(filepath.Join(home, "bin", "podman"), "#!/bin/sh\ncase \"$1\" in info) printf '{}\\n';; ps) printf 'running\\n';; inspect) printf '{\"env\":[\"YOLO_VERSION="+olderYolo+"\"]}\\n';; *) exit 1;; esac\n", 0700)
 	f.requests(t, "true", "true", "")
 	initial := mustOldRead(t, filepath.Join(f.workspace, config.WorkspaceTOMLConfigName))
 	write(filepath.Join(f.workspace, config.WorkspaceTOMLConfigName), strings.ReplaceAll(string(initial), "['team:alpha','team:beta']", "['team:alpha']"), 0600)
@@ -163,23 +163,8 @@ func realOlderBroker(t *testing.T, binary, classifier string, modern ...bool) *r
 		}
 	}
 	o.recordApprovedScopes(map[string][]config.ScopeRepo{"tasks": {{Repo: "team:alpha"}}}, nil, nil)
-	o.launchInputMountArgv = assembledPrivateFixtureMounts(t, f.workspace, f.jail)
-	t.Setenv("HOME", home)
-	previousBind := bindCallInput
-	bindCallInput = func(path string, expected brokerscope.File, input string) error {
-		err := previousBind(path, expected, input)
-		if err != nil {
-			t.Logf("real bind setup failed: scope=%q input=%q file=%+v error=%v", path, input, expected, err)
-		}
-		return err
-	}
-	t.Cleanup(func() { bindCallInput = previousBind })
-	if !o.writeLaunchInput(lp, f.jail) {
-		t.Fatalf("normal private publisher: %s", f.output.String())
-	}
-	bindCallInput = previousBind
-	f.input = o.launchInputFiles["tasks"]
-	// The fixed old daemon receives the ordinary /2 producer carrier, not a new
+	f.input = writeLegacyLaunchInput(t, o, lp, f.jail)
+	// The fixed old daemon receives the /2 carrier an older yolo wrote, not a new
 	// baseline/proof record or an unknown-shape emulation flag.
 	f.socket = filepath.Join(testtmp.ShortDir(), "old.sock")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)

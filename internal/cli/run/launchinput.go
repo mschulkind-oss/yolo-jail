@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -74,6 +75,9 @@ type CallBrokerLaunchInput = callbrokerinput.Launch
 
 // selectedCallBrokerLaunchInput refuses missing gate evidence and unresolved staged
 // programs. Never carry the raw declaration: it also contains credential locations.
+// The input is always /3: it holds no workspace authority. The approved roots, default roots
+// and asks reach the broker only through the policy snapshot writeLaunchInput commits, so the
+// approvals passed here are checked for presence and never copied into the result.
 func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, authGrants config.AuthServiceGrantResult, authApprovalPath string, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
 	return selectedCallBrokerLaunchInputWithDefaults(lp, approved, nil, cells, grants, authGrants, authApprovalPath, httpBindings...)
 }
@@ -82,8 +86,7 @@ func selectedCallBrokerLaunchInputWithDefaults(lp *loopholes.Loophole, approved 
 	if lp == nil || lp.Source != loopholes.SourcePack || !lp.Enabled || lp.CallBroker == nil || lp.CallBroker.ProgramIdentityError != "" {
 		return nil, errors.New("selected staged call broker is unavailable")
 	}
-	roots, ok := approved[lp.Name]
-	if !ok {
+	if _, ok := approved[lp.Name]; !ok {
 		return nil, errors.New("gate-approved call broker roots are unavailable")
 	}
 	policy, ok := cells[lp.Name]
@@ -148,30 +151,13 @@ func selectedCallBrokerLaunchInputWithDefaults(lp *loopholes.Loophole, approved 
 	for i := range lookups {
 		lookups[i].CLI = append([]string(nil), b.Lookups[i].CLI...)
 	}
-	readDeclared := false
-	for _, grant := range lp.Grants {
-		if grant.Kind == "read" {
-			readDeclared = true
-			break
-		}
-	}
-	readGrant := config.LoopholeGrantStanding{}
-	if readDeclared {
-		readGrant = grants[lp.Name]["read"]
-	}
-	input := &CallBrokerLaunchInput{Version: "yolo.call-broker-launch/2", Loophole: lp.Name, Pack: lp.Pack, DeclarationHash: callbrokerinput.DeclarationHash(lp.CallBroker),
+	input := &CallBrokerLaunchInput{Version: callbrokerinput.SnapshotLaunchVersion, Loophole: lp.Name, Pack: lp.Pack, DeclarationHash: callbrokerinput.DeclarationHash(lp.CallBroker),
 		Source: b.Source, Front: b.Front, Program: b.Program, Classifier: append([]string(nil), b.Classifier...),
 		Executor: b.Executor, HostEnvNames: append([]string(nil), b.EnvFromHost...), HTTPBinding: httpBinding, ProgramIdentities: identities,
 		Resources: append([]loopholedecl.CallBrokerResource(nil), b.Resources...),
-		Cells:     declaredCells, EffectiveCells: cloneCellPolicy(policy),
-		ReadStanding:      readDeclared && readGrant.Standing == config.LoopholeGrantGranted,
-		ReadGrantStanding: readGrant.Standing, ReadWithheld: readGrant.Withheld,
-		Lookups: lookups, Joins: append([]loopholedecl.CallBrokerJoin(nil), b.Joins...), NeverAware: true,
+		Cells:     declaredCells,
+		Lookups:   lookups, Joins: append([]loopholedecl.CallBrokerJoin(nil), b.Joins...), NeverAware: true,
 		GrantedAuthServices: slices.Clone(authGrants.Granted), AuthServiceApprovalPath: authApprovalPath}
-	for _, root := range roots {
-		input.Roots = append(input.Roots, root.Repo)
-	}
-	input.DefaultReadOnlyRoots = composeDefaultReadOnlyRoots(lp.CallBroker, input.Roots, approvedDefaults[lp.Name])
 	return input, nil
 }
 
@@ -234,7 +220,7 @@ func launchInputProducers() map[string]LaunchInputProducer {
 		},
 		"call-broker-scope": {
 			Produce: func(ctx LaunchInputContext) ([]byte, error) {
-				if ctx.CallBroker == nil || ctx.CallBroker.Version != "yolo.call-broker-launch/2" {
+				if ctx.CallBroker == nil || ctx.CallBroker.Version != callbrokerinput.SnapshotLaunchVersion {
 					return nil, errors.New("selected call broker scope is unavailable; retry the launch with its pack selected")
 				}
 				return json.Marshal(ctx.CallBroker)
@@ -279,6 +265,39 @@ var launchInputMu sync.Mutex
 // bindCallInput is the host-side scope binding performed after the private file is published.
 // A variable keeps the publication failure path deterministic in its caller test.
 var bindCallInput = brokerscope.BindCallInput
+
+// commitFirstPolicy gives the launch's scope file its first policy snapshot. A variable for the
+// same reason as bindCallInput.
+var commitFirstPolicy = brokerscope.CommitFirstPolicy
+
+// publishCallBrokerPolicy ties the published input (data, at path) to its scope file and commits
+// policy snapshot sequence 1. The commit is last, so the scope file names a snapshot only when
+// everything before it worked.
+func (o *Options) publishCallBrokerPolicy(lp *loopholes.Loophole, input *CallBrokerLaunchInput, path string, data []byte) error {
+	bound, err := brokerscope.ReadFile(input.ScopeFile)
+	if err != nil {
+		return err
+	}
+	if err := bindCallInput(input.ScopeFile, bound, path); err != nil {
+		return err
+	}
+	asks, captured := o.callBrokerDelivered[lp.Name]
+	if !captured {
+		return errors.New("the config gate captured no workspace asks for this broker")
+	}
+	if err := callbrokerinput.PublishDelivered(input.ScopeFile, data, asks); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), applyStepDeadline)
+	defer cancel()
+	return commitFirstPolicy(ctx, input.ScopeFile, bound, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
+		return o.proposedSnapshot(lp.CallBroker, lp.Name, brokerscope.PolicySnapshot{
+			Version: brokerscope.PolicySnapshotVersion,
+			Binding: brokerscope.PolicyBinding{Source: live.Source, Workspace: live.Workspace, LaunchID: live.LaunchID,
+				DeclarationHash: input.DeclarationHash, InputDigest: callbrokerinput.InputDigest(data)},
+		})
+	})
+}
 
 func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 	if lp == nil {
@@ -624,21 +643,13 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 	path := filepath.Join(stateDir, "replicas", leaf)
 	trackLaunchInput(o, lp.Name, path, published)
 	if frozen.CallBroker != nil {
-		bound, err := brokerscope.ReadFile(frozen.CallBroker.ScopeFile)
-		if err == nil {
-			err = bindCallInput(frozen.CallBroker.ScopeFile, bound, path)
-		}
-		if err == nil {
-			if asks, captured := o.callBrokerDelivered[lp.Name]; captured {
-				err = callbrokerinput.PublishDelivered(frozen.CallBroker.ScopeFile, data, asks)
-			}
-		}
-		if err != nil {
+		if err := o.publishCallBrokerPolicy(lp, frozen.CallBroker, path, data); err != nil {
 			// Release the publication lock before the inode-guarded cleaner takes it.
 			_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 			_ = lock.Close()
 			o.removeLaunchInput(lp.Name, path, published)
-			o.pr(o.Stderr).print("[red]Call broker cannot bind its private input to the host scope; retry the launch.[/red]")
+			o.pr(o.Stderr).print("[red]Call broker '" + lp.Name + "' cannot bind its private input and first policy to the host scope (" +
+				richtext.Escape(err.Error()) + "); it was not started. Retry the launch.[/red]")
 			return false
 		}
 	}

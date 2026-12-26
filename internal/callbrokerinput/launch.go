@@ -64,7 +64,7 @@ func AcceptsLaunchVersion(version string) bool {
 }
 
 // MarshalJSON preserves /2 bytes while removing frozen workspace authority from /3.
-// The launch producer remains /2 until complete apply/consumer-proof wiring exists.
+// Every launch writes /3; /2 is the input of a jail an older yolo launched, which stays readable.
 func (in Launch) MarshalJSON() ([]byte, error) {
 	type plain Launch
 	data, err := json.Marshal(plain(in))
