@@ -12,6 +12,7 @@ package run
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -235,6 +236,9 @@ type scopeDelta struct {
 	// calls a broker scope.
 	nonRepo bool
 	desired []string
+	// desiredDefaults are the composed user-derived default read-only roots this launch's
+	// workspace-approved roots leave active (AR-D4), disjoint from desired.
+	desiredDefaults []string
 	// desiredGrants are the user grants the gate approves (docs/reference/git-broker.md ID-10),
 	// compared with each live file's own.
 	desiredGrants []brokerscope.Grant
@@ -249,6 +253,27 @@ type scopeDelta struct {
 // what a file holds that the gate does not approve (removed), each repository once, compared as
 // the file's form compares its entries (brokerscope.EntryKey): without case for OWNER/REPO, and
 // exactly for remote URLs. Empty both ways means every file already holds the approval.
+// defaultsAddedRemoved is addedRemoved for the default read-only roots: over every live file, each
+// composed default a file lacks and each default it holds that the composition no longer keeps.
+func (d scopeDelta) defaultsAddedRemoved() (added, removed []string) {
+	seenAdd, seenRm := map[string]bool{}, map[string]bool{}
+	for _, f := range d.files {
+		for _, r := range d.desiredDefaults {
+			if !slices.Contains(f.File.DefaultReadOnlyRoots, r) && !seenAdd[r] {
+				seenAdd[r] = true
+				added = append(added, r)
+			}
+		}
+		for _, r := range f.File.DefaultReadOnlyRoots {
+			if !slices.Contains(d.desiredDefaults, r) && !seenRm[r] {
+				seenRm[r] = true
+				removed = append(removed, r)
+			}
+		}
+	}
+	return added, removed
+}
+
 func (d scopeDelta) addedRemoved() (added, removed []string) {
 	keyed := func(form string, l []string) map[string]bool {
 		m := map[string]bool{}
@@ -466,7 +491,8 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 		}
 		added, removed := d.addedRemoved()
 		gAdded, gRemoved := d.grantsAddedRemoved()
-		if len(added) == 0 && len(removed) == 0 && len(gAdded) == 0 && len(gRemoved) == 0 {
+		dAdded, dRemoved := d.defaultsAddedRemoved()
+		if len(added) == 0 && len(removed) == 0 && len(gAdded) == 0 && len(gRemoved) == 0 && len(dAdded) == 0 && len(dRemoved) == 0 {
 			continue
 		}
 		var parts []string
@@ -475,6 +501,12 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 		}
 		for _, r := range removed {
 			parts = append(parts, "-"+r)
+		}
+		for _, r := range dAdded {
+			parts = append(parts, "+default "+r)
+		}
+		for _, r := range dRemoved {
+			parts = append(parts, "-default "+r)
 		}
 		for _, g := range gAdded {
 			parts = append(parts, "+grant "+g.String())

@@ -57,6 +57,9 @@ var (
 		return out, err
 	}
 	replaceScopeReposSeam         = brokerscope.ReplaceScopeContext
+	// replaceScopeRootsSeam is the /2 write of repositories, defaults and grants in one source
+	// transaction (c5), used only when the composed defaults must change.
+	replaceScopeRootsSeam = brokerscope.ReplaceScopeRootsContext
 	invalidateCtxMountRecordSeam  = invalidateCtxMountRecord
 	ctxMountsLiveSeam             = (*Options).ctxMountsLive
 	ctxMountRecordInvalidatedSeam = ctxMountRecordInvalidated
@@ -408,6 +411,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 		defer cancelDiscovery()
 		for _, s := range scope.ExecutableSources() {
 			d := scopeDelta{label: s.Label, source: s.Source, desired: s.Repos(),
+				desiredDefaults: composeDefaultReadOnlyRoots(callBrokerDeclaration(run.cfg, s.Label), s.Repos(), o.approvedDefaultRoots[s.Label]),
 				desiredGrants: s.Grants, recordChanged: changedLabels[s.Label], nonRepo: s.ScopeKind != ""}
 			if run.mode.running && run.rt != "container" { // parity: Warned — Apple Container starts no broker; the scope line says so
 				files, discoveryErr := liveScopeFilesSeam(discoveryCtx, s.Source, run.cname, o.Workspace)
@@ -609,6 +613,9 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 		// The grants go with the repositories, from the same gate (docs/reference/git-broker.md
 		// ID-10).
 		grants := o.approvedGrants[c.scope.label]
+		// The composed defaults the gate approved travel with the repositories, in the same
+		// source transaction, disjoint from them by construction (AR-D4, c5).
+		defaults := composeDefaultReadOnlyRoots(callBrokerDeclaration(run.cfg, c.scope.label), repos, o.approvedDefaultRoots[c.scope.label])
 		ctx, cancel := contextForDeadline(deadline)
 		defer cancel()
 		precheck := o.olderSourcePrecheck(run, c.scope.source)
@@ -619,9 +626,13 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 				// roots and asks are one atomic replacement, proven consumed by its daemon.
 				err = o.applySnapshotScope(ctx, callBrokerDeclaration(run.cfg, c.scope.label), c.scope.label, f)
 			} else if precheck != nil {
-				err = brokerscope.ReplaceScopeCheckedContext(ctx, f.Path, f.File, repos, grants, precheck)
-			} else {
+				err = brokerscope.ReplaceScopeRootsCheckedContext(ctx, f.Path, f.File, repos, defaults, grants, precheck)
+			} else if len(defaults) == 0 && len(f.File.DefaultReadOnlyRoots) == 0 {
+				// No default on either side: the legacy write, unchanged (the disjoint pair is
+				// only ever written when a default is in play).
 				err = replaceScopeReposSeam(ctx, f.Path, f.File, repos, grants)
+			} else {
+				err = replaceScopeRootsSeam(ctx, f.Path, f.File, repos, defaults, grants)
 			}
 			if err != nil {
 				return err
