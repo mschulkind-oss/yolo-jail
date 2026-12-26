@@ -902,7 +902,8 @@ func receiptSourceFixture(t *testing.T, clone, repoSources bool) (ws, tree, repo
 	if repoSources {
 		manifest += "[[files]]\nfrom = \"//shared\"\nto = \"claude/config\"\n"
 	}
-	fpWrite(t, filepath.Join(repo, "pack.toml"), manifest)
+	fpMust(t, os.MkdirAll(filepath.Join(repo, "packs/demo"), 0o755))
+	fpWrite(t, filepath.Join(repo, "packs/demo/pack.toml"), manifest)
 	fpWrite(t, filepath.Join(repo, "shared/data"), "initial")
 	fpWrite(t, filepath.Join(repo, "single"), "single")
 	fpGit(t, repo, "add", "-A")
@@ -939,6 +940,24 @@ func receiptSourceFixture(t *testing.T, clone, repoSources bool) (ws, tree, repo
 	return ws, tree, repo
 }
 
+// receiptLocalFixture is receiptSourceFixture for a plain local pack: a directory the user names,
+// read in place, with its repo-relative sources read from the repository root.
+func receiptLocalFixture(t *testing.T, repoSources bool) (ws, tree, repo string) {
+	t.Helper()
+	home, ws, tree, _ := attachStagingFixture(t)
+	repo = filepath.Join(t.TempDir(), "sourcepack")
+	fpMust(t, os.MkdirAll(filepath.Join(repo, "packs/demo"), 0o755))
+	manifest := "name = \"sourcepack\"\ndescription = \"source pack\"\n"
+	if repoSources {
+		manifest += "[[files]]\nfrom = \"//shared\"\nto = \"claude/config\"\n"
+	}
+	fpWrite(t, filepath.Join(repo, "packs/demo/pack.toml"), manifest)
+	fpWrite(t, filepath.Join(repo, "shared/data"), "initial")
+	fpWrite(t, filepath.Join(repo, "single"), "single")
+	receiptSourceConfig(t, home, repo, false, false)
+	return ws, tree, repo
+}
+
 func receiptSourceConfig(t *testing.T, home, repo string, git, clone bool) {
 	t.Helper()
 	if git {
@@ -956,7 +975,7 @@ func receiptSourceConfig(t *testing.T, home, repo string, git, clone bool) {
 	}
 	// The config accepts only owner/repository git URLs: the URL names a GitHub address that git
 	// rewrites to the fixture repository (receiptGitRewrite), so no network is touched.
-	entry := `{ git = "https://github.com/example/sourcepack", ref = "main"`
+	entry := `{ git = "https://github.com/example/sourcepack", ref = "main", subdir = "packs/demo"`
 	if clone {
 		entry += `, local = "` + repo + `"`
 	}
@@ -985,7 +1004,12 @@ func TestAttachReceiptMissesOnRepoRelativeEdit(t *testing.T) {
 	skillGlobalsRestored(t)
 	for _, clone := range []bool{false, true} {
 		t.Run(fmt.Sprint("clone=", clone), func(t *testing.T) {
-			ws, _, repo := receiptSourceFixture(t, clone, true)
+			var ws, repo string
+			if clone {
+				ws, _, repo = receiptSourceFixture(t, true, true)
+			} else {
+				ws, _, repo = receiptLocalFixture(t, true)
+			}
 			laterReceiptClock(t)
 			traceOneAttach(t, ws, nil)
 			if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
@@ -1031,7 +1055,12 @@ func TestAttachReceiptStampCoversRepoRelativeSources(t *testing.T) {
 		{"clone removal", true, false, true, func(t *testing.T, r string) { fpMust(t, os.RemoveAll(filepath.Join(r, "shared"))) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ws, tree, repo := receiptSourceFixture(t, tc.clone, true)
+			var ws, tree, repo string
+			if strings.HasPrefix(tc.name, "local") {
+				ws, tree, repo = receiptLocalFixture(t, true)
+			} else {
+				ws, tree, repo = receiptSourceFixture(t, tc.clone, true)
+			}
 			o, cname := receiptOptions(t, ws)
 			before := stampNow(t, o, cname, tree)
 			tc.change(t, repo)
@@ -1040,6 +1069,7 @@ func TestAttachReceiptStampCoversRepoRelativeSources(t *testing.T) {
 				fpGit(t, repo, "commit", "-qm", "change")
 			}
 			if tc.missing {
+				o, cname = receiptOptions(t, ws) // a fresh clone-tree memo, as a launch has
 				local, clones, _, ok := stampablePacks(o.loadSharedPacks().entries)
 				if ok {
 					_, _, ok = o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local, Clones: clones})
@@ -1049,6 +1079,8 @@ func TestAttachReceiptStampCoversRepoRelativeSources(t *testing.T) {
 				}
 				return
 			}
+			// A fresh Options, as a launch has: the clone trees are read once per attach.
+			o, cname = receiptOptions(t, ws)
 			after := stampNow(t, o, cname, tree)
 			diff := firstStampDifference(before, after)
 			if tc.equal && diff != "" {

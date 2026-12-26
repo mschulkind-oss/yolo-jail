@@ -212,7 +212,14 @@ func readAllCapped(f *os.File, limit int64) ([]byte, error) {
 }
 
 // receiptLocalPack is what the local-packs row needs from one file:// entry.
-type receiptLocalPack struct{ Name, Dir string }
+// receiptLocalPack is what the local-packs row needs from one local pack: its name, its directory,
+// and, for a pack whose repo-relative sources (RepoPaths) read from its repository (RepoRoot), those
+// sources, so an edit to one of them changes the row.
+type receiptLocalPack struct {
+	Name, Dir string
+	RepoRoot  string
+	RepoPaths []string
+}
 
 // receiptFetched is what the fetched row needs from one fetched git entry: its name and address.
 // The row hashes the commit the mirror resolves the address to, so a fetch that moves it changes the stamp.
@@ -272,8 +279,18 @@ func stampablePacks(entries []config.PackEntry) ([]receiptLocalPack, []receiptCl
 			dir = addr.Path
 		}
 		dir = filepath.Join(dir, filepath.FromSlash(e.Subdir))
-		if !isDir(dir) || len(packload.PlanRepoSourcesFromRoot(dir)) > 0 {
+		if !isDir(dir) {
 			return nil, nil, nil, false
+		}
+		repoPaths := packload.PlanRepoSourcesFromRoot(dir)
+		if len(repoPaths) > 0 {
+			// The sources read from the repository the address names (source = the repo, subdir = the pack).
+			addr, err := packsrc.Parse(e.Source)
+			if err != nil || !addr.IsLocal() || addr.Path == "" || e.Subdir == "" {
+				return nil, nil, nil, false
+			}
+			out = append(out, receiptLocalPack{Name: e.Name, Dir: dir, RepoRoot: addr.Path, RepoPaths: repoPaths})
+			continue
 		}
 		out = append(out, receiptLocalPack{Name: e.Name, Dir: dir})
 	}
@@ -329,6 +346,27 @@ func (o *Options) clonesRow(s stampHash, c receiptClone) {
 			o.cloneTreeMemo = map[string]string{}
 		}
 		o.cloneTreeMemo[key] = out
+	}
+	// A repo-relative source the tree no longer holds (removed, or moved out of the branch) leaves
+	// nothing for ls-tree to list: that is unstampable, not an empty row.
+	listed := map[string]bool{}
+	for _, rec := range strings.Split(out, "\x00") {
+		if i := strings.IndexByte(rec, '\t'); i >= 0 {
+			listed[rec[i+1:]] = true
+		}
+	}
+	for _, rp := range c.RepoPaths {
+		found := false
+		for p := range listed {
+			if p == rp || strings.HasPrefix(p, rp+"/") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			*s.bad = true
+			return
+		}
 	}
 	s.text(out)
 }
@@ -500,6 +538,23 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 		for _, p := range in.Local {
 			s.text(p.Name)
 			walk(s, p.Dir)
+			for _, rp := range p.RepoPaths {
+				// A missing source, or one the walk cannot read, leaves the stamp unstampable.
+				full := filepath.Join(p.RepoRoot, filepath.FromSlash(rp))
+				fi, err := os.Stat(full)
+				if err != nil {
+					*s.bad = true
+					return
+				}
+				if fi.IsDir() {
+					s.text(rp + "/")
+					n := 0
+					s.tree(full, rp, map[string]bool{}, &n)
+					continue
+				}
+				s.text(rp)
+				s.identity(rp, fi)
+			}
 		}
 		for _, c := range in.Clones {
 			o.clonesRow(s, c)
