@@ -3,22 +3,22 @@ title: "Installing and managing Claude Code mods in yolo, compared with what yol
 date: 2026-10-03
 status: accepted
 stage: CURRENT
-next: "Build MOD-D2 (G5: generic optional/same_platform mount and when_mount env gates, plus packs/claude/pack.toml host plugins seed mounts and guide update), then confirm the relocated read-only seed in one post-build human live Claude session. Steps 1 to 4 and 6 (G1, G2, G10, MOD-D1/G3+G4, MOD-D3) are built; G6 is owned by the claude directory-map rollout in agent-directory-map.md (AM-D28, AM-D30)"
+next: "Post-build follow-up, plan Task m5: confirm in one human live Claude session that the relocated read-only seed loads a host-enabled plugin. Steps 1 to 6 (G1, G2, G10, MOD-D1/G3+G4, MOD-D2/G5, MOD-D3) are built; G6 is owned by the claude directory-map rollout in agent-directory-map.md (AM-D28, AM-D30)"
 tags: [research, claude, mods, plugins, hooks-modules, marketplaces, packs, pi, extensions, seed-directory]
-summary: "yolo needs much less for Claude Code mods than it built for pi extensions. Claude installs, pins, updates and cleans up its own plugins, and a mod installs as a plugin. So yolo should carry Claude's settings, not build a second installer. Steps 1 to 4 and 6 (G1 hooks-module disclosure, G2 user-guide page, G10 jail root-plugin delivery, MOD-D1 manifest-less root-plugin delivery + --from-plugin generated-types skip, and MOD-D3 config-overlay plugin disclosure + guide update) are built. Remaining in this doc's scope: MOD-D2 (ready to build via generic optional/same_platform mount and when_mount env gates plus packs/claude/pack.toml seed declarations, with a post-build human live relocated-seed check); G6 (policy notice) is owned by the claude directory-map rollout under agent-directory-map.md AM-D28/AM-D30."
+summary: "yolo needs much less for Claude Code mods than it built for pi extensions. Claude installs, pins, updates and cleans up its own plugins, and a mod installs as a plugin. So yolo should carry Claude's settings, not build a second installer. Steps 1 to 6 (G1 hooks-module disclosure, G2 user-guide page, G10 jail root-plugin delivery, MOD-D1 manifest-less root-plugin delivery + --from-plugin generated-types skip, MOD-D2 read-only host plugin seed, and MOD-D3 config-overlay plugin disclosure + guide update) are built. Remaining in this doc's scope: the post-build human live check of the relocated seed (plan Task m5); G6 (policy notice) is owned by the claude directory-map rollout under agent-directory-map.md AM-D28/AM-D30."
 ---
 
 # Installing and managing Claude Code mods in yolo, compared with what yolo built for pi extensions
 
-**Status:** 2026-12-21. Research conducted 2026-10-03; build-order steps 1 to 4 and 6 are built (G1
+**Status:** 2026-12-26. Research conducted 2026-10-03; build-order steps 1 to 6 are built (G1
 hooks-module disclosure `043f8e08b`, G2 user-guide page `976dfff32` at
 [`userguide/guides/claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md), G10
 jail root-plugin delivery `8d0e86bf5`, [MOD-D1](#MOD-D1) manifest-less root-plugin whole delivery and
 `--from-plugin` generated-types skip, and [MOD-D3](#MOD-D3) `config-overlay` plugin launch disclosure and
-guide update, both landed in `63e94d1bc`). [MOD-D2](#MOD-D2) (G5 host plugins seed mount) was amended
-2026-12-21 to specify the generic `optional`/`same_platform` mount and `when_mount` env gates required in
-core and to move the human live relocated-seed check from a pre-build blocker to a post-build verification
-check so MOD-D2 can be built now. [G6](#g6-an-organization-policy-silently-blocks-the-whole-route) is owned
+guide update, both landed in `63e94d1bc`). [MOD-D2](#MOD-D2) (G5 host plugins seed mount) is built in
+`488e93598`, `779b8cfc3` and `371707503`, and verified by focused tests and a nested-jail check
+([build evidence](#mod-d2-build-evidence)). Its human live relocated-seed check is still open as a post-build
+follow-up, [Task m5](claude-code-mods-management-plan.md#task-m5-record-the-post-build-human-live-loader-follow-up). [G6](#g6-an-organization-policy-silently-blocks-the-whole-route) is owned
 by the `claude` directory-map rollout under
 [`agent-directory-map.md`](../reference/agent-directory-map.md#AM-D28)
 ([AM-D30](../reference/agent-directory-map.md#AM-D30)). The maintainer asked: *"Is there
@@ -98,7 +98,7 @@ already does the job, and yolo only has to carry its settings.
 | **Where it lands, and its scope** | npm: one store per machine. git: per workspace ([packs/pi/pack.toml](../../packs/pi/pack.toml)). `files`: a read-only mount per launch | A wrapped plugin: `~/.claude/skills/<namespace>-<plugin>/` (or `<plugin>/` when `bare = true`), a read-only copy per launch in a jail ([assemble.go](../../internal/cli/run/assemble.go), [pack-system.md](../reference/pack-system.md#delivered-names)). Claude's own installs and `dev-mods`: per workspace | Plugins root per user, `@inline` per session, `~/.claude/dev-mods/<session>/` per session ([Create a mod](https://code.claude.com/docs/en/plugins/mods/create#ask-claude-for-a-mod)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail) ([MOD-D2](#MOD-D2)), [G7](#g7-a-mods-saved-state-is-per-workspace) |
 | **Enable** | A file in pi's extensions folder, or an entry in `packages`, is loaded ([pack-system.md, pi packages](../reference/pack-system.md#pi-packages)) | A skills-folder plugin is on by default, so yolo writes no `enabledPlugins` ([derive.lua](../../packs/claude/derive.lua)). Your host `enabledPlugins` fold in ([packs/claude/pack.toml](../../packs/claude/pack.toml); [prism_claude_test.go:179-200](../../internal/entrypoint/prism_claude_test.go#L179-L200)) | `enabledPlugins`, merged key by key over six sources ([loading reference](https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-is-enabled)) | — |
 | **Update and pin** | `pi update --extensions` before launch, hourly ([packs/pi/pack.toml](../../packs/pi/pack.toml); [prelaunchrefresh.go](../../internal/entrypoint/prelaunchrefresh.go)). Pins are pi's grammar; yolo pins nothing | A wrapped plugin moves with its pack: a commit never moves, a branch at most hourly ([pack-system.md](../reference/pack-system.md#fetch-refresh-lock)). A `--from-plugin` copy never updates ([packinitplugin.go](../../internal/cli/packinitplugin.go)) | Version from the manifest, the entry, or the commit. Auto-update after the first message, on by default for `claude-plugins-official` and marketplaces added from claude.ai, off for third-party ones unless their entry sets `autoUpdate`, and off under background-traffic-off ([loading reference](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)) | [G8](#g8-marketplace-mods-do-not-auto-update-under-two-profiles) |
-| **Share across workspaces** | One mutable store per machine, ruled a leak on 2026-09-26; the fix is held ([`pi-extension-store-builds.md` OQ-5](../reference/pi-extension-store-builds.md#OQ-5)) | Pack trees come from one machine pack store, placed per launch. Claude's own installs are per workspace. The host's `~/.claude/plugins` reaches no jail yet (READ: nothing mounts it; settled to mount read-only as a seed in [MOD-D2](#MOD-D2)). The claude.ai sync runs per workspace: this workspace's `~/.claude/plugins/synced/` exists (MEASURED) | A read-only seed directory ([Seed containers and CI](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)). Plugins turned on for your claude.ai account load as `<name>@synced` in every session signed in with it, not under `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or a token-only credential ([synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail) ([MOD-D2](#MOD-D2)) |
+| **Share across workspaces** | One mutable store per machine, ruled a leak on 2026-09-26; the fix is held ([`pi-extension-store-builds.md` OQ-5](../reference/pi-extension-store-builds.md#OQ-5)) | Pack trees come from one machine pack store, placed per launch. Claude's own installs are per workspace. The host's plugin cache, marketplaces and marketplace index reach a jail on the host's own OS and architecture as a read-only seed ([MOD-D2](#MOD-D2), built). The claude.ai sync runs per workspace: this workspace's `~/.claude/plugins/synced/` exists (MEASURED) | A read-only seed directory ([Seed containers and CI](https://code.claude.com/docs/en/plugins/org#seed-containers-and-ci)). Plugins turned on for your claude.ai account load as `<name>@synced` in every session signed in with it, not under `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or a token-only credential ([synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins)) | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail) ([MOD-D2](#MOD-D2)) |
 | **Reach: jail (podman)** | Store linked by the `shared_directory` hook ([packhooks.go](../../internal/entrypoint/packhooks.go)) | Skills folder mounted read-only (MEASURED: `touch` there fails with `Read-only file system`) | — | — |
 | **Reach: `yolo host`** | pi manages the real `~/.pi/agent`, with no pre-launch refresh ([host.go](../../internal/cli/host.go)) | `yolo host apply` writes a wrapped plugin into the real `~/.claude/skills`, replaced whole on change ([plugin.go](../../internal/hostskills/plugin.go)). `yolo host apply` writes yolo's LSP plugin there too ([at the host](../reference/mcp-configuration.md#at-the-host-yolo-host-apply-writes-it)) | The real plugins root | — |
 | **Reach: macos-user** | Store mirrored into the workspace sidecar ([darwinhomelayout.go](../../internal/entrypoint/darwinhomelayout.go)) | Skills copied into the sandbox home, read-only; not yet measured on a Mac ([settings-per-setup.md](../../userguide/reference/settings-per-setup.md#what-a-pack-can-contribute-per-setup)) | — | Unmeasured |
@@ -265,9 +265,9 @@ now skips `.claude-plugin/types/` and a root `tsconfig.json` whose `extends` poi
 
 ### G5. The host's installed plugins never reach a jail
 
-**Today.** Your host's `enabledPlugins` reach every jail, but the plugin files do not: nothing mounts the host's
-plugins root (READ), so each workspace fetches its own ([§1.1](#11-where-claudes-own-machinery-already-does-the-job)).
-That is the closest thing to pi's problem: a mod installed once should be usable everywhere. Claude's claude.ai
+**Built ([MOD-D2](#MOD-D2)).** When this research ran, your host's `enabledPlugins` reached every jail, but the
+plugin files did not: nothing mounted the host's plugins root (READ), so each workspace fetched its own ([§1.1](#11-where-claudes-own-machinery-already-does-the-job)).
+That was the closest thing to pi's problem: a mod installed once should be usable everywhere. Claude's claude.ai
 sync already covers the plugins you turn on for your account, on a subscription login only
 ([§1.1](#11-where-claudes-own-machinery-already-does-the-job)).
 
@@ -363,7 +363,7 @@ switch):
   confirming a relocated seed loads a host-enabled plugin moves to a **post-build verification check**. If that
   live check uncovers a Claude Code relocation bug, revert the four
   [`packs/claude/pack.toml`](../../packs/claude/pack.toml) declarations and fall back to per-workspace fetches.
-- **Verdict: settled ([MOD-D2](#MOD-D2)) — build now (generic mount/env gates + [`packs/claude/pack.toml`](../../packs/claude/pack.toml) + guide update), then verify the relocated seed in one post-build human live session.**
+- **Verdict: built ([MOD-D2](#MOD-D2), [evidence](#mod-d2-build-evidence)). The human live check of the relocated seed is open as [Task m5](claude-code-mods-management-plan.md#task-m5-record-the-post-build-human-live-loader-follow-up).**
 
 ### G6. An organization policy silently blocks the whole route
 
@@ -475,30 +475,15 @@ Build order:
 4. **G3 and G4 ([MOD-D1](#MOD-D1))** — **BUILT.** Manifest-less root-plugin packs infer whole-plugin
    delivery in `hostskills.PackLayer` via `packload.Pack.InferredRootPluginTier`, and
    `yolo pack init --from-plugin` skips `.claude-plugin/types/` and its generated root `tsconfig.json`.
-5. **G5 ([MOD-D2](#MOD-D2), settled 2026-12-02, amended 2026-12-21) — READY TO BUILD:**
-   - Add generic `optional` and `same_platform` booleans to `packdecl.KindMount` (`[[mount]]`) and `when_mount` to
-     `packdecl.KindEnv` (`[[env]]`), validated in
-     [`internal/packdecl/contributes.go`](../../internal/packdecl/contributes.go) and skew-safe under
-     [`packs/releasedecode_test.go`](../../packs/releasedecode_test.go).
-   - Extract a pure mount-eligibility helper for `optional` (silent skip on missing host source) and
-     `same_platform` (`hostcas.HostPlatform() == hostcas.JailPlatform()`, skipping cross-OS container VMs and
-     `macos-user` without warning or refusal) called by the effectful `packCtxMounts` shell
-     ([`internal/cli/run/ctxmounts.go`](../../internal/cli/run/ctxmounts.go)) so `same_platform` grants drop
-     before `macosCtxLinks` ([`internal/cli/run/macosctxtree.go`](../../internal/cli/run/macosctxtree.go)) sites
-     `macos-user` mounts; filter `when_mount` env vars purely against the delivered mount set (and withhold on
-     `yolo host`); and disclose delivered conditional mounts and env vars truthfully in `notePackHostAccess`
-     ([`internal/cli/run/run.go`](../../internal/cli/run/run.go), via `disclosedClaimsWhere` in
-     [`internal/cli/run/packloopholes.go`](../../internal/cli/run/packloopholes.go)).
-   - Add the three read-only `[[mount]]` entries (`cache`, `marketplaces`, `known_marketplaces.json`) and one
-     `when_mount = "claude-plugin-seed/known_marketplaces.json"` `[[env]]` entry (`CLAUDE_CODE_PLUGIN_SEED_DIR =
-     "/ctx/claude-plugin-seed"`) to [`packs/claude/pack.toml`](../../packs/claude/pack.toml), update
-     [`userguide/guides/claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md)'s *Planned*
-     section, and verify with unit tests (`internal/packdecl`, `internal/packload`, `internal/cli/run`,
-     [`packs/releasedecode_test.go`](../../packs/releasedecode_test.go)) plus a nested-jail bind/env check (no
-     interactive Claude session).
-   - **Post-build human live check (follow-up, not a build blocker):** confirm in one human Claude session on a
-     Linux host with a host-enabled marketplace plugin that relocated read-only
-     `CLAUDE_CODE_PLUGIN_SEED_DIR=/ctx/claude-plugin-seed` loads it.
+5. **G5 ([MOD-D2](#MOD-D2))** — **BUILT.** The generic modifiers are in `488e93598`, delivery, env and
+   disclosure gating in `779b8cfc3`, and the four [`packs/claude/pack.toml`](../../packs/claude/pack.toml)
+   declarations with the guide update in `371707503`. Focused unit tests and a nested-jail check passed
+   ([build evidence](#mod-d2-build-evidence)).
+   - **Post-build follow-up, still open:**
+     [Task m5](claude-code-mods-management-plan.md#task-m5-record-the-post-build-human-live-loader-follow-up),
+     one human Claude session on a Linux host with a host-enabled marketplace plugin, confirming that the
+     relocated read-only `CLAUDE_CODE_PLUGIN_SEED_DIR=/ctx/claude-plugin-seed` loads it. It records its own
+     evidence. No rollback has been made; a confirmed loader failure reverts only the four declarations.
 6. **Overlay plugin disclosure and guide update ([MOD-D3](#MOD-D3))** — **BUILT.**
    `overlayPluginJailCodeSummary` ([packloopholes.go](../../internal/cli/run/packloopholes.go)) emits an
    unsuppressible launch disclosure line whenever a pack's `config-overlay` (or conventional `overlays/` file)
@@ -508,7 +493,7 @@ Build order:
    [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md) documents both routes.
 7. **G6, the policy notice** — **OUT OF SCOPE HERE**, tracked with the `claude` map slice of
    [`agent-directory-map.md`](../reference/agent-directory-map.md#AM-D28)
-   ([AM-D30](../reference/agent-directory-map.md#AM-D30)). Building step 5 completes all automatable build work in
+   ([AM-D30](../reference/agent-directory-map.md#AM-D30)). With step 5 built, no automatable build work remains in
    this document.
 
 Not now: G7, G8 and G9, each named on the guide page instead.
@@ -527,7 +512,7 @@ Designer decisions settling [OQ-MOD1](#OQ-MOD1) to [OQ-MOD3](#OQ-MOD3) (each rev
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="MOD-D1"></a><a id="OQ-MOD1"></a>**MOD-D1 ([OQ-MOD1](#OQ-MOD1))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — a plugin manifest at a manifest-less pack's root is the opt-in to whole-plugin delivery.** When a pack has no yolo manifest (`pack.toml`, `pack.json`, `pack.jsonc`) and its root carries `.claude-plugin/plugin.json`, yolo delivers the plugin whole (`namespaced` plugin tier) to every skills folder the selected packs name, under pack-naming rules (`<namespace>-<manifest name>`, or `<manifest name>` when `bare = true`), with the same collision refusal, reserved-child fencing (`synced`), and code-running / hooks-module disclosure on both notches. Manifested packs continue to follow `skills_tier` ([PN-D14](../reference/pack-system.md#PN-D14)); manifest-less packs without a root plugin stay flat. `yolo pack init --from-plugin` also skips `.claude-plugin/types/` and a root `tsconfig.json` extending it ([G4](#g4---from-plugin-copies-claudes-generated-files)). Rejected alternatives: **B** (per-entry `skills_tier` in `packs` config adds a config key for a fact already in the plugin manifest); **C** (keeping the wrapper forces a static `--from-plugin` copy that never updates on its own) | 2026-12-02 | [G3](#g3-a-mods-repository-is-not-a-pack-by-itself), [G4](#g4---from-plugin-copies-claudes-generated-files), [§3](#3-recommendation) | built (2026-12-02) |
-| <a id="MOD-D2"></a><a id="OQ-MOD2"></a>**MOD-D2 ([OQ-MOD2](#OQ-MOD2))** | *Designer decision (2026-12-02, amended 2026-12-21, reversible by the owner).* **Option A — every matching-OS/arch claude jail mounts the host's plugins root read-only as a seed directory via generic manifest gates.** Core adds three generic, skew-tolerant modifiers (no Claude-specific logic): `optional` (silent skip when absent) and `same_platform` (`hostcas.HostPlatform() == hostcas.JailPlatform()`, cleanly skipping cross-OS `PodmanMac`/`AppleContainer` VMs and `macos-user` without warning or `DP-D15` refusal) on `packdecl.KindMount`, plus `when_mount` (export `vars` only when the named mount `into` was delivered, always withheld on `yolo host`) on `packdecl.KindEnv`, with `notePackHostAccess` disclosing delivered conditional mounts and env vars truthfully. [`packs/claude/pack.toml`](../../packs/claude/pack.toml) declares three `optional = true, same_platform = true` `[[mount]]` entries (`~/.claude/plugins/{cache,marketplaces,known_marketplaces.json}` → `/ctx/claude-plugin-seed/...`, never `data/` or `store/`) and sets `CLAUDE_CODE_PLUGIN_SEED_DIR = "/ctx/claude-plugin-seed"` with `jail_only = true, when_mount = "claude-plugin-seed/known_marketplaces.json"`. The 2026-12-21 amendment moves the human live relocated-seed check from a pre-build blocker to a post-build verification check so MOD-D2 can ship now (zero effect when host plugins are absent, strictly `:ro` when active, cleanly revertible). Rejected alternatives: **B** (behind a user config knob leaves host `enabledPlugins` half-wired by default for no security gain); **C** (no seed forces every fresh workspace to re-download host plugins and miss them in its first session) | 2026-12-21 | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail), [§3](#3-recommendation) | — (ready to build) |
+| <a id="MOD-D2"></a><a id="OQ-MOD2"></a>**MOD-D2 ([OQ-MOD2](#OQ-MOD2))** | *Designer decision (2026-12-02, amended 2026-12-21, reversible by the owner).* **Option A — every matching-OS/arch claude jail mounts the host's plugins root read-only as a seed directory via generic manifest gates.** Core adds three generic, skew-tolerant modifiers (no Claude-specific logic): `optional` (silent skip when absent) and `same_platform` (`hostcas.HostPlatform() == hostcas.JailPlatform()`, cleanly skipping cross-OS `PodmanMac`/`AppleContainer` VMs and `macos-user` without warning or `DP-D15` refusal) on `packdecl.KindMount`, plus `when_mount` (export `vars` only when the named mount `into` was delivered, always withheld on `yolo host`) on `packdecl.KindEnv`, with `notePackHostAccess` disclosing delivered conditional mounts and env vars truthfully. [`packs/claude/pack.toml`](../../packs/claude/pack.toml) declares three `optional = true, same_platform = true` `[[mount]]` entries (`~/.claude/plugins/{cache,marketplaces,known_marketplaces.json}` → `/ctx/claude-plugin-seed/...`, never `data/` or `store/`) and sets `CLAUDE_CODE_PLUGIN_SEED_DIR = "/ctx/claude-plugin-seed"` with `jail_only = true, when_mount = "claude-plugin-seed/known_marketplaces.json"`. The 2026-12-21 amendment moves the human live relocated-seed check from a pre-build blocker to a post-build verification check so MOD-D2 can ship now (zero effect when host plugins are absent, strictly `:ro` when active, cleanly revertible). Rejected alternatives: **B** (behind a user config knob leaves host `enabledPlugins` half-wired by default for no security gain); **C** (no seed forces every fresh workspace to re-download host plugins and miss them in its first session) | 2026-12-21 | [G5](#g5-the-hosts-installed-plugins-never-reach-a-jail), [§3](#3-recommendation) | built (2026-12-26; `488e93598`, `779b8cfc3`, `371707503`; [evidence](#mod-d2-build-evidence)) |
 | <a id="MOD-D3"></a><a id="OQ-MOD3"></a>**MOD-D3 ([OQ-MOD3](#OQ-MOD3))** | *Designer decision (2026-12-02, reversible by the owner).* **Option A — any pack may enable a marketplace plugin via `config-overlay` on `claude/settings`, with an unsuppressible launch disclosure line.** Packs may declare `extraKnownMarketplaces` (including inline `settings` marketplaces pinned by `sha`) and `enabledPlugins` via `config-overlay` and leave fetching, pinning, dependency installs and updates to Claude (yolo runs no vendor install verb and fills no vendor cache, preserving the placer principle). Because this causes Claude to fetch and run code at session start, every launch prints an unsuppressible disclosure line naming the pack and the plugin ids its overlay enables (keeping core free of agent-name switches). Documented in [`claude-plugins-and-mods.md`](../../userguide/guides/claude-plugins-and-mods.md). Rejected alternatives: **B** (user config / local pack only blocks team and shared packs from declaring pinned marketplace plugins with npm dependencies); **C** (requiring every pack to vendor plugin trees loses Claude's version pinning, auto-updates and `package.json` dependency installs) | 2026-12-02 | [§1.1](#11-where-claudes-own-machinery-already-does-the-job), [§3](#3-recommendation) | built (2026-12-02) |
 
 ## Fast-moving — verify before building
@@ -600,3 +585,27 @@ proxy at `127.0.0.1:9`, and no provider variable.
 - `agent-config-distribution.md` and
   `agent-config-packs.md`, both deleted 2026-10-16: the seed directory as first read against
   2.1.220, planned as a bridge and never built.
+
+### MOD-D2 build evidence
+
+Recorded 2026-12-26 against `3e3609dc9`. No Claude session was started and no model was called, so nothing here
+shows Claude loading a plugin from the seed; that is
+[Task m5](claude-code-mods-management-plan.md#task-m5-record-the-post-build-human-live-loader-follow-up).
+
+**Nested-jail check.** A development bundle launched two jails from throwaway workspaces, each with its own scratch
+home and only the `claude` pack configured. The jails were Podman on a Linux host, run as root inside another jail
+(`podman info` reports rootless `false`), so rootless Podman was not exercised.
+
+| Case | Observed in the jail | Label |
+| :--- | :--- | :--- |
+| Host home has `cache/`, `marketplaces/`, `known_marketplaces.json`, `data/` and `store/` | The first three are mounted `ro` under `/ctx/claude-plugin-seed`, and a write to each failed with *"Read-only file system"*. `data/` and `store/` are absent. `CLAUDE_CODE_PLUGIN_SEED_DIR=/ctx/claude-plugin-seed`. The launch named all three mounts and the variable | MEASURED |
+| Host home has no `.claude/plugins` | No seed mount, no `/ctx/claude-plugin-seed`, the variable unset, and no seed line or warning at launch | MEASURED |
+
+**Focused tests**, all passing:
+
+| Covers | Tests |
+| :--- | :--- |
+| Schema and version skew | [mountmodifiers_test.go](../../internal/packdecl/mountmodifiers_test.go), [modifierprojection_test.go](../../internal/packload/modifierprojection_test.go), [releasedecode_test.go](../../packs/releasedecode_test.go) |
+| Backend parity, one delivery decision, and argv, env and disclosure agreeing at launch | [packmountdelivery_test.go](../../internal/cli/run/packmountdelivery_test.go) |
+| Exact `when_mount` gating | [whenmount_test.go](../../internal/packload/whenmount_test.go) |
+| The shipped declarations, no `data/` or `store/`, and the no-op without host plugins | [packs/claudepluginseed_test.go](../../packs/claudepluginseed_test.go), and through the launch assembly [run/claudepluginseed_test.go](../../internal/cli/run/claudepluginseed_test.go) |

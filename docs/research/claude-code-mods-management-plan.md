@@ -4,7 +4,7 @@ date: 2026-12-21
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute Tasks m1–m4 to build and automatically verify MOD-D2 and record it as built; track Task m5's human live loader check separately as post-build follow-up"
+next: "Task m5, the post-build human live loader check; Tasks m1–m4 are done and MOD-D2 is recorded as built"
 depends-on:
   - claude-code-mods-management.md
 tags: [plan, research, claude, mods, plugins, packs, mounts, seed-directory]
@@ -20,7 +20,11 @@ organization-policy notice belongs to the `claude` directory-map rollout
 ([AM-D28](../reference/agent-directory-map.md#AM-D28),
 [AM-D30](../reference/agent-directory-map.md#AM-D30)).
 
-Steps 1–4 and 6 in the design are already built. The remaining automatable build is G5/MOD-D2.
+**Status:** 2026-12-26. Tasks m1–m4 are done and MOD-D2 is built (`488e93598`, `779b8cfc3`, `371707503`;
+[build evidence](claude-code-mods-management.md#mod-d2-build-evidence)). Task m5, the human live loader check,
+is open: it has no result yet, and no rollback has been made.
+
+G5/MOD-D2 was the last automatable build in the design; its other build steps came first.
 It is a generic pack-manifest feature plus four declarations in the `claude` pack, not a Claude
 specific installer or shared read-write cache.
 
