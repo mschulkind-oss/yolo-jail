@@ -89,3 +89,4 @@ Hardware-only Mac verification runs, external upstream filings, and historical a
 6. [Verify host Pi OpenAI Codex auth against `HEAD` (`s3`)](../design/pi-host-openai-auth-plan.md#task-s3-verify-docsdesignpi-host-openai-authmd-against-head-and-advance-stage-to-built) — final verification before `stage: BUILT`.
 7. [Finish host-floor update cadence (`hf2`–`hf4`)](../reference/host-floor-update-cadence.md) — probe-first offline guard and process-tree start token.
 8. [Historical 2026-12-19 milestone reset census](milestone-reset-audit-2026-12-19.md) — archived disposition ledger for prior queue reconciliation.
+9. [Decide how a queued request to fix tillr leaves this queue](../design/tillr-fault-requests.md) — the repair belongs to tillr, so only the way the request ends is decided here.
