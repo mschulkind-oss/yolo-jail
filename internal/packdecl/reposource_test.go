@@ -48,6 +48,11 @@ func TestRepoSourceRefusals(t *testing.T) {
 		{"whole-repo-files", "//.", "whole repository"},
 		{"no-path", "//", "names no repository path"},
 		{"unclean", "//tools//demo", "clean repository-relative"},
+		{"dot-yolo", "//.yolo", "\".yolo\""},
+		{"dot-yolo-state", "//.yolo/state", "\".yolo\""},
+		{"node-modules", "//node_modules", "\"node_modules\""},
+		{"nested-node-modules", "//a/node_modules/b", "\"node_modules\""},
+		{"nested-dot-yolo", "//a/.yolo/b", "\".yolo\""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

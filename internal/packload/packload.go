@@ -1355,6 +1355,22 @@ func LoadDirStagedForLocalUse(root, name string) (*Pack, []string) {
 	return loadDir(root, name, true, true, true)
 }
 
+// LoadDirStaged is LoadDir for a staged tree whose repository sources sit under
+// StagedRepoSourcesDir: the strict authoring read (`yolo pack lint`, `yolo pack footprint`), which
+// refuses what LoadDir refuses and accepts the directory the caller staged itself.
+func LoadDirStaged(root, name string) (*Pack, []string) {
+	return loadDir(root, name, false, false, true)
+}
+
+// PlanRepoSourcesFromBytes returns the repo-relative paths a manifest with the given bytes reads
+// (packdecl.PlanRepoSources), sorted. It is the byte-level form of PlanRepoSourcesFromRoot, for a
+// caller that holds the manifest but not a directory it may read (a committed tree); it reports
+// no problems.
+func PlanRepoSourcesFromBytes(data []byte, manifestName string) []string {
+	decl, _, _ := decodeManifest(data, manifestName, "", true)
+	return packdecl.PlanRepoSources(decl.Contributions())
+}
+
 // PlanRepoSourcesFromRoot returns the repo-relative paths the pack at root reads (packdecl.PlanRepoSources),
 // sorted. It reads the manifest only and reports no problems; LoadDir reports them.
 func PlanRepoSourcesFromRoot(root string) []string {
@@ -1579,6 +1595,16 @@ func loadEmbeddedPack(root, name string) (*Pack, []string) {
 	p, probs := LoadDir(root, name)
 	if p != nil {
 		p.Official = true
+		if p.Decl != nil {
+			// RSM-D1: an embedded official pack has no external repository root, so a repo-relative
+			// `from` has nothing to read. Refused here, not at the launch, so a shipped pack cannot
+			// reach a jail by way of a repository that is not there.
+			for _, c := range p.Decl.Contributions() {
+				if packdecl.IsRepoRelativeFrom(c.From) {
+					probs = append(probs, fmt.Sprintf("embedded pack %s: from = %q reads a repository path, but an embedded official pack has no external repository root — point from at a path inside the pack", name, c.From))
+				}
+			}
+		}
 	}
 	return p, probs
 }

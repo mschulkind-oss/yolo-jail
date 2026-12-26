@@ -620,7 +620,12 @@ func FootprintOf(p *Pack) Footprint {
 				// A PACK-TREE program owns its name. Review-worthy when its bytes are made or fetched
 				// rather than shipped as they are: a build line runs code the pack names, as a fork's
 				// does (OQ-FP6), and a prebuilt artifact is a downloaded binary.
-				detail = "pack tree: " + c.From
+				// RSM-D4: a repo-relative program names the repository path it is built from.
+				if packdecl.IsRepoRelativeFrom(c.From) {
+					detail = "repo tree: " + c.From
+				} else {
+					detail = "pack tree: " + c.From
+				}
 				if strings.TrimSpace(c.Build) != "" {
 					detail += ", " + BuildLineQuote(c.Build)
 					review = true
@@ -708,6 +713,11 @@ func FootprintOf(p *Pack) Footprint {
 			// unaddressable DESTINATION (R4), and wrong here: `files` with `into` AND `from` is
 			// the pack's own tree, which was never a destination and is not missing anything.
 			detail := "read-only tree"
+			// RSM-D4: a repo-relative tree names the repository path it reads (the pack-relative
+			// spelling keeps its plain detail).
+			if packdecl.IsRepoRelativeFrom(c.From) {
+				detail = "read-only tree from " + c.From
+			}
 			if len(c.To) > 0 || len(c.Agents) > 0 || c.Agent != "" {
 				detail = audienceDetail(c, detail)
 			}

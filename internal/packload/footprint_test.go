@@ -255,3 +255,47 @@ func TestFootprintNamesADeclaredBroadcastsTarget(t *testing.T) {
 		}
 	}
 }
+
+// RSM-D4: a repo-relative `files` entry and a pack-tree `program` disclose their repository
+// path; a pack-relative entry keeps its plain detail.
+func TestFootprintDisclosesRepoRelativeSources(t *testing.T) {
+	m, probs := packdecl.DecodeTOML([]byte(`name = "demo"
+description = "demo"
+
+[[files]]
+from = "//shared/rules"
+to = "pi/rules"
+
+[[files]]
+from = "files/local"
+to = "pi/local"
+
+[[program]]
+bin = "tool"
+via = "pack"
+from = "//tools/tool"
+`))
+	if len(probs) != 0 {
+		t.Fatalf("fixture manifest invalid: %v", probs)
+	}
+	var repoFiles, localFiles, repoProgram string
+	for _, c := range FootprintOf(pk("demo", m)).Claims {
+		switch {
+		case c.Kind == packdecl.KindFiles && strings.Contains(c.Target, "pi/rules"):
+			repoFiles = c.Detail
+		case c.Kind == packdecl.KindFiles && strings.Contains(c.Target, "pi/local"):
+			localFiles = c.Detail
+		case c.Kind == packdecl.KindProgram && c.Target == "tool":
+			repoProgram = c.Detail
+		}
+	}
+	if !strings.HasPrefix(repoFiles, "read-only tree from //shared/rules") {
+		t.Errorf("repo-relative files detail = %q; want it to name //shared/rules", repoFiles)
+	}
+	if !strings.HasPrefix(localFiles, "read-only tree for") || strings.Contains(localFiles, "//") {
+		t.Errorf("pack-relative files detail = %q; want the plain read-only tree detail", localFiles)
+	}
+	if repoProgram != "repo tree: //tools/tool" {
+		t.Errorf("repo-relative program detail = %q; want %q", repoProgram, "repo tree: //tools/tool")
+	}
+}

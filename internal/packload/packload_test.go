@@ -3,6 +3,7 @@ package packload
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -226,5 +227,21 @@ func TestLoadDirSupportsPackJSONC(t *testing.T) {
 	}
 	if len(p.Decl.Contributes) != 1 || p.Decl.Contributes[0].Into != ".custom/skills" {
 		t.Errorf("contributions = %+v, want 1 skills contribution", p.Decl.Contributes)
+	}
+}
+
+// RSM-D1: an embedded official pack has no external repository root, so a repo-relative
+// `from` in its manifest is refused at load, naming the pack and the spelling.
+func TestLoadEmbeddedPackRefusesRepoRelativeSource(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "pack.toml"), []byte("name = \"demo\"\ndescription = \"demo\"\n\n[[files]]\nfrom = \"//shared/rules\"\nto = \"demo\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, problems := loadEmbeddedPack(root, "demo")
+	if !slices.ContainsFunc(problems, func(s string) bool {
+		return strings.Contains(s, "demo") && strings.Contains(s, "//shared/rules") && strings.Contains(s, "embedded")
+	}) {
+		t.Fatalf("problems = %v; want an embedded-pack refusal naming demo and //shared/rules", problems)
 	}
 }

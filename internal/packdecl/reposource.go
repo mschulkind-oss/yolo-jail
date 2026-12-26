@@ -131,7 +131,7 @@ func repoSourceProblems(label string, c Contribution) []string {
 		switch seg {
 		case "..":
 			return []string{fmt.Sprintf("%s: %q must not contain \"..\"", label, c.From)}
-		case ".git", StagedRepoSourcesDir:
+		case ".git", ".yolo", "node_modules", StagedRepoSourcesDir:
 			return []string{fmt.Sprintf("%s: %q names %q, which is never pack content — name the source directory itself", label, c.From, seg)}
 		}
 	}

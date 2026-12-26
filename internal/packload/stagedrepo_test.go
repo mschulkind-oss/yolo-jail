@@ -50,3 +50,44 @@ func TestPlanRepoSourcesFromRootReadsTheManifest(t *testing.T) {
 		t.Errorf("PlanRepoSourcesFromRoot = %v; want [skills/demo]", got)
 	}
 }
+
+// RSM-D2: the strict staged loader refuses an unknown manifest field, as LoadDir does, while
+// accepting the .yolo-repo-sources/ directory it staged itself.
+func TestLoadDirStagedRefusesUnknownFieldsAndAcceptsStagedDir(t *testing.T) {
+	root := t.TempDir()
+	writeStagedPack(t, root, map[string]string{
+		"pack.toml":                 "name = \"demo\"\ndescription = \"demo\"\nnot_a_real_key = true\n",
+		".yolo-repo-sources/x/a.go": "package x",
+	})
+
+	_, problems := LoadDirStaged(root, "demo")
+	if len(problems) == 0 {
+		t.Fatalf("LoadDirStaged accepted an unknown manifest field; want a refusal")
+	}
+	if slices.ContainsFunc(problems, func(s string) bool { return strings.Contains(s, "reserved for repository sources") }) {
+		t.Errorf("LoadDirStaged refused its own staged dir: %v", problems)
+	}
+}
+
+// RSM-D3: both staged use-read loaders accept the staged directory.
+func TestLoadDirStagedForLocalUseAcceptsTheStagedRepoSourcesDir(t *testing.T) {
+	root := t.TempDir()
+	writeStagedPack(t, root, map[string]string{
+		"pack.toml":                 "name = \"demo\"\ndescription = \"demo\"\n",
+		".yolo-repo-sources/x/a.go": "package x",
+	})
+
+	_, problems := LoadDirStagedForLocalUse(root, "demo")
+	if slices.ContainsFunc(problems, func(s string) bool { return strings.Contains(s, "reserved for repository sources") }) {
+		t.Errorf("a staged tree was refused for its own repo-source dir: %v", problems)
+	}
+}
+
+// RSM-D3: PlanRepoSourcesFromBytes plans the repo-relative paths of raw manifest bytes.
+func TestPlanRepoSourcesFromBytesPlansTheManifest(t *testing.T) {
+	body := []byte("name = \"demo\"\ndescription = \"demo\"\n\n[[files]]\nfrom = \"//skills/demo\"\nto = \"demo\"\n")
+	got := PlanRepoSourcesFromBytes(body, "pack.toml")
+	if !slices.Equal(got, []string{"skills/demo"}) {
+		t.Errorf("PlanRepoSourcesFromBytes = %v; want [skills/demo]", got)
+	}
+}
