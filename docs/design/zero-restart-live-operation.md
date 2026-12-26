@@ -12,7 +12,7 @@ vantage:
 
 # Zero-restart live operation: auditing every broker, config key, permission, and mount
 
-**Status:** 2026-12-22. Design settled (`ZRL-D1`–`ZRL-D11`); the earlier open questions ([`OQ-ZRL1`](#OQ-ZRL1)–[`OQ-ZRL3`](#OQ-ZRL3)) are resolved under standing rulings ([`OQ-PK2`](../reference/pack-system.md#oq-pk2), [`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6), `loophole-system` R1/R4, [`SDA-D3`](shared-data-artifacts.md#SDA-D3)). The existing live-apply slices are built; the new slices below are not. Evidence was audited against `05adf12cc`. The key census in [§2.3](#23-completing-the-changetiming-key-audit-and-safe-promotions-zrl-d1-zrl-d7) was recounted on 2026-12-26 against `736ee96df`: 76 `schemaRows` keys in `internal/changetiming/changetiming.go`, including `repos` (`GW-D76`) and `mcp_sign_in_store` ([`MA-D19`](mcp-auth-sharing.md)), which the earlier 75-key census left out.
+**Status:** 2026-12-26. Design settled (`ZRL-D1`–`ZRL-D12`; `ZRL-D12`, the source of effective-config briefings, was added that day and checked against `1f7767ca9`); the earlier open questions ([`OQ-ZRL1`](#OQ-ZRL1)–[`OQ-ZRL3`](#OQ-ZRL3)) are resolved under standing rulings ([`OQ-PK2`](../reference/pack-system.md#oq-pk2), [`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6), `loophole-system` R1/R4, [`SDA-D3`](shared-data-artifacts.md#SDA-D3)). The existing live-apply slices are built; the new slices below are not. Evidence was audited against `05adf12cc`. The key census in [§2.3](#23-completing-the-changetiming-key-audit-and-safe-promotions-zrl-d1-zrl-d7) was recounted on 2026-12-26 against `736ee96df`: 76 `schemaRows` keys in `internal/changetiming/changetiming.go`, including `repos` (`GW-D76`) and `mcp_sign_in_store` ([`MA-D19`](mcp-auth-sharing.md)), which the earlier 75-key census left out.
 
 > **In short.** `yolo config apply` already updates repository scopes, mediated grants, Linux `/ctx` mounts, Podman cgroups, `socat` forwards, and next-session tool inputs without a restart. Enabling a new host broker, changing several safe settings, or asking which changes are live on which setup still hits avoidable walls. This design adds a host-private `jail-keeper` control socket that starts eligible single-hop loopback-TLS host brokers on demand and publishes each endpoint into a host-owned directory the jail sees read-only. It records the change only after an in-jail probe has reached the broker, fences lost activation replies with client-minted `request_id` tombstones (`cancel-activation`) and scopes witness-failure rollback by keeper-issued `activation_id`, leaves two-hop HTTP-adapter proxies (`http_proxy`) restart-only for activation and re-binding, audits every `changetiming.go` key with pure per-setup reasons, and finishes `LA-D7` and `attach-daemon-activation`.
 
@@ -20,7 +20,7 @@ vantage:
 
 **The shape.** A pure classification of every config key in `internal/changetiming`. One host-private `jail-keeper` control socket for on-demand single-hop loopback-TLS broker start and stop, with client-minted `request_id` cancellation tombstones (`cancel-activation`), monotonic `activation_id` ownership, and compare-and-deactivate rollback. One host-owned endpoint directory, mounted read-only into every new Podman jail, as the only place live-activated endpoints are published. An in-jail witness that must pass before anything is recorded as applied. Effective-config briefing rendering (`LA-D7`). Machine-readable pure per-setup reporting in `yolo config drift --json`.
 
-**Cost.** One extra read-only bind mount on Podman launches. One host-private `AF_UNIX` control socket per running `jail-keeper`. One new attach contract tag (`live-host-brokers`). One extra endpoint lookup in loopback-TLS clients. One `podman exec` probe per activated broker. New `--json` and `changetiming` wiring in `yolo config drift`.
+**Cost.** One extra read-only bind mount on Podman launches. One host-private `AF_UNIX` control socket per running `jail-keeper`. One new attach contract tag (`live-host-brokers`). One host-private effective-config record and one token variable per container jail. One extra endpoint lookup in loopback-TLS clients. One `podman exec` probe per activated broker. New `--json` and `changetiming` wiring in `yolo config drift`.
 
 **Start at [§2](#2-architecture-closing-the-restart-walls-without-weakening-confinement)** for the architecture, ownership boundaries, and the complete key audit matrix. Every settled decision and standing ruling is in [§8 Decision Ledger](#8-decision-ledger).
 
@@ -57,7 +57,8 @@ Four walls still force unnecessary restarts or leave blind spots:
 - **Activation request ID (`request_id`)** *(coined here)*: a 128-bit random hex identifier minted by `yolo config apply` for one `activate-broker` attempt. Used by `cancel-activation` to fence a timed-out or lost-reply request inside `jail-keeper` so a delayed request on another connection can never spawn or publish after cleanup observes absence.
 - **Activation ID (`activation_id`)** *(coined here)*: a keeper-local monotonic identifier minted once per newly spawned live broker instance. Returned by `activate-broker` alongside `created: true|false`, reported by `status`, and accepted by `deactivate-broker` for compare-and-deactivate rollback so one apply only tears down the instance it owns.
 - **In-jail activation witness** *(coined here)*: a probe `yolo config apply` runs inside the target jail with `podman exec` after the keeper reports a broker ready. It reads the endpoint from the live-broker endpoint directory, checks the certificate fingerprint the keeper returned, and completes the authenticated loopback-TLS handshake (`svcendpoint.DialUntil`: TCP, pinned TLS, token acknowledgement). A live broker change counts as applied only when the witness passes.
-- **Effective-config baseline**: the per-workspace `.yolo/config-boot.json` record that `yolo` maintains and folds, one key at a time, after each successful live step (`LA-D8`, `LA-D21`).
+- **Effective-config baseline**: the per-workspace `.yolo/config-boot.json` record that `yolo` maintains and folds, one key at a time, after each successful live step (`LA-D8`, `LA-D21`). It holds workspace config only, and lives at `.yolo/setups/<setup>/config-boot.json`; this document uses the short path.
+- **Effective-config record** *(coined here)*: a host-private, token-checked file holding the merged config a running jail has, updated as live changes are applied. Attach briefings and skills render from it ([§2.5](#25-effective-config-briefings-la-d7-and-additive-in-jail-daemons-ad-d1ad-d7-zrl-d7), `ZRL-D12`).
 
 ---
 
@@ -73,6 +74,7 @@ Every state change separates pure classification from effectful execution, and e
 | Workspace approval record (`config.ApproveConfigAndScope`) | **Effectful** (`internal/cli/run/preflight.go`) | Host `yolo` config gate | Runs unlocked across interactive `y/N` (`LA-D3`, `LA-D9`). Never reachable from inside the jail's own workspace ([`OQ-S2`](../reference/config-safety.md#oq-s2)). |
 | Live host broker processes and the live-broker endpoint directory | **Effectful** (`internal/cli/run/keeper.go`, `hostdaemonsupervise.go`) | Running `jail-keeper` | Sole spawner, `HD-D25` supervisor, atomic endpoint publisher, and teardown owner for the jail's lifetime. The jail sees the directory read-only. |
 | `.yolo/config-boot.json` effective baseline, live scope, grant, and mount updates | **Effectful** (`internal/cli/run/liveapply.go`) | Host `yolo config apply` / interactive attach | Serialized under `locks/<cname>.lock` after approval. Folds a key only after that key's positive witness (`LA-D8`; for brokers, the in-jail activation witness). |
+| Host-private effective-config record (`ZRL-D12`) | **Effectful** (`internal/cli/run/`) | Host `yolo`: the fresh launch creates it, `yolo config apply` / interactive attach folds it | Written under `locks/<cname>.lock`, before `config-boot.json`. Read only by an attach whose jail carries the matching token; never mounted into a jail. |
 | In-jail profile daemon processes (`yolo-jaild`) | **Effectful** (`internal/supervisor/`) | In-jail `yolo-jaild supervise` | Additive only, per [`attach-daemon-activation.md`](attach-daemon-activation.md) (`AD-D1`–`AD-D7`). |
 | `yolo config drift [--json]` | **Read-only** (`internal/cli/configdrift.go`) | None | Purely classifies from frozen launch facts, effective baseline, and candidate config. Never mutates state, takes no write lock, never contacts the keeper socket, and never triggers approvals or daemon starts. |
 
@@ -277,8 +279,56 @@ The `host-self` row needs a code change: `mcp_sign_in_store` joins `hostApplyCon
 
 Two accepted pieces ship alongside the broker doorway:
 
-1. **Effective-config briefing re-render (`LA-D7`).** On attach (including Apple Container's attach copy under `LA-S4b`), `refreshJailBriefings` composes briefings and skills from the running jail's **effective config** (`.yolo/config-boot.json` with applied live changes folded in, including newly applied `agents_md_extra`, `briefing_provenance`, `repo_instructions`, and `skill_imports`) instead of the raw config on disk. An unapplied restart-only edit never leaks into the attached agent's briefing, and every applied change shows up in the next session's instructions. As [`LA-D7`](../reference/live-config-apply.md#LA-D7) rules, `yolo config apply` itself does not re-render briefings for conversations already running.
+1. **Effective-config briefing re-render (`LA-D7`).** On attach (including Apple Container's attach copy under `LA-S4b`), `refreshJailBriefings` composes briefings and skills from the running jail's **effective config** instead of the raw config on disk. An unapplied restart-only edit never leaks into the attached agent's briefing, and every applied change shows up in the next session's instructions. The source is the host-private effective-config record described below, not `.yolo/config-boot.json` or `config-assembled.json`. As [`LA-D7`](../reference/live-config-apply.md#LA-D7) rules, `yolo config apply` itself does not re-render briefings for conversations already running.
 2. **Additive in-jail profile daemons (`AD-D1`–`AD-D7`).** Shipping [`attach-daemon-activation.md`](attach-daemon-activation.md) adds the `yolo-jaild` supervisor `add` protocol, so attaching with a different profile starts late launch-frozen profile-served in-jail daemons (`wire-bridge`, credential adapters) without ending sibling sessions or changing existing bridge routes (`AD-D7`).
+
+#### Where the effective config comes from (`ZRL-D12`)
+
+*(Designer's decision, 2026-12-26; the owner may overturn it. Unbuilt.)* Neither existing workspace record can be the source:
+
+- `.yolo/setups/<setup>/config-boot.json` holds the workspace config only. Rendering from it drops everything the user config sets.
+- `.yolo/setups/<setup>/config-assembled.json` holds the merged config, but only as it was at launch. It is the copy in-jail config readers load, with its own origins digest beside it.
+- The jail can write both files, and the host must not decide what to render from a file the jail can rewrite.
+
+**The record.** A fresh, unsealed Podman or Apple Container launch writes `paths.AgentsDir()/<cname>/effective-config/record.json` (`0600` in a `0700` directory, mounted in no jail). It mints a random token, freezes it into the container as `YOLO_EFFECTIVE_CONFIG_TOKEN`, and stores it in the record. An attach trusts the record only when that token matches the container's inspected environment, as `ctx-mounts/record.json` already works. The token is separate from `YOLO_CTX_MOUNTS_TOKEN`, which only Podman launches have. The record holds two maps, each in canonical snapshot form (`config.SnapshotJSON`), with private environment values redacted (`config.RedactPrivateEnvValues`):
+
+- `workspace`: the workspace config the launch wrote to `config-boot.json`.
+- `merged`: the merged config the launch used (`cfg`).
+
+`macos-user` writes no record: every invocation there is a fresh launch, so its own config is the effective config.
+
+**Folding.** `foldApplied` updates the record for each canonical path whose every change took effect, under the launch lock it already holds:
+
+- In `workspace`, the path takes its value from `run.current`, exactly as `FoldBootBaselineKey` does.
+- In `merged`, the path takes its value from `run.cfg` in canonical form, or is removed when `run.cfg` has none. The gate has already proved that `run.cfg` is that workspace read composed with the user config (`gateReadIsLoaded`). Copying the workspace value instead would drop the user config's part of a table or list.
+- One exception: `merged` keeps the launch value of `providers`. The briefing reads that key only to list the host forwards opened at launch, and applying a `providers` change opens none.
+- The record is written before `config-boot.json`. If that write fails, the path is not folded in either file, `apply` warns, `drift` still lists the path, and the next `yolo config apply` retries it.
+
+**`yolo config apply` does not rewrite `config-assembled.json`.** That file stays the launch's merged config. `config-boot.json` stays the workspace-only baseline that `drift` compares.
+
+**User-config edits are never folded.** The apply plan compares workspace config only, so a user-config edit has no approval and no fold. It reaches the briefing by the key's timing, as the table shows.
+
+**What an attach renders.** After its own apply step, an attach builds one map and passes it to the briefing refresh as `cfg`. It starts from `merged` and replaces only these keys:
+
+| Keys | Value used | Why |
+| :--- | :--- | :--- |
+| `agents_md_extra`, `briefing_provenance`, `skill_imports`, `workspace_skill_imports` | Today's user config composed with the record's `workspace` map (`config.ComposeWithWorkspaceReadAndTrial`) | A user edit arrives at the next session. A workspace edit nobody approved does not. Removing the workspace value brings the user's value back. |
+| Session inputs the briefing describes: `security` (blocked tools), `lsp_servers`, `repo_instructions` | The value this attach's session channel delivers; the record's value when the attach delivers no channel or the jail lacks the `session-inputs` tag | The briefing must match what the session gets. Which config the channel reads is the open question [`OQ-LA7`](live-config-apply.md#OQ-LA7), which this design does not settle: the briefing follows the channel under either answer. |
+| Every other key | The record's `merged` value | Restart-only edits, in user or workspace config, stay out until a restart. Applied live keys are already folded in. |
+
+If composing today's user config fails, the first row uses the record's values and the attach prints a warning.
+
+**The saved launch briefing must not hide applied keys.** On Podman, `refreshJailBriefingsMode` replaces the freshly built briefing input with the launch's saved one (`facts.Briefing`), and `appliedWorkspaceMechanics` does the same for the `agents_md_extra` text and the workspace skills. With a trusted record:
+
+- Blocked tools, forwarded host ports, resource limits, and loopholes are computed from the effective map.
+- Context mounts still come from the live-mount record, which also covers the user config's read-write mounts.
+- The `agents_md_extra` text and the workspace skills come from the effective map. `updateMechanicsAfterApply` stores the same text, so removing the workspace value restores the user's text there too.
+- Every other saved field keeps its launch value.
+- The Apple Container path (`refreshLegacyJailBriefings`) renders the `agents_md_extra` text, workspace skills, and skill imports it leaves out today. Its `jail-mechanics` guidance stays as last staged.
+
+**New skill imports are resolved by the apply.** An attach only projects imports that already have a stored commit, and only a fresh launch resolves one (`resolveFreshSkillImports`). So an approved `skill_imports` change runs that same resolution after the gate passes and before the key folds, within the `10 s` step budget. As at launch, an import that cannot be resolved is named, withheld, and retried with `yolo skills update <handle>`; it does not stop the fold.
+
+**No trusted record.** A jail launched before this change, or one whose record is missing, malformed, or carries another token, keeps today's attach rendering. The attach is not refused. When `drift` finds pending changes, the attach also prints one line saying the briefing may describe changes this jail does not have, and names `yolo stop`, then `yolo`. An apply to such a jail folds `config-boot.json` as today and creates no record.
 
 ---
 
@@ -296,7 +346,7 @@ Two accepted pieces ship alongside the broker doorway:
   6. Podman cgroup resource updates (`podman update` plus the cgroup v2 witness).
   7. In-jail `socat` host-port forward updates (`liveapplyforwards.go`).
   8. Per-entry session channel updates (`session-inputs`, `repo_instructions`, `perf_logging`).
-  9. Each succeeded key is folded into `.yolo/config-boot.json` right after its own witness passes (`LA-D8`). A live-activated broker key's witness is the in-jail activation witness, never host-side readiness alone.
+  9. Each succeeded key is folded into the effective-config record (`ZRL-D12`) and then `.yolo/config-boot.json` right after its own witness passes (`LA-D8`). A live-activated broker key's witness is the in-jail activation witness, never host-side readiness alone.
 
 ### Defaults and budgets
 
@@ -344,6 +394,7 @@ Two accepted pieces ship alongside the broker doorway:
 - **Never** claim a two-hop `http_proxy` entry is live after proving only its internal loopback-TLS hop when its client-facing `http://` listener is absent or rebound.
 - **Never** spawn idle or standby host brokers at launch for unselected loopholes (`loophole-system.md` R1/R4).
 - **Never** let an in-jail process approve config, trigger `yolo config apply`, or reach the keeper control socket ([`OQ-S2`](../reference/config-safety.md#oq-s2), [`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6), `BB-P3`).
+- **Never** render an attach's briefing or skills from `.yolo/config-boot.json` or `config-assembled.json`, which the jail can write (`ZRL-D12`).
 - **Never** mutate the pack tree inside a running jail ([`OQ-PK2`](../reference/pack-system.md#oq-pk2)).
 - **Never** probe unselected brokers in `ProbeServiceReachability` during boot.
 - **Never** hold `locks/<cname>.lock` across interactive `y/N` prompts (`LA-D3`, `LA-D9`).
@@ -368,6 +419,9 @@ Two accepted pieces ship alongside the broker doorway:
 | Give the jail a shared TLS CA certificate and `--add-host` for brokers | **Rejected.** Not needed: `internal/svcendpoint` pins each endpoint's leaf certificate in its endpoint file and re-reads it on every dial, and [the transport reference](../reference/loophole-transport.md) warns the pin must not depend on a CA. |
 | Hot-stage and mount a second pack tree into a running jail (old [`OQ-ZRL3`](#OQ-ZRL3) Option B) | **Rejected.** Violates owner ruling [`OQ-PK2`](../reference/pack-system.md#oq-pk2) (*"one immutable pack tree per launch"*). Binary-only upgrades already use `~/.yolo/bin/live` ([`live-pack-program-upgrade.md`](live-pack-program-upgrade.md)). |
 | Add an in-jail `yolo request apply` doorbell here (old [`OQ-ZRL2`](#OQ-ZRL2) Option A) | **Rejected.** Collides with owner ruling [`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6), which iced `LA-S5`. Keeping it iced lets the rest of this design ship without overturning an owner ruling. |
+| Render attach briefings from `.yolo/config-boot.json` alone | **Rejected** (`ZRL-D12`). It holds workspace config only, so the user config's text, limits, and loopholes would vanish from the briefing. The jail can also write it. |
+| Render them from `config-assembled.json` overlaid with the keys folded into `config-boot.json`, or have `apply` rewrite `config-assembled.json` | **Rejected** (`ZRL-D12`). The jail can write both files. Overlaying a workspace-only value on a merged table drops the user config's part of it. Rewriting the file would also change what in-jail config readers mean by "the config this jail was launched with" and break its origins digest. |
+| Compose today's user config with the effective workspace config for every key | **Rejected** (`ZRL-D12`). A restart-only edit in the user config would appear in the briefing before the jail has it. It is right only for the four briefing keys [§2.5](#25-effective-config-briefings-la-d7-and-additive-in-jail-daemons-ad-d1ad-d7-zrl-d7) lists. |
 
 ---
 
@@ -393,7 +447,7 @@ Two accepted pieces ship alongside the broker doorway:
 
 1. **Slice 1: full `changetiming` key audit and `yolo config drift --json` (`ZRL-D1`, `ZRL-D5`).** Classify every `schemaRows` key by bucket with pure setup-aware reasons (including `repos` in Bucket 2, `http_proxy` two-hop activation/re-binding in Bucket 5, and `mcp_sign_in_store` in Bucket 6), promote `repo_instructions` and `perf_logging`, fix the `provisioners` `WorkspaceUserScopeOnlyKey` mismatch, and add `--json` plus `changetiming` wiring to `yolo config drift`.
 2. **Slice 2: keeper live-broker doorway (`ZRL-D2`, `ZRL-D3`, `ZRL-D4`, `ZRL-D6`, `ZRL-D10`, `ZRL-D11`).** Add the read-only live-broker endpoint mount to Podman launches; add the control socket (`0700` directory, `0600` socket, peer-UID check; `status`, `activate-broker` taking `request_id` and returning `activation_id`/`created`/`cert_sha256`, `cancel-activation` with `inFlight` cancellation and fail-closed `4,096`-entry `canceled` tombstones checked before spawn and before publish, and compare-and-deactivate `deactivate-broker`) to `jail-keeper`; register the `live-host-brokers` contract tag; add the live-directory-first lookup to single-hop loopback-TLS clients through an `internal/svcendpoint` helper; add `yolo internal probe-endpoint`; wire activation, the witness, fenced lost-reply cancellation and owned rollback under a fresh `7 s` cleanup budget, `cleanup_unconfirmed` reporting, and orphan reconciliation into `yolo config apply` under `locks/<cname>.lock`; and report doorway readiness and any unrecorded live brokers in `yolo check`.
-3. **Slice 3: `livePolicy` publication and `LA-D7` effective-config briefings (`ZRL-D7`).** Wire the host-side `livePolicy` producer for `call_roots`/`scopes`/`contexts`/`repos`/`aws_ec2_fences`/`on_request`, connect `sharedartifacts.Broker` activation to the Slice 2 doorway, switch attach briefing and skill rendering to effective config (`LA-D7`), and promote `skill_imports` to `next session`.
+3. **Slice 3: `livePolicy` publication and `LA-D7` effective-config briefings (`ZRL-D7`).** Wire the host-side `livePolicy` producer for `call_roots`/`scopes`/`contexts`/`repos`/`aws_ec2_fences`/`on_request`, connect `sharedartifacts.Broker` activation to the Slice 2 doorway, add the host-private effective-config record and switch attach briefing and skill rendering to it (`LA-D7`, `ZRL-D12`), and promote `skill_imports` to `next session`.
 4. **Slice 4: additive in-jail profile daemons (`ZRL-D7`).** Implement [`attach-daemon-activation.md`](attach-daemon-activation.md) (`AD-D1`–`AD-D7`).
 
 ### Observable acceptance
@@ -409,6 +463,13 @@ Two accepted pieces ship alongside the broker doorway:
 - **Socket permissions.** The keeper control directory is mode `0700` and the socket `0600`; the host user's `yolo` can connect; a connection from another UID is refused; and no jail's mount table names either path.
 - Disabling a live-activated broker and running `yolo config apply` unlinks its endpoint file and stops the host daemon without stopping the jail; the next in-jail call fails closed at once.
 - `yolo config apply` against a jail launched before this change, an Apple Container jail, or a `--network=none` jail reports `at next restart` with the exact reason and prints `yolo stop, then yolo`.
+- **Attach briefings follow the effective config (`ZRL-D12`).** In a running jail whose user config sets `agents_md_extra` and resource limits:
+  - After an applied workspace change to `security.blocked_tools`, `resources`, `machine.forward`, or `agents_md_extra`, the next attach's briefing shows it, and values set only in the user config are still there.
+  - A pending restart-only edit, in workspace or user config, is absent from the next attach's briefing. So is a workspace `agents_md_extra` edit answered `N`.
+  - A user-config `agents_md_extra` edit shows at the next attach with no apply. Removing an applied workspace value brings the user's text back.
+  - Editing `config-boot.json` or `config-assembled.json` from inside the jail changes nothing in the next attach's briefing.
+  - A record with the wrong token is ignored, and the attach still succeeds.
+  - A failed record write leaves the key out of `config-boot.json`, so `drift` still lists it.
 - `yolo check` reports doorway and contract readiness truthfully, and `yolo history` records live-activated, pending, and `cleanup_unconfirmed` entries per apply.
 - On a real rootless Linux host (not only a nested jail), an end-to-end run shows loopback-TLS traffic from an already-running container reaching a live-activated host broker, with `podman info --format '{{.Host.Security.Rootless}}'` recorded.
 
@@ -434,3 +495,4 @@ All `ZRL-D*` rows are **the designer's decisions**, which the owner may overturn
 | <a id="ZRL-D9"></a>`ZRL-D9` | **Pure/effectful split and one writer per piece of state** *(designer's decision)*: pure `changetiming` and planner; single effectful writers (`ApproveConfigAndScope`, `jail-keeper`, `liveApply`, `yolo-jaild`); `drift` strictly read-only with no mutable failure cache | 2026-12-21 | [§2.1](#21-pure-planning-effectful-shells-and-one-writer-per-piece-of-state) | — |
 | <a id="ZRL-D10"></a>`ZRL-D10` | **Host-owned read-only publication path for live endpoints** *(designer's decision)*: live-activated endpoints are published only into a per-jail host directory the keeper alone writes, mounted read-only at `/run/yolo-live-brokers`; never into or from the read-write `/run/yolo-services`. Rejected: publishing into `/run/yolo-services`, and signing endpoint files | 2026-12-18 | [§2.2](#22-on-demand-host-broker-activation-under-jail-keeper-zrl-d2-zrl-d3-zrl-d4-zrl-d10-zrl-d11), [§5](#5-alternatives-considered) | — |
 | <a id="ZRL-D11"></a>`ZRL-D11` | **In-jail activation witness, fenced cancellation, owned rollback, and unconfirmed-cleanup reconciliation** *(designer's decision)*: a broker key is folded into `.yolo/config-boot.json` only after `podman exec <cname> yolo internal probe-endpoint` reads the live endpoint, matches the keeper-returned certificate fingerprint, and completes the pinned TLS and token handshake; on lost `activate-broker` reply, `cancel-activation(name, request_id)` tombstones `request_id`, cancels and awaits any in-flight spawn, and deactivates only a broker published by `request_id` (proving a delayed request cannot publish later); on witness failure, only an owned `activation_id` (or unrecorded orphan) is deactivated under a fresh `7 s` cleanup budget — never an already-established broker — and an unconfirmed cleanup records `cleanup_unconfirmed` in `jailhistory`, warns loudly, and reconciles via `status` on the next `yolo config apply`, `yolo check`, or `yolo stop`. Rejected: recording success on host-side readiness, unfenced `status` polling after a lost reply, name-only rollback, and persisting failed-route state in `drift` | 2026-12-22 | [the witness step](#witness-step), [§3](#3-concurrency-failure-paths-bounds-and-pre-existing-jails-zrl-d6), [§5](#5-alternatives-considered) | — |
+| <a id="ZRL-D12"></a>`ZRL-D12` | **Attach briefings render from a host-private effective-config record** *(designer's decision)*: a fresh Podman or Apple Container launch writes a token-checked record of its workspace and merged config outside every jail mount; `apply` folds each applied path into it before `config-boot.json`, taking the merged value from the config the gate approved; `config-assembled.json` is never rewritten after launch; user-config edits are not folded and reach the briefing by timing; session inputs are described as the attach delivers them, leaving [`OQ-LA7`](live-config-apply.md#OQ-LA7) open. Rejected: `config-boot.json` alone, `config-assembled.json` plus folded keys, and today's user config for every key | 2026-12-26 | [§2.5](#25-effective-config-briefings-la-d7-and-additive-in-jail-daemons-ad-d1ad-d7-zrl-d7), [§5](#5-alternatives-considered) | — |

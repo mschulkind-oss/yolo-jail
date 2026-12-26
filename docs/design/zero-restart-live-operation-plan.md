@@ -13,7 +13,7 @@ summary: "Implementation hand-off for the accepted full changetiming key audit, 
 
 # Zero-restart live operation: implementation plan
 
-**Design:** [`zero-restart-live-operation.md`](zero-restart-live-operation.md). This plan implements the accepted `ZRL-D1`–`ZRL-D11` decisions and does not reopen them.
+**Design:** [`zero-restart-live-operation.md`](zero-restart-live-operation.md). This plan implements the accepted `ZRL-D1`–`ZRL-D12` decisions and does not reopen them.
 
 **Precedence:** the design governs behavior, the current tree governs exact call sites, and this plan is the first thing to be wrong. Preserve [`OQ-PK2`](../reference/pack-system.md#oq-pk2), [`OQ-LA6`](../reference/live-config-apply.md#OQ-LA6), the single approval gate, no-automatic-restart behavior, the immutable pack tree, and the launch-time endpoint exposure described by the design.
 
@@ -27,7 +27,7 @@ The design is accepted. The `changetiming` key audit, host-private keeper contro
 | :--- | :--- | :--- |
 | `s1` | `internal/changetiming/`, `internal/config/`, `internal/cli/configdrift.go` | `ZRL-D1`, `ZRL-D5`, `ZRL-D9` |
 | `s2` | `internal/paths/`, `internal/svcendpoint/`, `internal/cli/run/keeper*.go`, `hostdaemonsupervise.go`, `assemble_parts.go`, `contracttags.go`, `liveapply*.go`, `internal/cli/check/` | `ZRL-D2`, `ZRL-D3`, `ZRL-D4`, `ZRL-D6`, `ZRL-D10`, `ZRL-D11` |
-| `s3` | `internal/brokerscope/`, `internal/cli/run/callbrokerpolicy.go`, `prepare.go`, `run.go`, `cmd/yolo-jaild/`, `internal/supervisor/` | `ZRL-D7` |
+| `s3` | `internal/brokerscope/`, `internal/cli/run/` (`callbrokerpolicy.go`, `prepare.go`, `run.go`, `liveapply.go`, `mechanicsrecord.go`, `mechanicsfacts.go`, `workspaceskills.go`, `assemble*.go`, the new effective-config record), `internal/config/`, `internal/jailcontent/`, `cmd/yolo-jaild/`, `internal/supervisor/` | `ZRL-D7`, `ZRL-D12` |
 | `s4` | changed packages plus `docs/design/` | all decisions and delivery verification |
 
 ## Traps
@@ -38,6 +38,8 @@ The design is accepted. The `changetiming` key audit, host-private keeper contro
 - Never move launch-time endpoint files out of `/run/yolo-services` as part of this work, and never publish a live-activated endpoint there.
 - `yolo config drift` is pure: no keeper calls, no mutable failure cache, and no `jailhistory` reads. Witness failures and cleanup uncertainty belong in history.
 - Cancellation and rollback are ownership-scoped. Never tear down an already-recorded `created: false` or `preserved_existing` broker.
+- `config-boot.json` is workspace-only, `config-assembled.json` is frozen at launch, and the jail can write both. Neither is the source for attach briefings; the host-private effective-config record is (`ZRL-D12`).
+- On Podman, passing the effective config to `refreshJailBriefings` is not enough: the saved launch briefing (`facts.Briefing`, `appliedWorkspaceMechanics`) overwrites the fields built from it, so applied live keys would still be missing.
 - Reachability is proved on a real rootless host, not by nested Podman; record `podman info --format '{{.Host.Security.Rootless}}'` for that witness.
 
 ## Tasks
@@ -76,12 +78,12 @@ The design is accepted. The `changetiming` key audit, host-private keeper contro
 - **After:** s2
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/brokerscope/`, `internal/cli/run/callbrokerpolicy.go`, `prepare.go`, `run.go`, `cmd/yolo-jaild/`, `internal/supervisor/`
-- **Verify:** targeted short tests for live policy publication, briefing refresh, and supervisor add/attach behavior
+- **Scope:** `internal/brokerscope/`, `internal/cli/run/`, `internal/config/`, `internal/jailcontent/`, `cmd/yolo-jaild/`, `internal/supervisor/`
+- **Verify:** targeted short tests for live policy publication, the effective-config record, briefing refresh, and supervisor add/attach behavior
 - **Criteria:**
   - **c1:** Running brokers receive `call_roots`, `scopes`, `contexts`, `repos`, `aws_ec2_fences`, and `on_request` changes through `livePolicy` without a restart (`ZRL-D7`).
   - **c2:** Artifact and other eligible single-hop brokers activate through the Task s2 doorway; ineligible host-switch, interception, bind/device, and HTTP-adapter cases remain restart-only (`ZRL-D4`, `SDA-D3`).
-  - **c3:** Attach renders briefings and skills from effective config, so applied live keys appear next session while unapplied restart-only edits do not leak in (`LA-D7`, `ZRL-D7`).
+  - **c3:** Attach renders briefings and skills from effective config, so applied live keys appear next session while unapplied restart-only edits do not leak in (`LA-D7`, `ZRL-D7`). The source is the host-private, token-checked effective-config record in design [§2.5](zero-restart-live-operation.md#25-effective-config-briefings-la-d7-and-additive-in-jail-daemons-ad-d1ad-d7-zrl-d7) (`ZRL-D12`), not `config-boot.json` or `config-assembled.json`. A fresh Podman or Apple Container launch writes it. `foldApplied` updates it before `config-boot.json`, taking merged values from `run.cfg`; `config-assembled.json` is not rewritten. User-config edits are not folded: that section's table says which keys take today's value, which follow the session channel, and which wait for a restart. An approved `skill_imports` change resolves its imports before it folds. A jail with no trusted record keeps today's rendering and still attaches. Tests cover each case under "Attach briefings follow the effective config" in the design's acceptance list, through the attach and apply call sites.
   - **c4:** The `yolo-jaild` supervisor `add` protocol implements only launch-frozen profile-served additive daemons and does not alter sibling routes or live-spawn a new `http_proxy` adapter (`AD-D1`–`AD-D7`).
 
 ### Task s4: Join and verify the delivery
