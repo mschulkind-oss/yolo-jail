@@ -135,6 +135,8 @@ var schemaRows = map[string]Outcome{
 var nextSessionKeys = map[string]bool{
 	"env_sources": true, "providers": true, "profiles": true, "profile": true,
 	"model_facts": true, "adapters": true,
+	// ZRL-D7 promotions: a session reads these at its start (skill_imports on attach once LA-D7 renders them).
+	"perf_logging": true, "skill_imports": true,
 }
 
 // sessionInputKeys are the keys whose jail input left the launch's frozen environment for the
@@ -144,6 +146,9 @@ var nextSessionKeys = map[string]bool{
 // them so (Context.SessionInputs).
 var sessionInputKeys = map[string]bool{
 	"mcp_servers": true, "lsp_servers": true, "security": true, "mise_tools": true,
+	// repo_instructions rides the same per-entry channel (sessioninputs.go), so it is next session
+	// only in a jail that reads that channel.
+	"repo_instructions": true,
 }
 
 // hostApplyConsumedKeys is narrower than host field applicability: HostFields
@@ -153,6 +158,8 @@ var hostApplyConsumedKeys = map[string]bool{
 	"packs": true, "providers": true, "model_facts": true, "profiles": true,
 	"profile": true, "adapters": true, "mcp_servers": true, "lsp_servers": true,
 	"agents_md_extra": true, "briefing_provenance": true, "repo_instructions": true,
+	// The host render hands the value to every agent whose pack declares a file-store setting (ZRL-D1, §2.3).
+	"mcp_sign_in_store": true,
 }
 
 // scopedBrokerKeys ride the broker's live scope with `brokered`: a policy cell, a declared
@@ -188,6 +195,7 @@ func Classify(key string, ctx Context) (Row, error) {
 			row.Outcome = AppliedNow
 		} else {
 			row.Outcome = NotApplicable
+			row.Reason = "yolo host does not read this key"
 		}
 		return row, nil
 	}
@@ -208,6 +216,15 @@ func Classify(key string, ctx Context) (Row, error) {
 		return row, nil
 	}
 	switch key {
+	case "mcp_sign_in_store":
+		// A container jail never reads the store choice: mcpSignInStore (packsurfaces.go) returns
+		// "file" there whatever the config says, so no restart would change anything.
+		if ctx.Backend == Podman || ctx.Backend == AppleContainer {
+			row.Outcome = NotApplicable
+			row.Reason = "container jails have no host keychain, so they always use the file store for MCP sign-ins"
+		} else {
+			row.Outcome = NextSession
+		}
 	case "mounts":
 		if ctx.Backend == AppleContainer {
 			row.Reason = "Apple Container shares are fixed when its VM boots"
@@ -249,6 +266,9 @@ func Classify(key string, ctx Context) (Row, error) {
 				row.Reason = "this jail was launched before a session could take this setting"
 			}
 		}
+	}
+	if row.Outcome == AtNextRestart && row.Reason == "" {
+		row.Reason = restartReasons[key]
 	}
 	return row, nil
 }

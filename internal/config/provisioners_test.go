@@ -105,12 +105,15 @@ func TestValidateProvisioners(t *testing.T) {
 		}
 	}
 
+	// ZRL-D1 / §2.3 bucket 6: only user scope reads the order, so a workspace spelling is refused
+	// (WorkspaceUserScopeOnlyKey is the one predicate both validation and timing read). Refusing
+	// narrows workspace authority; it never grants any.
 	ws := t.TempDir()
 	write(t, filepath.Join(ws, WorkspaceConfigName), `{"provisioners": {"host": ["nix"]}}`)
 	errs, _ := ValidateConfig(decode(t, `{"provisioners": {"host": ["nix"]}}`), ws, nil)
 	joined := strings.Join(errs, "\n")
-	if strings.Contains(joined, "config.provisioners: only your own config can set this") {
-		t.Errorf("the current workspace validator still refused the provisioners key: %s", joined)
+	if !strings.Contains(joined, "config.provisioners: only your own config can set this") {
+		t.Errorf("a workspace provisioners value was not refused: %s", joined)
 	}
 }
 

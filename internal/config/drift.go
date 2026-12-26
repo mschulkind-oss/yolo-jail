@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
@@ -304,4 +305,64 @@ func ConfigPartChanged(workspace string, wsCfg *jsonx.OrderedMap) (bool, error) 
 		return false, err
 	}
 	return pyRstrip(string(old)) != currentJSON, nil
+}
+
+// WorkspaceConfigDriftKeys names the top-level keys whose value differs between the frozen boot
+// baseline and the workspace config on disk now, sorted. It is the per-key companion of
+// WorkspaceConfigDrift, which answers only whether anything differs. Nil with no error when there
+// is no baseline to compare (the caller's indeterminate case, which WorkspaceConfigDrift names).
+func WorkspaceConfigDriftKeys(workspace, setupName string) ([]string, error) {
+	if workspace == "" {
+		workspace = cwd()
+	}
+	baseline, ok, err := ReadWorkspaceBootBaseline(workspace, setupName)
+	if err != nil || !ok {
+		return nil, err
+	}
+	live, err := LoadWorkspaceConfig(workspace, false, func(string) {})
+	if err != nil {
+		return nil, err
+	}
+	return DriftedTopLevelKeys(baseline, live)
+}
+
+// DriftedTopLevelKeys is the sorted set of top-level keys whose canonical value differs between two
+// configs, or that only one of them sets. Values compare in their canonical form, so key order and
+// whitespace inside a value are not drift.
+func DriftedTopLevelKeys(baseline, live *jsonx.OrderedMap) ([]string, error) {
+	seen := make(map[string]bool)
+	var keys []string
+	for _, m := range []*jsonx.OrderedMap{baseline, live} {
+		for _, k := range m.Keys() {
+			if !seen[k] {
+				seen[k] = true
+				keys = append(keys, k)
+			}
+		}
+	}
+	var out []string
+	for _, k := range keys {
+		bv, bok := baseline.Get(k)
+		lv, lok := live.Get(k)
+		if bok != lok {
+			out = append(out, k)
+			continue
+		}
+		if !bok {
+			continue
+		}
+		bs, err := jsonx.DumpsSnapshot(bv)
+		if err != nil {
+			return nil, err
+		}
+		ls, err := jsonx.DumpsSnapshot(lv)
+		if err != nil {
+			return nil, err
+		}
+		if bs != ls {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }

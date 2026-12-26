@@ -37,6 +37,9 @@ const (
 	outcomeNextRestart
 	// outcomeNextLaunch: no jail is running, so the next `yolo` launches with it.
 	outcomeNextLaunch
+	// outcomeNotApplicable: this setup never reads the key (ZRL-D1, §2.3 bucket 6), so nothing is
+	// owed to a restart or a launch.
+	outcomeNotApplicable
 	// outcomeApprovalMetadata is a bounded native-policy foundation, not a timing promise.
 	outcomeApprovalMetadata
 	// outcomeSnapshotPending performs no source effects until complete atomic apply exists.
@@ -56,6 +59,8 @@ func (a applyOutcome) String() string {
 		return "at next restart (yolo stop, then yolo)"
 	case outcomeNextLaunch:
 		return "at your next yolo launch"
+	case outcomeNotApplicable:
+		return "not applicable in this setup"
 	case outcomeApprovalMetadata:
 		return "approval metadata recorded; scoped native write dispatch inactive in this build"
 	case outcomeSnapshotPending:
@@ -105,6 +110,8 @@ func applyOutcomeForTiming(outcome changetiming.Outcome) applyOutcome {
 		return outcomeNextSession
 	case changetiming.AtNextLaunch:
 		return outcomeNextLaunch
+	case changetiming.NotApplicable:
+		return outcomeNotApplicable
 	default:
 		return outcomeNextRestart
 	}

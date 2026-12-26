@@ -84,6 +84,7 @@ Examples:
   yolo config unset mcp_servers.tavily --project
   yolo config apply
   yolo config drift
+  yolo config drift --json
   yolo config dump`
 
 const configEditUsage = `Usage:

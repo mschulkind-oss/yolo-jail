@@ -174,3 +174,104 @@ func TestSessionInputsReachTheNextSessionOfAJailThatReadsThem(t *testing.T) {
 		t.Errorf("network with session inputs = %q, want at next restart", row.Outcome)
 	}
 }
+
+// §2.3 / ZRL-D1: the audit census is compared with schemaRows as sets, in both directions, so a
+// key added to one side without the other fails here. No literal total is asserted.
+func TestEveryAuditedKeyIsInExactlyOneBucket(t *testing.T) {
+	for key := range schemaRows {
+		if _, ok := AuditBucketOf(key); !ok {
+			t.Errorf("schemaRows key %q has no audit bucket", key)
+		}
+	}
+	for key := range auditBuckets {
+		if _, ok := schemaRows[key]; !ok {
+			t.Errorf("audit bucket names %q, which is not in schemaRows", key)
+		}
+	}
+}
+
+// No key falls through to an unexplained "at next restart", or to an unexplained "not applicable":
+// every such row on every setup names why.
+func TestEveryRestartOrInapplicableRowNamesItsReason(t *testing.T) {
+	contexts := []Context{
+		{Backend: Podman, PackageDelivery: BakedImage, Rebuild: true},
+		{Backend: Podman, PackageDelivery: StoreDelivered},
+		{Backend: AppleContainer, PackageDelivery: BakedImage, Rebuild: true},
+		{Backend: MacOSUser, PackageDelivery: StoreDelivered},
+		{Backend: Host},
+	}
+	for key := range schemaRows {
+		for _, ctx := range contexts {
+			row, err := Classify(key, ctx)
+			if err != nil {
+				t.Fatalf("Classify(%q, %+v): %v", key, ctx, err)
+			}
+			switch row.Outcome {
+			case AtNextRestart, NotApplicable, RestartAndRebuild, UserScopeOnly:
+				if row.Reason == "" {
+					t.Errorf("Classify(%q, %s) = %q with no reason", key, ctx.Backend, row.Outcome)
+				}
+			}
+		}
+	}
+}
+
+// §2.3 bucket 6 / ZRL-D1: mcp_sign_in_store's per-setup outcomes.
+func TestMCPSignInStoreOutcomePerSetup(t *testing.T) {
+	cases := []struct {
+		name string
+		ctx  Context
+		want Outcome
+	}{
+		{"podman", Context{Backend: Podman}, NotApplicable},
+		{"apple container", Context{Backend: AppleContainer}, NotApplicable},
+		{"macos-user", Context{Backend: MacOSUser}, NextSession},
+		{"host", Context{Backend: Host}, AppliedNow},
+		{"workspace config", Context{Backend: Podman, UserScopeOnly: true}, UserScopeOnly},
+	}
+	for _, tc := range cases {
+		row, err := Classify("mcp_sign_in_store", tc.ctx)
+		if err != nil || row.Outcome != tc.want {
+			t.Errorf("%s: Classify(mcp_sign_in_store) = %+v, %v; want %q", tc.name, row, err, tc.want)
+		}
+		if (tc.want == NotApplicable || tc.want == UserScopeOnly) && row.Reason == "" {
+			t.Errorf("%s: %q says no reason", tc.name, tc.want)
+		}
+	}
+}
+
+// §2.3 bucket 4 / ZRL-D7: the three promotions settle as next session.
+func TestSafePromotionsSettleAsNextSession(t *testing.T) {
+	cases := []struct {
+		key  string
+		ctx  Context
+		want Outcome
+	}{
+		{"perf_logging", Context{Backend: Podman}, NextSession},
+		{"perf_logging", Context{Backend: AppleContainer}, NextSession},
+		{"skill_imports", Context{Backend: Podman}, NextSession},
+		{"skill_imports", Context{Backend: AppleContainer}, NextSession},
+		{"repo_instructions", Context{Backend: Podman, SessionInputs: true}, NextSession},
+		{"repo_instructions", Context{Backend: Host}, AppliedNow},
+		{"repo_instructions", Context{Backend: Podman}, AtNextRestart},
+	}
+	for _, tc := range cases {
+		row, err := Classify(tc.key, tc.ctx)
+		if err != nil || row.Outcome != tc.want {
+			t.Errorf("Classify(%q, %+v) = %+v, %v; want %q", tc.key, tc.ctx, row, err, tc.want)
+		}
+	}
+}
+
+// §2.3 bucket 5 / ZRL-D4: two-hop http_proxy activation stays restart-only on Podman, while
+// mediated requests.http_proxy.* grants on an already-running proxy stay live.
+func TestTwoHopHTTPProxyStaysRestartOnlyOnPodman(t *testing.T) {
+	row, err := Classify("http_proxy", Context{Backend: Podman})
+	if err != nil || row.Outcome != AtNextRestart || row.Reason == "" {
+		t.Errorf("http_proxy on podman = %+v, %v; want at next restart with a reason", row, err)
+	}
+	row, err = Classify("requests", Context{Backend: Podman, Grant: MediatedGrant, LiveGrants: true})
+	if err != nil || row.Outcome != AppliedNow {
+		t.Errorf("mediated http_proxy grant on a running proxy = %+v, %v; want applied now", row, err)
+	}
+}

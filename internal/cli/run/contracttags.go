@@ -593,3 +593,24 @@ func (o *Options) restartJailForAttach(cname, rt string) bool {
 	}
 	return true
 }
+
+// DriftContractTags is the contract-tag list `yolo config drift --json` reports, sorted: inside a
+// jail, the frozen tags the launch wrote (frozen is that jail's ContractTagsEnv value); on the host,
+// the tags this build's jails implement.
+func DriftContractTags(inJail bool, frozen string) []string {
+	var tags []string
+	if inJail {
+		for _, t := range strings.Split(frozen, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				tags = append(tags, t)
+			}
+		}
+	} else {
+		tags = append(tags, launchContractTags...)
+	}
+	sort.Strings(tags)
+	return tags
+}
+
+// DriftSessionInputsTag names the session-inputs contract tag for a drift report's timing context.
+const DriftSessionInputsTag = contractSessionInputs

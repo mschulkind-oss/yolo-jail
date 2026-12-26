@@ -1,13 +1,18 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/changetiming"
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
@@ -43,6 +48,13 @@ import (
 // exactly the shape of bug this batch already shipped a fix for elsewhere — a surface that
 // answered confidently about a scope it had never looked at.
 func configDrift(args []string, out, errw io.Writer, color bool) int {
+	if len(args) > 0 && args[0] == "--json" {
+		if len(args) > 1 {
+			fmt.Fprintf(errw, "yolo config drift: unexpected argument %q\n", args[1])
+			return 2
+		}
+		return configDriftJSON(out, errw)
+	}
 	if len(args) > 0 {
 		if isHelpToken(args[0]) {
 			writeConfigUsage(out, color)
@@ -156,4 +168,155 @@ func configDump(args []string, out, errw io.Writer) int {
 	}
 	fmt.Fprintln(out, j)
 	return 0
+}
+
+// driftReport is `yolo config drift --json`'s contract (zero-restart-live-operation.md §2.4, ZRL-D5).
+// Fields are declared in sorted key order, and changes are sorted by key, so the bytes are stable.
+// Exit codes are the same as the human form: 0 in_sync, 3 drifted, 4 indeterminate.
+type driftReport struct {
+	Backend          string        `json:"backend"`
+	Changes          []driftChange `json:"changes"`
+	ContractTags     []string      `json:"contract_tags"`
+	Setup            string        `json:"setup"`
+	Status           string        `json:"status"`
+	UserScopeChecked bool          `json:"user_scope_checked"`
+}
+
+// driftChange is one top-level key whose value differs from the launch baseline.
+type driftChange struct {
+	Bucket      int    `json:"bucket"`
+	Key         string `json:"key"`
+	NextCommand string `json:"next_command"`
+	Outcome     string `json:"outcome"`
+	Reason      string `json:"reason"`
+}
+
+// configDriftJSON reports drift as the sorted contract. Classification is pure: it reads the
+// frozen baseline, the workspace config on disk, and the frozen launch facts below, and never a
+// failure cache (ZRL-D9). user_scope_checked is false everywhere, because this command compares
+// the workspace config only (see printUserScopeDriftLimit).
+func configDriftJSON(out, errw io.Writer) int {
+	setup := workspaceSetup()
+	inJail := config.InJail()
+	tags := run.DriftContractTags(inJail, os.Getenv(entrypoint.ContractTagsEnv))
+	report := driftReport{
+		Backend:          driftBackendName(setup.Backend()),
+		Changes:          []driftChange{},
+		ContractTags:     tags,
+		Setup:            setup.Name,
+		UserScopeChecked: false,
+	}
+	_, hasDrift, ok, err := config.WorkspaceConfigDrift("", recordSetupName())
+	code := 0
+	switch {
+	case errors.Is(err, config.ErrBaselineReplaced):
+		report.Status = "indeterminate"
+		code = 4
+	case err != nil:
+		fmt.Fprintf(errw, "yolo config drift: %v\n", err)
+		return 1
+	case !ok:
+		report.Status = "indeterminate"
+		code = 4
+	case !hasDrift:
+		report.Status = "in_sync"
+	default:
+		report.Status = "drifted"
+		code = 3
+		keys, err := config.WorkspaceConfigDriftKeys("", recordSetupName())
+		if err != nil {
+			fmt.Fprintf(errw, "yolo config drift: %v\n", err)
+			return 1
+		}
+		report.Changes = driftChanges(keys, driftTimingContext(setup.Backend(), inJail, tags))
+	}
+	j, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		fmt.Fprintf(errw, "yolo config drift: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(out, string(j))
+	return code
+}
+
+// driftBackendName maps a setup's backend ("" for host) to the name the contract reports.
+func driftBackendName(backend string) string {
+	if backend == "" {
+		return string(changetiming.Host)
+	}
+	return backend
+}
+
+// driftTimingContext is the frozen launch facts a drift classification reads. Inside a jail they
+// come from the frozen contract tags and the setup's own backend; the live-capability facts
+// (live mounts, live scope, live resources) are left false, because a jail records no proof of
+// them and a claim of "applied now" the runtime never proved would be a false report. A false
+// fact only ever reports the later, restart timing.
+func driftTimingContext(backend string, inJail bool, tags []string) changetiming.Context {
+	ctx := changetiming.Context{Backend: driftTimingBackend(backend), PackageDelivery: changetiming.BakedImage}
+	if ctx.Backend == changetiming.MacOSUser {
+		ctx.PackageDelivery = changetiming.StoreDelivered
+	}
+	ctx.Rebuild = ctx.PackageDelivery == changetiming.BakedImage
+	if inJail {
+		for _, t := range tags {
+			if t == run.DriftSessionInputsTag {
+				ctx.SessionInputs = true
+			}
+		}
+	} else {
+		ctx.SessionInputs = true
+	}
+	return ctx
+}
+
+// driftTimingBackend maps a setup's backend name to the timing backend, "" being host.
+func driftTimingBackend(backend string) changetiming.Backend {
+	switch backend {
+	case "podman":
+		return changetiming.Podman
+	case "container":
+		return changetiming.AppleContainer
+	case "macos-user":
+		return changetiming.MacOSUser
+	}
+	return changetiming.Host
+}
+
+// driftChanges classifies each drifted key, sorted by key. A key the timing contract does not know
+// reports bucket 0 and outcome "unknown", naming the error, rather than a guessed timing.
+func driftChanges(keys []string, ctx changetiming.Context) []driftChange {
+	out := make([]driftChange, 0, len(keys))
+	for _, key := range keys {
+		c := ctx
+		c.UserScopeOnly = config.WorkspaceUserScopeOnlyKey(key)
+		row, err := changetiming.Classify(key, c)
+		if err != nil {
+			out = append(out, driftChange{Key: key, Outcome: "unknown", Reason: err.Error()})
+			continue
+		}
+		bucket, _ := changetiming.AuditBucketOf(key)
+		out = append(out, driftChange{
+			Bucket: int(bucket), Key: key, Outcome: string(row.Outcome),
+			Reason: row.Reason, NextCommand: driftNextCommand(row),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// driftNextCommand is the single easiest next step for one drifted key's outcome.
+func driftNextCommand(row changetiming.Row) string {
+	switch row.Outcome {
+	case changetiming.AppliedNow:
+		if row.Backend == changetiming.Host {
+			return "yolo host apply"
+		}
+		return "yolo config apply"
+	case changetiming.NextSession:
+		return "yolo"
+	case changetiming.AtNextRestart, changetiming.RestartAndRebuild:
+		return "yolo stop, then yolo"
+	}
+	return ""
 }

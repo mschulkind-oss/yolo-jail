@@ -201,6 +201,8 @@ func canonicalApplyTiming(outcome applyOutcome) changetiming.Outcome {
 		return changetiming.NextSession
 	case outcomeNextLaunch:
 		return changetiming.AtNextLaunch
+	case outcomeNotApplicable:
+		return changetiming.NotApplicable
 	default:
 		return changetiming.AtNextRestart
 	}

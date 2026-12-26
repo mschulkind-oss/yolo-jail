@@ -456,10 +456,10 @@ func TestMechanicsFactSheetUsesActualImagePackageDecision(t *testing.T) {
 		wantGPU    changetiming.Outcome
 		wantReason string
 	}{
-		{"ordinary gpu passthrough", `{"gpu":{"enabled":true,"vendor":"amd"}}`, false, changetiming.AtNextRestart, ""},
+		{"ordinary gpu passthrough", `{"gpu":{"enabled":true,"vendor":"amd"}}`, false, changetiming.AtNextRestart, changetiming.AuditReason("gpu")},
 		{"vaapi adds image packages", `{"gpu":{"enabled":true,"vendor":"amd","vaapi":true}}`, false, changetiming.RestartAndRebuild, "the baked image inputs change"},
-		{"vaapi packages are store delivered", `{"gpu":{"enabled":true,"vendor":"amd","vaapi":true}}`, true, changetiming.AtNextRestart, ""},
-		{"vaapi packages already declared", `{"packages":["mesa","libva-utils"],"gpu":{"enabled":true,"vendor":"amd","vaapi":true}}`, false, changetiming.AtNextRestart, ""},
+		{"vaapi packages are store delivered", `{"gpu":{"enabled":true,"vendor":"amd","vaapi":true}}`, true, changetiming.AtNextRestart, changetiming.AuditReason("gpu")},
+		{"vaapi packages already declared", `{"packages":["mesa","libva-utils"],"gpu":{"enabled":true,"vendor":"amd","vaapi":true}}`, false, changetiming.AtNextRestart, changetiming.AuditReason("gpu")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

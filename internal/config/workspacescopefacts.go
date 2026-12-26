@@ -28,6 +28,7 @@ var legacyNullAcceptedWholeWorkspaceScopeKeys = map[string]struct{}{
 	"host_shared_credentials": {},
 	"host_wrappers":           {},
 	"image_paste":             {},
+	"provisioners":            {},
 	"local_clones":            {},
 	"macos_user_shared_tmp":   {},
 	"mcp_sign_in_store":       {},
