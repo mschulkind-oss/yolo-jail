@@ -1046,6 +1046,11 @@ func (s *Store) materializeRepo(b budget, a Addr, commit string, repoPaths []str
 		if err := s.checkSubdir(b, mirror, a, commit); err != nil {
 			return nil, err
 		}
+		// Every repository path is checked before anything is staged, so a missing path or a
+		// submodule is refused with no temporary or incomplete tree left behind.
+		if err := s.checkRepoPaths(b, mirror, a, commit, repoPaths); err != nil {
+			return nil, err
+		}
 		if err := s.installTree(b, a, commit, tree, repoPaths); err != nil {
 			return nil, err
 		}
@@ -1094,10 +1099,63 @@ func (s *Store) installTree(b budget, a Addr, commit, tree string, repoPaths []s
 	return nil
 }
 
+// checkRepoPaths refuses, before anything is staged, a repository path that the commit does not have
+// and one that is a submodule (a gitlink, 160000): a pack reads only files and directories of the
+// repository, and a checkout of either would hand it an error or an empty directory. Both are read
+// from trees alone, so nothing is fetched.
+func (s *Store) checkRepoPaths(b budget, mirror string, a Addr, commit string, repoPaths []string) error {
+	for _, p := range repoPaths {
+		if p == "." {
+			continue
+		}
+		if _, err := s.runIn(b, mirror, "rev-parse", "--verify", "--quiet", commit+":"+p); err != nil {
+			return fmt.Errorf("pack %s: repository path %q not found at commit %s", a.Raw, p, shortCommit(commit))
+		}
+		mode, err := s.treeEntryMode(b, mirror, commit, p)
+		if err != nil {
+			return err
+		}
+		switch mode {
+		case "":
+			return fmt.Errorf("pack %s: repository path %q not found at commit %s", a.Raw, p, shortCommit(commit))
+		case "160000":
+			return fmt.Errorf("pack %s: repository path %q at commit %s is a submodule (gitlink); a pack can read only files and directories of the repository",
+				a.Raw, p, shortCommit(commit))
+		}
+	}
+	return nil
+}
+
 // TreeComplete reports whether commit's checkout for a is on disk and complete, without reading git.
 func (s *Store) TreeComplete(a Addr, commit string) bool {
 	_, err := os.Stat(filepath.Join(s.treeDir(a, commit), treeCompleteMarker))
 	return err == nil
+}
+
+// treeComplete reports whether the checkout at tree was written to completion: its completion marker is
+// there. Like TreeComplete it reads only the disk.
+func (s *Store) treeComplete(tree string) bool {
+	_, err := os.Stat(filepath.Join(tree, treeCompleteMarker))
+	return err == nil
+}
+
+// ResolveExistingWithRepoPaths is ResolveExisting for a checkout that also holds repoPaths, at a commit the
+// caller has already decided. It writes nothing and reads no git: it resolves only when the complete
+// checkout of that commit with those paths is on disk, and otherwise reports ErrNotFetched, which the next
+// host launch (or `yolo pack install`) repairs by checking it out. A read-only store (a jail) reads its
+// pack through this, so it uses the checkout a host launch made and never makes one of its own.
+func (s *Store) ResolveExistingWithRepoPaths(a Addr, commit string, repoPaths []string) (*Resolved, error) {
+	tree := s.treeDirPaths(a, commit, repoPaths)
+	if !s.treeComplete(tree) {
+		return nil, &storeMiss{kind: ErrNotFetched, msg: fmt.Sprintf("pack %s: commit %s with its repository sources "+
+			"is not checked out in the pack store; the next host launch or `yolo pack install` checks it out",
+			a.Repo, shortCommit(commit))}
+	}
+	res, err := treeResolved(a, tree, commit)
+	if err == nil {
+		s.touchTreeMeta(tree, a)
+	}
+	return res, err
 }
 
 // MaterializeLocked is Materialize for a host writer that takes the repository's mirror lock first, the
@@ -1182,12 +1240,15 @@ func (s *Store) checkoutTree(b budget, mirror, tree, commit, sub string, repoPat
 	}
 	defer os.RemoveAll(idx)
 	specs := []string{literalPathspec(sub)}
-	s.prefetchBlobs(b, mirror, commit, sub)
+	// ONE batched prefetch across the pack's directory and every repository path: one request for the
+	// whole checkout, not one per path.
+	prefetch := []string{sub}
 	for _, p := range repoPaths {
 		p = repoPathSub(p)
 		specs = append(specs, literalPathspec(p))
-		s.prefetchBlobs(b, mirror, commit, p)
+		prefetch = append(prefetch, p)
 	}
+	s.prefetchBlobs(b, mirror, commit, prefetch...)
 	_, err = s.runEnv(b, mirror, []string{"GIT_INDEX_FILE=" + filepath.Join(idx, "index")},
 		withFsck(append([]string{"--work-tree=" + tree, "checkout", "--force", commit, "--"}, specs...)...)...)
 	return err
@@ -1220,18 +1281,29 @@ func repoPathSub(p string) string {
 // of them at once. BEST-EFFORT: a failure here leaves the checkout to fetch lazily, as it
 // always could, and a remote that is really unreachable is then the checkout's error.
 //
+// Several subs are asked in the same listing and fetched in the same request, so a checkout
+// of a pack's directory and its repository paths costs one git start and one fetch. With no
+// sub at all it asks for the whole commit.
+//
 // It returns the probe's listing when the probe ran and found NOTHING MISSING, so nothing was
 // fetched, and "" otherwise. A caller holding the mirror's lock that is about to ask the same
 // question again (missingBlobs, after the walk's prefetch) takes this answer instead: under the
 // lock nothing can change the mirror between the two, so the second `rev-list` could only repeat
 // it. One git start saved per commit a replay reads, which on a host where starting git is slow
 // is most of what a replay costs.
-func (s *Store) prefetchBlobs(b budget, mirror, commit, sub string) (complete string) {
-	treeish := commit + "^{tree}"
-	if sub != "" {
-		treeish = commit + ":" + sub
+func (s *Store) prefetchBlobs(b budget, mirror, commit string, subs ...string) (complete string) {
+	if len(subs) == 0 {
+		subs = []string{""}
 	}
-	out, err := s.runIn(b, mirror, "rev-list", "--objects", "--missing=print", treeish)
+	args := []string{"rev-list", "--objects", "--missing=print"}
+	for _, sub := range subs {
+		treeish := commit + "^{tree}"
+		if sub != "" {
+			treeish = commit + ":" + sub
+		}
+		args = append(args, treeish)
+	}
+	out, err := s.runIn(b, mirror, args...)
 	if err != nil {
 		return ""
 	}

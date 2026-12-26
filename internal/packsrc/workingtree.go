@@ -196,8 +196,11 @@ func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string, repoPa
 	var gitlinks []string
 	for _, e := range strings.Split(tracked, "\x00") {
 		meta, p, ok := strings.Cut(e, "\t")
-		if !ok {
+		if !ok || hasSegment(p, skippedPathSegments...) {
 			continue
+		}
+		if err := reservedSourcesErr(p, scope); err != nil {
+			return plan, err
 		}
 		if strings.HasPrefix(meta, "160000 ") {
 			gitlinks = append(gitlinks, p)
@@ -206,9 +209,13 @@ func (s *Store) planWorkingTree(b budget, clone, addrPath, subdir string, repoPa
 		cands = append(cands, cand{p: p})
 	}
 	for _, p := range strings.Split(others, "\x00") {
-		if p != "" && !strings.HasSuffix(p, "/") { // a nested repository is listed as "dir/": not this pack's files
-			cands = append(cands, cand{p: p, untracked: true})
+		if p == "" || strings.HasSuffix(p, "/") || hasSegment(p, skippedPathSegments...) { // a nested repository is listed as "dir/": not this pack's files
+			continue
 		}
+		if err := reservedSourcesErr(p, scope); err != nil {
+			return plan, err
+		}
+		cands = append(cands, cand{p: p, untracked: true})
 	}
 	seen := map[string]bool{}
 	for _, c := range cands {
@@ -288,8 +295,11 @@ func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string,
 	var linkOids []string
 	for _, e := range strings.Split(lsOut, "\x00") {
 		meta, p, ok := strings.Cut(e, "\t")
-		if !ok || p == "" {
+		if !ok || p == "" || hasSegment(p, skippedPathSegments...) {
 			continue
+		}
+		if err := reservedSourcesErr(p, scope); err != nil {
+			return plan, err
 		}
 		fields := strings.Fields(meta)
 		if len(fields) != 3 {
@@ -340,6 +350,82 @@ func (s *Store) planCommittedTree(b budget, clone, addrPath, subdir, ref string,
 		plan.files = append(plan.files, f)
 	}
 	return plan, nil
+}
+
+// manifestNames are the pack manifests a pack's directory may hold, in the order they are read: the first one present wins.
+var manifestNames = []string{"pack.toml", "pack.jsonc", "pack.json"}
+
+// ReadCommittedManifest reads the pack manifest that the committed branch tip of clone declares for the pack at
+// a, in the subdirectory subdir: the first of manifestNames present under the pack's directory at refs/heads/<ref>.
+// It reads the committed tree only, so an uncommitted edit to the manifest never reaches it; a dirty clone's
+// launch plans its files from the working tree (planWorkingTree) and this manifest is what it reads for them.
+// ok is false, with no error, when the tip has no manifest.
+func (s *Store) ReadCommittedManifest(clone string, a Addr, subdir string) (name string, data []byte, ok bool, err error) {
+	b, cancel := s.localCopyBudget()
+	defer cancel()
+	env := []string{"GIT_OPTIONAL_LOCKS=0"}
+	topOut, err := s.runEnv(b, "", env, "-C", clone, "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel")
+	top := strings.TrimSpace(topOut)
+	if err != nil || top == "" {
+		return "", nil, false, errors.New("it is no longer a git clone")
+	}
+	top = filepath.Clean(top)
+	ref := strings.TrimPrefix(a.Ref, "refs/heads/")
+	scope := scopeOf(a.Path, subdir)
+	specs := make([]string, 0, len(manifestNames))
+	for _, n := range manifestNames {
+		specs = append(specs, literalPathspec(path.Join(scope, n)))
+	}
+	lsArgs := append([]string{"-C", top, "-c", "core.fsmonitor=false", "ls-tree", "-z", "refs/heads/" + ref, "--"}, specs...)
+	lsOut, err := s.runEnv(b, "", env, lsArgs...)
+	if err != nil {
+		return "", nil, false, fmt.Errorf("its committed tree could not be listed: %w", err)
+	}
+	blobs := map[string]string{} // repo-relative path -> blob oid
+	for _, e := range strings.Split(lsOut, "\x00") {
+		meta, p, ok := strings.Cut(e, "\t")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(meta)
+		if len(fields) != 3 || fields[1] != "blob" || fields[0] == "120000" {
+			continue
+		}
+		blobs[p] = fields[2]
+	}
+	for _, n := range manifestNames {
+		oid, found := blobs[path.Join(scope, n)]
+		if !found {
+			continue
+		}
+		contents, err := s.readCommittedBlobs(b, top, []string{oid})
+		if err != nil {
+			return "", nil, false, fmt.Errorf("its committed %s could not be read: %w", n, err)
+		}
+		return n, []byte(contents[oid]), true, nil
+	}
+	return "", nil, false, nil
+}
+
+// skippedPathSegments are path segments whose files a pack never stages: version-control metadata, yolo's own
+// state, and dependency trees.
+var skippedPathSegments = []string{".git", ".yolo", "node_modules"}
+
+// hasSegment reports whether p has one of names as a whole path segment.
+func hasSegment(p string, names ...string) bool {
+	return slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return slices.Contains(names, seg) })
+}
+
+// reservedSourcesErr refuses a file a clone already holds at .yolo-repo-sources inside the pack's scope: a launch
+// reserves that name for the repository sources it stages beside the pack's own files, so a file of the same name
+// would be mistaken for one of them. The error names the path so the pack's fallback can say why.
+func reservedSourcesErr(p, scope string) error {
+	inScope := scope == "" || p == scope || strings.HasPrefix(p, scope+"/")
+	if !inScope || !hasSegment(p, stagedRepoSourcesDir) {
+		return nil
+	}
+	return fmt.Errorf("%s is a %s entry inside the pack; a launch reserves that name for the repository sources it stages, so remove it",
+		p, stagedRepoSourcesDir)
 }
 
 func (s *Store) readCommittedBlobs(b budget, top string, oids []string) (map[string]string, error) {
