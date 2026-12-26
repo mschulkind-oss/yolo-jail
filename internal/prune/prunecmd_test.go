@@ -428,6 +428,7 @@ func TestFlagGating(t *testing.T) {
 		"Shadowed seed subtrees",
 		"Hardlink dedup",
 		"Cache purge",
+		"Shared tree copies",
 	} {
 		for _, l := range lines(&buf) {
 			if strings.HasPrefix(l, gone) {
