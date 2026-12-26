@@ -224,3 +224,49 @@ func TestAPackTreeFootprintNamesItsTreeAndBuild(t *testing.T) {
 		}
 	}
 }
+
+// TestForkPackTreeRecipeFollowsPackCommitExceptWhereItMustNot (PKC-D4): a built pack-tree Fork keys on
+// its PackCommit; a prebuilt keeps PackTreePrebuiltRecipe; a dev checkout override (PackTreeResolve
+// clears PackCommit) keeps the legacy recipe, so it is invariant to the pack's commit.
+func TestForkPackTreeRecipeFollowsPackCommitExceptWhereItMustNot(t *testing.T) {
+	const a = "0123456789abcdef0123456789abcdef01234567"
+	const b = "fedcba9876543210fedcba9876543210fedcba98"
+	p := claimPack(t, "fx", packTreeContribution())
+	p.Commit = a
+	if err := os.MkdirAll(filepath.Join(p.Root, "tools", "board-cli"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.Root, "tools", "board-cli", "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := PackTreePrograms([]*Pack{p})
+	if len(got) != 1 {
+		t.Fatalf("PackTreePrograms = %+v, want one", got)
+	}
+	pin := PackTreeResolve(got[0], "linux-amd64", false)
+	if pin.Reason != "" {
+		t.Fatalf("a present source did not build: %+v", pin)
+	}
+	if pin.Fork.PackTreeRecipe() != packdecl.PackTreeRecipeWithCommit("tools/board-cli", "make", "dist/board.js", a) {
+		t.Errorf("built recipe = %s, want the commit-keyed one", pin.Fork.PackTreeRecipe())
+	}
+	other := got[0]
+	other.PackCommit = b
+	if PackTreeResolve(other, "linux-amd64", false).Fork.PackTreeRecipe() == pin.Fork.PackTreeRecipe() {
+		t.Error("a commit change kept the built recipe")
+	}
+
+	override := got[0]
+	override.Checkout = filepath.Join(p.Root, "tools", "board-cli")
+	if r := PackTreeResolve(override, "linux-amd64", false).Fork.PackTreeRecipe(); r != packdecl.PackTreeRecipe("tools/board-cli", "make", "dist/board.js") {
+		t.Errorf("checkout override recipe = %s, want the legacy one", r)
+	}
+
+	prebuilt := got[0]
+	prebuilt.From = "tools/absent"
+	prebuilt.Prebuilts = map[string]packdecl.PrebuiltBuild{"linux-amd64": {URL: "https://example.invalid/b", SHA256: strings.Repeat("a", 64)}}
+	pre := PackTreeResolve(prebuilt, "linux-amd64", false)
+	if pre.Fork.Prebuilt == nil || pre.Fork.PackTreeRecipe() != packdecl.PackTreePrebuiltRecipe("board") {
+		t.Errorf("prebuilt recipe = %s, want PackTreePrebuiltRecipe", pre.Fork.PackTreeRecipe())
+	}
+}

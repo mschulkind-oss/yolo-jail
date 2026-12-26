@@ -152,3 +152,28 @@ func TestTheFloorsForkPinsLeaveOutAPackTreeProgram(t *testing.T) {
 		t.Errorf("floorForkPins dropped the fork: %+v", pins)
 	}
 }
+
+// TestAPackTreeBuildIsKeyedOnItsPackCommit (PKC-D4): a built pack-tree program's id and lock move with
+// the pack's commit, and BuildCaches additions leave the recipe unchanged (CBC-D2).
+func TestAPackTreeBuildIsKeyedOnItsPackCommit(t *testing.T) {
+	const a = "0123456789abcdef0123456789abcdef01234567"
+	const b = "fedcba9876543210fedcba9876543210fedcba98"
+	digest := strings.Repeat("d", 64)
+	f := packTreeForkValue()
+	f.PackCommit = a
+	ba := forkBuild{Fork: f, Commit: digest, Platform: "linux/amd64"}
+	fb := f
+	fb.PackCommit = b
+	bb := forkBuild{Fork: fb, Commit: digest, Platform: "linux/amd64"}
+	if ba.recipe() == bb.recipe() || ba.id() == bb.id() || ba.lockPath() == bb.lockPath() {
+		t.Errorf("commit A and B share a build: recipe %s, id %s", ba.recipe(), ba.id())
+	}
+	if ba.recipe() != packdecl.PackTreeRecipeWithCommit("tools/x", "make", "x", a) {
+		t.Errorf("recipe = %s, want the commit-keyed one", ba.recipe())
+	}
+	cached := f
+	cached.BuildCaches = []packdecl.BuildCache{{Key: "gocache", Paths: []string{"gocache"}}}
+	if (forkBuild{Fork: cached, Commit: digest, Platform: "linux/amd64"}).recipe() != ba.recipe() {
+		t.Error("a BuildCaches addition moved the pack-tree recipe")
+	}
+}

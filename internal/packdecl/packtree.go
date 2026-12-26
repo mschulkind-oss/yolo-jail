@@ -224,6 +224,19 @@ func PackTreeRecipe(from, build, run string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// PackTreeRecipeWithCommit is the pack-tree recipe keyed on the enclosing pack's resolved git commit
+// (PKC-D4). A commit-less or copy-only program (build == "") keeps PackTreeRecipe(from, build, run)
+// exactly. A built program with a commit hashes the 6-element form ["pack-tree", layout, from, build,
+// run, packCommit], so a build that may read YOLO_PACK_COMMIT never serves a stale revision.
+func PackTreeRecipeWithCommit(from, build, run, packCommit string) string {
+	if build == "" || packCommit == "" {
+		return PackTreeRecipe(from, build, run)
+	}
+	canonical, _ := json.Marshal([]any{packTreeRecipeTag, PackTreeLayoutVersion, from, build, run, packCommit})
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:])
+}
+
 // PackTreeBuildSource is a pack-tree build's SOURCE string, the first part of its build identity
 // and the key the capture store selects its entries under: "pack:<pack>/<from>". The pack's name is
 // in it, so two packs that ship the same tree build apart. It is a record, not an address: no
@@ -286,7 +299,7 @@ func (in Install) PackTreeRecipe() string {
 	if !in.IsPackTree() {
 		return ""
 	}
-	return PackTreeRecipe(in.PackFrom, in.Build, in.PackRun)
+	return PackTreeRecipeWithCommit(in.PackFrom, in.Build, in.PackRun, in.PackCommit)
 }
 
 // packTreePrebuiltRecipeTag opens a PREBUILT artifact's recipe, so it never equals a build's

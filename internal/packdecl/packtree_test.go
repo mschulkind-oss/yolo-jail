@@ -1,6 +1,9 @@
 package packdecl
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -209,5 +212,48 @@ func TestAPackTreeProgramProjectsItsOwnDelivery(t *testing.T) {
 		Produces: []string{".local/bin/x"}, Bin: "x"}
 	if fork.IsPackTree() || !fork.IsForkBuild() || fork.PackTreeRecipe() != "" || fork.SourceRecipe() == "" {
 		t.Errorf("a fork's Install reads as a pack-tree program's: %+v", fork)
+	}
+}
+
+// TestPackTreeRecipeWithCommitKeysOnTheCommitOnlyForABuild (PKC-D4): a non-empty commit on a built
+// program makes a new recipe, the 6-element form; copy-only and commit-less keep the legacy recipe.
+func TestPackTreeRecipeWithCommitKeysOnTheCommitOnlyForABuild(t *testing.T) {
+	const a = "0123456789abcdef0123456789abcdef01234567"
+	const b = "fedcba9876543210fedcba9876543210fedcba98"
+	legacy := PackTreeRecipe("tools/x", "make", "x")
+	withA := PackTreeRecipeWithCommit("tools/x", "make", "x", a)
+	if withA == legacy {
+		t.Fatalf("a commit did not change the recipe: %s", withA)
+	}
+	canonical, _ := json.Marshal([]any{"pack-tree", PackTreeLayoutVersion, "tools/x", "make", "x", a})
+	sum := sha256.Sum256(canonical)
+	if withA != hex.EncodeToString(sum[:]) {
+		t.Errorf("recipe with commit = %s, want sha256 of the 6-element array", withA)
+	}
+	if PackTreeRecipeWithCommit("tools/x", "make", "x", b) == withA {
+		t.Errorf("commit A and commit B share recipe %s", withA)
+	}
+	if PackTreeRecipeWithCommit("tools/x", "make", "x", "") != legacy {
+		t.Error("an empty commit does not collapse to the legacy recipe")
+	}
+	if PackTreeRecipeWithCommit("tools/x", "", "x", a) != PackTreeRecipe("tools/x", "", "x") {
+		t.Error("a copy-only program (no build) does not collapse to the legacy recipe")
+	}
+}
+
+// TestInstallPackTreeRecipeFollowsItsPackCommit: Install.PackTreeRecipe delegates on PackCommit,
+// which is runtime-only provenance, and a prebuilt Install keeps its own legacy recipe elsewhere.
+func TestInstallPackTreeRecipeFollowsItsPackCommit(t *testing.T) {
+	const a = "0123456789abcdef0123456789abcdef01234567"
+	in := Install{Kind: InstallKindSource, PackFrom: "tools/x", Build: "make", PackRun: "x"}
+	if in.PackTreeRecipe() != PackTreeRecipe("tools/x", "make", "x") {
+		t.Errorf("no commit: recipe = %s, want the legacy one", in.PackTreeRecipe())
+	}
+	in.PackCommit = a
+	if in.PackTreeRecipe() != PackTreeRecipeWithCommit("tools/x", "make", "x", a) {
+		t.Errorf("commit %s: recipe = %s, want PackTreeRecipeWithCommit", a, in.PackTreeRecipe())
+	}
+	if in.PackTreeRecipe() == PackTreeRecipe("tools/x", "make", "x") {
+		t.Error("Install.PackCommit did not reach its recipe")
 	}
 }

@@ -392,3 +392,21 @@ func TestAPackTreeProgramOnAMacFloorIsBuiltAndInstalled(t *testing.T) {
 		t.Error("awaitsPin says a pack-tree program awaits a fork pin")
 	}
 }
+
+// TestPackTreePendingNamesACommitChange (PKC-D4): with no resolution, a record built at commit A is
+// pending once the declaration's pack commit is B, and current at A.
+func TestPackTreePendingNamesACommitChange(t *testing.T) {
+	const a = "0123456789abcdef0123456789abcdef01234567"
+	const b = "fedcba9876543210fedcba9876543210fedcba98"
+	w := newLinuxWorld(t)
+	p := packTreeProgram()
+	p.Install.PackCommit = a
+	rec := &Record{Recipe: p.Install.PackTreeRecipe(), Version: "tree " + packTreeDigestOne[:12]}
+	if why := w.floor.packTreePending(p, rec); why != "" {
+		t.Fatalf("the same commit is pending: %s", why)
+	}
+	p.Install.PackCommit = b
+	if why := w.floor.packTreePending(p, rec); why == "" {
+		t.Error("a pack-commit change is not pending")
+	}
+}
