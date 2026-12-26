@@ -489,6 +489,7 @@ func containsString(list []string, want string) bool {
 // gate mints its private dir inside the test's own directory.
 func shortPrivateTmpBase(t *testing.T) string {
 	t.Helper()
+	// testtmp:literal-tmp the base must be short and independent of TMPDIR; removed by t.Cleanup below.
 	base, err := os.MkdirTemp("/tmp", "dg-")
 	if err != nil {
 		t.Fatal(err)
