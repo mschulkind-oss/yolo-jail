@@ -78,17 +78,31 @@ func LegacyPackStagingDir(cname string) string { return filepath.Join(AgentsDir(
 // treeCopiesLeaf is TreeCopyRoot's name under AGENTS_DIR/<cname>.
 const treeCopiesLeaf = "tree-copies"
 
-// TreeCopyRoot returns AGENTS_DIR/<cname>/tree-copies, where a macos-user launch keeps its patched
-// extensions' copies: one per extension and store entry, made whole and then renamed into place, so
-// the next launch handed the same build reuses it instead of copying the tree out of the store
-// again (internal/cli's reusableTreeCopy). It is a sibling of PackTreeRoot rather than inside a
-// launch's tree, because a tree is one launch's and is removed with it. It goes with the whole
-// AGENTS_DIR/<cname> (prune.PruneOrphanAgentStaging); a copy no live launch holds is reaped by the
-// next launch that settles a copy of the same extension.
+// SharedTreeCopyRoot is the machine-wide root of the verified tree copies a podman or macos-user
+// launch reuses across every workspace: <GlobalStorage>/tree-copies (PPX-D51, STC-D1). It sits
+// beside EmbeddedPacksDir, outside GlobalCache, so no jail mounts it read-write. "" when the home
+// resolves to "/" (the caller then plans no copy root), as EmbeddedPacksDir does.
+func SharedTreeCopyRoot() string {
+	if home() == "/" {
+		return ""
+	}
+	return SharedTreeCopyRootUnder(home())
+}
+
+// SharedTreeCopyRootUnder is SharedTreeCopyRoot under an EXPLICIT home.
+func SharedTreeCopyRootUnder(home string) string {
+	return filepath.Join(GlobalStorageUnder(home), treeCopiesLeaf)
+}
+
+// TreeCopyRoot is the LEGACY per-workspace tree-copy root: AGENTS_DIR/<cname>/tree-copies, where
+// macos-user once kept its patched extensions' copies (one per extension and store entry, renamed
+// into place whole). It is kept for migration and aging of copies made before the machine-wide
+// SharedTreeCopyRoot; new launches do not plant copies here. It goes with the whole
+// AGENTS_DIR/<cname> (prune.PruneOrphanAgentStaging).
 func TreeCopyRoot(cname string) string { return filepath.Join(AgentsDir(), cname, treeCopiesLeaf) }
 
-// TreeCopyRootFor is TreeCopyRoot for the workspace whose pack tree is packTree (a directory under
-// PackTreeRoot), for a caller holding the tree and not the cname.
+// TreeCopyRootFor is the LEGACY TreeCopyRoot for the workspace whose pack tree is packTree
+// (a directory under PackTreeRoot), for a caller holding the tree and not the cname.
 func TreeCopyRootFor(packTree string) string {
 	return filepath.Join(filepath.Dir(filepath.Dir(packTree)), treeCopiesLeaf)
 }

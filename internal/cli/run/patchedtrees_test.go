@@ -21,7 +21,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
-	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
 const (
@@ -118,8 +117,8 @@ func TestALaunchRunsTheTreeArmAndMountsItsCopy(t *testing.T) {
 	if len(req.Trees) != 1 || req.Trees[0].Key() != treeKey || !req.Build || req.Trees[0].Owner != "agentpack" {
 		t.Fatalf("the tree arm was handed %+v\n%s", req, printed)
 	}
-	if want := paths.TreeCopyRoot(yoloruntime.JailName(req.Workspace, "podman-self")); req.CopyRoot != want {
-		t.Errorf("the copy root %q is not the workspace's stable tree-copies root %q", req.CopyRoot, want)
+	if want := paths.SharedTreeCopyRoot(); req.CopyRoot != want {
+		t.Errorf("the copy root %q is not the machine-wide shared tree-copies root %q", req.CopyRoot, want)
 	}
 	if !req.ReuseCopies {
 		t.Error("a podman launch's copy should be marked reusable")
@@ -391,5 +390,50 @@ func TestTheHomeSkeletonMakesADeliveredTreesMountpoint(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(none.dir, filepath.FromSlash(treeInto))); err == nil {
 		t.Error("the skeleton made a mountpoint for a tree with no copy")
+	}
+}
+
+// THE MACHINE-WIDE ROOT (PPX-D51 / STC-D1): podman and macos-user plan the one shared tree-copy
+// root for every workspace, reused; Apple Container keeps its per-launch copies, not reused; no
+// pack tree means no copy root at all.
+func TestTreeBuildPlanSharesOneRootAcrossWorkspacesOnPodmanAndMacosUser(t *testing.T) {
+	treeLaunchHome(t, true)
+	want := paths.SharedTreeCopyRoot()
+	if want == "" {
+		t.Fatal("SharedTreeCopyRoot() is empty under the test home")
+	}
+	for _, rt := range []string{"podman", "macos-user"} {
+		var roots []string
+		for _, ws := range []string{"/ws/one", "/ws/two"} {
+			o := goldenOptions(ws, t.TempDir())
+			o.CapturesDir = func() string { return "/store" }
+			o.BuildTrees = func(TreeBuildRequest) map[string]TreeDelivery { return nil }
+			o.patchedTrees = []packload.Fork{{Pack: "treepack", Bin: "tree-ext", Into: treeInto, Owner: "agentpack", ListedInJail: true}}
+			o.packTree = filepath.Join(paths.PackTreeRoot(ws), "tree-1")
+			_, req := o.treeBuildPlan(rt)
+			if req == nil {
+				t.Fatalf("%s: no tree build request for %s", rt, ws)
+			}
+			if req.CopyRoot != want || !req.ReuseCopies {
+				t.Errorf("%s in %s: copy root %q (reused %v), want shared %q reused", rt, ws, req.CopyRoot, req.ReuseCopies, want)
+			}
+			roots = append(roots, req.CopyRoot)
+		}
+		if roots[0] != roots[1] {
+			t.Errorf("%s: two workspaces planned different copy roots %q and %q", rt, roots[0], roots[1])
+		}
+	}
+	o := goldenOptions("/ws/one", t.TempDir())
+	o.CapturesDir = func() string { return "/store" }
+	o.BuildTrees = func(TreeBuildRequest) map[string]TreeDelivery { return nil }
+	o.patchedTrees = []packload.Fork{{Pack: "treepack", Bin: "tree-ext", Into: treeInto, Owner: "agentpack", ListedInJail: true}}
+	o.packTree = filepath.Join(paths.PackTreeRoot("/ws/one"), "tree-1")
+	_, req := o.treeBuildPlan("container")
+	if req == nil || req.CopyRoot != patchedCopiesDir(o.packTree) || req.ReuseCopies {
+		t.Errorf("container: got %+v, want per-launch %q not reused", req, patchedCopiesDir(o.packTree))
+	}
+	o.packTree = ""
+	if _, req := o.treeBuildPlan("podman"); req == nil || req.CopyRoot != "" {
+		t.Errorf("podman with no pack tree: copy root %+v, want empty", req)
 	}
 }

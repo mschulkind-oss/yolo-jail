@@ -5,6 +5,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -482,5 +483,32 @@ func TestLocksDir(t *testing.T) {
 	}
 	if got := LocksDir(); got != filepath.Join(GlobalStorage(), "locks") {
 		t.Errorf("LocksDir() = %q, not GlobalStorage()/locks", got)
+	}
+}
+
+// SharedTreeCopyRootUnder is the machine-wide tree-copy root: <GlobalStorage>/tree-copies, outside
+// GlobalCache (which jails mount read-write), so every workspace on podman and macos-user shares it.
+func TestSharedTreeCopyRootUnderIsGlobalStorageTreeCopies(t *testing.T) {
+	h := filepath.Join(t.TempDir(), "h")
+	got := SharedTreeCopyRootUnder(h)
+	if want := filepath.Join(GlobalStorageUnder(h), "tree-copies"); got != want {
+		t.Fatalf("SharedTreeCopyRootUnder(%q) = %q, want %q", h, got, want)
+	}
+	if cache := filepath.Join(GlobalStorageUnder(h), "cache"); got == cache || strings.HasPrefix(got, cache+string(filepath.Separator)) {
+		t.Fatalf("SharedTreeCopyRootUnder(%q) = %q lies inside the jail-writable cache %q", h, got, cache)
+	}
+}
+
+// SharedTreeCopyRoot follows the current home, and is "" when home resolves to "/" (as
+// EmbeddedPacksDir is), so nothing lands under the filesystem root.
+func TestSharedTreeCopyRootFollowsHomeAndIsEmptyAtRoot(t *testing.T) {
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	if got, want := SharedTreeCopyRoot(), SharedTreeCopyRootUnder(h); got != want {
+		t.Fatalf("SharedTreeCopyRoot() = %q, want %q", got, want)
+	}
+	t.Setenv("HOME", "/")
+	if got := SharedTreeCopyRoot(); got != "" {
+		t.Fatalf("SharedTreeCopyRoot() with HOME=/ = %q, want \"\"", got)
 	}
 }

@@ -24,7 +24,7 @@ package run
 //     through an ignored `:ro` changes only that copy (§11).
 //   - ON macos-user it runs too, in the arm's own slot call (runForkBuildSlotAndRefusals), and builds
 //     each tree for the sandbox's darwin platform (jailPlatform). The copy is made under a STABLE
-//     root of the workspace's instead (macosUserTreeCopyRoot), keyed by its store entry, so an
+//     root shared by every workspace instead (sharedTreeCopyRoot), keyed by its store entry, so an
 //     unchanged relaunch copies nothing; and instead of a mount the home overlay copies it to `~/<into>`
 //     (buildMacosHomeOverlayWith), where the Seatbelt profile write-protects it: this backend's `:ro`.
 //     A dry run builds nothing and says what a launch would (dryRunTreeDeliveries).
@@ -35,7 +35,7 @@ package run
 // compares (packtree.go), and never at the tree's top level, which the boot's fallback walk reads as
 // packs. Its name carries a dot, which a tree's name never does, as the delivery record's does
 // (forkhanded.go), and it goes with its tree (discardPackTree) or with the jail's whole AGENTS_DIR.
-// On macos-user it is beside the pack trees instead, in paths.TreeCopyRoot, which outlives them.
+// On podman and macos-user it is instead in the machine-wide paths.SharedTreeCopyRoot, which outlives them.
 
 import (
 	"io"
@@ -104,8 +104,10 @@ type TreeBuildRequest struct {
 	// ReuseCopies makes CopyRoot a STABLE root rather than this launch's own: each copy is keyed by
 	// the store entry and prefix it was made from, a later launch handed the same build is given
 	// the copy as it is, and a copy no live launch holds is reaped (internal/cli's
-	// reusableTreeCopy). Set on macos-user only, where the copy is read once, into the home
-	// overlay, and never mounted (macosUserTreeCopyRoot).
+	// reusableTreeCopy). Set on podman and macos-user, where the root is the machine-wide
+	// paths.SharedTreeCopyRoot: podman mounts a copy read-only, enforced by the runtime, and
+	// macos-user reads it once into the home overlay, which Seatbelt write-protects. Apple
+	// Container keeps per-launch copies, never reused (PPX-D22).
 	ReuseCopies bool
 	// Interrupt is this launch's act interrupt, the fork builds' (ForkBuildRequest.Interrupt,
 	// PF-D57): once a Ctrl-C has ended a wait in this launch's fork-build slot, each extension's
@@ -311,9 +313,10 @@ func (o *Options) treeBuildPlan(rt string) (map[string]TreeDelivery, *TreeBuildR
 	copyRoot, reuse := patchedCopiesDir(o.packTree), false
 	if rt == "macos-user" || rt == "podman" { // parity: HonoredBy — podman enforces :ro bind mounts and macos-user protects its home overlay via Seatbelt so both reuse verified copies; Apple Container keeps per-launch copies
 		// podman enforces :ro on bind mounts and macos-user protects its home overlay via Seatbelt,
-		// so both can safely reuse verified copies across launches. Apple Container ("container")
-		// ignores :ro below its read-only floor and keeps per-launch copies.
-		copyRoot, reuse = macosUserTreeCopyRoot(o.packTree), true
+		// so both can safely reuse verified copies across launches, in one machine-wide root.
+		// Apple Container ("container") ignores :ro below its read-only floor and keeps per-launch
+		// copies.
+		copyRoot, reuse = sharedTreeCopyRoot(o.packTree), true
 	}
 	return out, &TreeBuildRequest{FreshUpdate: o.Update && !o.DryRun, Trees: trees, Platform: jailPlatform(rt), Runtime: rt,
 		Workspace: o.Workspace, ImagePackages: o.launchImagePackages, Stdout: o.Stdout, Stderr: o.Stderr, Progress: o.progressConfigCovering(forkSlotSpans...),
@@ -321,18 +324,16 @@ func (o *Options) treeBuildPlan(rt string) (map[string]TreeDelivery, *TreeBuildR
 		CopyRoot: copyRoot, ReuseCopies: reuse, Interrupt: o.actInterrupt(), CachedGood: o.cachedGoodTrees}
 }
 
-// macosUserTreeCopyRoot is where a macos-user launch's patched-extension copies live: a STABLE
-// directory of the workspace's (AGENTS_DIR/<cname>/tree-copies, paths.TreeCopyRoot), beside the pack
-// trees rather than inside this launch's, so the next launch handed the same build finds its copy
-// and copies nothing (TreeBuildRequest.ReuseCopies). A container mounts its copy for the jail's
-// whole life, so it keeps one per launch, removed with the tree; macos-user reads it once, into the
-// home overlay, whose own reuse keys on the copy's store entry rather than its path. "" when this
-// launch staged no pack tree.
-func macosUserTreeCopyRoot(packTree string) string {
+// sharedTreeCopyRoot is where a podman or macos-user launch's patched-extension copies live: the
+// machine-wide paths.SharedTreeCopyRoot, so every workspace hands the next launch of the same build
+// its verified copy and copies nothing (TreeBuildRequest.ReuseCopies). A container mounts its copy
+// for the jail's whole life, so Apple Container keeps one per launch, removed with the tree. "" when
+// this launch staged no pack tree or the home has no shared root.
+func sharedTreeCopyRoot(packTree string) string {
 	if packTree == "" {
 		return ""
 	}
-	return paths.TreeCopyRootFor(packTree)
+	return paths.SharedTreeCopyRoot()
 }
 
 // finishTreeDeliveries is the tree arm's second half: the act's answers merged into out, and a
@@ -351,8 +352,8 @@ func (o *Options) finishTreeDeliveries(out, answers map[string]TreeDelivery) map
 
 // patchedTreeDirs is what packFilesTargets delivers for each patched extension: its copy, by
 // extension key, for the trees this launch delivered one of — a per-launch copy mounted on a
-// container, a per-build one copied into the home overlay on macos-user (macosUserTreeCopyRoot). A tree with no copy (skipped, or nothing serves) has no key, and
-// so no destination.
+// container, a per-build one copied into the home overlay on macos-user (sharedTreeCopyRoot). A
+// tree with no copy (skipped, or nothing serves) has no key, and so no destination.
 func (o *Options) patchedTreeDirs() map[string]string {
 	dirs := map[string]string{}
 	for key, d := range o.treeDelivered {

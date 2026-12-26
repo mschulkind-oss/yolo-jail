@@ -133,8 +133,8 @@ func TestAMacosUserLaunchBuildsAPatchedExtensionForDarwinAndOverlaysIt(t *testin
 	// THE STABLE ROOT, reused (TreeBuildRequest.ReuseCopies): an unchanged relaunch is handed the
 	// copy the last one made instead of copying the tree out of the store again. Red with the
 	// per-launch root a container takes.
-	if want := paths.TreeCopyRoot(macosUserJailName(req.Workspace, macosuser.ModeAccount)); req.CopyRoot != want || !req.ReuseCopies {
-		t.Errorf("the tree request's copy root is %q (reused %v), want the workspace's stable %q, reused",
+	if want := paths.SharedTreeCopyRoot(); req.CopyRoot != want || !req.ReuseCopies {
+		t.Errorf("the tree request's copy root is %q (reused %v), want the machine-wide shared %q, reused",
 			req.CopyRoot, req.ReuseCopies, want)
 	}
 	if len(req.Trees) != 1 || req.Trees[0].Key() != treeKey {
