@@ -916,6 +916,13 @@ func receiptSourceFixture(t *testing.T, clone, repoSources bool) (ws, tree, repo
 	fpMust(t, err)
 	_, err = store.Materialize(a, commit)
 	fpMust(t, err)
+	// The pin the install writes beside the user config: a fetched pack's config verdict is keyed
+	// on it, so without it no receipt is ever stored for the launch.
+	lockPath := packsrc.LockPath(paths.UserConfigPath())
+	lock, err := packsrc.LoadLock(lockPath)
+	fpMust(t, err)
+	lock.Set(packsrc.LockEntry{Name: "sourcepack", Source: "git+https://github.com/example/sourcepack?ref=main", Commit: commit, Ref: "main"})
+	fpMust(t, lock.Save(lockPath))
 	if clone {
 		entries, problems, err := config.LoadPackEntries()
 		fpMust(t, err)

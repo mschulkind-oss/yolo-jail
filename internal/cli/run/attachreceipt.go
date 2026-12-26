@@ -314,7 +314,11 @@ func (o *Options) clonesRow(s stampHash, c receiptClone) {
 	key := c.Clone + "\x00" + c.Ref + "\x00" + c.Scope + "\x00" + strings.Join(c.RepoPaths, "\x00")
 	out, seen := o.cloneTreeMemo[key]
 	if !seen {
-		args := append([]string{"ls-tree", "-r", "-z", "refs/heads/" + c.Ref, "--", c.Scope}, c.RepoPaths...)
+		scope := c.Scope
+		if scope == "" {
+			scope = "." // the pack sits at the repository root
+		}
+		args := append([]string{"ls-tree", "-r", "-z", "refs/heads/" + c.Ref, "--", scope}, c.RepoPaths...)
 		var ok bool
 		out, ok = gitReadOnly(c.Clone, args...)
 		if !ok {
@@ -602,7 +606,12 @@ func (o *Options) writeOwedReceipt(cname, tree string, owed *attachReceipt) stri
 		return "unlocked"
 	}
 	if owed.ConfigKey == "" {
-		return "config-cache"
+		// The fast path builds the receipt before the config check runs, so the key is taken here,
+		// and only from a clean full check this launch ran.
+		if !o.configFullRan || o.configReceiptKey == "" {
+			return "config-cache"
+		}
+		owed.ConfigKey = o.configReceiptKey
 	}
 	_, src, err := config.LoadConfigWithSourcesAndTrial(o.Workspace, true, func(string) {}, nil)
 	if err != nil {
