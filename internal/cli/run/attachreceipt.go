@@ -296,13 +296,22 @@ func stampableClone(e config.PackEntry) (receiptClone, bool) {
 // clonesRow hashes one clone: its record identity and the blob ids of its committed branch under
 // the pack's scope and under each repo-relative source, read with one git ls-tree. A failed read is
 // not exact and so not stampable.
-func clonesRow(s stampHash, c receiptClone) {
+func (o *Options) clonesRow(s stampHash, c receiptClone) {
 	s.text(c.Name, c.Clone, c.Ref, c.Scope)
-	args := append([]string{"ls-tree", "-r", "-z", "refs/heads/" + c.Ref, "--", c.Scope}, c.RepoPaths...)
-	out, ok := gitReadOnly(c.Clone, args...)
-	if !ok {
-		*s.bad = true
-		return
+	key := c.Clone + "\x00" + c.Ref + "\x00" + c.Scope + "\x00" + strings.Join(c.RepoPaths, "\x00")
+	out, seen := o.cloneTreeMemo[key]
+	if !seen {
+		args := append([]string{"ls-tree", "-r", "-z", "refs/heads/" + c.Ref, "--", c.Scope}, c.RepoPaths...)
+		var ok bool
+		out, ok = gitReadOnly(c.Clone, args...)
+		if !ok {
+			*s.bad = true
+			return
+		}
+		if o.cloneTreeMemo == nil {
+			o.cloneTreeMemo = map[string]string{}
+		}
+		o.cloneTreeMemo[key] = out
 	}
 	s.text(out)
 }
@@ -476,7 +485,7 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 			walk(s, p.Dir)
 		}
 		for _, c := range in.Clones {
-			clonesRow(s, c)
+			o.clonesRow(s, c)
 		}
 	})
 	row("command-line", func(s stampHash) {
@@ -657,6 +666,7 @@ func (o *Options) stampInputsFor(cname, tree string, files []config.SourceFile, 
 // prints nothing and sets no state beyond the attach's own fields.
 func (o *Options) configReceiptCheck(cfg *jsonx.OrderedMap, src *config.Sources) (key string, warnings []string, hit bool) {
 	o.attachCfgDump, o.configReceiptKey, o.configFullRan, o.configReceiptUse = "", "", false, receiptUse{}
+	o.cloneTreeMemo = nil
 	if !o.receiptEligibleConfig() {
 		return "", nil, false
 	}

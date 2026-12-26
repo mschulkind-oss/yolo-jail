@@ -354,6 +354,7 @@ type Options struct {
 	configFullRan    bool
 	// configReceiptUse is what the config gate's receipt step did, for the launch.probe.config span.
 	configReceiptUse receiptUse
+	cloneTreeMemo    map[string]string // per attach: the ls-tree output of each clone, read once
 	// launchGuard is a container launch's signal arm from its pack staging until an arm of its own
 	// takes over, and what it would discard on a signal before then (launchguard.go). nil on
 	// macos-user and in a caller that never stages.
