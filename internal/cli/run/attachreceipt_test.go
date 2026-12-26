@@ -231,11 +231,11 @@ func stampNow(t *testing.T, o *Options, cname, tree string) []receiptRow {
 	if sp == nil {
 		t.Fatal("the pack entries did not load")
 	}
-	local, ok := stampablePacks(sp.entries)
+	local, clones, ok := stampablePacks(sp.entries)
 	if !ok {
 		t.Fatal("the fixture's packs are not stampable")
 	}
-	rows, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local})
+	rows, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local, Clones: clones})
 	if !ok {
 		t.Fatal("the fixture is not stampable")
 	}
@@ -363,7 +363,7 @@ func TestAttachReceiptNeedsAStampableSelection(t *testing.T) {
 		{"repo-relative source", config.PackEntry{Name: "r", Source: "file://" + repoSrc, LocalPath: repoSrc}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, ok := stampablePacks([]config.PackEntry{tc.entry}); ok {
+			if _, _, ok := stampablePacks([]config.PackEntry{tc.entry}); ok {
 				t.Fatal("stampablePacks accepted an entry it cannot stamp")
 			}
 		})
@@ -888,5 +888,168 @@ func TestAttachReceiptHostFactOutputIsUnchanged(t *testing.T) {
 	if match.stdout != full.stdout || match.stderr != full.stderr || match.execArgv != full.execArgv {
 		t.Fatalf("a match changed the host-fact output:\nmatch stdout=%q stderr=%q\nfull  stdout=%q stderr=%q",
 			match.stdout, match.stderr, full.stdout, full.stderr)
+	}
+}
+
+// receiptSourceFixture adds a real repository to an already running jail's selection.
+func receiptSourceFixture(t *testing.T, clone, repoSources bool) (ws, tree, repo string) {
+	t.Helper()
+	home, ws, tree, _ := attachStagingFixture(t)
+	repo = filepath.Join(t.TempDir(), "sourcepack")
+	fpMust(t, os.MkdirAll(repo, 0o755))
+	fpGit(t, repo, "init", "-q", "-b", "main")
+	manifest := "name = \"sourcepack\"\ndescription = \"source pack\"\n"
+	if repoSources {
+		manifest += "[[files]]\nfrom = \"//shared\"\nto = \"claude/config\"\n"
+	}
+	fpWrite(t, filepath.Join(repo, "pack.toml"), manifest)
+	fpWrite(t, filepath.Join(repo, "shared/data"), "initial")
+	fpWrite(t, filepath.Join(repo, "single"), "single")
+	fpGit(t, repo, "add", "-A")
+	fpGit(t, repo, "commit", "-qm", "initial")
+	receiptSourceConfig(t, home, repo, true, clone)
+	// The mirror is fetched up front, so the first launch reads a downloaded pack.
+	a, err := packsrc.Parse("git+https://github.com/example/sourcepack?ref=main")
+	fpMust(t, err)
+	store := &packsrc.Store{Dir: paths.PacksDir()}
+	commit, err := store.Sync(a)
+	fpMust(t, err)
+	_, err = store.Materialize(a, commit)
+	fpMust(t, err)
+	if clone {
+		entries, problems, err := config.LoadPackEntries()
+		fpMust(t, err)
+		if len(problems) > 0 {
+			t.Fatal(problems)
+		}
+		s := &packsrc.Store{Dir: paths.PacksDir()}
+		for _, e := range entries {
+			if e.Local != "" {
+				fpMust(t, s.SaveLocalCopyRecord(packsrc.LocalCopyDecision{Name: e.Name, Clone: repo, Ref: "main", Copy: packsrc.CopyWorkingTree}))
+			}
+		}
+	}
+	return ws, tree, repo
+}
+
+func receiptSourceConfig(t *testing.T, home, repo string, git, clone bool) {
+	t.Helper()
+	if git {
+		fpWrite(t, filepath.Join(home, ".gitconfig"), "[url \""+repo+"\"]\n\tinsteadOf = https://github.com/example/sourcepack\n")
+	}
+	if err := os.Remove(filepath.Join(home, ".config/yolo-jail/config.jsonc")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(home, ".config/yolo-jail/config.toml")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if !git {
+		fpWrite(t, filepath.Join(home, ".config/yolo-jail/config.toml"), `packs = ["yolo/claude", "yolo/pi", {local = "`+repo+`", subdir = "packs/demo"}]`)
+		return
+	}
+	// The config accepts only owner/repository git URLs: the URL names a GitHub address that git
+	// rewrites to the fixture repository (receiptGitRewrite), so no network is touched.
+	entry := `{ git = "https://github.com/example/sourcepack", ref = "main"`
+	if clone {
+		entry += `, local = "` + repo + `"`
+	}
+	fpWrite(t, filepath.Join(home, ".config/yolo-jail/config.toml"), `packs = ["yolo/claude", "yolo/pi", `+entry+` }]`)
+}
+
+func TestAttachReceiptMatchesEveryPackSource(t *testing.T) {
+	skillGlobalsRestored(t)
+	for _, clone := range []bool{false, true} {
+		t.Run(fmt.Sprint("clone=", clone), func(t *testing.T) {
+			ws, tree, _ := receiptSourceFixture(t, clone, false)
+			laterReceiptClock(t)
+			traceOneAttach(t, ws, nil)
+			if _, reason := readAttachReceipt(tree); reason != "" {
+				t.Fatalf("first attach receipt: %s", reason)
+			}
+			got := traceOneAttach(t, ws, nil)
+			if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
+				t.Fatalf("second attach: %v", a)
+			}
+		})
+	}
+}
+
+func TestAttachReceiptMissesOnRepoRelativeEdit(t *testing.T) {
+	skillGlobalsRestored(t)
+	for _, clone := range []bool{false, true} {
+		t.Run(fmt.Sprint("clone=", clone), func(t *testing.T) {
+			ws, _, repo := receiptSourceFixture(t, clone, true)
+			laterReceiptClock(t)
+			traceOneAttach(t, ws, nil)
+			if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
+				t.Fatalf("unchanged: %v", a)
+			}
+			fpWrite(t, filepath.Join(repo, "shared/data"), "edited")
+			if clone {
+				fpGit(t, repo, "add", "-A")
+				fpGit(t, repo, "commit", "-qm", "shared edit")
+			}
+			row := "local-packs"
+			if clone {
+				row = "clones"
+			}
+			got := traceOneAttach(t, ws, nil)
+			if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "miss" || a["receipt_reason"] != row {
+				t.Fatalf("changed: %v", a)
+			}
+			if got.starts["attach.fast_pack_path.resolve_configured"] != 1 {
+				t.Fatal("miss skipped resolution")
+			}
+		})
+	}
+}
+
+func TestAttachReceiptStampCoversRepoRelativeSources(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		clone, equal, missing bool
+		change                func(*testing.T, string)
+	}{
+		{"local edit", false, false, false, func(t *testing.T, r string) { fpWrite(t, filepath.Join(r, "shared/data"), "edited") }},
+		{"local removal", false, false, true, func(t *testing.T, r string) { fpMust(t, os.RemoveAll(filepath.Join(r, "shared"))) }},
+		{"clone edit", true, false, false, func(t *testing.T, r string) { fpWrite(t, filepath.Join(r, "shared/data"), "edited") }},
+		{"clone executable", true, false, false, func(t *testing.T, r string) {
+			fpMust(t, os.Chmod(filepath.Join(r, "single"), 0o755))
+			fpWrite(t, filepath.Join(r, "packs/demo/pack.toml"), "name = \"sourcepack\"\n[[files]]\nfrom = \"//single\"\nto = \"claude/config\"\n")
+		}},
+		{"clone manifest", true, false, false, func(t *testing.T, r string) {
+			fpWrite(t, filepath.Join(r, "packs/demo/pack.toml"), "name = \"sourcepack\"\n[[files]]\nfrom = \"//single\"\nto = \"claude/config\"\n")
+		}},
+		{"clone unrelated", true, true, false, func(t *testing.T, r string) { fpWrite(t, filepath.Join(r, "unrelated"), "edited") }},
+		{"clone removal", true, false, true, func(t *testing.T, r string) { fpMust(t, os.RemoveAll(filepath.Join(r, "shared"))) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws, tree, repo := receiptSourceFixture(t, tc.clone, true)
+			o, cname := receiptOptions(t, ws)
+			before := stampNow(t, o, cname, tree)
+			tc.change(t, repo)
+			if tc.clone && tc.name != "clone manifest" {
+				fpGit(t, repo, "add", "-A")
+				fpGit(t, repo, "commit", "-qm", "change")
+			}
+			if tc.missing {
+				local, clones, ok := stampablePacks(o.loadSharedPacks().entries)
+				if ok {
+					_, _, ok = o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: local, Clones: clones})
+				}
+				if ok {
+					t.Fatal("missing source was stampable")
+				}
+				return
+			}
+			after := stampNow(t, o, cname, tree)
+			diff := firstStampDifference(before, after)
+			if tc.equal && diff != "" {
+				t.Fatalf("unrelated edit changed %s", diff)
+			}
+			if !tc.equal && diff == "" {
+				t.Fatal("source edit did not change stamp")
+			}
+		})
 	}
 }

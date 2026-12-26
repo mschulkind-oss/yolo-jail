@@ -49,6 +49,7 @@ type receiptRow struct{ Name, Identity string }
 type attachReceipt struct {
 	Stamp      []receiptRow
 	Local      []receiptLocalPack
+	Clones     []receiptClone
 	Configured []packLoopholeNames // each configured pack, for the loophole record
 	Added      []string            // the difference, as packSetDiff
 	Removed    []string
@@ -212,43 +213,98 @@ func readAllCapped(f *os.File, limit int64) ([]byte, error) {
 // receiptLocalPack is what the local-packs row needs from one file:// entry.
 type receiptLocalPack struct{ Name, Dir string }
 
+// receiptClone is what the clones row needs from one `local` entry: its launch record, the
+// clone, the branch and the pack's scope inside the tree. The row hashes the record and the
+// committed tree of the branch under the scope, so an edit to a file the pack reads changes it.
+type receiptClone struct {
+	Name, Clone, Ref, Scope string
+	RepoPaths               []string // the repo-relative sources the pack reads, from the clone's manifest
+}
+
 // stampInputs is what gatherStamp cannot find by itself.
 type stampInputs struct {
 	CName, Setup, Tree string
 	Files              []config.SourceFile // what the config load read
 	Local              []receiptLocalPack
+	Clones             []receiptClone
 	ConfigDump         string // the merged config, dumped once straight after the load
 }
 
 // stampablePacks keeps what the stamp needs of each entry, or returns false when one of them
 // cannot be stamped by reading files alone.
-func stampablePacks(entries []config.PackEntry) ([]receiptLocalPack, bool) {
+func stampablePacks(entries []config.PackEntry) ([]receiptLocalPack, []receiptClone, bool) {
 	var out []receiptLocalPack
+	var clones []receiptClone
 	for _, e := range entries {
 		if e.Local != "" {
-			return nil, false
+			c, ok := stampableClone(e)
+			if !ok {
+				return nil, nil, false
+			}
+			clones = append(clones, c)
+			continue
 		}
 		if e.Embedded() {
 			continue // the yolo row covers it
 		}
 		if !e.IsLocal() {
-			return nil, false
+			return nil, nil, false
 		}
 		dir := e.LocalPath
 		if dir == "" {
 			addr, err := packsrc.Parse(e.Source)
 			if err != nil || addr.Path == "" {
-				return nil, false
+				return nil, nil, false
 			}
 			dir = addr.Path
 		}
 		dir = filepath.Join(dir, filepath.FromSlash(e.Subdir))
 		if !isDir(dir) || len(packload.PlanRepoSourcesFromRoot(dir)) > 0 {
-			return nil, false
+			return nil, nil, false
 		}
 		out = append(out, receiptLocalPack{Name: e.Name, Dir: dir})
 	}
-	return out, true
+	return out, clones, true
+}
+
+// stampableClone reads the launch record of a committed `local` clone entry. A dirty clone, a
+// missing record or a record for another clone, ref or copy rule is not stampable: the launch
+// reads a copy this stamp does not describe.
+func stampableClone(e config.PackEntry) (receiptClone, bool) {
+	if e.LocalDirty {
+		return receiptClone{}, false
+	}
+	addr, err := packsrc.Parse(e.Source)
+	if err != nil || addr.Kind != packsrc.KindGit {
+		return receiptClone{}, false
+	}
+	store := &packsrc.Store{Dir: paths.PacksDir()}
+	rec, err := store.LoadLocalCopyRecord(e.Name)
+	if err != nil || rec == nil {
+		return receiptClone{}, false
+	}
+	ref := strings.TrimPrefix(addr.Ref, "refs/heads/")
+	if rec.Copy != packsrc.CopyWorkingTree || rec.Clone != e.Local || rec.Ref != ref || rec.LocalDirty != e.LocalDirty {
+		return receiptClone{}, false
+	}
+	scope := strings.Trim(path.Join(addr.Path, e.Subdir), "/")
+	// The repo-relative sources come from the clone's pack directory, as the resolver plans them.
+	repo := packload.PlanRepoSourcesFromRoot(filepath.Join(e.Local, filepath.FromSlash(addr.Path), filepath.FromSlash(e.Subdir)))
+	return receiptClone{Name: e.Name, Clone: e.Local, Ref: ref, Scope: scope, RepoPaths: repo}, true
+}
+
+// clonesRow hashes one clone: its record identity and the blob ids of its committed branch under
+// the pack's scope and under each repo-relative source, read with one git ls-tree. A failed read is
+// not exact and so not stampable.
+func clonesRow(s stampHash, c receiptClone) {
+	s.text(c.Name, c.Clone, c.Ref, c.Scope)
+	args := append([]string{"ls-tree", "-r", "-z", "refs/heads/" + c.Ref, "--", c.Scope}, c.RepoPaths...)
+	out, ok := gitReadOnly(c.Clone, args...)
+	if !ok {
+		*s.bad = true
+		return
+	}
+	s.text(out)
 }
 
 // stampHash collects one row. bad is set by anything it could not read exactly.
@@ -419,6 +475,9 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 			s.text(p.Name)
 			walk(s, p.Dir)
 		}
+		for _, c := range in.Clones {
+			clonesRow(s, c)
+		}
 	})
 	row("command-line", func(s stampHash) {
 		profiles, err := json.Marshal(o.ProfileFlags()) // sorts its map's keys
@@ -465,15 +524,15 @@ func (o *Options) startReceipt(cname, tree string) (*attachReceipt, string) {
 	if sp == nil {
 		return nil, "ineligible"
 	}
-	local, ok := stampablePacks(sp.entries)
+	local, clones, ok := stampablePacks(sp.entries)
 	if !ok {
 		return nil, "unstampable"
 	}
-	rows, _, ok := o.gatherStamp(o.stampInputsFor(cname, tree, o.configSources.Files(), local))
+	rows, _, ok := o.gatherStamp(o.stampInputsFor(cname, tree, o.configSources.Files(), local, clones))
 	if !ok {
 		return nil, "unstampable"
 	}
-	return &attachReceipt{Stamp: rows, Local: local, ConfigKey: o.configReceiptKey}, ""
+	return &attachReceipt{Stamp: rows, Local: local, Clones: clones, ConfigKey: o.configReceiptKey}, ""
 }
 
 // fill adds the pack results of a full check to r. It returns false, and the receipt is not
@@ -510,7 +569,7 @@ func (o *Options) writeOwedReceipt(cname, tree string, owed *attachReceipt) stri
 	if err != nil {
 		return "unstampable"
 	}
-	rows, newest, ok := o.gatherStamp(o.stampInputsFor(cname, tree, src.Files(), owed.Local))
+	rows, newest, ok := o.gatherStamp(o.stampInputsFor(cname, tree, src.Files(), owed.Local, owed.Clones))
 	if !ok {
 		return "unstampable"
 	}
@@ -539,7 +598,7 @@ func (o *Options) lookUpReceipt(cname, tree string) (*attachReceipt, receiptUse)
 	if reason != "" {
 		return nil, receiptUse{Outcome: "miss", Reason: reason}
 	}
-	now, _, ok := o.gatherStamp(o.stampInputsFor(cname, tree, o.configSources.Files(), r.Local))
+	now, _, ok := o.gatherStamp(o.stampInputsFor(cname, tree, o.configSources.Files(), r.Local, r.Clones))
 	if !ok {
 		return nil, receiptUse{Outcome: "miss", Reason: "unstampable"}
 	}
@@ -585,8 +644,8 @@ func (o *Options) receiptEligibleConfig() bool {
 
 // stampInputsFor is the stamp inputs of a pack check: this launch's setup and the config dump the
 // config gate took once, straight after the load, so every stamp of one attach reads the same value.
-func (o *Options) stampInputsFor(cname, tree string, files []config.SourceFile, local []receiptLocalPack) stampInputs {
-	return stampInputs{CName: cname, Setup: o.Setup.Name, Tree: tree, Files: files, Local: local, ConfigDump: o.attachCfgDump}
+func (o *Options) stampInputsFor(cname, tree string, files []config.SourceFile, local []receiptLocalPack, clones []receiptClone) stampInputs {
+	return stampInputs{CName: cname, Setup: o.Setup.Name, Tree: tree, Files: files, Local: local, Clones: clones, ConfigDump: o.attachCfgDump}
 }
 
 // configReceiptCheck is the config gate's receipt step, run once the config is loaded and before
@@ -620,7 +679,7 @@ func (o *Options) configReceiptCheck(cfg *jsonx.OrderedMap, src *config.Sources)
 		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: reason}
 		return "", nil, false
 	}
-	now, _, ok := o.gatherStamp(stampInputs{CName: cname, Setup: name, Tree: tree, Files: src.Files(), Local: r.Local, ConfigDump: dump})
+	now, _, ok := o.gatherStamp(stampInputs{CName: cname, Setup: name, Tree: tree, Files: src.Files(), Local: r.Local, Clones: r.Clones, ConfigDump: dump})
 	if !ok {
 		o.configReceiptUse = receiptUse{Outcome: "miss", Reason: "unstampable"}
 		return "", nil, false
