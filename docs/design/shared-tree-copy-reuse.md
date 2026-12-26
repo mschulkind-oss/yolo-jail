@@ -1,9 +1,9 @@
 ---
 title: "Reuse verified patched-extension tree copies across workspaces"
 date: 2026-12-25
-status: draft
-stage: DESIGN
-next: "Rule OQ-STC1 (machine-wide vs per-workspace tree-copy root) and OQ-STC2 (live-container protection vs launch-path reaping), then compact rulings and cut build items"
+status: accepted
+stage: DECIDED
+next: "Author companion implementation plan (docs/design/shared-tree-copy-reuse-plan.md) and cut bounded build items"
 tags: [design, perf, cli, patched-extensions, storage, v0.25]
 summary: "Records what already landed for preparation.copy_install speed and designs machine-wide verified tree-copy reuse across workspaces for podman and macos-user, with fail-closed reclamation and explicit yolo stores/prune accounting."
 vantage:
@@ -23,8 +23,6 @@ vantage:
 **Cost.** Relaxes per-workspace host-staging isolation for `podman` and `macos-user` extension copies (relying on `:ro` bind mounts, Seatbelt write-denial, and stamp digests) and changes how superseded copies are reaped so running `podman` containers are never unlinked underneath.
 
 **Start at [§2](#2-shared-tree-copy-architecture)** — root selection, concurrency, live-mount reclamation, and store accounting.
-
-**Needs your ruling:** [OQ-STC1](#OQ-STC1), [OQ-STC2](#OQ-STC2).
 
 **Reads with:** [`pi-extensions.md`](../reference/pi-extensions.md#81-in-a-jail) ([PPX-D22](../reference/pi-extensions.md#PPX-D22) per-launch container copy and [PPX-D51](../reference/pi-extensions.md#PPX-D51) per-workspace reusable copy), [`storage-and-config.md`](../reference/storage-and-config.md) (host storage layout), and [`item-idea-f9df36d830.txt`](../intake/item-idea-f9df36d830.txt) (verbatim saved idea).
 
@@ -52,11 +50,11 @@ Four commits on trunk already closed the per-workspace and intra-copy portion of
 The design keeps the **pure planning decision** separate from the **effectful copy and reclamation shell**:
 
 - **Pure decision:** `(o *Options) treeBuildPlan(rt string)` (`internal/cli/run/patchedtrees.go:285`) decides `(copyRoot, reuse)` solely from runtime `rt` and whether the launch staged a pack tree. No filesystem probes or runtime calls happen in planning.
-- **Effectful shell (one writer per concern):** `reusableTreeCopy` (`internal/cli/treecopyreuse.go:105`) is the sole writer for `<root>/<slug>/<copyName>/` staging, stamping, and atomic promotion under `<slug>.lock`. Deletion of superseded shared copies is owned by a single fail-closed reclaimer (exact trigger pending [OQ-STC2](#OQ-STC2)).
+- **Effectful shell (one writer per concern):** `reusableTreeCopy` (`internal/cli/treecopyreuse.go:105`) is the sole writer for `<root>/<slug>/<copyName>/` staging, stamping, and atomic promotion under `<slug>.lock`, reaping only unleased `.tmp-*` crash leftovers on the launch hot path. Deletion of superseded shared copies is owned by a single fail-closed reclaimer run asynchronously in `yolo prune` and background `store-gc` ([OQ-STC2](#OQ-STC2)).
 
 ### 2.1 Root selection and runtime boundaries (`STC-D1`)
 
-When [OQ-STC1](#OQ-STC1) selects machine-wide sharing, `podman` and `macos-user` resolve `CopyRoot` to `<GlobalStorage>/tree-copies` (under `paths.GlobalStorage()` at `internal/paths/paths.go:669`, outside `GlobalCache` so it is never mounted read-write into any jail).
+`podman` and `macos-user` share one machine-wide `CopyRoot` at `<GlobalStorage>/tree-copies` ([OQ-STC1](#OQ-STC1), under `paths.GlobalStorage()` at `internal/paths/paths.go:669`, outside `GlobalCache` so it is never mounted read-write into any jail).
 
 - **`podman`:** Mounts `<root>/<slug>/<copyName>/tree` at `/home/agent/<into>:ro`, enforced by the container runtime.
 - **`macos-user`:** Reads `<root>/<slug>/<copyName>/tree` once into the launch's home overlay, which Seatbelt write-protects.
@@ -75,7 +73,7 @@ The on-disk layout `<root>/<PatchedCopySlug(key)>/<treeCopyName(entry, prefix)>/
 
 Today `reapTreeCopies` (`internal/cli/treecopyreuse.go:508`) runs during every `reusableTreeCopy` call and deletes any other `<copyName>` under `<slug>` whose `lease` accepts an exclusive `flock`. On `macos-user`, the launcher process holds `lease` until the sandbox overlay has finished reading it. On **`podman`**, however, the container bind-mounts `tree` for its entire lifetime, which outlives the `yolo` launcher process (detached jails, `yolo attach`, keeper scopes). Once two workspaces share `<slug>`, Workspace B advancing to build `v2` would otherwise unlink build `v1` while Workspace A's running `podman` container still bind-mounts `v1/tree`.
 
-[OQ-STC2](#OQ-STC2) settles whether live-mount protection runs inline at launch or defers superseded-copy reclamation to `yolo prune` / `store-gc`. Under either choice, **reclamation is strictly fail-closed**: if the container runtime cannot be queried for active bind-mount sources, the reclaimer declines to delete any copy directory rather than treating unknown state as unreferenced.
+Superseded shared-copy reclamation is deferred to `yolo prune` and background `store-gc` ([OQ-STC2](#OQ-STC2)), keeping `preparation.copy_install` free of container-runtime queries on the launch hot path. During launch, `reusableTreeCopy` only reaps unleased `.tmp-*` crash leftovers. In `yolo prune` and `store-gc`, **reclamation is strictly fail-closed**: if the container runtime cannot be queried for active bind-mount sources, the reclaimer declines to delete any copy directory rather than treating unknown state as unreferenced.
 
 ### 2.4 `yolo prune` and `yolo stores` integration (`STC-D4`)
 
@@ -98,53 +96,23 @@ Upgrading to `<GlobalStorage>/tree-copies` performs no destructive in-place migr
 
 ---
 
-## 4. Open Questions
+## 4. Decision Ledger
 
-1. 💬 **OQ-STC1: Should `podman` and `macos-user` share one machine-wide reusable tree-copy root across workspaces, or stay isolated per workspace?**
-
-   A developer opens a fresh git worktree with four patched extensions that another workspace already launched. Today `treeBuildPlan` puts `tree-copies/` inside each workspace's `AGENTS_DIR/<cname>/`, so the new worktree repeats every reflink copy and full-tree digest and duplicates the extracted trees on disk. Sharing `<GlobalStorage>/tree-copies` skips those copies, while relaxing per-workspace host-staging isolation ([PPX-D51](../reference/pi-extensions.md#PPX-D51)).
-
-   - **A — Share one machine-wide root (`<GlobalStorage>/tree-copies`).** Every `podman` and `macos-user` workspace reuses the same verified copy of a build, relying on `:ro` mounts, Seatbelt, and stamp digests. Apple Container keeps per-launch copies.
-   - **B — Keep per-workspace `tree-copies` and close this idea as satisfied.** Preserve strict per-workspace isolation and accept one cold copy per new workspace.
-
-   <!-- vantage: question id=OQ-STC1 leaning="A (Share one machine-wide root) — podman :ro mounts, Seatbelt overlays, and statTreeDigest already enforce read-only integrity, and the capture store itself is already machine-wide." -->
-
-   _Leaning:_ A (Share one machine-wide root) — `podman` `:ro` mounts, Seatbelt overlays, and `statTreeDigest` already enforce read-only integrity, and the capture store itself is already machine-wide.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-STC2: When a shared tree copy is superseded by a newer build, should reclamation run asynchronously in `yolo prune` / `store-gc` or inline during launch?**
-
-   Workspace A has a running `podman` container bind-mounting build `v1` from the shared root after its launcher exited (releasing its `flock` lease). Workspace B then advances the extension to `v2`. Reaping `v1` inline without checking live containers would unlink files under Workspace A's mount, whereas querying `podman` on every launch adds latency to the hot path we are speeding up.
-
-   - **A — Defer superseded-copy deletion to `yolo prune` and background `store-gc`.** Launch-time `reusableTreeCopy` only reaps unleased `.tmp-*` crash leftovers; `yolo prune` and `store-gc` query live container mounts fail-closed before removing old builds.
-   - **B — Query live container mounts inline during `reusableTreeCopy`.** Reclaim superseded builds immediately at launch, accepting a runtime query on the launch hot path whenever old builds exist.
-
-   <!-- vantage: question id=OQ-STC2 leaning="A (Defer superseded-copy deletion to yolo prune and background store-gc) — keeps preparation.copy_install free of container-runtime queries on the launch hot path while protecting running podman mounts fail-closed." -->
-
-   _Leaning:_ A (Defer superseded-copy deletion to `yolo prune` and background `store-gc`) — keeps `preparation.copy_install` free of container-runtime queries on the launch hot path while protecting running `podman` mounts fail-closed.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
-## 5. Decision Ledger
-
-All `STC-D1`–`STC-D5` rows are **designer's decisions (reversible by owner)**; none is an owner ruling until [OQ-STC1](#OQ-STC1) and [OQ-STC2](#OQ-STC2) are answered.
+Owner rulings [OQ-STC1](#OQ-STC1) and [OQ-STC2](#OQ-STC2) settle machine-wide sharing and deferred fail-closed reclamation; `STC-D1`–`STC-D5` record the companion architectural details.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="STC-D1"></a>`STC-D1` | **Designer's decision (reversible by owner):** Place shared reusable copies at `<GlobalStorage>/tree-copies` (outside `GlobalCache`) for `podman` and `macos-user`, while keeping Apple Container on per-launch `patchedCopiesDir` copies ([PPX-D22](../reference/pi-extensions.md#PPX-D22)); gated on [OQ-STC1](#OQ-STC1). | 2026-12-25 | [§2.1](#21-root-selection-and-runtime-boundaries-stc-d1) | No |
+| <a id="OQ-STC1"></a>[`OQ-STC1`](#OQ-STC1) | **Owner ruling:** Share one machine-wide reusable tree-copy root (`<GlobalStorage>/tree-copies`) across workspaces for `podman` and `macos-user` (`podman` `:ro` mounts, Seatbelt overlays, and `statTreeDigest` enforce read-only integrity; Apple Container keeps per-launch copies). | 2026-12-25 | [§2.1](#21-root-selection-and-runtime-boundaries-stc-d1) | No |
+| <a id="OQ-STC2"></a>[`OQ-STC2`](#OQ-STC2) | **Owner ruling:** Defer superseded-copy deletion to `yolo prune` and background `store-gc` with fail-closed live-mount protection; launch-time `reusableTreeCopy` only reaps unleased `.tmp-*` crash leftovers so `preparation.copy_install` stays free of container-runtime queries. | 2026-12-25 | [§2.3](#23-cross-workspace-liveness-and-reclamation-stc-d3) | No |
+| <a id="STC-D1"></a>`STC-D1` | **Settled under [OQ-STC1](#OQ-STC1):** Place shared reusable copies at `<GlobalStorage>/tree-copies` (outside `GlobalCache`) for `podman` and `macos-user`, while keeping Apple Container on per-launch `patchedCopiesDir` copies ([PPX-D22](../reference/pi-extensions.md#PPX-D22)). | 2026-12-25 | [§2.1](#21-root-selection-and-runtime-boundaries-stc-d1) | No |
 | <a id="STC-D2"></a>`STC-D2` | **Designer's decision (reversible by owner):** Preserve `tree-copy/3` stamp verification (parallel `statTreeDigest` fast path), per-slug `flock` (`withTreeCopyLock`), capture-store completion-marker recheck, and fail-closed cleanup of `.tmp-*` on copy/verify errors. | 2026-12-25 | [§2.2](#22-stamp-integrity-concurrency-and-failure-paths-stc-d2) | No |
-| <a id="STC-D3"></a>`STC-D3` | **Designer's decision (reversible by owner):** Enforce fail-closed live-mount protection whenever reclaiming superseded shared copies so running `podman` containers never lose bind-mounted files; exact trigger (async `yolo prune`/`store-gc` vs inline) awaits [OQ-STC2](#OQ-STC2). | 2026-12-25 | [§2.3](#23-cross-workspace-liveness-and-reclamation-stc-d3) | No |
+| <a id="STC-D3"></a>`STC-D3` | **Settled under [OQ-STC2](#OQ-STC2):** Enforce fail-closed live-mount protection in `yolo prune` and `store-gc` whenever reclaiming superseded shared copies so running `podman` containers never lose bind-mounted files. | 2026-12-25 | [§2.3](#23-cross-workspace-liveness-and-reclamation-stc-d3) | No |
 | <a id="STC-D4"></a>`STC-D4` | **Designer's decision (reversible by owner):** Register `<GlobalStorage>/tree-copies` as `state.tree-copies` in `yolo stores`, wire reclamation into `yolo prune` and `RunStoreGCPass`, and never unlink `<slug>.lock` during per-slug reclamation to prevent Unix `flock` split-inode races. | 2026-12-25 | [§2.4](#24-yolo-prune-and-yolo-stores-integration-stc-d4) | No |
-| <a id="STC-D5"></a>`STC-D5` | **Designer's decision (reversible by owner):** Leave existing per-workspace `AGENTS_DIR/<cname>/tree-copies` directories untouched for running jails and reclaim them via `PruneOrphanAgentStaging` and `PruneStaleAgentSubdirsGuarded`; switch `(o *Options) treeBuildPlan(rt string)` to the shared root helper when [OQ-STC1](#OQ-STC1) lands. | 2026-12-25 | [§2.5](#25-existing-per-workspace-state-and-migration-stc-d5) | No |
+| <a id="STC-D5"></a>`STC-D5` | **Settled under [OQ-STC1](#OQ-STC1):** Leave existing per-workspace `AGENTS_DIR/<cname>/tree-copies` directories untouched for running jails and reclaim them via `PruneOrphanAgentStaging` and `PruneStaleAgentSubdirsGuarded`; switch `(o *Options) treeBuildPlan(rt string)` to the shared root helper. | 2026-12-25 | [§2.5](#25-existing-per-workspace-state-and-migration-stc-d5) | No |
 
 ---
 
-## 6. Queue hand-off
+## 5. Queue hand-off
 
 ### Route shared tree-copy reuse rulings into build items
 
