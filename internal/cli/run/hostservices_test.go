@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1108,6 +1109,7 @@ func TestExternalServiceTeardownKillsProcessGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = syscall.Kill(forked, syscall.SIGKILL) })
 	h.stop()
 	// The forked child must be dead (or a zombie awaiting its reaper — its
 	// parent died with the group, so /proc state Z is as dead as it gets here).
