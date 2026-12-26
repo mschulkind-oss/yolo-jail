@@ -196,8 +196,4 @@ Operators running multiple workspaces accumulate tens of gigabytes across both y
   - **Where:** `docs/design/stores-budget-headroom-warning.md`, `docs/design/stores-budget-headroom-warning-plan.md`, `docs/plans/roadmap.md`.
   - **Verify:** `uvx vantage-check check --strict docs/design/stores-budget-headroom-warning.md docs/design/stores-budget-headroom-warning-plan.md docs/plans/roadmap.md` and `uvx vantage-check index` report zero errors and zero open questions on `stores-budget-headroom-warning.md`.
 
-<!-- tillr: item id="item-design-stores-budget-headroom-warning" seat="design" paths="docs/design/stores-budget-headroom-warning.md,docs/design/stores-budget-headroom-warning-plan.md,docs/plans/roadmap.md" from="item-idea-0f56afa2f5" prose="2" -->
-
-- **c1:** Fold the owner's rulings on [`OQ-SB1`](#OQ-SB1) and [`OQ-SB2`](#OQ-SB2) into the normative body and Decision Ledger of [`docs/design/stores-budget-headroom-warning.md`](stores-budget-headroom-warning.md), updating frontmatter to `status: accepted` and `stage: DECIDED`.
-- **c2:** Promote [`docs/design/stores-budget-headroom-warning-plan.md`](stores-budget-headroom-warning-plan.md) from a design seed to a complete implementation plan with file maps, reuse points, verification gates, and bounded build tasks.
-- **c3:** Update [`docs/plans/roadmap.md`](../plans/roadmap.md) and declare the bounded build items for per-store budgets, owner-attributed low-headroom warnings, and `yolo stores --json` fields, with `uvx vantage-check check --strict` passing on all touched docs.
+*(Routing complete: companion implementation plan [`stores-budget-headroom-warning-plan.md`](stores-budget-headroom-warning-plan.md) carries the bounded build tasks.)*

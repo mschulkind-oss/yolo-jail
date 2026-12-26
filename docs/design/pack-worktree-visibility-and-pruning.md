@@ -455,7 +455,7 @@ the answer into the design document, and cuts the concrete cleanup and reference
   - **Verify:** `vantage-check docs/design/pack-worktree-visibility-and-pruning.md docs/plans/roadmap.md`
     and `vantage-check index` exit 0 with zero unanswered questions remaining.
 
-<!-- tillr: item id="item-design-pack-worktree-cleanup-ruling" seat="design" paths="docs/design/pack-worktree-visibility-and-pruning.md,docs/plans/roadmap.md,docs/reference/disk-footprint.md,docs/reference/jail-home.md" from="item-idea-357e79df5a" prose="2" -->
+<!-- tillr: item id="item-design-pack-worktree-cleanup-ruling" seat="design" paths="docs/design/pack-worktree-visibility-and-pruning.md,docs/design/pack-worktree-visibility-and-pruning-plan.md,docs/plans/roadmap.md,docs/reference/disk-footprint.md,docs/reference/jail-home.md" from="item-idea-357e79df5a" prose="2" -->
 
 - **c1:** [`OQ-PW1`](#OQ-PW1) is compacted into the normative body and Decision Ledger of `docs/design/pack-worktree-visibility-and-pruning.md`, and the document frontmatter is updated to `status: accepted` and `stage: DECIDED`.
 - **c2:** If Option A (or C) is ruled, a concrete `seat="build"` item is cut with complete `paths` including `internal/cli/commands.go`, `internal/worktreereap/` (for Option A), `internal/prune/`, `internal/cli/stores/inventory.go`, `docs/reference/disk-footprint.md`, and `docs/reference/jail-home.md`, preserving all `internal/worktreereap` safety checks (`assume-unchanged`/`skip-worktree`, submodules, live process cwds, branch HEAD, in-progress ops, lock, age floor).
