@@ -83,10 +83,9 @@ func TestTheCgroupDelegateRunsWithAnEmptyConfig(t *testing.T) {
 // Unix-domain socket path limits are byte limits; keep below the platform's conservative budget.
 func cgroupDelegateSocketDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp(os.TempDir(), "cg-")
-	if err != nil {
-		t.Fatalf("creating cgroup delegate socket directory under %q: %v", os.TempDir(), err)
-	}
+	// The socket directory lives under the short test directory, not TMPDIR: a durable or nested
+	// TMPDIR (the gate's) can push the socket path past the 103-byte sun_path limit.
+	dir := shortSocketDir(t)
 	sockPath := filepath.Join(dir, paths.CgdSocketName)
 	if len([]byte(sockPath)) > 103 {
 		if err := os.RemoveAll(dir); err != nil {
