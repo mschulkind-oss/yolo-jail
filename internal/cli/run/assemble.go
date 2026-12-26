@@ -834,6 +834,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	if !in.sealed {
 		// --- host services sockets dir + broker endpoint env ---
 		runCmd = append(runCmd, o.hostServicesMountArgs(rt, in.cname, cfg)...)
+		runCmd = append(runCmd, liveBrokersMountArgs(rt, in.cname, in.sealed)...)
 		if in.liveProgramsDir != "" && rt != "container" { // parity: Dropped — Apple Container does not support the live pack-upgrade doorway (LPU-D5)
 			runCmd = append(runCmd, "-e", paths.PackUpgradeEndpointEnv+"="+hostServiceEndpointPath("pack-upgrade"))
 		}
@@ -1376,7 +1377,7 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 		// freeze. FROZEN into the container on purpose, since that is the one record of this
 		// launch a later attach can inspect: an attach from a newer yolo compares the tags
 		// it needs against these, and a missing one never rides along silently.
-		"-e", entrypoint.ContractTagsEnv+"="+launchContractTagsValue(),
+		"-e", entrypoint.ContractTagsEnv+"="+launchContractTagsFor(in.rt, in.sealed),
 		// THE MAIN PROCESS IS A HOLD (entrypoint/jailmain.go): the container's pid 1 boots and
 		// holds, and every session enters by exec. Frozen into the container so that every
 		// session's entrypoint inherits it and waits for the boot and for provisioning, and so

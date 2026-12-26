@@ -148,7 +148,7 @@ func (t hostAgentTables) skippedNotes() []string {
 // target can answer: that target's home and workspace (NewEnv's defaults, render.Jail), then the
 // four mounts a launch supplies to every container jail — the /ctx context root, the install
 // prefix, the /run/yolo tree the boot writes (store packages, caller tokens) and the service
-// endpoint directory.
+// endpoint directories.
 //
 // A root the RENDERED home lies at or under is dropped (HC-D15): a host render whose home is
 // /home/agent renders where /home/agent/... is the real home and not a jail path. That is a user
@@ -158,7 +158,7 @@ func (t hostAgentTables) skippedNotes() []string {
 func jailOnlyRoots(renderedHome string) []string {
 	jail := NewEnv(nil).renderTarget()
 	candidates := []string{jail.Home, jail.Workspace, packload.CtxRoot, paths.JailPrefixDir,
-		filepath.Dir(StorePackagesRoot), paths.JailHostServicesDir}
+		filepath.Dir(StorePackagesRoot), paths.JailHostServicesDir, paths.JailLiveBrokersDir}
 	var out []string
 	for _, r := range candidates {
 		if r == "" || r == "/" {

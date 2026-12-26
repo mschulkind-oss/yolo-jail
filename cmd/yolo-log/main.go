@@ -96,7 +96,7 @@ func main() {
 
 // run is main's testable body.
 func run(args []string, stdout, stderr io.Writer) int {
-	endpoint := os.Getenv(paths.MacosLogEndpointEnv)
+	endpoint := svcendpoint.ResolveEndpoint("macos-log", os.Getenv(paths.MacosLogEndpointEnv))
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help") {
 		fmt.Fprint(stdout, usage+"\n")
 		if endpoint == "" {

@@ -105,7 +105,7 @@ var restartReasons = map[string]string{
 	"host_import_exclusions": "host imports are staged into the jail's home when it launches",
 
 	"repos":             "named repositories reach a running broker through the live scope publisher (GW-D76, ZRL-D7); until that publisher reaches it, the next restart",
-	"loopholes":         "a loophole's bind, device, or interception is fixed when the container starts; single-hop loopback brokers go live once the keeper doorway ships (ZRL-D2)",
+	"loopholes":         "a loophole's bind, device, or interception is fixed when the container starts; a single-hop loopback broker starts and stops live only through `yolo config apply` on a podman jail that proved its live broker mount; otherwise the next restart",
 	"artifacts":         "shared artifacts go live through the keeper doorway (SDA-D3, ZRL-D2); until then, the next restart",
 	"artifact_catalogs": "shared artifact catalogs go live through the keeper doorway (SDA-D3, ZRL-D2); until then, the next restart",
 	"aws_ec2_fences":    "a host broker reloads this policy live once the live publisher reaches it (ZRL-D7); until then, the next restart",

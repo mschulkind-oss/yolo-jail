@@ -45,6 +45,9 @@ const (
 	// outcomeSnapshotPending performs no source effects until complete atomic apply exists.
 	outcomeSnapshotPending
 	outcomeOlderAskPending
+	// outcomeCleanupUnconfirmed: a broker this apply started or stopped may still be running
+	// (liveapplybrokers.go).
+	outcomeCleanupUnconfirmed
 )
 
 // String is the outcome as its line says it. Every line that waits names the next step
@@ -67,6 +70,8 @@ func (a applyOutcome) String() string {
 		return "snapshot apply is not active; source authority unchanged"
 	case outcomeOlderAskPending:
 		return "kept old policy"
+	case outcomeCleanupUnconfirmed:
+		return "NOT APPLIED, and cleanup is unconfirmed"
 	}
 	return "unknown"
 }
@@ -74,7 +79,7 @@ func (a applyOutcome) String() string {
 // pending reports whether the outcome leaves the change owed to a restart or a launch: the
 // command's exit 3, as `yolo config drift`'s 3.
 func (a applyOutcome) pending() bool {
-	return a == outcomeNextRestart || a == outcomeNextLaunch || a == outcomeApprovalMetadata || a == outcomeSnapshotPending || a == outcomeOlderAskPending
+	return a == outcomeNextRestart || a == outcomeNextLaunch || a == outcomeApprovalMetadata || a == outcomeSnapshotPending || a == outcomeOlderAskPending || a == outcomeCleanupUnconfirmed
 }
 
 // keyOutcome delegates the stable backend/key matrix to the shared mechanics contract.
@@ -180,13 +185,17 @@ func verifiedScopeOutcome(rt string, scopes []scopeDelta) (applyOutcome, string)
 type changeKind int
 
 const (
-	changeKey         changeKind = iota // no step of its own: the outcome is the table's
-	changeMountAdd                      // inject one context mount
-	changeMountRemove                   // detach one context mount
-	changeScope                         // replace one loophole's live scope files' repositories
-	changeGrants                        // rewrite one loophole's live grant files (liveapplygrants.go)
-	changeResources                     // change one cgroup limit with podman update (liveapplyresources.go)
-	changeForward                       // start, replace or stop one in-jail forward (liveapplyforwards.go)
+	changeKey          changeKind = iota // no step of its own: the outcome is the table's
+	changeMountAdd                       // inject one context mount
+	changeMountRemove                    // detach one context mount
+	changeScope                          // replace one loophole's live scope files' repositories
+	changeGrants                         // rewrite one loophole's live grant files (liveapplygrants.go)
+	changeResources                      // change one cgroup limit with podman update (liveapplyresources.go)
+	changeForward                        // start, replace or stop one in-jail forward (liveapplyforwards.go)
+	changeBrokerOn                       // start one host broker in the running jail (liveapplybrokers.go)
+	changeBrokerOff                      // stop one started that way
+	changeBrokerOrphan                   // stop one an interrupted apply left
+	changeBrokerRide                     // a scope or grant that starts with its broker
 )
 
 // applyChange is one entry of the plan, and later of the result.
@@ -217,6 +226,9 @@ type applyChange struct {
 	// dials, 0 when the change removes the forward; fwdHad says the jail had one there.
 	fwdLocal, fwdHost int
 	fwdHad            bool
+	// broker is the loophole a changeBroker* step starts or stops, or whose scope or grants a key
+	// line is about; activationID and requestID name what an orphan step ends.
+	broker, activationID, requestID string
 }
 
 // line is the change's outcome line, in plain text: `+ /ctx/datasets (read-only): applied now`.
@@ -380,6 +392,10 @@ type applyPlanInput struct {
 	forwardsLive     bool
 	forwardsReason   string
 	forwardElsewhere map[int]bool
+	// doorway is the jail's live broker doorway, and brokerFacts one loophole's config and launch
+	// facts, nil where no jail has a doorway (liveapplybrokers.go).
+	doorway     liveDoorway
+	brokerFacts func(name string) brokerFacts
 }
 
 // liveMountRefusal is why the injector cannot reach the mount at dest from source, "" when it
@@ -492,7 +508,7 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 				why = "could not verify the running broker's scope: " + d.discoveryErr
 			}
 			plan = append(plan, applyChange{kind: changeKey, sign: "~", label: d.label + " " + config.ScopeNoun(d.nonRepo),
-				key: "brokered", outcome: o, reason: why})
+				key: "brokered", outcome: o, reason: why, broker: d.label})
 			scopeLines++
 			continue
 		}
@@ -554,6 +570,14 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 		if k == "mounts" || k == "brokered" || k == "requests" {
 			continue
 		}
+		if k == "loopholes" {
+			bv, _ := applyMapGet(in.boot, k)
+			cv, _ := applyMapGet(in.current, k)
+			if cs, ok := loopholeChanges(in, bv, cv); ok {
+				plan = append(plan, cs...)
+				continue
+			}
+		}
 		if k == "resources" {
 			bv, _ := applyMapGet(in.boot, k)
 			cv, _ := applyMapGet(in.current, k)
@@ -568,6 +592,8 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 		plan = append(plan, applyChange{kind: changeKey, sign: keySign(in.boot, in.current, k),
 			label: strings.Join(changedPaths(in.boot, in.current, k), ", "), key: k, outcome: o, reason: why})
 	}
+
+	plan = withBrokerOrder(append(plan, orphanChanges(in, plan)...))
 
 	if !in.running {
 		for i := range plan {

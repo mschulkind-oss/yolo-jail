@@ -611,10 +611,14 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 	// loophole's daemon — which no launch spawns — is queued below and probed as missing.
 	entries, _ := loopholes.ValidateSet()
 	var externals []*loopholes.Loophole
+	enabled := map[string]*loopholes.Loophole{}
 	for _, e := range entries {
 		lp := e.Loophole
 		if lp == nil || e.Err != "" {
 			continue
+		}
+		if lp.Enabled {
+			enabled[lp.Name] = lp
 		}
 		if _, inert := inertReason(lp); lp.Enabled && !inert && lp.HostDaemon != nil {
 			externals = append(externals, lp)
@@ -622,6 +626,11 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 	}
 	if len(externals) == 0 {
 		r.ok("no host-side daemons to probe")
+		// A broker an interrupted `yolo config apply` left can outlive the config that named it.
+		if rt := o.detectRuntimeForListing(); rt == "podman" {
+			cnames, _ := o.listRunningJailNames(rt)
+			o.checkLiveBrokers(r, rt, cnames, enabled)
+		}
 		return
 	}
 	rt := o.detectRuntimeForListing()
@@ -639,6 +648,7 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 		r.ok("no jails running — nothing to probe")
 		return
 	}
+	o.checkLiveBrokers(r, rt, cnames, enabled)
 	// Whether any loopback-TLS probe actually ran, so the caveat below appears only
 	// under greens it qualifies. A run with nothing but AF_UNIX sockets has no
 	// loopback hop to be wrong about — the socket is bind-mounted, not routed — and a
@@ -771,6 +781,39 @@ func (o *Options) checkHostServiceLiveness(r *reporter) {
 	}
 	if probedLoopbackTLS {
 		r.dim(hostSideProbeCaveat)
+	}
+}
+
+// liveBrokerReport asks a jail's background yolo process about its live broker doorway; a variable so
+// a test can answer for one.
+var liveBrokerReport = run.LiveBrokerReport
+
+// checkLiveBrokers says, for each running podman jail of this workspace, whether `yolo config apply`
+// can start and stop host services in it, and names any it runs that no finished apply accounts for.
+func (o *Options) checkLiveBrokers(r *reporter, rt string, cnames []string, enabled map[string]*loopholes.Loophole) {
+	if rt != "podman" {
+		return
+	}
+	exec := func(argv []string, dir string, env []string, timeout time.Duration) run.ExecResult {
+		return run.ExecResult(o.Exec(argv, dir, env, timeout))
+	}
+	for _, cname := range cnames {
+		if !runtime.IsJailOf(o.Workspace, cname) {
+			continue
+		}
+		n := liveBrokerReport(o.Workspace, cname, exec, enabled)
+		switch {
+		case !n.Ready:
+			r.dim(cname + ": host services cannot start or stop while it runs: " + n.Reason +
+				". A loophole change waits for the next restart: run `yolo stop`, then `yolo`.")
+		case len(n.Unrecorded) > 0:
+			r.warn(cname+": host services left by an unfinished `yolo config apply`: "+strings.Join(n.Unrecorded, ", "),
+				"Run `yolo config apply` in this workspace to clean them up, or `yolo stop`, then `yolo`.")
+		case len(n.Active) > 0:
+			r.ok(cname + ": host services started while it runs: " + strings.Join(n.Active, ", "))
+		default:
+			r.ok(cname + ": `yolo config apply` can start and stop host services while it runs")
+		}
 	}
 }
 

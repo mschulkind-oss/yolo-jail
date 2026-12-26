@@ -50,7 +50,7 @@ type ForwardEnv struct {
 
 func Forward(args []string, env ForwardEnv) int {
 	args = normalizedArgs(args)
-	endpoint := env.Getenv(EndpointEnv)
+	endpoint := svcendpoint.ResolveEndpoint(LoopholeName, env.Getenv(EndpointEnv))
 	say := func(format string, a ...any) { fmt.Fprintf(env.Stderr, "gh (github-broker): "+format+"\n", a...) }
 	if endpoint == "" {
 		where := "in this project"
@@ -227,7 +227,7 @@ func hasAccessSchema(body []byte, want string) bool {
 
 func forwardFrame(req map[string]any, env ForwardEnv, capture bool) ([]byte, int) {
 	body, _ := json.Marshal(req)
-	endpoint := env.Getenv(EndpointEnv)
+	endpoint := svcendpoint.ResolveEndpoint(LoopholeName, env.Getenv(EndpointEnv))
 	if endpoint == "" {
 		fmt.Fprintf(env.Stderr, "github-broker: no endpoint is published; run `yolo check` on the host, then relaunch the jail\n")
 		return nil, ExitUnavailable

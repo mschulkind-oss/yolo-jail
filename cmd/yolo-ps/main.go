@@ -208,7 +208,7 @@ func runArgs(args []string) int {
 		ep = *socket
 	}
 	if ep == "" {
-		ep = os.Getenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT")
+		ep = svcendpoint.ResolveEndpoint("host-processes", os.Getenv("YOLO_SERVICE_HOST_PROCESSES_ENDPOINT"))
 	}
 	if ep == "" {
 		// When the host-processes pack is selected and active here but holds zero granted kinds,

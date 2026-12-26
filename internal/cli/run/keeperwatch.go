@@ -105,6 +105,9 @@ type keeperServiceDown struct {
 // beginStopping marks the moment the keeper begins to end its jail: every service end seen after it
 // is the keeper's own act, never a record.
 func (k *keeper) beginStopping() {
+	if k.live != nil {
+		k.live.beginStopping()
+	}
 	k.recMu.Lock()
 	defer k.recMu.Unlock()
 	k.stopping = true

@@ -235,7 +235,7 @@ func resolveEndpoint(custom string) (string, error) {
 	if custom != "" {
 		return custom, nil
 	}
-	if ep := os.Getenv(paths.SerialEndpointEnv); ep != "" {
+	if ep := svcendpoint.ResolveEndpoint("serial", os.Getenv(paths.SerialEndpointEnv)); ep != "" {
 		return ep, nil
 	}
 	return "", errors.New("no endpoint")

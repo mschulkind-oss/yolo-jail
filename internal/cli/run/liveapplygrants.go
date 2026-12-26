@@ -210,7 +210,7 @@ func (d grantDelta) changes(rt string) []applyChange {
 	if d.crossing == changetiming.MediatedGrant && d.discoveryErr != "" && o != outcomeAppliedNow {
 		why = "could not find the running daemon's grant file: " + d.discoveryErr
 	}
-	return []applyChange{{kind: changeKey, sign: "~", key: "requests", outcome: o, reason: why,
+	return []applyChange{{kind: changeKey, sign: "~", key: "requests", outcome: o, reason: why, broker: d.lp.Name,
 		label: label + " (" + strings.Join(p, ", ") + ")"}}
 }
 

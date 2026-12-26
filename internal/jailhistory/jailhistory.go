@@ -66,9 +66,13 @@ const (
 	KindConfigGate           = "config.gate"
 	KindConfigApplied        = "config.applied"
 	KindConfigNothingToApply = "config.nothing-to-apply"
-	KindConfigRequestSkipped = "config.request-skipped"
-	KindConfigRequested      = "config.requested"
-	KindConfigAllowed        = "config.allowed"
+	// KindBrokerCleanupUnconfirmed: an apply could not prove that a broker it asked the jail's
+	// background yolo process to stop is gone. Name is the broker, Key the request ID, and ID the
+	// activation ID when one was seen.
+	KindBrokerCleanupUnconfirmed = "config.cleanup_unconfirmed"
+	KindConfigRequestSkipped     = "config.request-skipped"
+	KindConfigRequested          = "config.requested"
+	KindConfigAllowed            = "config.allowed"
 
 	// Broker request lifecycle.
 	KindRequestFiled    = "request.filed"
@@ -107,45 +111,46 @@ const (
 )
 
 var validKinds = map[string]bool{
-	KindLaunchStarted:        true,
-	KindLaunchAttached:       true,
-	KindLaunchRefused:        true,
-	KindLaunchDone:           true,
-	KindJailEnded:            true,
-	KindBootStarted:          true,
-	KindBootReady:            true,
-	KindBootRefused:          true,
-	KindServiceReady:         true,
-	KindServiceUnreachable:   true,
-	KindConfigGate:           true,
-	KindConfigApplied:        true,
-	KindConfigNothingToApply: true,
-	KindConfigRequestSkipped: true,
-	KindConfigRequested:      true,
-	KindConfigAllowed:        true,
-	KindRequestFiled:         true,
-	KindRequestHook:          true,
-	KindRequestAnswered:      true,
-	KindRequestSpent:         true,
-	KindRequestLapsed:        true,
-	KindRequestExpired:       true,
-	KindRequestRefused:       true,
-	KindCallRan:              true,
-	KindCallRefused:          true,
-	KindCallCovered:          true,
-	KindHostRunRequested:     true,
-	KindHostRunStarted:       true,
-	KindHostRunDone:          true,
-	KindHostRunRefused:       true,
-	KindWaitStarted:          true,
-	KindWaitWoke:             true,
-	KindWaitTimeout:          true,
-	KindDaemonStarted:        true,
-	KindDaemonReused:         true,
-	KindDaemonStopped:        true,
-	KindDaemonFailed:         true,
-	KindAuthRefreshed:        true,
-	KindAuthRefreshFailed:    true,
+	KindLaunchStarted:            true,
+	KindLaunchAttached:           true,
+	KindLaunchRefused:            true,
+	KindLaunchDone:               true,
+	KindJailEnded:                true,
+	KindBootStarted:              true,
+	KindBootReady:                true,
+	KindBootRefused:              true,
+	KindServiceReady:             true,
+	KindServiceUnreachable:       true,
+	KindConfigGate:               true,
+	KindConfigApplied:            true,
+	KindConfigNothingToApply:     true,
+	KindBrokerCleanupUnconfirmed: true,
+	KindConfigRequestSkipped:     true,
+	KindConfigRequested:          true,
+	KindConfigAllowed:            true,
+	KindRequestFiled:             true,
+	KindRequestHook:              true,
+	KindRequestAnswered:          true,
+	KindRequestSpent:             true,
+	KindRequestLapsed:            true,
+	KindRequestExpired:           true,
+	KindRequestRefused:           true,
+	KindCallRan:                  true,
+	KindCallRefused:              true,
+	KindCallCovered:              true,
+	KindHostRunRequested:         true,
+	KindHostRunStarted:           true,
+	KindHostRunDone:              true,
+	KindHostRunRefused:           true,
+	KindWaitStarted:              true,
+	KindWaitWoke:                 true,
+	KindWaitTimeout:              true,
+	KindDaemonStarted:            true,
+	KindDaemonReused:             true,
+	KindDaemonStopped:            true,
+	KindDaemonFailed:             true,
+	KindAuthRefreshed:            true,
+	KindAuthRefreshFailed:        true,
 }
 
 // ValidKind reports whether kind is in the closed event catalogue (JH-D14).

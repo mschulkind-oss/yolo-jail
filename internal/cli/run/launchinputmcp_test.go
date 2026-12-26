@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 func TestRunSnapshotsAndFreezesSelectedMCPBeforeKeeperSpawn(t *testing.T) {
@@ -72,6 +73,7 @@ func TestRunSnapshotsAndFreezesSelectedMCPBeforeKeeperSpawn(t *testing.T) {
 		}
 		k := newKeeper(plan, KeeperSeams{}, nil, nil, nil, nil)
 		mkdirHostServicesDir(hostServiceSocketsDir(plan.Cname, false))
+		mkdirHostServicesDir(paths.LiveBrokersDir(plan.Cname))
 		if err := launchInputOutsideJail(filepath.Join(stateDir, "replicas", plan.Cname+".json"), plan.RunCmd); err != nil {
 			return nil, fmt.Errorf("fixture private path: %w", err)
 		}

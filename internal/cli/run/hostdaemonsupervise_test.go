@@ -498,6 +498,15 @@ func TestATeardownReachesTheGroupOfAReapedLeader(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSupervisedFixture(t)
+			// The forked child is backgrounded by the script and outlives its leader; a failure
+			// before the teardown must not leave it running past the test.
+			t.Cleanup(func() {
+				for _, pid := range f.spawned() {
+					if processLive(pid) {
+						_ = syscall.Kill(pid, syscall.SIGKILL)
+					}
+				}
+			})
 			fastHostDaemonRestarts(t, tc.backoff, 30*time.Second, 5)
 			f.o.ServiceTermGrace = time.Second
 			name := "reaped-" + tc.name

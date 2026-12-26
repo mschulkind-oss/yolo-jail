@@ -17,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/packs"
 )
 
@@ -157,7 +158,7 @@ func liveMarkers(in CollectInput, catalog []CatalogEntry, snap *CheckSnapshot) {
 	}
 	names[paths.BuiltinCgroupLoopholeName] = true
 	for lp := range names {
-		if v := in.Getenv(serviceEndpointEnv(lp)); v != "" {
+		if v := svcendpoint.ResolveEndpoint(lp, in.Getenv(serviceEndpointEnv(lp))); v != "" {
 			snap.Live[lp] = true
 			snap.Selected[lp] = true
 		}

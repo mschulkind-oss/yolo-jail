@@ -387,6 +387,9 @@ type Options struct {
 	settingsFrozen         map[string][]byte
 	accessLaunchID         string
 	workspaceEventsAllowed bool
+	// liveSpawn is set on the Options of one activation of a broker in a running jail
+	// (keeperlivespawn.go), nil everywhere else.
+	liveSpawn *liveSpawn
 	// reachSubject is who a host service's failure leaves unable to reach it, in the warnings
 	// that say so (unreachableBy): "" for a jail launch, which says "the jail", and the agent's
 	// name for a `yolo host` launch opening a doorway (HostDoorways.Start), which runs no jail.

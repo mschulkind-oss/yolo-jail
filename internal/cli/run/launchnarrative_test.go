@@ -27,6 +27,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 var updateNarrative = flag.Bool("update-narrative", false, "rewrite the narrative captures under testdata/")
@@ -128,7 +129,18 @@ func narrativeLaunch(t *testing.T, ws, bin string) narrativeStreams {
 // capture holds only the run block of its own launch, so the warm one is not the cold one's tail.
 func TestLaunchNarrativeColdAndWarmWithOneAgentPack(t *testing.T) {
 	hostLauncher(t)
-	home := packHome(t)
+	packHome(t)
+	// A home short enough for the keeper's control socket: under a longer one the launch also warns
+	// that host services cannot change while the jail runs, and the capture would follow TMPDIR.
+	home, err := os.MkdirTemp(testtmp.ShortDir(), "yln-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	if home, err = filepath.EvalSymlinks(home); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
 	writeUserConfigTOML(t, home, "packs = [\"claude\"]\n")
 	ws := evalTempDir(t)
 	bin := evalTempDir(t)

@@ -137,7 +137,7 @@ func connect(service, remote, url string, in *bufio.Reader, env Env, say func(st
 			"than this helper.")
 		return exitUsage
 	}
-	endpoint := env.Getenv(EndpointEnv)
+	endpoint := svcendpoint.ResolveEndpoint(LoopholeName, env.Getenv(EndpointEnv))
 	if endpoint == "" {
 		// The broker runs whenever the `git` pack is selected (docs/design/boundary-broker.md
 		// BB-D104), so a missing endpoint is a launch that did not start it: the step is `yolo

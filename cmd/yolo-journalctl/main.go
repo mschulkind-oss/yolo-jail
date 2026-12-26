@@ -130,7 +130,7 @@ func main() {
 
 // run is main's testable body: argv in, streams out, exit code back.
 func run(args []string, stdout, stderr io.Writer) int {
-	endpoint := os.Getenv(endpointEnv)
+	endpoint := svcendpoint.ResolveEndpoint("journal", os.Getenv(endpointEnv))
 
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help") && os.Getenv(passthroughHelpEnv) == "" {
 		// -h/--help without the env override prints our own doc, not

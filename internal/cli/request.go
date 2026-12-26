@@ -630,7 +630,7 @@ type liveScopeGrant struct {
 var requestLiveGrants = func(source string) (grants []liveScopeGrant, ok bool) {
 	sources := discoverAccessSources(defaultAccessDeps(nil, os.Stderr), os.Stdout, os.Stderr)
 	src, found := findAccessSourceByName(sources, source)
-	if !found || os.Getenv(src.endpointEnv) == "" {
+	if !found || src.endpoint(os.Getenv) == "" {
 		return nil, false
 	}
 	body, code := src.forward(context.Background(), "status", nil, nil, os.Getenv, io.Discard)

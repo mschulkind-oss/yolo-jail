@@ -152,7 +152,7 @@ func runArgs(args []string) int {
 
 	ep := *endpoint
 	if ep == "" {
-		ep = os.Getenv(paths.ServiceEnvVarPrefix + "TELEMETRY" + paths.ServiceEnvVarSuffix)
+		ep = svcendpoint.ResolveEndpoint("telemetry", os.Getenv(paths.ServiceEnvVarPrefix+"TELEMETRY"+paths.ServiceEnvVarSuffix))
 	}
 	if ep == "" {
 		if raw := os.Getenv(noGrantEnv); raw != "" {

@@ -23,7 +23,7 @@ func ForwardAccess(op string, args []string, env Env) ([]byte, int) {
 		fmt.Fprintln(env.Stderr, "yolo access: unsupported git operation; use `yolo access git` or `yolo access -- git push <remote> <source>:<destination>`")
 		return nil, exitUsage
 	}
-	endpoint := env.Getenv(EndpointEnv)
+	endpoint := svcendpoint.ResolveEndpoint(LoopholeName, env.Getenv(EndpointEnv))
 	if endpoint == "" {
 		fmt.Fprintln(env.Stderr, "yolo access: no git-broker endpoint serves this jail; ask the human to run `yolo check` on the host, then relaunch")
 		return nil, exitUnavailable

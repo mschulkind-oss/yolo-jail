@@ -73,7 +73,10 @@ func TestKeeperConsumesTheLaunchFrozenSettingsPlan(t *testing.T) {
 		!strings.Contains(spawn, "SettingsPrepared: o.settingsPrepared") {
 		t.Fatal("keeper plan does not carry the prepared settings bytes and state")
 	}
-	newKeeper := sourceFunction(t, "keeper.go", "newKeeper")
-	assertCallOrder(t, newKeeper, "o.settingsPrepared = plan.SettingsPrepared", "o.settingsFrozen = plan.Settings")
-	assertCallOrder(t, newKeeper, "o.settingsFrozen = plan.Settings", "k.o = &o")
+	options := sourceFunction(t, "keeper.go", "keeperOptions")
+	assertCallOrder(t, options, "o.settingsPrepared = plan.SettingsPrepared", "o.settingsFrozen = plan.Settings")
+	assertCallOrder(t, options, "o.settingsFrozen = plan.Settings", "return &o")
+	if !strings.Contains(sourceFunction(t, "keeper.go", "newKeeper"), "k.o = keeperOptions(plan, seams, k.sink)") {
+		t.Fatal("the keeper does not take its options from its plan")
+	}
 }

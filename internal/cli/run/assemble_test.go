@@ -536,7 +536,7 @@ func podmanLinuxGolden(home string) []string {
 		// (contracttags.go). Spelled out, not read from launchContractTags: a tag dropped
 		// from the launch must fail here, since an attach from this build would then refuse
 		// a jail this build launched.
-		"-e", "YOLO_CONTRACT_TAGS=entry-channel,agent-env-files,profile-sets,session-hangup,session-homes,live-ctx-mounts,session-inputs",
+		"-e", "YOLO_CONTRACT_TAGS=entry-channel,agent-env-files,profile-sets,session-hangup,session-homes,live-ctx-mounts,session-inputs,live-host-brokers",
 		"-e", "YOLO_JAIL_MAIN=hold",
 		// The three provider/profile wire tables are NOT on the argv: they cross in
 		// yolo-user-env.sh's channel section with the pack env fold and the shape
@@ -593,6 +593,7 @@ func podmanLinuxGolden(home string) []string {
 	add("-e", paths.HostOSEnv+"="+goruntime.GOOS)
 	// host services sockets dir mount (podman, always).
 	add("-v", hostServiceSocketsDir("yolo-ws-abcd1234", false)+":/run/yolo-services:rw")
+	add("-v", paths.LiveBrokersDir("yolo-ws-abcd1234")+":/run/yolo-live-brokers:ro")
 	// devices/gpu/kvm: none. resources: podman always gets --pids-limit 32768.
 	add("--pids-limit", "32768")
 	// nvim/overmind/workspace_readonly: none (the fixture has no .overmind.sock).

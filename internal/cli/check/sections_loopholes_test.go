@@ -13,9 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	jailruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/testsupport"
@@ -1402,5 +1404,44 @@ func TestAWorkspaceOffSwitchRowSaysItIsOff(t *testing.T) {
 	want := config.WorkspaceSwitchDisclosure("cgroup-delegate", wsCfg, false)
 	if !strings.Contains(out, want) || strings.Contains(out, "switches nothing") {
 		t.Errorf("the `yolo check` row does not carry %q, or says the key switches nothing:\n%s", want, out)
+	}
+}
+
+// THE DOORWAY ROWS: whether host services can change in a running jail, and a broker an unfinished
+// apply left. Only this workspace's podman jails are asked.
+func TestCheckReportsTheLiveBrokerDoorway(t *testing.T) {
+	ws := t.TempDir()
+	mine := jailruntime.JailName(ws, "podman-self")
+	for _, c := range []struct {
+		note run.LiveBrokerNote
+		want []string
+		warn int
+	}{
+		{run.LiveBrokerNote{Reason: "an older jail"}, []string{"cannot start or stop", "an older jail", "yolo stop"}, 0},
+		{run.LiveBrokerNote{Ready: true}, []string{"can start and stop"}, 0},
+		{run.LiveBrokerNote{Ready: true, Active: []string{"svc"}}, []string{"started while it runs: svc"}, 0},
+		{run.LiveBrokerNote{Ready: true, Active: []string{"svc"}, Unrecorded: []string{"svc"}}, []string{"unfinished", "svc", "yolo config apply"}, 1},
+	} {
+		old := liveBrokerReport
+		var asked []string
+		liveBrokerReport = func(_, cname string, _ func([]string, string, []string, time.Duration) run.ExecResult, _ map[string]*loopholes.Loophole) run.LiveBrokerNote {
+			asked = append(asked, cname)
+			return c.note
+		}
+		var buf bytes.Buffer
+		r := newReporter(&buf, false)
+		o := &Options{Workspace: ws}
+		fillDefaults(o)
+		o.checkLiveBrokers(r, "podman", []string{mine, "yolo-other-00000000-podman-self"}, nil)
+		o.checkLiveBrokers(r, "container", []string{mine}, nil)
+		liveBrokerReport = old
+		if len(asked) != 1 || asked[0] != mine || r.failed != 0 || r.warned != c.warn {
+			t.Errorf("%+v: asked %v failed=%d warned=%d", c.note, asked, r.failed, r.warned)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(strings.Join(strings.Fields(buf.String()), " "), w) {
+				t.Errorf("%+v: missing %q in %s", c.note, w, buf.String())
+			}
+		}
 	}
 }

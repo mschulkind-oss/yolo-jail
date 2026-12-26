@@ -383,6 +383,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 		in.resourcesLive, in.resourcesReason = o.resourcesLiveFor(run.rt)
 		in.resourceLimits = appliedResourceLimits(run.rt, config.Resources(run.cfg), o.appleContainerDefaultMemory)
 		o.forwardsInputs(&in, run)
+		o.liveBrokerInputs(&in, run)
 	}
 	if run.rt == "podman" && run.mode.running { // parity: Warned — only Podman supports live mounts; other backends report why they wait
 		in.mountRecordInvalidated = ctxMountRecordInvalidatedSeam(run.cname, run.envLines)
@@ -486,6 +487,7 @@ func (o *Options) runApplySteps(run *applyRun, plan []applyChange) []applyChange
 	mountRecordUnavailable := false
 	token := envLineValue(run.envLines, ctxMountsTokenEnvName)
 	have := append([]liveCtxMount(nil), run.have...)
+	brokerFailed := map[string]string{}
 	for i := range res {
 		c := &res[i]
 		if c.outcome == outcomeApprovalMetadata && !config.PolicyModelApproved(o.Workspace, c.scope.source) {
@@ -493,6 +495,10 @@ func (o *Options) runApplySteps(run *applyRun, plan []applyChange) []applyChange
 			c.reason = "approval metadata was not upgraded: the legacy source remains unmarked; an explicit config-change approval is required before publishing its latent writes"
 		}
 		if c.outcome != outcomeAppliedNow || c.kind == changeKey {
+			continue
+		}
+		if why, failed := brokerFailed[c.broker]; failed && c.kind == changeBrokerRide {
+			c.outcome, c.reason = outcomeNextRestart, why
 			continue
 		}
 		if stopped {
@@ -529,6 +535,17 @@ func (o *Options) runApplySteps(run *applyRun, plan []applyChange) []applyChange
 			if errors.As(err, &refusal) {
 				c.outcome, c.reason = outcomeOlderAskPending, err.Error()
 				continue
+			}
+			var broker *brokerStepError
+			if errors.As(err, &broker) {
+				brokerFailed[c.broker] = "its broker did not start"
+				if broker.unconfirmed {
+					c.reason = err.Error()
+					o.recordUnconfirmedCleanup(c, broker)
+					o.pr(o.Stderr).printf("[bold red]Host service %s may still be running in this jail: yolo could not confirm that it stopped. Run `yolo config apply` again to clean it up, or `yolo stop`, then `yolo`.[/bold red]",
+						richtext.Escape(termsafe.Visible(c.broker)))
+					continue
+				}
 			}
 			if run.rt != "macos-user" { // parity: HonoredBy — macos-user's steps are scope files, not a container that can stop
 				if cid, known := o.probeRunningContainer(run.cname, run.rt, attachProbeTimeout); known && cid == "" {
@@ -639,6 +656,10 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 			}
 		}
 		return nil
+	case changeBrokerOn:
+		return o.startLiveBroker(run, c, deadline)
+	case changeBrokerOff, changeBrokerOrphan:
+		return o.stopLiveBroker(run, c)
 	case changeForward:
 		return forwardStepSeam(o, run.rt, run.cname, c, deadline)
 	case changeResources:

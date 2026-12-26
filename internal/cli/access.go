@@ -25,6 +25,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
@@ -65,6 +66,11 @@ type accessSource struct {
 	commands    []string
 	forward     func(ctx context.Context, op string, command []string, stdin io.Reader, getenv func(string) string, stderr io.Writer) ([]byte, int)
 	postRender  func(out *os.File, body []byte, command []string)
+}
+
+// endpoint is the source's endpoint file in this jail, live or launched, "" when neither exists.
+func (s accessSource) endpoint(getenv func(string) string) string {
+	return svcendpoint.ResolveEndpoint(s.loophole, getenv(s.endpointEnv))
 }
 
 func defaultAccessDeps(call accessCallFunc, stderr *os.File) accessDeps {
@@ -258,7 +264,7 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 	if len(command) == 0 && source == "" {
 		hasAnyEndpoint := getenv(mcpAuthEndpointEnv) != ""
 		for _, s := range sources {
-			if getenv(s.endpointEnv) != "" {
+			if s.endpoint(getenv) != "" {
 				hasAnyEndpoint = true
 				break
 			}
@@ -346,7 +352,7 @@ func runAccessWithDeps(args []string, deps accessDeps, getenv func(string) strin
 		}
 		return ghbroker.ExitUnavailable
 	}
-	if getenv(src.endpointEnv) == "" {
+	if src.endpoint(getenv) == "" {
 		if getenv("YOLO_HOST_DIR") == "" {
 			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
 			return ghbroker.ExitUnavailable
@@ -395,7 +401,7 @@ func runAccessCommand(sources []accessSource, source string, ask, jsonMode bool,
 		}
 		return ghbroker.ExitUnavailable
 	}
-	if getenv(src.endpointEnv) == "" {
+	if src.endpoint(getenv) == "" {
 		if getenv("YOLO_HOST_DIR") == "" {
 			fmt.Fprintln(stderr, "yolo access: no broker serves this shell; run `yolo approve --json` on the host for the host-wide view")
 		} else if isAppleContainerUnadmitted(getenv, src.loophole) {
@@ -666,7 +672,7 @@ func runAccessAggregate(discovered []accessSource, deps accessDeps, getenv func(
 	for _, s := range discovered {
 		src := s
 		orderedNames = append(orderedNames, src.name)
-		endpoint := getenv(src.endpointEnv)
+		endpoint := src.endpoint(getenv)
 		if endpoint == "" && isAppleContainerUnadmitted(getenv, src.loophole) {
 			sources[src.name] = degradedBrokerJSON(src.name, "Apple Container does not run host services for jails. Use `yolo --setup podman-self` or run on the host")
 			continue

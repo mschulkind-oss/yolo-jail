@@ -86,6 +86,9 @@ func runInternal(args []string) int {
 		}
 		fmt.Fprintln(os.Stderr, "use `yolo internal call-broker-classify <circleci|aws>` as the selected pack declares it")
 		return 64
+	case run.ProbeEndpointVerb:
+		// The in-jail witness of a host broker activated after the jail started (probeendpoint.go).
+		return runProbeEndpoint(args[1:], os.Stderr)
 	case "call-broker-forward":
 		if len(args) < 4 || args[2] != "--" {
 			fmt.Fprintln(os.Stderr, "use the selected pack's call broker intercept with its original arguments")

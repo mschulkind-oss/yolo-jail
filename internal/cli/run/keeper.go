@@ -251,8 +251,12 @@ type keeper struct {
 	// (holdKey, below), in start order, for its watch and its teardown.
 	launched []launchedHeld
 
-	socat                   []*forwardProc
-	handles                 []loopholeDaemon
+	socat   []*forwardProc
+	handles []loopholeDaemon
+	// live is the doorway a running jail's brokers are started and stopped through, and control the
+	// socket it is asked over (keeperlive.go, keepercontrol.go); both nil where there is none.
+	live                    *keeperLive
+	control                 *keeperControl
 	jm                      *jailMain
 	createSpan              *perf.Span
 	callbackRunCmd          []string
@@ -303,6 +307,14 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 			}
 		}()
 	}
+	k.o = keeperOptions(plan, seams, k.sink)
+	return k
+}
+
+// keeperOptions is a fresh Options built from the plan: the keeper's own, and one more for each host
+// broker it starts after the container is up (keeperlivespawn.go), whose approvals differ and whose
+// spawn state must not be shared with the keeper's.
+func keeperOptions(plan *keeperPlan, seams KeeperSeams, sink *keeperSink) *Options {
 	o := NewDefaultOptions()
 	o.Workspace = plan.Workspace
 	o.accessLaunchID = plan.LaunchID
@@ -323,11 +335,11 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 	o.recordingPinned, o.recordingPin = true, recording
 	if capture := seams.CaptureOnTerminate; capture != nil {
 		o.CaptureOnTerminate = func(workspace, home, rt string) {
-			capture(workspace, home, rt, func(msg string) { k.sink.logf("Warning: %s", msg) })
+			capture(workspace, home, rt, func(msg string) { sink.logf("Warning: %s", msg) })
 		}
 	}
-	o.Stdout = keeperStream{k.sink, frameStdout}
-	o.Stderr = keeperStream{k.sink, frameStderr}
+	o.Stdout = keeperStream{sink, frameStdout}
+	o.Stderr = keeperStream{sink, frameStderr}
 	fillDefaults(&o)
 	o.runtime = plan.Runtime
 	o.SetupName = plan.Setup
@@ -381,8 +393,7 @@ func newKeeper(plan *keeperPlan, seams KeeperSeams, progress, lifeline, lock *os
 	}
 	// What a held service's supervision names: the fresh launch's command (macosUserCommandName).
 	o.keeperCommand = plan.Command
-	k.o = &o
-	return k
+	return &o
 }
 
 // releaseLaunchLock lets the launch lock the launch handed over go: once the container is seen
@@ -577,6 +588,8 @@ func (k *keeper) run() int {
 		}
 		guard = g
 	}
+	// THE LIVE BROKER DOORWAY, before any host service (keeperlivespawn.go).
+	k.openLiveBrokers()
 	var refused *servicesRefusal
 	if !p.Sealed { // the seal starts no loophole and registers no credential view (seal.go, FP-D15)
 		sp := o.Perf.Span("launch.start_loopholes")
@@ -1208,10 +1221,12 @@ func (k *keeper) endJailOnSystemdShutdown() {
 	k.recMu.Unlock()
 	k.beginStopping()
 	early := o.startEarlyProcessStop(k.socat, p.ForwardDir, k.handles)
+	liveDone := k.closeLiveBrokers()
 	k.releaseLaunchLock()
 	if early != nil {
 		k.harvestFailed = early.wait()
 	}
+	<-liveDone
 	o.captureConfigOnTerminate(p.Runtime)
 	clearOwnerPIDIf(p.Cname, k.pid)
 	k.teardownComplete = true
@@ -1243,6 +1258,7 @@ func (k *keeper) endJail(reason string, stop bool) {
 	// pass, the config capture, the scratch removal, Window A) waits for confirmGone below. A jail
 	// confirmGone leaves unkept has its processes down already and keeps all the rest (JL-D65).
 	early := o.startEarlyProcessStop(k.socat, p.ForwardDir, k.handles)
+	liveDone := k.closeLiveBrokers()
 	if stopping {
 		sp := o.Perf.Span("keeper.stop_jail")
 		k.stopResult = describeExec("stop", o.stopJail(p.Cname, p.Runtime, reason))
@@ -1279,6 +1295,10 @@ func (k *keeper) endJail(reason string, stop bool) {
 		kx.gone = k.goneProbe
 	}
 	k.harvestFailed = o.teardownChain(k.socat, p.ForwardDir, k.handles, p.SocketsDir, p.Cname, p.Runtime, p.Skeleton, rc, kx)
+	<-liveDone
+	if !k.jailLeft {
+		k.removeLiveBrokersDir()
+	}
 	k.teardownComplete = true
 	// Only a ready handle returned by the actual spawn, whose final stop and
 	// status check both ran, has a final harvest to observe. A planned ID alone
@@ -1461,6 +1481,8 @@ func (k *keeper) unwindUnstarted(rc int) int {
 		return k.unwindKey(rc)
 	}
 	k.beginStopping()
+	<-k.closeLiveBrokers()
+	k.removeLiveBrokersDir()
 	k.releaseLaunchLock()
 	cleanupPortForwarding(k.socat, p.ForwardDir)
 	discardUnheldSkeleton(p.Cname, p.Skeleton)

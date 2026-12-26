@@ -315,6 +315,9 @@ func formatEventSummary(ev jailhistory.Event, hostReqs map[string]brokerstore.Re
 		b.WriteString("config: nothing to apply (jail already matches)")
 	case jailhistory.KindConfigApplied:
 		fmt.Fprintf(&b, "config applied: %d live, %d pending restart", len(ev.Live), len(ev.PendingRestart))
+	case jailhistory.KindBrokerCleanupUnconfirmed:
+		fmt.Fprintf(&b, "config apply: could not confirm that host service %s stopped: %s; %s",
+			termsafe.Visible(ev.Name), termsafe.Visible(ev.Reason), termsafe.Visible(ev.Next))
 	case jailhistory.KindConfigGate:
 		fmt.Fprintf(&b, "config gate: %s", ev.Answer)
 	case jailhistory.KindConfigRequested:

@@ -79,7 +79,7 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func forwardCall(name, op string, argv []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, refuse func() int) int {
-	endpoint := getenv(paths.ServiceEnvVarPrefix + paths.ServiceEnvSlug(name) + paths.ServiceEnvVarSuffix)
+	endpoint := svcendpoint.ResolveEndpoint(name, getenv(paths.ServiceEnvVarPrefix+paths.ServiceEnvSlug(name)+paths.ServiceEnvVarSuffix))
 	if endpoint == "" {
 		if refusal, ok := ungrantedRefusal(name, getenv); ok {
 			fmt.Fprint(stderr, refusal.Text())

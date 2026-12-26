@@ -626,6 +626,10 @@ func (o *Options) startLoopholesMatching(set loopholes.Set, cname, rt string, cf
 			o.servicesSession = s
 		}
 		socketsDir = o.servicesSession.dir
+	} else if o.liveSpawn != nil {
+		// A broker started after the container is up publishes into a directory no jail mounts; its
+		// keeper commits the endpoint from there (keeperlivespawn.go).
+		socketsDir = o.liveSpawn.stagingDir
 	} else {
 		socketsDir = hostServiceSocketsDir(cname, o.IsMacOS)
 		mkdirHostServicesDir(socketsDir)
@@ -1992,6 +1996,8 @@ func (o *Options) startExternalService(
 	// which waitServiceReady reads and reports ("exited at startup (<status>)").
 	// Reporting both would say one exit twice, in two wordings.
 	go func() { _ = cmd.Wait(); close(exited) }()
+	// A canceled activation kills the daemon here, which ends every wait below at once.
+	o.liveSpawn.track(cmd, exited, true)
 
 	// Wait for the service to become reachable. Real wall clock inside,
 	// deliberately NOT o.Now() — see waitServiceReady.
@@ -2254,6 +2260,7 @@ func (o *Options) startExternalService(
 		}
 		nextExited := make(chan struct{})
 		go func() { _ = next.Wait(); close(nextExited) }()
+		o.liveSpawn.track(next, nextExited, false)
 		return next, nextExited, nil
 	}
 	sup.ready = func(next *exec.Cmd, nextExited <-chan struct{}) string {

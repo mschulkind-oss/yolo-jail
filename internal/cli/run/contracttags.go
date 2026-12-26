@@ -119,6 +119,11 @@ const (
 	// an older jail's boot applies every plain-form channel line too, and only its report and
 	// its mise install differ. No legacy inference.
 	contractSessionInputs = "session-inputs"
+	// contractLiveHostBrokers: the jail mounts paths.JailLiveBrokersDir read-only and its clients look
+	// there before the launch's endpoint, so a host broker its keeper starts later is reachable
+	// (docs/design/zero-restart-live-operation.md). Per launch, not per build: only a jail with the
+	// mount has it (launchContractTagsFor). No legacy inference.
+	contractLiveHostBrokers = "live-host-brokers"
 )
 
 // launchContractTags is every contract THIS build's jail implements, frozen into every
@@ -137,6 +142,23 @@ var launchContractTags = []string{contractEntryChannel, contractAgentEnvFiles, c
 
 // launchContractTagsValue is ContractTagsEnv's value for a launch: the tags, comma-joined.
 func launchContractTagsValue() string { return strings.Join(launchContractTags, ",") }
+
+// launchContractTagsFor is launchContractTagsValue plus the tags only some of this build's launches
+// have: contractLiveHostBrokers, exactly where the launch emits its mount (liveBrokersMountArgs).
+func launchContractTagsFor(rt string, sealed bool) string {
+	if !liveBrokersMounted(rt, sealed) {
+		return launchContractTagsValue()
+	}
+	return launchContractTagsValue() + "," + contractLiveHostBrokers
+}
+
+// jailHasLiveHostBrokers reports whether the inspected jail PROVED it has the live endpoint mount.
+// Unlike jailTakesSessionInputs, an unreadable listing is a no: a broker published where the jail
+// cannot look would be reported live and reach nothing.
+func jailHasLiveHostBrokers(envLines []string) bool {
+	tags, known := jailContractTags(envLines)
+	return known && tags[contractLiveHostBrokers]
+}
 
 // jailTakesSessionInputs reports whether the running jail whose container-inspect env listing
 // is envLines takes its next-session inputs per entry (contractSessionInputs). A listing that
