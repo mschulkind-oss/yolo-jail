@@ -126,11 +126,7 @@ func StartHostMCPAuthBroker(cfg *jsonx.OrderedMap, packs []*packload.Pack, agent
 		},
 	}
 	fillDefaults(o)
-	set := loopholes.NewSet(loopholes.DiscoverOptions{
-		LoopholesConfig:   loopholes.LaunchBlock(cfg),
-		PackModules:       packLoopholeModules(packs),
-		PackSupersessions: packSupersessions(packs),
-	})
+	set := loopholes.NewHostSet(loopholes.LaunchBlock(cfg))
 	cname := yruntime.FromWorkspace(workspace)
 	allow := func(name string) bool { return name == selectedMCPHostService }
 	o.notePackHostExec(packs, allow)
