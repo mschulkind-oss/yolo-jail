@@ -79,7 +79,7 @@ func TestCheckReportsInertScopedPolicy(t *testing.T) {
 // TestCheckReportsActiveSuppressedDuplicateAndPolicyOnlyDefaultRoots pins c2: yolo check names
 // active user defaults, the defaults a workspace root covers or duplicates, and policy-only reads.
 func TestCheckReportsActiveSuppressedDuplicateAndPolicyOnlyDefaultRoots(t *testing.T) {
-	user := "packs = [\"aws\"]\n" +
+	user := scopedAWSAuthUser +
 		"[scopes.team]\nsource = \"aws\"\nresource = \"s3://demo-bucket/team/\"\n[scopes.team.allow]\nalways = [\"read\"]\n" +
 		"[scopes.nest]\nsource = \"aws\"\nresource = \"s3://other-bucket/\"\n[scopes.nest.allow]\nalways = [\"read\"]\n" +
 		"[scopes.open]\nsource = \"aws\"\nresource = \"s3://third-bucket/\"\n[scopes.open.allow]\nalways = [\"read\"]\n" +
