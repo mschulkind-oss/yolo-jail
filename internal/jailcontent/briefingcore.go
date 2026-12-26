@@ -254,7 +254,7 @@ func corePackUpgradeLine(in BriefingInput) string {
 	if !in.LivePackUpgrade || in.Sealed {
 		return ""
 	}
-	return "- **Pack updates**: `yolo pack upgrade <pack>` swaps binaries; skills/config need relaunch."
+	return "- **Pack updates**: in-jail `yolo pack upgrade <pack>`; skills/extensions/config need relaunch."
 }
 
 // corePointer is the core's last line: the one place it names the skill that holds the rest

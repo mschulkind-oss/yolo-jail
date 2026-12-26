@@ -230,8 +230,14 @@ func TestRepoAgentsMDBudget(t *testing.T) {
 
 func TestBriefingCorePackUpgradeLine(t *testing.T) {
 	live := referenceFactSheets()["podman-self"]
-	if got := BriefingContent(live); !strings.Contains(got, "yolo pack upgrade <pack>") {
+	got := BriefingContent(live)
+	if !strings.Contains(got, "yolo pack upgrade <pack>") {
 		t.Fatalf("live podman core lacks pack upgrade pointer:\n%s", got)
+	}
+	for _, want := range []string{"in-jail `yolo pack upgrade <pack>`", "skills/extensions/config need relaunch"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("pack updates line lacks %q:\n%s", want, got)
+		}
 	}
 
 	ac := referenceFactSheets()["apple-container-self"]

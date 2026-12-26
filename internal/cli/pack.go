@@ -353,7 +353,7 @@ func runPack(args []string) int {
 // and explicit `--online` patch branches into scratch copies it deletes, `init` scaffolds a pack, and everything else inspects — so there is no
 // reader to thread.
 func packMain(args []string, out, errw io.Writer, color bool) int {
-	if len(args) == 0 || packHelpAsked(args[1:]) {
+	if len(args) == 0 || (packHelpAsked(args[1:]) && args[0] != "upgrade") {
 		fmt.Fprintln(out, packUsage)
 		return 0
 	}

@@ -53,6 +53,30 @@ import (
 
 const packUpgradeUsage = "usage: yolo pack upgrade <pack>... [--force]"
 
+// packUpgradeHelp is what `yolo pack upgrade --help` prints. The verb answers its own help here
+// rather than the generic `yolo pack` text, which packMain prints for every other verb's --help.
+const packUpgradeHelp = `usage: yolo pack upgrade <pack>... [--force]
+
+Install or upgrade a pack's [[program]] binaries in a running jail, without a relaunch.
+Each <pack> is a shipped pack, a host-configured pack name, or a git pack reference
+(git+https:// or git+ssh://). A raw host path or a file:// URL is refused.
+
+Where to run it:
+  in-jail           the normal case. Run it from a shell in the running jail; the host builds
+                    the binaries and swaps them in through the jail's pack-upgrade doorway.
+  on the host       from the workspace, targets that workspace's running jail. Refused on
+                    Apple Container and on the 'host' setup, which need a relaunch instead.
+
+Flags:
+  --force           rebuild even when the binary is already current
+  --help, -h        this text
+
+What swaps live and what needs a relaunch:
+  live              the pack's [[program]] binaries, and its companion read-only files
+                    where the jail has the live-files doorway (Podman)
+  relaunch          skills, extensions, config, and the other non-binary surfaces. On the
+                    host run 'yolo stop', then 'yolo' from the workspace.`
+
 // packUpgradeRequest is the wire/host request for upgrading one or more packs' [[program]]
 // binaries in a running jail.
 type packUpgradeRequest struct {
@@ -1261,6 +1285,10 @@ func resolveRegularUnder(root, candidate string) (string, bool) {
 // On the host, it locates the workspace's running jail and applies the live swap, or refuses
 // honestly on setups without live swap (apple-container-self, yolo host) (LPU-D6).
 func packUpgrade(args []string, out, errw io.Writer, color bool) int {
+	if packHelpAsked(args) {
+		fmt.Fprintln(out, packUpgradeHelp)
+		return 0
+	}
 	opts, err := parsePackUpgradeArgs(args)
 	if err != nil {
 		fmt.Fprintf(errw, "yolo pack upgrade: %v\n  %s (see `yolo pack --help`)\n", err, packUpgradeUsage)
