@@ -48,6 +48,10 @@ func badPackJSON(contribs string, malformed bool) string {
 // reason; the cwd is a temp dir, so no verb here finds a workspace config.
 func malformedPackHome(t *testing.T, contribs string, malformed bool, extra string) (home, packDir string) {
 	t.Helper()
+	// Strict manifest reads for this test: an earlier test in the process may have made them
+	// tolerant (entrypoint.LoadJailPacks calls packload.TolerateSkew, which is process-wide).
+	restoreStrict := packload.OverrideSkewTolerance(false)
+	t.Cleanup(restoreStrict)
 	home = t.TempDir()
 	packDir = filepath.Join(t.TempDir(), "bad")
 	writeFile(t, filepath.Join(packDir, "pack.json"), badPackJSON(contribs, malformed))
