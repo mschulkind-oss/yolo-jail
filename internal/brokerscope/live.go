@@ -116,7 +116,7 @@ func ReplaceRepos(path string, expect File, repos []string) error {
 // ReplaceReposContext is ReplaceRepos with context-bounded source lock acquisition. The file's
 // grants are left as they are.
 func ReplaceReposContext(ctx context.Context, path string, expect File, repos []string) error {
-	return replaceScope(ctx, path, expect, repos, nil, false, nil)
+	return replaceScope(ctx, path, expect, repos, nil, false, nil, nil, false)
 }
 
 // ReplaceScopeContext is ReplaceReposContext that also replaces the file's grants
@@ -124,16 +124,30 @@ func ReplaceReposContext(ctx context.Context, path string, expect File, repos []
 // repositories and the grants its gate approved together. A grant ValidGrant refuses is refused
 // with the file left as it was.
 func ReplaceScopeContext(ctx context.Context, path string, expect File, repos []string, grants []Grant) error {
-	return replaceScope(ctx, path, expect, repos, grants, true, nil)
+	return replaceScope(ctx, path, expect, repos, grants, true, nil, nil, false)
 }
 
 // ReplaceScopeCheckedContext runs the apply's delivered-ask precheck under the
 // existing source transaction, immediately before any legacy source write.
 func ReplaceScopeCheckedContext(ctx context.Context, path string, expect File, repos []string, grants []Grant, precheck func(File) error) error {
-	return replaceScope(ctx, path, expect, repos, grants, true, precheck)
+	return replaceScope(ctx, path, expect, repos, grants, true, precheck, nil, false)
 }
 
-func replaceScope(ctx context.Context, path string, expect File, repos []string, grants []Grant, setGrants bool, precheck func(File) error) error {
+// ReplaceScopeRootsContext is ReplaceScopeContext that also replaces the file's default
+// read-only roots, atomically with Repos and grants under the source transaction. Empty
+// defaults clear them. The composed result is validated (validateDefaultReadOnlyRoots) before
+// the write, so a default never shadows or duplicates a workspace root.
+func ReplaceScopeRootsContext(ctx context.Context, path string, expect File, repos, defaultReadOnlyRoots []string, grants []Grant) error {
+	return replaceScope(ctx, path, expect, repos, grants, true, nil, defaultReadOnlyRoots, true)
+}
+
+// ReplaceScopeRootsCheckedContext is ReplaceScopeRootsContext with the delivered-ask precheck
+// run under the same source transaction, before any write.
+func ReplaceScopeRootsCheckedContext(ctx context.Context, path string, expect File, repos, defaultReadOnlyRoots []string, grants []Grant, precheck func(File) error) error {
+	return replaceScope(ctx, path, expect, repos, grants, true, precheck, defaultReadOnlyRoots, true)
+}
+
+func replaceScope(ctx context.Context, path string, expect File, repos []string, grants []Grant, setGrants bool, precheck func(File) error, defaultReadOnlyRoots []string, setDefaults bool) error {
 	if ctx == nil {
 		return errors.New("scope replacement requires a context")
 	}
@@ -198,6 +212,15 @@ func replaceScope(ctx context.Context, path string, expect File, repos []string,
 			}
 		}
 		f.Repos = append([]string{}, repos...)
+		if setDefaults {
+			f.DefaultReadOnlyRoots = nil
+			if len(defaultReadOnlyRoots) > 0 {
+				f.DefaultReadOnlyRoots = append([]string{}, defaultReadOnlyRoots...)
+			}
+			if err := validateDefaultReadOnlyRoots(f); err != nil {
+				return err
+			}
+		}
 		if setGrants {
 			f.Grants = append([]Grant(nil), grants...)
 		}

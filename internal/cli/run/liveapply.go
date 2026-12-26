@@ -617,7 +617,7 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 			if f.File.PolicySnapshot != nil {
 				// A snapshot scope is never rewritten by the legacy roots/grants writers: its
 				// roots and asks are one atomic replacement, proven consumed by its daemon.
-				err = o.applySnapshotScope(ctx, c.scope.label, f)
+				err = o.applySnapshotScope(ctx, callBrokerDeclaration(run.cfg, c.scope.label), c.scope.label, f)
 			} else if precheck != nil {
 				err = brokerscope.ReplaceScopeCheckedContext(ctx, f.Path, f.File, repos, grants, precheck)
 			} else {

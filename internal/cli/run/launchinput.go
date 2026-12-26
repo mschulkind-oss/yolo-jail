@@ -38,7 +38,7 @@ type LaunchInputContext struct {
 	PackTree             string
 	Container            string
 	ApprovedScopes       map[string][]config.ScopeRepo
-	ApprovedDefaultRoots map[string][]string
+	ApprovedDefaultRoots map[string][]config.DefaultCallRoot
 	EffectiveMCPServers  *jsonx.OrderedMap
 	UserOnlyMCPServers   *jsonx.OrderedMap
 	MCPScopes            map[string]packload.Scope
@@ -75,7 +75,7 @@ func selectedCallBrokerLaunchInput(lp *loopholes.Loophole, approved map[string][
 	return selectedCallBrokerLaunchInputWithDefaults(lp, approved, nil, cells, grants, authGrants, authApprovalPath, httpBindings...)
 }
 
-func selectedCallBrokerLaunchInputWithDefaults(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, approvedDefaults map[string][]string, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, authGrants config.AuthServiceGrantResult, authApprovalPath string, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
+func selectedCallBrokerLaunchInputWithDefaults(lp *loopholes.Loophole, approved map[string][]config.ScopeRepo, approvedDefaults map[string][]config.DefaultCallRoot, cells map[string]map[string]config.CallBrokerCellPolicy, grants map[string]map[string]config.LoopholeGrantStanding, authGrants config.AuthServiceGrantResult, authApprovalPath string, httpBindings ...map[string]config.ApprovedCallBrokerHTTP) (*CallBrokerLaunchInput, error) {
 	if lp == nil || lp.Source != loopholes.SourcePack || !lp.Enabled || lp.CallBroker == nil || lp.CallBroker.ProgramIdentityError != "" {
 		return nil, errors.New("selected staged call broker is unavailable")
 	}
@@ -168,16 +168,23 @@ func selectedCallBrokerLaunchInputWithDefaults(lp *loopholes.Loophole, approved 
 	for _, root := range roots {
 		input.Roots = append(input.Roots, root.Repo)
 	}
-	for _, root := range approvedDefaults[lp.Name] {
-		// A workspace-approved root is full authority, so a matching default contributes no
-		// read-only tag and no second root.
-		if slices.Contains(input.Roots, root) {
+	input.DefaultReadOnlyRoots = composeDefaultReadOnlyRoots(lp.CallBroker, input.Roots, approvedDefaults[lp.Name])
+	return input, nil
+}
+
+// composeDefaultReadOnlyRoots is the one composition rule for user-derived defaults (AR-D4),
+// shared by every launch and apply path: config.ComposeCallRoots suppresses a default that a
+// workspace-approved root covers (exact or nested) and collapses duplicates, so the returned
+// read-only list is disjoint from roots and never carries a workspace root.
+func composeDefaultReadOnlyRoots(decl *loopholedecl.CallBroker, roots []string, defaults []config.DefaultCallRoot) []string {
+	var out []string
+	for _, e := range config.ComposeCallRoots(decl, roots, defaults).Effective {
+		if e.Origin == config.WorkspaceApprovedCallRootOrigin {
 			continue
 		}
-		input.Roots = append(input.Roots, root)
-		input.DefaultReadOnlyRoots = append(input.DefaultReadOnlyRoots, root)
+		out = append(out, e.Resource)
 	}
-	return input, nil
+	return out
 }
 
 func cloneHTTPBindings(in map[string]config.ApprovedCallBrokerHTTP) map[string]config.ApprovedCallBrokerHTTP {

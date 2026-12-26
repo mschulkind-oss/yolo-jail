@@ -88,7 +88,7 @@ func TestSnapshotApplyCarriesDefaultReadOnlyRootsAndMirrorsUnion(t *testing.T) {
 	cfg := callBrokerApplyFixture(t)
 	path, file := consumingSnapshotScope(t, workspace, true)
 	o, run := snapshotApplyRun(t, cfg, path, file)
-	o.approvedDefaultRoots = map[string][]string{"tasks": {"team:public"}}
+	o.approvedDefaultRoots = map[string][]config.DefaultCallRoot{"tasks": {{Resource: "team:public"}}}
 	var step *applyChange
 	plan := o.applyPlan(run, nil)
 	for i := range plan {

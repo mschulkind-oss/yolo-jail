@@ -811,3 +811,50 @@ func TestBranchGrantSpelling(t *testing.T) {
 		}
 	}
 }
+
+// TestReplaceScopeRootsUpdatesDisjointDefaultsAndRefusesOverlap pins the legacy /2 writer:
+// Repos and DefaultReadOnlyRoots replace together, removed defaults clear, an overlapping or
+// malformed default leaves the file untouched, and the precheck runs before any write.
+func TestReplaceScopeRootsUpdatesDisjointDefaultsAndRefusesOverlap(t *testing.T) {
+	t.Setenv("HOME", resolvedTempDir(t))
+	f := File{Source: "aws", LaunchID: "roots", Workspace: "/w", Container: "c", PID: os.Getpid(),
+		Form: FormCallRoot, Repos: []string{"s3://a/"}, DefaultReadOnlyRoots: []string{"s3://b/"}}
+	path, err := Write(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := BindBroker(path, f, "start", func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := ReplaceScopeRootsContext(ctx, path, bound, []string{"s3://a/", "s3://c/"}, []string{"s3://d/"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadFile(path)
+	if err != nil || !reflect.DeepEqual(got.Repos, []string{"s3://a/", "s3://c/"}) || !reflect.DeepEqual(got.DefaultReadOnlyRoots, []string{"s3://d/"}) {
+		t.Fatalf("rewritten file %+v, %v", got, err)
+	}
+	if err := ReplaceScopeRootsContext(ctx, path, bound, []string{"s3://a/"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ReadFile(path); got.DefaultReadOnlyRoots != nil {
+		t.Fatalf("removed defaults survived: %v", got.DefaultReadOnlyRoots)
+	}
+	before, _ := ReadFile(path)
+	for _, bad := range [][]string{{"s3://a/"}, {"not a root!"}, {"s3://e/", "s3://e/"}} {
+		if err := ReplaceScopeRootsContext(ctx, path, bound, []string{"s3://a/"}, bad, nil); err == nil {
+			t.Errorf("defaults %v were written", bad)
+		}
+	}
+	if after, _ := ReadFile(path); !reflect.DeepEqual(after, before) {
+		t.Fatalf("refused write mutated the file: %+v", after)
+	}
+	refused := errors.New("precheck refused")
+	if err := ReplaceScopeRootsCheckedContext(ctx, path, bound, []string{"s3://a/"}, []string{"s3://f/"}, nil, func(File) error { return refused }); !errors.Is(err, refused) {
+		t.Fatalf("precheck not honored: %v", err)
+	}
+	if after, _ := ReadFile(path); !reflect.DeepEqual(after, before) {
+		t.Fatalf("precheck refusal mutated the file: %+v", after)
+	}
+}

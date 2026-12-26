@@ -12,6 +12,8 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
+	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -93,7 +95,7 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange
 				if err != nil {
 					return err
 				}
-				proposed, err := o.proposedSnapshot(lp.Name, current)
+				proposed, err := o.proposedSnapshot(lp.CallBroker, lp.Name, current)
 				if err != nil {
 					return err
 				}
@@ -184,7 +186,7 @@ func sameSnapshotAuthority(a, b brokerscope.PolicySnapshot) bool {
 // proposedSnapshot is the replacement the gate approved for loophole, built over current:
 // the approved roots and the approved complete asks, with the sequence advanced. A gate
 // result that is unknown is an error, never a copy of the old asks.
-func (o *Options) proposedSnapshot(loophole string, current brokerscope.PolicySnapshot) (brokerscope.PolicySnapshot, error) {
+func (o *Options) proposedSnapshot(decl *loopholedecl.CallBroker, loophole string, current brokerscope.PolicySnapshot) (brokerscope.PolicySnapshot, error) {
 	approved, ok := o.approvedScopes[loophole]
 	if !ok {
 		return current, errors.New("no repository scope was approved for " + loophole + " in this apply")
@@ -204,12 +206,7 @@ func (o *Options) proposedSnapshot(loophole string, current brokerscope.PolicySn
 	for i, r := range approved {
 		next.Roots[i] = r.Repo
 	}
-	next.DefaultReadOnlyRoots = nil
-	for _, root := range o.approvedDefaultRoots[loophole] {
-		if !slices.Contains(next.Roots, root) && !slices.Contains(next.DefaultReadOnlyRoots, root) {
-			next.DefaultReadOnlyRoots = append(next.DefaultReadOnlyRoots, root)
-		}
-	}
+	next.DefaultReadOnlyRoots = composeDefaultReadOnlyRoots(decl, next.Roots, o.approvedDefaultRoots[loophole])
 	next.Asks = asks
 	return next, nil
 }
@@ -275,7 +272,7 @@ func workspaceAsksFromDelivered(d brokerscope.DeliveredAsks) (brokerscope.Worksp
 // applySnapshotScope is the atomic apply of one snapshot scope file: under the source lock
 // it re-proves the consuming daemon, reads the committed snapshot as it is now, prepares the
 // approved replacement's sidecar and commits locator and roots in one scope write.
-func (o *Options) applySnapshotScope(ctx context.Context, loophole string, f liveScopeFile) error {
+func (o *Options) applySnapshotScope(ctx context.Context, decl *loopholedecl.CallBroker, loophole string, f liveScopeFile) error {
 	return brokerscope.ReplacePolicyContext(ctx, f.Path, f.File, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
 		if err := verifySnapshotConsumer(live); err != nil {
 			return brokerscope.PolicySnapshot{}, &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
@@ -284,7 +281,7 @@ func (o *Options) applySnapshotScope(ctx context.Context, loophole string, f liv
 		if err != nil {
 			return brokerscope.PolicySnapshot{}, err
 		}
-		return o.proposedSnapshot(loophole, current)
+		return o.proposedSnapshot(decl, loophole, current)
 	})
 }
 
@@ -295,4 +292,16 @@ func snapshotRequestLabel(label, source string) bool {
 		}
 	}
 	return false
+}
+
+// callBrokerDeclaration is the loophole's call-broker declaration from the host set the apply
+// already reads, nil when the name has none. A nil declaration composes with no suppression
+// (config.ComposeCallRoots treats a nil decl as having no matcher).
+func callBrokerDeclaration(cfg *jsonx.OrderedMap, name string) *loopholedecl.CallBroker {
+	for _, lp := range loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).All() {
+		if lp.Name == name {
+			return lp.CallBroker
+		}
+	}
+	return nil
 }

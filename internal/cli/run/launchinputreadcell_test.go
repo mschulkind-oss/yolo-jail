@@ -15,7 +15,7 @@ import (
 // must keep that absence through its JSON round trip, or the first call after a fresh launch is
 // refused as "selected pack declaration changed".
 func TestKeeperPlanRoundTripsApprovedDefaultRoots(t *testing.T) {
-	want := map[string][]string{"aws": {"s3://public/"}}
+	want := map[string][]config.DefaultCallRoot{"aws": {{Source: "aws", Resource: "s3://public/", Alias: "public", Origin: "user"}}}
 	data, err := json.Marshal(keeperPlan{ApprovedDefaultRoots: want})
 	if err != nil {
 		t.Fatal(err)
@@ -42,13 +42,13 @@ func TestLaunchInputMergesDefaultRootsReadOnlyAndWorkspaceRootsWin(t *testing.T)
 	policy := map[string]map[string]config.CallBrokerCellPolicy{"aws": {"list": {}}}
 	in, err := selectedCallBrokerLaunchInputWithDefaults(lp,
 		map[string][]config.ScopeRepo{"aws": {{Repo: "s3://shared/"}}},
-		map[string][]string{"aws": {"s3://shared/", "s3://public/"}},
+		map[string][]config.DefaultCallRoot{"aws": {{Resource: "s3://shared/"}, {Resource: "s3://public/"}}},
 		policy, nil, config.AuthServiceGrantResult{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(in.Roots, []string{"s3://shared/", "s3://public/"}) {
-		t.Fatalf("Roots = %v", in.Roots)
+	if !reflect.DeepEqual(in.Roots, []string{"s3://shared/"}) {
+		t.Fatalf("Roots = %v; defaults must never enter the workspace list", in.Roots)
 	}
 	if !reflect.DeepEqual(in.DefaultReadOnlyRoots, []string{"s3://public/"}) {
 		t.Fatalf("DefaultReadOnlyRoots = %v; explicit overlap must remain full authority", in.DefaultReadOnlyRoots)

@@ -195,7 +195,7 @@ func (o *Options) brokeredScopeCheck(rt string, cfg *jsonx.OrderedMap, read *con
 // beside them, and readWithoutScope the loopholes whose read grant applies over no repository
 // (config.ScopeCheck.ReadWithoutScope), for writeScopeFiles' line.
 func (o *Options) recordApprovedScopes(approved map[string][]config.ScopeRepo, grants map[string][]brokerscope.Grant,
-	readWithoutScope map[string]string, defaultRoots ...map[string][]string) {
+	readWithoutScope map[string]string, defaultRoots ...map[string][]config.DefaultCallRoot) {
 	if approved != nil {
 		o.approvedScopes = approved
 		o.approvedGrants = grants
@@ -253,24 +253,23 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 		brokerscope.Sweep(source)
 		if lp.CallBroker != nil {
 			approved, ok := o.approvedScopes[lp.Name]
-			if !ok || len(approved) == 0 || o.callBrokerCells[lp.Name] == nil {
+			// A defaults-only launch (no workspace root) still starts when its gate passed
+			// (AR-D4): the broker is refused only when the gate did not approve anything at all.
+			if !ok || (len(approved) == 0 && len(o.approvedDefaultRoots[lp.Name]) == 0) || o.callBrokerCells[lp.Name] == nil {
 				out.print("[yellow]" + lp.Name + " will not start, because you have not approved what it may reach. Launch again and approve the config change when yolo asks.[/yellow]")
 				continue
 			}
-			roots := make([]string, len(approved), len(approved)+len(o.approvedDefaultRoots[lp.Name]))
+			roots := make([]string, len(approved))
 			for i, r := range approved {
 				roots[i] = r.Repo
 			}
-			for _, root := range o.approvedDefaultRoots[lp.Name] {
-				if !slices.Contains(roots, root) {
-					roots = append(roots, root)
-				}
-			}
+			defaults := composeDefaultReadOnlyRoots(lp.CallBroker, roots, o.approvedDefaultRoots[lp.Name])
+			disclosePassiveDefaults(out, lp.Name, defaults, o.approvedDefaultRoots[lp.Name])
 			id, err := brokerscope.NewLaunchID()
 			if err == nil {
 				var path string
 				path, err = brokerscope.Write(brokerscope.File{Source: source, LaunchID: id, JailLaunchID: o.launchID(), PID: os.Getpid(),
-					Container: cname, Workspace: o.Workspace, Form: brokerscope.FormCallRoot, Repos: roots})
+					Container: cname, Workspace: o.Workspace, Form: brokerscope.FormCallRoot, Repos: roots, DefaultReadOnlyRoots: defaults})
 				if err == nil {
 					if o.scopeFiles == nil {
 						o.scopeFiles = map[string]string{}
@@ -523,5 +522,20 @@ func (o *Options) removeScopeFile(name string) {
 	unlock()
 	if ok {
 		_ = brokerscope.Remove(path)
+	}
+}
+
+// disclosePassiveDefaults names each active user-derived default root separately from the
+// workspace-approved [call_roots] (AR-D6): its resource, declaring user [scopes.<alias>], and
+// (read-only) tag. A launch with no active default prints nothing extra.
+func disclosePassiveDefaults(out printer, loophole string, active []string, declared []config.DefaultCallRoot) {
+	if len(active) == 0 {
+		return
+	}
+	for _, d := range declared {
+		if !slices.Contains(active, d.Resource) {
+			continue
+		}
+		out.print("[dim]" + loophole + ": user default root " + d.Resource + " from [scopes." + d.Alias + "] (read-only)[/dim]")
 	}
 }
