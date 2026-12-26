@@ -772,16 +772,40 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	if liveDir == paths.LegacyPackStagingDir(cname) {
 		return stagedPacks{}, packSetDiff{}, "the running jail has only the shared legacy pack tree"
 	}
-	receipt, receiptReason := o.startReceipt(cname, liveDir)
+	kept, use := o.lookUpReceipt(cname, liveDir)
+	var receipt *attachReceipt
+	if kept == nil {
+		var reason string
+		receipt, reason = o.startReceipt(cname, liveDir)
+		switch reason {
+		case "":
+		case "ineligible":
+			use = receiptUse{}
+		default:
+			use = receiptUse{Outcome: "miss", Reason: reason}
+		}
+	}
 	loadSp := o.Perf.Span("attach.fast_pack_path.load_booted")
 	booted, err := loadPackTree(liveDir)
 	loadSp.End()
 	if err != nil {
-		return stagedPacks{}, packSetDiff{}, "the running jail's pack tree did not load: " + err.Error()
+		return stagedPacks{}, packSetDiff{receipt: use}, "the running jail's pack tree did not load: " + err.Error()
+	}
+	if kept != nil {
+		// A match skips resolving the configured packs. The stored names and lines stand in for them.
+		packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, liveDir))
+		adoptPackRecords(booted)
+		o.noteWorkspacePacks(kept.workspacePacks())
+		o.recordAndRetireLoopholeNames(kept.Configured)
+		return stagedPacks{
+			root:      liveDir,
+			packs:     booted,
+			briefings: quietPackBriefings(booted),
+		}, kept.diff(use), ""
 	}
 	configured, wsRes, reason := o.configuredPacksForAttachDiff()
 	if reason != "" {
-		return stagedPacks{}, packSetDiff{}, reason
+		return stagedPacks{}, packSetDiff{receipt: use}, reason
 	}
 	diff := diffPackSetsWithMeta(configured, liveDir, booted)
 	packload.MapSkillPayloadTargets(booted, skillPayloadReadingRoot(cname, rt, liveDir))
@@ -790,7 +814,7 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 	if o.OnlyPacks == nil {
 		o.recordAndRetirePackLoopholes(configured.packs)
 	}
-	diff.receipt = receiptUse{Outcome: "miss", Reason: receiptReason}
+	diff.receipt = use
 	if receipt != nil && receipt.fill(configured.packs, wsRes, diff) {
 		diff.receipt.Owed = receipt
 	}

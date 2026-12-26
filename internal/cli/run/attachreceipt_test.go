@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -498,5 +499,93 @@ func TestAttachReceiptWriteFailureLeavesTheAttachAlone(t *testing.T) {
 	}
 	if _, reason := readAttachReceipt(tree); reason == "" {
 		t.Errorf("a directory where the receipt belongs should leave no readable receipt")
+	}
+}
+
+func TestAttachReceiptSkipsPackWorkOnSecondAttach(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+
+	first := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]
+	if first["receipt"] != "miss" || first["receipt_reason"] != "absent" {
+		t.Fatalf("first attach: %v, want miss/absent", first)
+	}
+	second := traceOneAttach(t, ws, nil)
+	if got := second.attrs["attach.fast_pack_path"]; got["receipt"] != "hit" || got["outcome"] != "fast" {
+		t.Fatalf("second attach: %v, want hit/fast", got)
+	}
+	if n := second.starts["attach.fast_pack_path.resolve_configured"]; n != 0 {
+		t.Errorf("the configured packs were resolved %d times on a match", n)
+	}
+	if n := second.starts["attach.fast_pack_path.load_booted"]; n != 1 {
+		t.Errorf("the booted packs were loaded %d times on a match, want 1", n)
+	}
+}
+
+func TestAttachReceiptMissTakesTheFullPath(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		change func(t *testing.T, tree, local string)
+	}{
+		{"unreadable", func(t *testing.T, tree, _ string) { overwrite(t, attachReceiptPath(tree), []byte("{")) }},
+		{"local-packs", func(t *testing.T, _, local string) {
+			overwrite(t, filepath.Join(local, "tree", "a.txt"), []byte("changed"))
+		}},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			_, ws, tree, local := attachStagingFixture(t)
+			laterReceiptClock(t)
+			traceOneAttach(t, ws, nil)
+			slurp(t, attachReceiptPath(tree)) // the first attach wrote it
+			tc.change(t, tree, local)
+
+			got := traceOneAttach(t, ws, nil)
+			if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "miss" || a["receipt_reason"] != tc.reason {
+				t.Fatalf("%v, want miss/%s", a, tc.reason)
+			}
+			if got.starts["attach.fast_pack_path.resolve_configured"] != 1 {
+				t.Error("the miss did not take the full path")
+			}
+			if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
+				t.Errorf("the full path did not replace the receipt: %v", a)
+			}
+		})
+	}
+}
+
+func TestAttachReceiptMatchOutputEqualsFullPath(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	traceOneAttach(t, ws, nil)
+	match := attachThroughRun(t, ws, nil)
+	if err := os.Remove(attachReceiptPath(tree)); err != nil {
+		t.Fatal(err)
+	}
+	full := attachThroughRun(t, ws, nil)
+	norm := func(r attachRun) attachRun {
+		// Each run has its own session id and temp flake source; nothing else may differ.
+		sub := func(x string) string {
+			x = regexp.MustCompile(`YOLO_SESSION_ID=[0-9a-f]+`).ReplaceAllString(x, "YOLO_SESSION_ID=ID")
+			return regexp.MustCompile(`[^ (]*TestAttachReceiptMatchOutputEqualsFullPath[0-9]+/[0-9]+`).ReplaceAllString(x, "FLAKE")
+		}
+		r.stdout, r.stderr, r.execArgv = sub(r.stdout), sub(r.stderr), sub(r.execArgv)
+		return r
+	}
+	match, full = norm(match), norm(full)
+	if match.stdout != full.stdout || match.stderr != full.stderr || match.execArgv != full.execArgv {
+		t.Fatalf("a match changed the output:\nmatch stdout=%q stderr=%q argv=%q\nfull  stdout=%q stderr=%q argv=%q",
+			match.stdout, match.stderr, match.execArgv, full.stdout, full.stderr, full.execArgv)
+	}
+}
+
+func TestAttachReceiptIneligibleLaunch(t *testing.T) {
+	_, ws, tree, _ := attachStagingFixture(t)
+	laterReceiptClock(t)
+	got := traceOneAttach(t, ws, func(o *Options) { o.EnvPacks = []string{} })
+	if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "ineligible" {
+		t.Fatalf("%v, want receipt=ineligible", a)
+	}
+	if _, err := os.Stat(attachReceiptPath(tree)); err == nil {
+		t.Error("an ineligible launch wrote a receipt")
 	}
 }

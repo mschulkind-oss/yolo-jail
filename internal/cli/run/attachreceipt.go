@@ -25,6 +25,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
 )
 
@@ -522,4 +523,51 @@ func (o *Options) writeOwedReceipt(cname, tree string, owed *attachReceipt) stri
 		return "write-failed"
 	}
 	return ""
+}
+
+// lookUpReceipt returns the receipt beside tree when every input it stamped is unchanged. A launch
+// that never reads a receipt returns nil and the zero use, which reads as "ineligible".
+func (o *Options) lookUpReceipt(cname, tree string) (*attachReceipt, receiptUse) {
+	if o.EnvPacks != nil || o.OnlyPacks != nil || o.Sealed {
+		return nil, receiptUse{}
+	}
+	r, reason := readAttachReceipt(tree)
+	if reason != "" {
+		return nil, receiptUse{Outcome: "miss", Reason: reason}
+	}
+	now, _, ok := o.gatherStamp(stampInputs{CName: cname, Tree: tree, Files: o.configSources.Files(), Local: r.Local})
+	if !ok {
+		return nil, receiptUse{Outcome: "miss", Reason: "unstampable"}
+	}
+	if row := firstStampDifference(r.Stamp, now); row != "" {
+		return nil, receiptUse{Outcome: "miss", Reason: row}
+	}
+	return &r, receiptUse{Outcome: "hit"}
+}
+
+// workspacePacks is the stored workspace lines, in the shape noteWorkspacePacks reads.
+func (r *attachReceipt) workspacePacks() config.WorkspacePacksResult {
+	var res config.WorkspacePacksResult
+	for _, w := range r.Workspace {
+		res.Outcomes = append(res.Outcomes, config.WorkspacePackOutcome{Name: w.Name, File: w.File, Status: w.Status})
+	}
+	return res
+}
+
+// diff is the stored pack difference, with what the check that used it reported.
+func (r *attachReceipt) diff(use receiptUse) packSetDiff {
+	return packSetDiff{Added: r.Added, Removed: r.Removed, Changed: r.Changed, receipt: use}
+}
+
+// receiptSpanAttrs is the receipt's span attributes: its outcome (an empty one is "ineligible"),
+// and the reason only on a miss.
+func receiptSpanAttrs(use receiptUse) []perf.Attr {
+	if use.Outcome == "" {
+		return []perf.Attr{{Key: "receipt", Value: "ineligible"}}
+	}
+	attrs := []perf.Attr{{Key: "receipt", Value: use.Outcome}}
+	if use.Outcome == "miss" && use.Reason != "" {
+		attrs = append(attrs, perf.Attr{Key: "receipt_reason", Value: use.Reason})
+	}
+	return attrs
 }
