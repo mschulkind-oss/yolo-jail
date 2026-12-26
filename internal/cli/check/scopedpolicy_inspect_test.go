@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
 const (
@@ -18,6 +20,9 @@ func runScopedCheck(t *testing.T, user, project string) string {
 	t.Helper()
 	var out bytes.Buffer
 	opts := warnChannelFixture(t, &out, "")
+	// A private embedded-pack cache: the shared TMPDIR base is released by concurrent test
+	// binaries, and a missing pack made the aws source unresolvable under the sharded gate.
+	t.Cleanup(packload.OverrideEmbeddedCacheDir(t.TempDir()))
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("YOLO_USER_LAYER", "")
 	writeCheckFile(t, filepath.Join(os.Getenv("HOME"), ".config", "yolo-jail", "config.toml"), user, 0o600)
