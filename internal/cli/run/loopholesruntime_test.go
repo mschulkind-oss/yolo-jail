@@ -1112,7 +1112,7 @@ func TestStartExternalServiceSubSpansNonFronted(t *testing.T) {
 	getEvents := collectPerfEvents(o)
 
 	spec := jsonx.NewOrderedMap()
-	spec.Set("command", []any{"sh", "-c", `touch "$1"; sleep 30`, "_", "{socket}"})
+	spec.Set("command", []any{"sh", "-c", `touch "$1"; exec sleep 30`, "_", "{socket}"})
 
 	h, ok := o.startExternalService("plain-svc", spec, socketsDir, "", "127.0.0.1", nil)
 	if !ok {

@@ -77,7 +77,7 @@ func TestAHostDaemonLaunchCapsItsServiceLog(t *testing.T) {
 	socketsDir := t.TempDir()
 	spec := jsonx.NewOrderedMap()
 	// Writes its line BEFORE it publishes, so the line is in the log by the time it is ready.
-	spec.Set("command", []any{"sh", "-c", `echo "fresh start" >&2; : > "$1"; sleep 30`,
+	spec.Set("command", []any{"sh", "-c", `echo "fresh start" >&2; : > "$1"; exec sleep 30`,
 		"capped-svc", "{endpoint}"})
 	o := &Options{}
 	fillDefaults(o)

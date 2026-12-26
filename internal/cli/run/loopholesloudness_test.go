@@ -347,7 +347,7 @@ func TestExternalServiceSaysWhenItCannotOpenTheServiceLog(t *testing.T) {
 	fillDefaults(o)
 	o.ServiceTermGrace = 250 * time.Millisecond
 	spec := jsonx.NewOrderedMap()
-	spec.Set("command", []any{"sh", "-c", `: > "{socket}"; sleep 30`})
+	spec.Set("command", []any{"sh", "-c", `: > "{socket}"; exec sleep 30`})
 	h, ok := o.startExternalService("nolog", spec, socketsDir, "", "", nil)
 	if !ok {
 		t.Fatalf("an unopenable log stopped the daemon from starting; output: %q", buf.String())
