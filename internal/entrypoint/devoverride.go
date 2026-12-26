@@ -399,20 +399,31 @@ func RemoveDevOverride(home, bin string) error {
 // CheckDevOverrideTarget validates a record's target as the host sees the launch: the target's own
 // file information, and its resolved path, against the generated bin directory.
 func CheckDevOverrideTarget(e *Env, target string) error {
+	return checkDevOverrideTargetIn(e.GeneratedBinDir(), target)
+}
+
+func checkDevOverrideTargetIn(generatedBinDir, target string) error {
 	resolved, resolveErr := filepath.EvalSymlinks(target)
 	if resolveErr != nil {
 		resolved = ""
 	}
 	info, statErr := os.Stat(target)
-	return ValidateDevOverrideTarget(target, e.GeneratedBinDir(), resolved, info, statErr)
+	return ValidateDevOverrideTarget(target, generatedBinDir, resolved, info, statErr)
 }
 
-// ResolveDevOverride answers the source launcher for bin, whose owner pack is owner. It returns the
-// target and DevOverrideResolveValid, or DevOverrideResolveAbsent when no record exists, or a stale or
-// corrupt code with the reason. A record that names another owner, or a target inside the generated bin
-// directory (directly or through a symlink), is corrupt; a target that no longer validates is stale.
+// ResolveDevOverride answers the source launcher for bin, whose owner pack is owner, in e's home. See
+// ResolveDevOverrideIn.
 func ResolveDevOverride(e *Env, bin, owner string) (string, int, error) {
-	rec, err := ReadDevOverrideFile(e.Home, bin)
+	return ResolveDevOverrideIn(e.Home, e.GeneratedBinDir(), bin, owner)
+}
+
+// ResolveDevOverrideIn answers the source launcher for bin, whose owner pack is owner, for the home
+// home whose generated bin directory is generatedBinDir. It returns the target and DevOverrideResolveValid,
+// or DevOverrideResolveAbsent when no record exists, or a stale or corrupt code with the reason. A record
+// that names another owner, or a target inside the generated bin directory (directly or through a
+// symlink), is corrupt; a target that no longer validates is stale.
+func ResolveDevOverrideIn(home, generatedBinDir, bin, owner string) (string, int, error) {
+	rec, err := ReadDevOverrideFile(home, bin)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", DevOverrideResolveAbsent, nil
 	}
@@ -422,13 +433,13 @@ func ResolveDevOverride(e *Env, bin, owner string) (string, int, error) {
 	if rec.OwnerPack != owner {
 		return "", DevOverrideResolveCorrupt, fmt.Errorf("the record names owner pack %s, but %s builds %s now", rec.OwnerPack, owner, bin)
 	}
-	if devOverridePathWithin(rec.Target, e.GeneratedBinDir()) {
-		return "", DevOverrideResolveCorrupt, fmt.Errorf("target %s is inside %s", rec.Target, e.GeneratedBinDir())
+	if devOverridePathWithin(rec.Target, generatedBinDir) {
+		return "", DevOverrideResolveCorrupt, fmt.Errorf("target %s is inside %s", rec.Target, generatedBinDir)
 	}
-	if resolved, resolveErr := filepath.EvalSymlinks(rec.Target); resolveErr == nil && devOverridePathWithin(resolved, e.GeneratedBinDir()) {
-		return "", DevOverrideResolveCorrupt, fmt.Errorf("target %s resolves to %s, inside %s", rec.Target, resolved, e.GeneratedBinDir())
+	if resolved, resolveErr := filepath.EvalSymlinks(rec.Target); resolveErr == nil && devOverridePathWithin(resolved, generatedBinDir) {
+		return "", DevOverrideResolveCorrupt, fmt.Errorf("target %s resolves to %s, inside %s", rec.Target, resolved, generatedBinDir)
 	}
-	if err := CheckDevOverrideTarget(e, rec.Target); err != nil {
+	if err := checkDevOverrideTargetIn(generatedBinDir, rec.Target); err != nil {
 		return "", DevOverrideResolveStale, err
 	}
 	return rec.Target, DevOverrideResolveValid, nil

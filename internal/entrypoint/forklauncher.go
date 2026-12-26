@@ -195,7 +195,7 @@ func sourceAgentLauncherSegmentsWithTmpdir(inst *packdecl.Install, d ForkDeliver
 		"__YOLO_BUILT_BY__", shquote.Quote(sourceBuiltBy(inst, d)),
 		"__YOLO_SOURCE__", shquote.Quote(sourceDeclared(inst, d)),
 		"__YOLO_FORK_UPDATE_NOTE__", shquote.Quote(forkUpdateNote(inst)),
-		"__YOLO_OVERRIDE_OWNER__", shquote.Quote(sourceOwner(inst, d)),
+		"__YOLO_OWNER_PACK__", shquote.Quote(sourceOwner(inst, d)),
 		"__YOLO_PRODUCES__", shquote.Join(inst.Produces),
 		"__YOLO_STAMP_DIR__", shquote.Quote(stampDir),
 		"__YOLO_RECEIPTS_FILE__", shquote.Quote(receiptsPath),
@@ -250,6 +250,15 @@ set -euo pipefail
 BIN=__YOLO_BIN__
 PROGRAM=__YOLO_PROGRAM_PATH__
 REAL_BIN="$HOME/"__YOLO_PROGRAM_PATH__
+# The owner pack this launcher was generated for, and the two home-relative places a dev override is read
+# from: its record, and the generated bin directory no override may name (both from runtime $HOME, as
+# REAL_BIN is).
+OWNER_PACK=__YOLO_OWNER_PACK__
+OVERRIDE_FILE="$HOME/.local/state/yolo/dev-overrides/$BIN.json"
+GENERATED_BIN_DIR="$HOME/.yolo/bin"
+# Set by _yolo_override_gate: 1 when a valid override runs in place of the materialized build.
+OVERRIDE_ON=0
+OVERRIDE_TARGET=""
 # The host's decision for this launch (ForkBuildsEnv): the store key, or why there is none.
 KEY=__YOLO_FORK_KEY__
 REASON=__YOLO_FORK_REASON__
@@ -278,8 +287,56 @@ SERVERS_NPM=__YOLO_SERVERS_NPM__
 HAS_LAUNCH_FLAGS=__YOLO_HAS_LAUNCH_FLAGS__
 LAUNCH_FLAGS=(__YOLO_LAUNCH_FLAGS__)
 ` + refreshDeclShell + probeArgsDeclShell + launchFlagsShellFn + `
+# A DEV OVERRIDE (in-jail-source-program-dev-override.md, SDO-D3 and SDO-D4): a record the user set with
+# 'yolo programs override set' makes this launch exec its target in place of the materialized build. The
+# record is read only when its file exists, so an ordinary launch starts no resolver. On a normal launch a
+# valid override sets OVERRIDE_ON=1, and a stale or corrupt one exits 1 and never falls back to the build.
+# In update or install-only mode (YOLO_PACK_UPDATE=1 wins) the gate exits 0 with a disclosure, and nothing
+# is materialized or executed. A resolver that is missing, exits with an unlisted status, or prints nothing
+# is corrupt.
+_yolo_override_skip() {
+    if [ "${YOLO_PACK_UPDATE:-}" = "1" ]; then
+        echo "  $BIN: "__YOLO_FORK_UPDATE_NOTE__ >&2
+    fi
+    echo "  ⚠ $BIN: $1; run 'yolo programs override clear $BIN' to remove it" >&2
+    exit 0
+}
+
+_yolo_override_gate() {
+    OVERRIDE_ON=0
+    if [ ! -e "$OVERRIDE_FILE" ] && [ ! -L "$OVERRIDE_FILE" ]; then
+        return 0
+    fi
+    local rc=0 why
+    OVERRIDE_TARGET="$(YOLO_BYPASS_SHIMS=1 yolo internal dev-override-resolve --home="$HOME" --bin="$BIN" --owner="$OWNER_PACK" --generated-bin-dir="$GENERATED_BIN_DIR")" || rc=$?
+    if [ "$rc" = 0 ] && [ -n "$OVERRIDE_TARGET" ]; then
+        if [ "${YOLO_PACK_UPDATE:-}" = "1" ] || [ "${YOLO_INSTALL_ONLY:-}" = "1" ]; then
+            _yolo_override_skip "a dev override is set and runs nothing in this mode ($OVERRIDE_TARGET)"
+        fi
+        OVERRIDE_ON=1
+        return 0
+    fi
+    case "$rc" in
+        10) return 0 ;;
+        11) why="its target no longer validates" ;;
+        12) why="the record is corrupt or names another owner" ;;
+        0) why="the resolver printed no target" ;;
+        *) why="the resolver could not read it (exit $rc)" ;;
+    esac
+    if [ "${YOLO_PACK_UPDATE:-}" = "1" ] || [ "${YOLO_INSTALL_ONLY:-}" = "1" ]; then
+        _yolo_override_skip "dev override ignored, because $why"
+    fi
+    echo "  ⚠ $BIN: dev override refused, because $why; run 'yolo programs override clear $BIN' to remove it" >&2
+    exit 1
+}
+
 case ":${_YOLO_LAUNCHER_ACTIVE:-}:" in
     *":$BIN:"*)
+        _yolo_override_gate
+        if [ "$OVERRIDE_ON" = 1 ]; then
+            _yolo_launch_argv "$@"
+            exec __YOLO_EXEC_PREFIX__"$OVERRIDE_TARGET" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}
+        fi
         if [ -x "$REAL_BIN" ]; then
             _yolo_launch_argv "$@"
             exec __YOLO_EXEC_PREFIX__"$REAL_BIN" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}
@@ -290,36 +347,7 @@ case ":${_YOLO_LAUNCHER_ACTIVE:-}:" in
 esac
 export _YOLO_LAUNCHER_ACTIVE="${_YOLO_LAUNCHER_ACTIVE:-}:$BIN"
 
-# A DEV OVERRIDE (in-jail-source-program-dev-override.md): a record the user set with 'yolo programs
-# override set' makes this launch exec the target instead of the materialized build. The record is read
-# only when its file exists, so an ordinary launch never starts the resolver. A stale or corrupt record
-# fails the launch, except in update and install-only mode, where it only warns, so the readiness act
-# never bricks boot.
-OVERRIDE_FILE="$HOME/.local/state/yolo/dev-overrides/$BIN.json"
-if [ -e "$OVERRIDE_FILE" ] || [ -L "$OVERRIDE_FILE" ]; then
-    _yolo_override_rc=0
-    OVERRIDE_TARGET="$(YOLO_BYPASS_SHIMS=1 yolo internal dev-override-resolve --bin="$BIN" --owner=__YOLO_OVERRIDE_OWNER__ 2>/dev/null)" || _yolo_override_rc=$?
-    if [ "$_yolo_override_rc" = 0 ] && [ -n "$OVERRIDE_TARGET" ]; then
-        if [ "${YOLO_PACK_UPDATE:-}" = "1" ] || [ "${YOLO_INSTALL_ONLY:-}" = "1" ]; then
-            exit 0
-        fi
-        _yolo_launch_argv "$@"
-        exec "$OVERRIDE_TARGET" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}
-    fi
-    if [ "$_yolo_override_rc" != 10 ]; then
-        if [ "$_yolo_override_rc" = 11 ]; then
-            _yolo_override_why="its target no longer validates"
-        else
-            _yolo_override_why="the record is corrupt or names another owner"
-        fi
-        if [ "${YOLO_PACK_UPDATE:-}" = "1" ] || [ "${YOLO_INSTALL_ONLY:-}" = "1" ]; then
-            echo "  ⚠ $BIN: dev override ignored, because $_yolo_override_why; run 'yolo programs override clear $BIN' to remove it" >&2
-            exit 0
-        fi
-        echo "  ⚠ $BIN: dev override refused, because $_yolo_override_why; run 'yolo programs override clear $BIN' to remove it" >&2
-        exit 1
-    fi
-fi
+_yolo_override_gate
 
 mkdir -p "$STAMP_DIR"
 ` + stampMtimeFn + updateBoundShellFn + prelaunchRefreshShellFn + `
@@ -333,7 +361,7 @@ fi
 ` + treeGateShell + `
 # NO KEY, NO PROGRAM. The base's delivery is not a fallback, and an older build still in this
 # home is not this launch's: the pin it was built at is not the one the host asked for.
-if [ -z "$KEY" ]; then
+if [ "$OVERRIDE_ON" != 1 ] && [ -z "$KEY" ]; then
     echo "  ⚠ $BIN is not available in this jail: $REASON" >&2
     exit 1
 fi
@@ -400,7 +428,7 @@ _take_mat_lock() {
 # THE HOST'S BUILD, materialized once per key: a cold home, or one holding another pin's build.
 # Double-checked locking around _MAT_LOCK ensures concurrent invocations (e.g. parallel tillr
 # lanes) serialize materialization rather than racing rm -rf on $HOME/<produces>.
-if _yolo_needs_materialize; then
+if [ "$OVERRIDE_ON" != 1 ] && _yolo_needs_materialize; then
     if ! _take_mat_lock; then
         echo "  ⚠ $BIN launcher: timed out or could not acquire materialization lock $_MAT_LOCK" >&2
         exit 1
@@ -458,6 +486,10 @@ if [ "$SERVERS_ENABLED" = "1" ] && [ "$_YOLO_PROBE" != "1" ]; then
 fi
 ` + prelaunchRefreshCallShell + `
 ` + agentEnvShellFn + agentAuthPrelaunchShellFn + compileCacheShellFn + sandboxTmpdirEnvShellFn + `
+if [ "$OVERRIDE_ON" = 1 ]; then
+    _yolo_launch_argv "$@"
+    exec __YOLO_EXEC_PREFIX__"$OVERRIDE_TARGET" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}
+fi
 if [ -x "$REAL_BIN" ]; then
     _yolo_launch_argv "$@"
     exec __YOLO_EXEC_PREFIX__"$REAL_BIN" ${YOLO_ARGV[@]+"${YOLO_ARGV[@]}"}

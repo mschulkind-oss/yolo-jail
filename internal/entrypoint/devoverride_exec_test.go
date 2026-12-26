@@ -21,6 +21,7 @@ type devOverrideLauncherRun struct {
 	stdout, stderr string
 	exit           int
 	resolverCalled bool
+	materialized   bool
 }
 
 // runDevOverrideLauncher writes the source launcher, runs it with args under env, and reports what it
@@ -56,12 +57,17 @@ func runDevOverrideLauncher(t *testing.T, resolveRC int, target string, override
 		t.Fatal(err)
 	}
 	resolverLog := filepath.Join(home, "resolver.log")
+	materializeLog := filepath.Join(home, "materialize.log")
 	fakeYolo := `#!/bin/bash
 case "$1 $2" in
     "internal dev-override-resolve")
         echo called >> ` + shq(resolverLog) + `
         if [ ` + strconv.Itoa(resolveRC) + ` = 0 ]; then printf '%s\n' ` + shq(target) + `; fi
         exit ` + strconv.Itoa(resolveRC) + `
+        ;;
+    "internal capture-materialize")
+        echo called >> ` + shq(materializeLog) + `
+        exit 0
         ;;
 esac
 exit 0
@@ -88,6 +94,9 @@ exit 0
 	}
 	if _, statErr := os.Stat(resolverLog); statErr == nil {
 		run.resolverCalled = true
+	}
+	if _, statErr := os.Stat(materializeLog); statErr == nil {
+		run.materialized = true
 	}
 	return run
 }
@@ -164,10 +173,121 @@ func TestDevOverrideLauncherStaleAndCorruptWarnInUpdateAndInstallOnly(t *testing
 				if run.exit != 0 {
 					t.Fatalf("exit %d, want 0; stderr:\n%s", run.exit, run.stderr)
 				}
-				if !strings.Contains(run.stderr, "dev override ignored") {
-					t.Fatalf("no warning: %q", run.stderr)
+				if !strings.Contains(run.stderr, "dev override ignored") || !strings.Contains(run.stderr, "yolo programs override clear mybin") {
+					t.Fatalf("no warning naming the clear verb: %q", run.stderr)
+				}
+				if run.materialized {
+					t.Fatalf("a skip mode materialized a build; stderr %q", run.stderr)
 				}
 			})
 		}
+	}
+}
+
+// devOverrideModeRun runs the generated launcher's override gate under one mode and reports it. The
+// valid case execs the target script, so its output names what ran.
+func devOverrideModeRun(t *testing.T, rc int, target string, env []string, reentry bool) devOverrideLauncherRun {
+	t.Helper()
+	if reentry {
+		env = append(env, "_YOLO_LAUNCHER_ACTIVE=mybin")
+	}
+	return runDevOverrideLauncher(t, rc, target, true, env, "a")
+}
+
+// TestDevOverrideModeMatrix pins SDO-D4 over the generated launcher: a valid override runs only in a normal
+// launch, and in either update or install-only mode (update wins when both are set) it exits 0 with a
+// disclosure naming the clear verb and executes nothing. Stale and corrupt records fail a normal launch
+// and only warn in the other modes. Both the first launch and the _YOLO_LAUNCHER_ACTIVE re-entry branch
+// honor the override the same way.
+func TestDevOverrideModeMatrix(t *testing.T) {
+	target := devOverrideTargetScript(t)
+	modes := []struct {
+		name string
+		env  []string
+		skip bool
+	}{
+		{"normal", nil, false},
+		{"update", []string{"YOLO_PACK_UPDATE=1"}, true},
+		{"install-only", []string{"YOLO_INSTALL_ONLY=1"}, true},
+		{"update+install-only", []string{"YOLO_PACK_UPDATE=1", "YOLO_INSTALL_ONLY=1"}, true},
+	}
+	for _, reentry := range []bool{false, true} {
+		for _, m := range modes {
+			for _, rc := range []int{DevOverrideResolveValid, DevOverrideResolveStale, DevOverrideResolveCorrupt} {
+				name := m.name + "/" + map[bool]string{false: "first", true: "reentry"}[reentry] + "/" + map[int]string{
+					DevOverrideResolveValid: "valid", DevOverrideResolveStale: "stale", DevOverrideResolveCorrupt: "corrupt",
+				}[rc]
+				t.Run(name, func(t *testing.T) {
+					tgt := ""
+					if rc == DevOverrideResolveValid {
+						tgt = target
+					}
+					run := devOverrideModeRun(t, rc, tgt, m.env, reentry)
+					if run.materialized {
+						t.Fatalf("a launch with a dev override record materialized a build; stderr %q", run.stderr)
+					}
+					switch {
+					case rc == DevOverrideResolveValid && !m.skip:
+						if run.exit != 0 || !strings.Contains(run.stdout, "target:a") {
+							t.Fatalf("valid override did not exec the target: exit %d stdout %q stderr %q", run.exit, run.stdout, run.stderr)
+						}
+					case rc == DevOverrideResolveValid:
+						if run.exit != 0 || strings.Contains(run.stdout, "target:") {
+							t.Fatalf("valid override ran in a skip mode: exit %d stdout %q", run.exit, run.stdout)
+						}
+						if !strings.Contains(run.stderr, "yolo programs override clear mybin") {
+							t.Fatalf("no clear-verb disclosure: %q", run.stderr)
+						}
+					case !m.skip:
+						if run.exit != 1 || !strings.Contains(run.stderr, "yolo programs override clear mybin") {
+							t.Fatalf("stale/corrupt normal launch: exit %d stderr %q", run.exit, run.stderr)
+						}
+					default:
+						if run.exit != 0 || !strings.Contains(run.stderr, "dev override ignored") || !strings.Contains(run.stderr, "yolo programs override clear mybin") {
+							t.Fatalf("stale/corrupt skip mode: exit %d stderr %q", run.exit, run.stderr)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// TestDevOverrideUpdateNoteSurvivesReentry pins that the fork's update note is still printed when the
+// override gate exits 0 in update mode, on the first launch and on re-entry, with a valid override and
+// without one.
+func TestDevOverrideUpdateNoteSurvivesReentry(t *testing.T) {
+	note := forkUpdateNote(&packdecl.Install{Kind: packdecl.InstallKindSource, Bin: "mybin", ForkedBy: "fork-pack"})
+	target := devOverrideTargetScript(t)
+	for _, reentry := range []bool{false, true} {
+		run := devOverrideModeRun(t, DevOverrideResolveValid, target, []string{"YOLO_PACK_UPDATE=1"}, reentry)
+		if !strings.Contains(run.stderr, note) {
+			t.Errorf("reentry=%v: update note missing with a valid override: %q", reentry, run.stderr)
+		}
+	}
+}
+
+// TestDevOverrideResolverUnlistedOrEmptyIsCorrupt pins that an unlisted resolver status, or a zero status
+// with no target, is treated as corrupt: a normal launch exits 1, and a skip mode warns and exits 0.
+func TestDevOverrideResolverUnlistedOrEmptyIsCorrupt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rc   int
+	}{
+		{"unlisted-status", 7},
+		{"empty-stdout", 0},
+	} {
+		t.Run(tc.name+"/normal", func(t *testing.T) {
+			run := devOverrideModeRun(t, tc.rc, "", nil, false)
+			if run.exit != 1 {
+				t.Fatalf("exit %d, want 1; stderr %q", run.exit, run.stderr)
+			}
+		})
+		t.Run(tc.name+"/update", func(t *testing.T) {
+			run := devOverrideModeRun(t, tc.rc, "", []string{"YOLO_PACK_UPDATE=1"}, false)
+			if run.exit != 0 || !strings.Contains(run.stderr, "dev override ignored") {
+				t.Fatalf("exit %d, want 0 with warning; stderr %q", run.exit, run.stderr)
+			}
+		})
 	}
 }

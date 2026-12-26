@@ -80,22 +80,37 @@ func TestDevOverrideRemoveIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestDevOverrideSourceLauncherConsultsResolver pins the launcher's side of the contract: the source
-// launcher reads the record only behind its own file check, asks the resolver with the owner pack the
-// generation baked in, and still parses as bash.
+// TestDevOverrideSourceLauncherConsultsResolver pins the launcher's side of the contract for both source
+// launcher kinds: the fork's and the pack-tree program's. The record is read only behind the launcher's own
+// file check, the resolver is asked with all four flags, and the owner pack the generation baked is
+// OWNER_PACK. The generated launcher still parses as bash.
 func TestDevOverrideSourceLauncherConsultsResolver(t *testing.T) {
-	inst := &packdecl.Install{Kind: packdecl.InstallKindSource, Bin: "mybin", ForkedBy: "fork-pack"}
-	segments := sourceAgentLauncherSegmentsWithTmpdir(inst, ForkDelivery{Key: "key"}, t.TempDir(), t.TempDir(),
-		"", "", false, launcherServers{}, nil, "", false)
-	body := strings.Join(segments, "")
-	for _, want := range []string{
-		`OVERRIDE_FILE="$HOME/.local/state/yolo/dev-overrides/$BIN.json"`,
-		`yolo internal dev-override-resolve --bin="$BIN" --owner=fork-pack`,
-		`exec "$OVERRIDE_TARGET"`,
+	for _, tc := range []struct {
+		name  string
+		inst  *packdecl.Install
+		d     ForkDelivery
+		owner string
+	}{
+		{"fork", &packdecl.Install{Kind: packdecl.InstallKindSource, Bin: "mybin", ForkedBy: "fork-pack"},
+			ForkDelivery{Key: "key"}, "fork-pack"},
+		{"pack-tree", &packdecl.Install{Kind: packdecl.InstallKindSource, Bin: "mybin", PackFrom: "tools/mybin", PackRun: "dist/mybin.js"},
+			ForkDelivery{Key: "key", Pack: "tools-pack"}, "tools-pack"},
 	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("source launcher lacks %q", want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			segments := sourceAgentLauncherSegmentsWithTmpdir(tc.inst, tc.d, t.TempDir(), t.TempDir(),
+				"", "", false, launcherServers{}, nil, "", false)
+			body := strings.Join(segments, "")
+			for _, want := range []string{
+				`OWNER_PACK=` + tc.owner + "\n",
+				`OVERRIDE_FILE="$HOME/.local/state/yolo/dev-overrides/$BIN.json"`,
+				`GENERATED_BIN_DIR="$HOME/.yolo/bin"`,
+				`yolo internal dev-override-resolve --home="$HOME" --bin="$BIN" --owner="$OWNER_PACK" --generated-bin-dir="$GENERATED_BIN_DIR"`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("source launcher lacks %q", want)
+				}
+			}
+			assertParses(t, body, "source launcher with a dev override ("+tc.name+")")
+		})
 	}
-	assertParses(t, body, "source launcher with a dev override")
 }
