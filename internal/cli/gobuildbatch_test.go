@@ -523,7 +523,7 @@ func TestRenderBatchGoBuildScript(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := renderBatchGoBuildScript(tc.mr, tc.env, tc.fl, tc.pkgs); got != tc.want {
+			if got := renderBatchGoBuildScript(tc.mr, tc.env, tc.fl, tc.pkgs, ""); got != tc.want {
 				t.Fatalf("renderBatchGoBuildScript =\n%s\nwant\n%s", got, tc.want)
 			}
 		})

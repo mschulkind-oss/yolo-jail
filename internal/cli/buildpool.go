@@ -1210,7 +1210,7 @@ func goBuildCandidateFor(index int, b forkBuild, rt string) goBuildCandidate {
 	return goBuildCandidate{
 		Index: index, Kind: kind, Pack: b.Fork.Pack, Source: source, Revision: b.Commit,
 		Platform: b.Platform, Runtime: rt, SealPacks: strings.Join(packs, "\x1f"), NodeFloor: b.Fork.NodeFloor,
-		BuildCaches: len(b.Fork.BuildCaches), SrcDir: srcDir, LockPath: b.lockPath(),
+		BuildCaches: len(b.Fork.BuildCaches), PackCommit: b.Fork.PackCommit, SrcDir: srcDir, LockPath: b.lockPath(),
 		Produces: slices.Clone(b.Fork.Produces), Spec: spec, Parsed: parsed,
 	}
 }
@@ -1283,7 +1283,7 @@ func buildGoBatchForLaunch(members []goBatchMember, rt string, store *capture.St
 		memberIndexes[i] = i
 	}
 	line := renderBatchGoBuildScript(members[0].Spec.ModuleRoot, members[0].Spec.Env,
-		members[0].Spec.Flags, batchPackages(members, memberIndexes))
+		members[0].Spec.Flags, batchPackages(members, memberIndexes), first.Fork.PackCommit)
 	r := report.begin(buildStart{
 		fork: first.Fork, label: "Go build batch: " + strings.Join(labels, ", "),
 		what:        "one sealed build of " + strings.Join(labels, ", ") + " at " + shortSHA(first.Commit),

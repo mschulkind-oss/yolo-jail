@@ -35,7 +35,7 @@ func TestThePackTreePlacementScriptBuildsInPlaceAndLinks(t *testing.T) {
 	want := `d="$HOME"/.local/lib/yolo-programs/board && mkdir -p "$d" && cp -a /workspace/src/. "$d"/ && cd "$d" && : > /workspace/build-started && {
 make
 } && test -f "$d"/dist/board && chmod +x "$d"/dist/board && mkdir -p "$HOME"/.local/bin && ln -sfn ../lib/yolo-programs/board/dist/board "$HOME"/.local/bin/board`
-	if got := packTreePlacementScript("board", "dist/board", "make"); got != want {
+	if got := packTreePlacementScript("board", "dist/board", "make", ""); got != want {
 		t.Fatalf("placement script:\n got %s\nwant %s", got, want)
 	}
 
@@ -43,7 +43,7 @@ make
 	writeFile(t, filepath.Join(src, "VERSION"), "7\n")
 	// A trailing comment on the build line must not swallow the placement after it.
 	build := `mkdir -p dist && printf '#!/bin/sh\necho board-%s\n' "$(cat VERSION)" > dist/board # make it`
-	script := packTreePlacementScriptFrom(src, "board", "dist/board", build)
+	script := packTreePlacementScriptFrom(src, "board", "dist/board", build, "")
 	cmd := exec.Command("bash", "-c", script)
 	cmd.Env = append(os.Environ(), "HOME="+home)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -168,7 +168,7 @@ func TestTheBuildActBuildsAPackTreeProgramFromItsStagedTree(t *testing.T) {
 	if !seen.Sealed || !slices.Equal(seen.OnlyPacks, []string{"fx"}) {
 		t.Errorf("the build jail ran with Sealed=%v OnlyPacks=%v, want the seal and the pack alone", seen.Sealed, seen.OnlyPacks)
 	}
-	if !slices.Equal(seen.Args, forkBuildJailArgv(packTreePlacementScript("x", "x", build))) {
+	if !slices.Equal(seen.Args, forkBuildJailArgv(packTreePlacementScript("x", "x", build, ""))) {
 		t.Errorf("build jail argv = %q, want the placement script around the pack's build", seen.Args)
 	}
 	for _, p := range manifestPaths(t, entry.Root) {

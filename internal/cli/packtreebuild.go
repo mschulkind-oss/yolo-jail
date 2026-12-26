@@ -49,17 +49,24 @@ import (
 // records. The build line sits on lines of its own inside the braces, so a trailing `# comment`,
 // which a build line may carry, cannot comment out the placement after it; packdecl refuses a
 // newline in it, so it cannot close the braces early.
-func packTreePlacementScript(bin, run, build string) string {
-	return packTreePlacementScriptFrom(path.Join(containerWorkspace, forkSourceLeaf), bin, run, build)
+func packTreePlacementScript(bin, run, build, packCommit string) string {
+	return packTreePlacementScriptFrom(path.Join(containerWorkspace, forkSourceLeaf), bin, run, build, packCommit)
 }
 
+// packCommit is the resolved pack commit (PKC-D3): when non-empty the build line sees it as
+// YOLO_PACK_COMMIT, exported on its own line inside the braces; when empty the script is unchanged,
+// so the variable stays absent from the build's environment.
+//
 // packTreePlacementScriptFrom is packTreePlacementScript copying from src, the staged source as
 // the build itself sees it: /workspace/src in a container build jail, and on macos-user the darwin
 // act's checkout in its staging tree (packTreeBuildSource). Every tool it names is in macOS's base
 // system with the same meaning (BSD cp has -a, ln has -sfn), since the darwin act runs it with
 // macOS's own /bin/bash on the platform's userland (PPX-D46).
-func packTreePlacementScriptFrom(src, bin, run, build string) string {
+func packTreePlacementScriptFrom(src, bin, run, build, packCommit string) string {
 	q := shquote.Quote
+	if packCommit != "" {
+		build = "export YOLO_PACK_COMMIT=" + q(packCommit) + "\n" + build
+	}
 	return `d="$HOME"/` + q(packdecl.PackTreeProgramDir(bin)) +
 		` && mkdir -p "$d" && cp -a ` + q(src) + `/. "$d"/` +
 		` && cd "$d" && : > ` + q(path.Join(path.Dir(src), capture.BuildStartedLeaf)) + ` && {` + "\n" + build + "\n" + `}` +

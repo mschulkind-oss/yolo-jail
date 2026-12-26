@@ -210,7 +210,8 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 
 	batch := forkBuild{Fork: syntheticBatchFork(members[remaining[0]].Build.Fork,
 		renderBatchGoBuildScript(members[remaining[0]].Spec.ModuleRoot,
-			members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining))),
+			members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining),
+			members[remaining[0]].Build.Fork.PackCommit)),
 		Commit: first.Commit, Platform: first.Platform, batchID: batchID}
 
 	src := filepath.Join(prepared.staging, forkSourceLeaf)
@@ -257,7 +258,8 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 	// The workspace identity was fixed before post-staging guards could dissolve members. Keep it
 	// stable for the jail lifecycle while rendering only the surviving packages.
 	batch.Fork.Build = renderBatchGoBuildScript(members[remaining[0]].Spec.ModuleRoot,
-		members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining))
+		members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining),
+		members[remaining[0]].Build.Fork.PackCommit)
 
 	streams, tail, captured := batchCaptureStreams(mode, out, errw)
 	mode.run.phase(buildJailPhase)

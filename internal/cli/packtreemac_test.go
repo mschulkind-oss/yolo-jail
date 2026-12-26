@@ -44,7 +44,7 @@ func TestAPackTreeBuildOnMacosUserReachesTheForkBuildActWithItsPlacement(t *test
 	}
 	o := (*got)[0]
 	src := macosuser.ForkBuildSourceDir(macosuser.ForkBuildStagingRoot("", b.id()))
-	if want := packTreePlacementScriptFrom(src, "x", "x", "make"); o.Build != want {
+	if want := packTreePlacementScriptFrom(src, "x", "x", "make", ""); o.Build != want {
 		t.Errorf("the act was handed build line\n %s\nwant the placement script from the act's checkout\n %s", o.Build, want)
 	}
 	if want := filepath.Join(ws, capture.BuildStartedLeaf); o.BuildStartedDest != want {
@@ -67,10 +67,10 @@ func TestTheBuildChildCarriesThePlacementForItsRuntime(t *testing.T) {
 	f, digest := packTreeBuildFixture(t, "make")
 	b := forkBuild{Fork: f, Commit: digest, Platform: "darwin/" + goruntime.GOARCH}
 	last := func(rt string) string { argv := forkBuildChildArgv("/s", b, false, rt); return argv[len(argv)-1] }
-	if got, want := last("macos-user"), packTreePlacementScriptFrom(packTreeBuildSource("macos-user", b.id()), "x", "x", "make"); got != want {
+	if got, want := last("macos-user"), packTreePlacementScriptFrom(packTreeBuildSource("macos-user", b.id()), "x", "x", "make", ""); got != want {
 		t.Errorf("macos-user child line:\n %s\nwant\n %s", got, want)
 	}
-	if got := last(""); got != packTreePlacementScript("x", "x", "make") {
+	if got := last(""); got != packTreePlacementScript("x", "x", "make", "") {
 		t.Errorf("a container child's line is not the container placement: %s", got)
 	}
 	fork := forkBuild{Fork: packload.Fork{Pack: "fp", Base: "base", Bin: "tool", Source: forkTestSource, Build: "make"}}
@@ -89,7 +89,7 @@ func TestTheDarwinBuildScriptRunsThePlacement(t *testing.T) {
 	writeFile(t, filepath.Join(src, "VERSION"), "4\n")
 	build := `printf '#!/bin/sh\necho x-%s\n' "$(cat VERSION)" > x`
 	script := macosuser.ForkBuildScript(src, filepath.Join(root, "toolchain"), "yolo test",
-		packTreePlacementScriptFrom(src, "x", "x", build))
+		packTreePlacementScriptFrom(src, "x", "x", build, ""))
 	cmd := exec.Command("bash", "-c", script)
 	cmd.Env = append(os.Environ(), "HOME="+home)
 	if out, err := cmd.CombinedOutput(); err != nil {

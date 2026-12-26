@@ -50,6 +50,7 @@ type goBuildCandidate struct {
 	SealPacks   string
 	NodeFloor   string
 	BuildCaches int
+	PackCommit  string
 	SrcDir      string
 	LockPath    string
 	Produces    []string
@@ -494,7 +495,7 @@ func validateBatchOutputTarget(spec goBuildSpec, kind string, produces []string,
 func goBuildBatchKey(c goBuildCandidate) string {
 	return strings.Join([]string{
 		c.Kind, c.Pack, c.Source, c.Revision, c.Platform, c.Runtime,
-		c.SealPacks, c.NodeFloor, c.Spec.ModuleRoot,
+		c.SealPacks, c.NodeFloor, c.PackCommit, c.Spec.ModuleRoot,
 		strings.Join(c.Spec.Env, "\x1f"), strings.Join(c.Spec.Flags, "\x1f"),
 	}, "\x00")
 }
@@ -596,8 +597,11 @@ func partitionGoBuildGroup(members []goBuildCandidate) [][]goBuildCandidate {
 
 // renderBatchGoBuildScript renders the single batched go build line of BGB-D3.
 // Every value is passed through shquote.Quote; env values are quoted individually.
-func renderBatchGoBuildScript(moduleRoot string, env, flags, pkgs []string) string {
+func renderBatchGoBuildScript(moduleRoot string, env, flags, pkgs []string, packCommit string) string {
 	var sb strings.Builder
+	if packCommit != "" {
+		sb.WriteString("export YOLO_PACK_COMMIT=" + shquote.Quote(packCommit) + " && ")
+	}
 	sb.WriteString(`_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && `)
 	if moduleRoot != "" && moduleRoot != "." {
 		sb.WriteString("cd " + shquote.Quote(moduleRoot) + " && ")

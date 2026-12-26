@@ -436,7 +436,7 @@ func (b forkBuild) buildLine() string {
 	if b.Fork.IsPackTree() {
 		// A PACK-TREE program's: its `build` run inside the placement script, which builds in the
 		// program's own directory and links it (packTreePlacementScript, BG-D4).
-		return packTreePlacementScript(b.Fork.Bin, b.Fork.Run, b.Fork.Build)
+		return packTreePlacementScript(b.Fork.Bin, b.Fork.Run, b.Fork.Build, b.Fork.PackCommit)
 	}
 	if b.Fork.IsTree() && b.Fork.Npm() {
 		if n, err := packsrc.ParseNpm(b.Fork.Source); err == nil {
@@ -452,7 +452,7 @@ func (b forkBuild) buildLine() string {
 // Every caller that hands a line to a build jail uses this; buildLine stays the line a report shows.
 func (b forkBuild) buildLineFor(rt string) string {
 	if b.Fork.IsPackTree() && rt == "macos-user" {
-		return packTreePlacementScriptFrom(packTreeBuildSource(rt, b.id()), b.Fork.Bin, b.Fork.Run, b.Fork.Build)
+		return packTreePlacementScriptFrom(packTreeBuildSource(rt, b.id()), b.Fork.Bin, b.Fork.Run, b.Fork.Build, b.Fork.PackCommit)
 	}
 	return b.buildLine()
 }

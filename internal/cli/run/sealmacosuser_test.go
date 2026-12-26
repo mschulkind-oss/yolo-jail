@@ -58,3 +58,25 @@ func TestASealedMacosUserLaunchHandsTheBuildNothingOfTheHosts(t *testing.T) {
 		}
 	}
 }
+
+// PKC-D3 on the macos-user arm: a sealed launch's build never receives YOLO_PACK_COMMIT, whether
+// the host environment or the user's env_sources names it; the arm hands the backend no such key.
+func TestASealedMacosUserLaunchNeverCarriesThePackCommit(t *testing.T) {
+	o, _, seen := overrideNativeLaunch(t, `{"packs": ["codex"], "env_sources": [{"YOLO_PACK_COMMIT": "stale-user-sha"}]}`,
+		func(name string) string {
+			if name == "YOLO_PACK_COMMIT" {
+				return "stale-host-sha"
+			}
+			return ""
+		})
+	o.Args = []string{"codex"}
+	o.ProfileName = ""
+	refusingSiting(t)(o)
+	o.Sealed = true
+	if rc := Run(*o); rc != 0 || !seen.reached {
+		t.Fatalf("the sealed macos-user launch returned %d and reached the backend %v", rc, seen.reached)
+	}
+	if v, ok := seen.env.Get("YOLO_PACK_COMMIT"); ok {
+		t.Errorf("the sealed macos-user build's environment carries YOLO_PACK_COMMIT=%v", v)
+	}
+}
