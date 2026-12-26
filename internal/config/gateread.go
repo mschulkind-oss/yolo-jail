@@ -448,6 +448,12 @@ func (s ScopeSource) concrete() bool {
 	return len(s.Read.Remotes) > 0 || len(s.Entry) > 0
 }
 
+// active reports whether the declaration is in play: a concrete scope, or user-derived default
+// roots alone (SBP-D26). concrete itself is unchanged for legacy policy-model publication.
+func (s ScopeSource) active() bool {
+	return s.concrete() || len(s.Defaults) > 0
+}
+
 // recordHeldLiveScope reports whether the last approval let source's broker reach anything: a
 // read grant beside at least one repository. A record holding a read grant over no repository —
 // what the gate wrote before it refused vacuous approvals — approved nothing, so it neither shows

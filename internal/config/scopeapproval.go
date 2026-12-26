@@ -195,20 +195,35 @@ func (s *ScopeCheck) MetadataOnlySources() []ScopeSource {
 
 // ApprovedDefaultRoots is the read-only default handoff parallel to approved workspace roots.
 func (s *ScopeCheck) ApprovedDefaultRoots() map[string][]string {
+	details := s.ApprovedDefaultRootDetails()
+	if details == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(details))
+	for label, roots := range details {
+		for _, root := range roots {
+			out[label] = append(out[label], root.Resource)
+		}
+	}
+	return out
+}
+
+// ApprovedDefaultRootDetails is ApprovedDefaultRoots with each root's alias, origin, and declaring
+// files kept, for composition and disclosure (AR-D4). Like compareScope, it hands over defaults only
+// for sources past the dormant guard: a dormant source never exports its defaults.
+func (s *ScopeCheck) ApprovedDefaultRootDetails() map[string][]DefaultCallRoot {
 	if !s.inPlay() {
 		return nil
 	}
-	var out map[string][]string
+	var out map[string][]DefaultCallRoot
 	for _, source := range s.Sources {
-		if len(source.Defaults) == 0 {
+		if source.Dormant || len(source.Defaults) == 0 {
 			continue
 		}
 		if out == nil {
-			out = map[string][]string{}
+			out = map[string][]DefaultCallRoot{}
 		}
-		for _, root := range source.Defaults {
-			out[source.Label] = append(out[source.Label], root.Resource)
-		}
+		out[source.Label] = append(out[source.Label], source.Defaults...)
 	}
 	return out
 }
@@ -588,13 +603,13 @@ type scopeOutcome struct {
 	// approved is each in-play loophole's scope as read, which is what a passing gate
 	// approved or confirmed, by loophole name.
 	approved             map[string][]ScopeRepo
-	approvedDefaultRoots map[string][]string
+	approvedDefaultRoots map[string][]DefaultCallRoot
 }
 
 func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) scopeOutcome {
-	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, approvedDefaultRoots: map[string][]string{}, inactiveDeclarations: len(check.Sources) > 0}
+	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, approvedDefaultRoots: map[string][]DefaultCallRoot{}, inactiveDeclarations: len(check.Sources) > 0}
 	for _, source := range check.Sources {
-		if len(source.Disclosure) == 0 || source.concrete() {
+		if len(source.Disclosure) == 0 || source.active() {
 			out.inactiveDeclarations = false
 		}
 	}
@@ -605,18 +620,18 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 		out.nextSources[k] = v
 	}
 	for _, s := range check.Sources {
-		if len(s.Defaults) > 0 {
-			for _, root := range s.Defaults {
-				out.approvedDefaultRoots[s.Label] = append(out.approvedDefaultRoots[s.Label], root.Resource)
-			}
-		}
 		declarationKey := selectedDeclarationRecordKey(s)
 		declarationChanged := selectedDeclarationChanged(s, old[declarationKey])
-		if s.Dormant || len(s.Disclosure) > 0 && !s.concrete() && len(old[s.Source]) == 0 {
+		if s.Dormant || len(s.Disclosure) > 0 && !s.active() && len(old[s.Source]) == 0 {
 			out.approved[s.Label] = []ScopeRepo{}
 			// BB-D110 preserves inert historical records while keeping them out of current
 			// launch authority. FirstRead still presents all scope and grants as added.
 			continue
+		}
+		// Default roots are handed over only once the dormant guard has passed (SBP-D26), keeping
+		// their full metadata (alias, files, origin) for the launch's composition.
+		if len(s.Defaults) > 0 {
+			out.approvedDefaultRoots[s.Label] = append([]DefaultCallRoot(nil), s.Defaults...)
 		}
 		if declarationChanged {
 			out.next[declarationKey] = append([]string(nil), s.Disclosure...)
@@ -640,7 +655,10 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			out.nextSources[s.Source] = srcs
 		} else {
 			delete(out.next, s.Source)
-			delete(out.next, declarationKey)
+			// A source still activated by user-derived defaults keeps its declaration record (SBP-D26).
+			if len(s.Defaults) == 0 {
+				delete(out.next, declarationKey)
+			}
 			delete(out.next, policyModelRecordKey(s.Source))
 			delete(out.nextSources, s.Source)
 		}

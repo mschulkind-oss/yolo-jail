@@ -490,3 +490,46 @@ func TestNativeBrokerDeclarationDiffIsHumanReadableAndHidesRawSHA256(t *testing.
 		t.Fatalf("expected human-readable grant additions in prompt:\n%s", block)
 	}
 }
+
+// TestScopedBrokerGateDefaultsOnlyActivationPromptsOnceAndRetainsDeclarationKey pins SBP-D26 for a
+// declaration activated only by user-derived defaults: one prompt that records the declaration
+// key, never the user-derived root under the source's own key, and no prompt once recorded.
+func TestScopedBrokerGateDefaultsOnlyActivationPromptsOnceAndRetainsDeclarationKey(t *testing.T) {
+	input, _ := scopedPolicyFixture(t, `packs = ["aws"]
+[scopes.public]
+source = "aws"
+resource = "s3://demo-bucket/team/"
+[scopes.public.allow]
+always = ["read"]
+`, ``)
+	var declaration *loopholedecl.CallBroker
+	for _, d := range input.Declarations {
+		if d.CallBroker != nil && d.CallBroker.Source == "aws" {
+			declaration = d.CallBroker
+		}
+	}
+	if declaration == nil {
+		t.Fatal("selected AWS declaration missing")
+	}
+	scopes, err := GateReadableScopes("", &WorkspaceRead{Config: input.Workspace}, []ReadablePackDeclaration{{Pack: "aws", Loophole: "aws", CallBroker: declaration}},
+		[]ReadableBrokerDeclaration{readableCallBrokerDeclaration("aws", "aws", declaration, nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := WithCallBrokerDeclarations(nil, "", []SelectedCallBrokerScope{{Source: "aws", Label: "aws", Pack: "aws", Declaration: declaration}}, &WorkspaceRead{Config: input.Workspace}, scopes)
+	if len(check.Sources) != 1 || !check.Sources[0].active() || check.Sources[0].concrete() {
+		t.Fatalf("defaults-only source not active: %+v", check.Sources)
+	}
+	key := selectedDeclarationRecordKey(check.Sources[0])
+	first := compareScope(check, scopeRecord{}, sourcesRecord{})
+	if !first.changed || len(first.next[key]) == 0 {
+		t.Fatalf("defaults-only activation did not prompt and record the declaration: changed=%v next=%v", first.changed, first.next)
+	}
+	if _, ok := first.next["aws"]; ok || len(first.nextSources["aws"]) != 0 {
+		t.Fatalf("user-derived root written under source key: next=%v sources=%v", first.next["aws"], first.nextSources["aws"])
+	}
+	second := compareScope(check, first.next, first.nextSources)
+	if second.changed {
+		t.Fatalf("recorded defaults-only declaration prompted again: %+v", second.block)
+	}
+}

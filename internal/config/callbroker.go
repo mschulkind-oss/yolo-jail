@@ -78,11 +78,7 @@ func WithCallBrokerDeclarations(check *ScopeCheck, workspace string, selected []
 			if read != nil {
 				s.Entry = read.CallRoots(selected.Source)
 			}
-			workspaceRoots := make([]string, len(s.Entry))
-			for i := range s.Entry {
-				workspaceRoots[i] = s.Entry[i].Repo
-			}
-			s.Defaults = DefaultCallRoots(selected.Source, b.Scope, scopes, workspaceRoots)
+			s.Defaults, _ = ProjectDefaultCallRoots(selected.Source, b, scopes)
 		} else {
 			s.Read = brokerscope.ReadRemotes(workspace, b.Scope.RemoteHost)
 			for i, remote := range s.Read.Remotes {
