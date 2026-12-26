@@ -475,8 +475,27 @@ shipped packs collide today.*
   claiming the **same leaf keypath** — or overlapping prefix/descendant keypaths (e.g., pack A
   writes `a.b = 1` and pack B writes `a.b.c = 2`, which cannot both land) — on the same target
   surface is a **fatal collision** naming both packs, the target surface, and every colliding
-  keypath, with a concrete next step (deselect one pack or move the override to user/workspace
-  config).
+  keypath, with a concrete next step: remove one pack with `yolo pack remove <name>`, or take the
+  key out of one pack's overlay.
+- **Which overlapping pairs are not collisions** *(designer decision, 2026-12-26, overturnable by
+  the owner; reconciles this rule with [`AP-D20`](../reference/providers.md#AP-D20))*. The refusal
+  exists because pack order alone would silently pick a winner. It does not apply where the user
+  has already said which value wins, or where both values land:
+  - **Two different active profiles.** Both overlays are gated, on different profile names. The
+    order of the active set (`-p zai,openrouter`) picks the winner, so `AP-D20` stands unchanged:
+    the primary wins, and nothing is refused.
+  - **The local pack.** Either overlay comes from the pack named `local` (`config.LocalPackName`,
+    normally `~/.config/yolo-jail/local`). It is the user's own layer and folds last, and
+    `yolo surface promote` writes there by default in order to override other packs. Refusing the
+    pair would make a successful promotion break the next launch.
+  - **Two appended arrays.** Both values are arrays at the same keypath and both overlays append
+    (`agentcfg.Overlay.AppendArrays`), so every entry lands. An array against any other value, or
+    with either overlay replacing, is still a collision.
+
+  Every other overlapping pair is refused. That includes two packs gated on the **same** profile,
+  and a gated overlay against an ungated one: only pack order separates those. `AP-D20`'s slot and
+  tie-break order still decides how such overlays are arranged; the refusal is reported on top of
+  it. A value in the local pack does not settle a collision between two other packs.
 - **Pure vs. effectful split and one-writer boundary:**
   - **Pure detector** (in `internal/packoverlay` or a shared pure helper imported by both
     `internal/packoverlay` and `internal/packload/footprint.go`): flattens each placed overlay
@@ -489,19 +508,34 @@ shipped packs collide today.*
   - **Effectful callers (chokepoints):**
     1. `internal/packload/footprint.go` (`Collisions`, `FootprintOf`): extend `CombineOverlay`
        footprint reporting from surface-only claims to `(surface, leaf-keypath)` claims so
-       `yolo pack footprint` and `yolo check` surface cross-pack key collisions statically.
+       `yolo pack footprint` and `yolo check` surface cross-pack key collisions statically. Both
+       commands keep the pack sets they pass to `Collisions` today (`yolo check` and a bare
+       `yolo pack footprint` pass the embedded packs), so a collision between packs a user
+       selected is caught by `Collect`. Conventional `overlays/` files are also left to `Collect`:
+       their decoder lives in `internal/packoverlay`, which `packload` cannot import.
     2. `internal/packoverlay/packoverlay.go` (`Collect`): run the pure detector over the resolved
        active overlays per target surface (after `host_only`, `when_pack`, `profile`, and
-       `autonomy` posture gates) and append each collision to `set.Problems`, which launch staging
-       and `yolo host apply` already refuse loudly.
+       `autonomy` posture gates) and append each collision to `set.Problems`. Run it on Pass 2's
+       overlays only: the `instructions` overlays Pass 4 places win their key by ruling (`IF-D9`).
+       Colliding overlays stay placed, in today's order.
+    3. `internal/cli/apply.go`: the jail boot already refuses on any entry in `Problems`
+       (`reportOverlayResolution`), but `yolo host apply` only prints it, sets exit code 1 and goes
+       on to render. That was harmless while every problem overlay was left out of the set. A
+       colliding overlay is in the set, so a writing apply must stop on a collision before its
+       loss confirmation and before any write. `Collect` therefore records collisions separately
+       as well as in `Problems`, so that other problems keep today's behavior.
 - **Degenerate cases & non-collisions (closed explicitly):**
   - Same pack declaring two overlays on one surface is not a cross-pack collision (later
     declaration within that pack wins as today).
   - `config-list` contributions (Pass 3 in `internal/packoverlay/packoverlay.go`) are untouched —
     list union/dedup across packs remains non-colliding by design.
   - An overlay skipped by its `host_only`, `when_pack`, `profile`, or `autonomy` posture gate does
-    not collide at launch or `yolo host apply`; static footprint checks compare overlays only when
-    their gating conditions can be active together (or flag unconditional overlaps).
+    not collide at launch or `yolo host apply`.
+  - Static footprint checks compare every overlapping pair except the three kinds listed above and
+    these, which can never be active together: opposite `autonomy` postures; a `host_only` overlay
+    and an autonomous-posture overlay; and an overlay whose `when_pack` names a pack outside the
+    set being checked. `host_only`, `when_pack` and `profile` do not otherwise exclude one another,
+    so such a pair is compared.
   - Empty overlay object `{}` contributes zero leaf keypaths and never collides.
 - **Tests and docs to update:**
   - Update `internal/packoverlay/packoverlay_test.go` (`TestOverlayFoldOrderFollowsPackOrder`,
@@ -510,14 +544,21 @@ shipped packs collide today.*
     overlapping leaf keypaths while keeping disjoint-key multi-pack fold order passing.
   - Add footprint/collision tests in `internal/packload` covering exact leaf clash, prefix vs.
     descendant clash (`a.b` vs `a.b.c`), `null` tombstone clash, disjoint sibling leaves under a
-    shared parent object (allowed), and inactive `host_only`/`when_pack`/`profile` non-collision.
+    shared parent object (allowed), and the statically exclusive gate pairs above (allowed).
+  - Keep `internal/packoverlay/setorder_test.go` passing as written. Its different-profile cases
+    stay free of problems; `TestProfileGatedOverlayPreservesUngatedSlotPositions` pins order only,
+    and that order does not change. Add a same-profile collision between two packs neither of
+    which is `local`, a gated-versus-ungated collision, and the local-pack and appended-array
+    exceptions.
   - Update `docs/reference/pack-system.md` and `docs/reference/config-ownership.md` to document
     same-key `config-overlay` collision refusal.
 - **What done looks like:** selecting two packs whose active `config-overlay` contributions both
-  write `fileSuggestion` on `claude/settings` is named in `yolo pack footprint` / `yolo check` and
-  refused before launch or `yolo host apply` with both pack names, the surface, the keypath, and
-  the next step; selecting two packs that overlay disjoint keys on `claude/settings` still
-  composes both cleanly.
+  write `fileSuggestion` on `claude/settings`, as a pair the exceptions above do not cover, stops
+  the jail boot before the agent starts and stops `yolo host apply` before it writes, with both
+  pack names, the surface, the keypath, and the next step. `packload.Collisions` names the same
+  pair in any set holding both packs' manifest overlays. Selecting two packs that overlay disjoint
+  keys on `claude/settings` still composes both cleanly, and so does `-p zai,openrouter` over two
+  profile-gated packs that share a key.
 
 #### 4. Jail skills fan-out parity via `packload.ResolveDestinations` — build owed
 
@@ -598,7 +639,7 @@ matching how `internal/cli/run/packfiles.go` already calls `packload.ResolveDest
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="OQ-BK1"></a><a id="E5"></a>[OQ-BK1](#OQ-BK1) (`E5`) | *Designer decision (overturnable by owner).* Close `managed`/`defaults` array-append pinning without building it: `config-list` (owner-ruled 2026-09-23, shipped 2026-09-24) covers pack array additions, RFC-7386 array replace remains the `mergeValue` default, and the 2026-10-01 / 2026-12-02 / 2026-12-21 surveys across all 38 shipped packs confirm zero `managed`/`defaults` surfaces need an append | 2026-12-21 | [Stage E §2](#2-manageddefaults-array-append-pinning-e5--closed-no-build-owed) | ✅ nothing to build (`config-list` + `TestNoShippedHostPostureReplacesAList` shipped) |
 | <a id="OQ-BK2"></a><a id="E1"></a><a id="E2"></a>[OQ-BK2](#OQ-BK2) (`E1` + `E2`) | *Designer decision (overturnable by owner).* Keep all four `host_files` modes (`readonly`, `once`, `copy`, `capture` in `internal/config/hostfiles.go`) and keep `0o444`/`0o555` DAC mode bits for jail `host_files` `readonly` (`internal/entrypoint/hostfiles.go` `hostFileModes`) and host-notch `files` (`internal/entrypoint/hostfilestree.go` `hostFileTreeMode`, [`OQ-B`](pack-host-management-plan.md#open-questions)) rather than introducing `:ro` staging mounts (impossible to compose directly into `:ro`, absent on `macos-user`, version-gated on Apple Container, bypassed by UID-0 Claude, and `mounts` already provides kernel `:ro`). Tighten upfront advisory DAC wording in `internal/cli/config_ref.txt` and `docs/reference/composed-file-permissions.md` | 2026-12-21 | [Stage E §1](#1-host_files-modes-and-0o4440o555-advisory-dac-posture-e1-e2-and-oq-b) | ⬜ wording pass owed |
-| <a id="OQ-BK3"></a><a id="OQ-CO"></a>[OQ-BK3](#OQ-BK3) (`OQ-CO`) | *Designer decision (overturnable by owner), under standing no-silent-collision pack rulings.* Refuse cross-pack `config-overlay` collisions on overlapping leaf keypaths (exact leaf or ancestor/descendant prefix clash) naming both packs, target surface, and keypath in `yolo pack footprint`, `yolo check`, launch staging, and `yolo host apply` (respecting `host_only`, `when_pack`, `profile`, and `autonomy` gates); keep disjoint-key multi-pack overlays and `config-list` non-colliding | 2026-12-21 | [Stage E §3](#3-same-leaf-key-config-overlay-collision-refusal-oq-co--build-owed) | ⬜ build owed |
+| <a id="OQ-BK3"></a><a id="OQ-CO"></a>[OQ-BK3](#OQ-BK3) (`OQ-CO`) | *Designer decision (overturnable by owner), under standing no-silent-collision pack rulings.* Refuse cross-pack `config-overlay` collisions on overlapping leaf keypaths (exact leaf or ancestor/descendant prefix clash) naming both packs, target surface, and keypath in `yolo pack footprint`, `yolo check`, launch staging, and `yolo host apply` (respecting `host_only`, `when_pack`, `profile`, and `autonomy` gates); keep disjoint-key multi-pack overlays and `config-list` non-colliding. *Designer amendment (2026-12-26, overturnable by owner):* a pair is not a collision when its overlays are gated on two different active profiles ([`AP-D20`](../reference/providers.md#AP-D20)'s set order picks the winner), when either comes from the local pack, or when both append arrays at one keypath. Rejected: refusing different-profile pairs too, which is `AP-D20`'s rejected option C; and exempting every profile-gated pair, which would leave two packs on the same profile to pack order | 2026-12-21, amended 2026-12-26 | [Stage E §3](#3-same-leaf-key-config-overlay-collision-refusal-oq-co--build-owed) | ⬜ build owed |
 | <a id="OQ-S4"></a>[OQ-S4](#OQ-S4) | *Designer decision (overturnable by owner), under owner parity rulings `NC-D1` and [`OQ-NC4`](notch-convergence.md#7-decision-ledger)–[`OQ-NC11`](notch-convergence.md#7-decision-ledger).* Run `packload.ResolveDestinations` on the jail skills path too (`internal/cli/run/prepare.go` + `internal/jailcontent/skills.go`), so declared `into` narrows delivery and omitted `into` borrows every audience-matching destination at both notches; label borrowed destinations honestly in `yolo pack footprint` and docs | 2026-12-21 | [Stage E §4](#4-jail-skills-fan-out-parity-via-packloadresolvedestinations--build-owed) | ⬜ build owed |
 | <a id="OQ-E4"></a>[OQ-E4](#OQ-E4) | *Designer decision (overturnable by owner).* Leave `stateful` surfaces without `TriviaCodec` comment preservation and keep the documented structured-codec trade (zero shipped commented-TOML `stateful` host sources; `rmw` already preserves `~/.codex/config.toml` comments at host). Optional non-blocking follow-up: include `/ctx/host-user/<slug>` when `(render.Target).GeneratedHeader` is next touched | 2026-12-21 | [Stage E §5](#5-comment-preservation-on-stateful-surfaces--closed-no-build-owed) | ✅ nothing to build |
 | E3 | Capture timing — unconditional capture on terminate (`internal/cli/configcapture.go`, wired via `run.Options.CaptureOnTerminate`) plus on-demand `yolo config capture` | 2026-08-15 | [Stage E index](#stage-e--settled-design-work-and-the-questions-with-no-other-home) | ✅ `29ccf212` |

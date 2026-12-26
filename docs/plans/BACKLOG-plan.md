@@ -49,7 +49,7 @@ than inventing a replacement seam if a named caller or invariant is absent.
 | Path | Change | Task |
 | :--- | :--- | :--- |
 | `internal/cli/config_ref.txt`, `docs/reference/composed-file-permissions.md` | State the advisory DAC limitation where `readonly` is introduced; record the settled [`OQ-BK2`](BACKLOG.md#OQ-BK2)/[`OQ-B`](pack-host-management-plan.md#open-questions) ruling and point kernel-enforcement users to `mounts` | `bk2-advisory-dac` |
-| `internal/packoverlay`, `internal/packload`, related tests, `docs/reference/pack-system.md`, `docs/reference/config-ownership.md` | Add pure leaf-keypath collision detection at static footprint and active overlay collection choke points | `bk3-overlay-collisions` |
+| `internal/packoverlay`, `internal/packload`, `internal/config/packs.go`, `internal/cli/apply.go`, related tests, `docs/reference/pack-system.md`, `docs/reference/config-ownership.md`, `docs/reference/providers.md` | Add pure leaf-keypath collision detection at static footprint and active overlay collection choke points, and stop a writing host apply on a collision | `bk3-overlay-collisions` |
 | `internal/cli/run/prepare.go`, `internal/jailcontent/skills.go`, pack footprint, related tests and docs | Resolve jail skill destinations per pack and report declared versus borrowed destinations honestly | `s4-jail-skills` |
 
 ## Reuse and traps
@@ -63,10 +63,18 @@ than inventing a replacement seam if a named caller or invariant is absent.
 - **Keep same-pack and `config-list` behavior.** Later declarations in one pack continue to fold as
   today. `config-list` union/dedup is not an overlay-key collision. The rule is only between
   distinct packs' overlay leaf claims.
+- **Do not refuse a pair the user already ordered.** [Stage E §3](BACKLOG.md#3-same-leaf-key-config-overlay-collision-refusal-oq-co--build-owed)
+  lists three overlapping pairs that are not collisions: two different active profiles
+  ([`AP-D20`](../reference/providers.md#AP-D20)), the local pack against any pack, and two appended
+  arrays. Same-profile and gated-versus-ungated pairs are refused.
 - **Gate before effectful collision refusal.** Host-only, `when_pack`, profile, and autonomy gating
   decide which overlays are active. A skipped contribution does not collide at launch or host
-  apply. Static footprint checks may refuse an unconditional overlap and otherwise compare only
-  combinations that can be active together.
+  apply. The static check skips only the pairs c3 names as never active together.
+- **`internal/config` imports `internal/packload`.** The helper needs the local pack's name, so
+  declare that constant in `packload` or a package below it and have `config.LocalPackName` refer
+  to it. Do not test `packload.Pack.Local`: it is true for every `file://` pack.
+- **A problem does not stop `yolo host apply` today.** `internal/cli/apply.go` prints each entry in
+  `OverlaySet.Problems`, sets exit code 1 and still renders with the same `OverlaySet`.
 - **Preserve `ResolveDestinations` as the one rule.** The jail must not widen a contribution that
   declares `into`; an omitted `into` may borrow every audience-matching destination. Built-ins and
   workspace skills still use the destination's `ProjectDirs` and `Reserved` rules.
@@ -93,15 +101,15 @@ than inventing a replacement seam if a named caller or invariant is absent.
 - **After:** none
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/packoverlay` and its tests, `internal/packload/footprint.go` and its collision tests, shared helper code if needed, `docs/reference/pack-system.md`, `docs/reference/config-ownership.md`
-- **Verify:** targeted `go test -short` for the touched `internal/packoverlay` and `internal/packload` packages, plus the repository's documentation checks for the changed reference docs
+- **Scope:** `internal/packoverlay` and its tests, `internal/packload/footprint.go` and its collision tests, shared helper code if needed, `internal/config/packs.go` (the `LocalPackName` constant only), `internal/cli/apply.go` and its tests, `docs/reference/pack-system.md`, `docs/reference/config-ownership.md`, `docs/reference/providers.md`
+- **Verify:** targeted `go test -short` for the touched `internal/packoverlay`, `internal/packload`, `internal/config` and `internal/cli` packages, plus the repository's documentation checks for the changed reference docs
 - **Criteria:**
-  - **c1:** A pure helper flattens manifest and conventional overlay payloads to sorted leaf keypaths, treating scalars, arrays, empty objects, and explicit `null` tombstones as leaves, and detects exact or strict ancestor/descendant collisions only when the claims come from distinct packs on the same target surface.
-  - **c2:** `packoverlay.Collect` runs that helper over the resolved active overlays after `host_only`, `when_pack`, profile, and autonomy gating and appends every collision to `OverlaySet.Problems`, so launch staging and `yolo host apply` refuse before writing. Each problem names both pack names, the target surface, and the colliding keypath(s), and supplies a concrete next step.
-  - **c3:** `packload.FootprintOf` / `Collisions` expose leaf-keypath claims for `yolo pack footprint` and `yolo check`, refusing the same exact and prefix overlaps while respecting statically knowable gate compatibility; disjoint sibling leaves remain allowed.
-  - **c4:** Same-pack declarations, disjoint keys, and `config-list` contributions keep their existing behavior. Empty `{}` contributes no collision claim.
-  - **c5:** Tests cover exact leaf clash, ancestor/descendant clash, `null` tombstone clash, disjoint siblings under one parent (allowed), same-pack overlays (allowed), empty object (allowed), active and inactive gate combinations, both pack names in the refusal, and the existing multi-pack fold behavior where keys are disjoint.
-  - **c6:** `docs/reference/pack-system.md` and `docs/reference/config-ownership.md` document cross-pack same-leaf/prefix refusal, the allowed disjoint-key collaboration, the active-gate boundary, and the `config-list` exclusion.
+  - **c1:** A pure helper flattens overlay payloads to sorted leaf keypaths, treating scalars, arrays, empty objects below the top level, and explicit `null` tombstones as leaves, and detects exact or strict ancestor/descendant collisions only when the claims come from distinct packs on the same target surface. It reports no collision for a pair whose overlays are gated on two different profile names, a pair in which either pack is the local pack (by name), or two arrays at an equal keypath when both overlays append. It does report two packs gated on the same profile, and a gated overlay against an ungated one.
+  - **c2:** `packoverlay.Collect` runs that helper over the manifest, posture and conventional overlays Pass 2 placed, after `host_only`, `when_pack`, profile, and autonomy gating and before Pass 4's `instructions` overlays, and appends every collision to `OverlaySet.Problems`, which the jail boot already refuses on. It also records collisions separately from other problems, and a writing `yolo host apply` stops on one before its loss confirmation and before any write. Colliding overlays stay placed in today's order, so AP-D20's ordering is unchanged. Each problem names both pack names, the target surface, and the colliding keypath(s), and gives the next step: `yolo pack remove <name>`, or take the key out of one pack's overlay.
+  - **c3:** `packload.FootprintOf` / `Collisions` expose leaf-keypath claims for manifest `config-overlay` and cross-pack posture overlays, and refuse the overlaps c1 refuses. Besides c1's exceptions, `Collisions` skips only these pairs, which can never be active together: opposite `autonomy` postures; a `host_only` overlay and an autonomous-posture overlay; and an overlay whose `when_pack` names a pack outside the given set. Every other gate combination is compared. `yolo pack footprint` and `yolo check` keep the pack sets they pass today, and conventional `overlays/` files are covered by c2 only.
+  - **c4:** Same-pack declarations, disjoint keys, and `config-list` contributions keep their existing behavior. An empty top-level `{}` contributes no collision claim.
+  - **c5:** Tests cover exact leaf clash, ancestor/descendant clash, `null` tombstone clash, disjoint siblings under one parent (allowed), same-pack overlays (allowed), empty object (allowed), each of c1's three exceptions, a same-profile clash, a gated-versus-ungated clash, active and inactive gate combinations, each of c3's exclusive pairs, both pack names in the refusal, the existing multi-pack fold behavior where keys are disjoint, and a writing `yolo host apply` that leaves the target file untouched on a collision. The tests in `internal/packoverlay/setorder_test.go` pass unedited.
+  - **c6:** `docs/reference/pack-system.md` and `docs/reference/config-ownership.md` document cross-pack same-leaf/prefix refusal, c1's three exceptions, the allowed disjoint-key collaboration, the active-gate boundary, and the `config-list` exclusion, and correct their statements that a later pack's overlay, a posture overlay included, wins any shared key. `docs/reference/providers.md` stops calling the refusal unbuilt.
 
 ### Task s4-jail-skills: Apply `ResolveDestinations` to the jail skills path
 
