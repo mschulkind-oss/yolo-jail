@@ -196,7 +196,7 @@ func runSteps(b *bootRun, steps []bootStep) {
 			if label == "" {
 				label = s.name
 			}
-			gen := s.gen
+			gen := bootCachedGen(s.name, s.gen)
 			genStep(b.e, label, func() error { return gen(b.e) })
 		case s.run != nil:
 			s.run(b)
@@ -469,7 +469,7 @@ func bootSteps() []bootStep {
 			name: "generate_ca_bundle",
 			run: func(b *bootRun) {
 				e := b.e
-				if err := applyCATrust(e); err != nil {
+				if err := applyCATrustCached(e); err != nil {
 					e.warn("Warning: generate_ca_bundle: " + err.Error() + ". The jail's TLS " +
 						"clients use the image's public roots; a restart composes the bundle again.")
 				}

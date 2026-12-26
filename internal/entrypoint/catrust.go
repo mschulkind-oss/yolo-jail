@@ -258,13 +258,12 @@ func decideCAVars(ca caTrust, user map[string]string) (vars [][2]string, follows
 	return vars, follows
 }
 
-// applyCATrust is the generate_ca_bundle step: compose, decide, export into the boot's
-// environment (so the agent the boot execs inherits it), write the shell's copy, and disclose.
-func applyCATrust(e *Env) error {
-	user := userCAValues(e)
+// applyCATrustVars composes, decides, exports and discloses (the body of the generate_ca_bundle
+// step), and returns the variables it exported, which the boot cache records.
+func applyCATrustVars(e *Env, user map[string]string) ([][2]string, error) {
 	ca, err := generateCATrust(e, user[nodeExtraCAVar])
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ca.vars, ca.follows = decideCAVars(ca, user)
 	var sh strings.Builder
@@ -274,7 +273,7 @@ func applyCATrust(e *Env) error {
 		sh.WriteString("export " + kv[0] + "='" + strings.ReplaceAll(kv[1], "'", `'\''`) + "'\n")
 	}
 	if err := writeBytesMode(filepath.Join(e.Home, CAEnvFileRel), []byte(sh.String()), 0o644); err != nil {
-		return err
+		return nil, err
 	}
 	for _, line := range caTrustLines(ca) {
 		e.warn(line)
@@ -289,7 +288,7 @@ func applyCATrust(e *Env) error {
 		e.note("TLS in the jail: the host adds no certificate authority beyond the image's public roots" +
 			hostFileNote(ca.hostFile))
 	}
-	return nil
+	return ca.vars, nil
 }
 
 func hostFileNote(p string) string {

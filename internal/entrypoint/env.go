@@ -173,6 +173,9 @@ type Env struct {
 	// names the inputs it was read from (CBT-D3).
 	packCache []*packload.Pack
 	packKey   *packCacheKey
+
+	// bootCache is this boot pass's artifact-cache bookkeeping (bootcache.go).
+	bootCache *bootCacheState
 	// listSkipped records each surface the render loop's `whenListed` gate left unwritten
 	// this render, so `yolo check`'s read-back (EmbeddedPackSurfaces) asks the loop what it
 	// did instead of deciding the condition a second way. Sequential, like warnedOnce.
