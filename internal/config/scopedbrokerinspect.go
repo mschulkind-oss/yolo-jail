@@ -25,6 +25,37 @@ type ScopedPolicyInspection struct {
 	// WritesRemain names each ask whose read is withdrawn (false or absent) while a write cell is
 	// still requested: removing a read does not remove the write ask.
 	WritesRemain []ScopedPolicyWrites
+	// DefaultRoots are the user-derived default call roots of each selected declared-root source,
+	// composed with the workspace's [brokered.<source>.roots] (AR-D4): active admissions, defaults
+	// suppressed by a covering workspace root, and defaults that exactly duplicate one.
+	DefaultRoots []ScopedPolicyDefaultRoot
+	// PolicyOnly are the user allow.always read scopes that are never a default root (AR-D2/AR-D3).
+	PolicyOnly []ScopedPolicyOnly
+}
+
+// Status values of ScopedPolicyDefaultRoot.
+const (
+	DefaultRootActive     = "active"
+	DefaultRootSuppressed = "suppressed"
+	DefaultRootDuplicate  = "duplicate"
+)
+
+// ScopedPolicyDefaultRoot is one user-derived default root and how composition resolved it.
+type ScopedPolicyDefaultRoot struct {
+	Source, Alias, Resource string
+	// Files are the user config files (with line:column where known) the declaring scope was read from.
+	Files []string
+	// Status is DefaultRootActive, DefaultRootSuppressed or DefaultRootDuplicate.
+	Status string
+	// CoveredBy names the workspace-approved root that suppresses a suppressed default.
+	CoveredBy string
+}
+
+// ScopedPolicyOnly is a user allow.always read scope that stays a policy scope, not a root.
+type ScopedPolicyOnly struct {
+	Source, Alias, Resource string
+	Files                   []string
+	Reason                  string
 }
 
 // ScopedPolicyScope is one authored scope: source, rule words and the context name, no values.
@@ -85,7 +116,57 @@ func InspectScopedPolicy(workspace string) (ScopedPolicyInspection, error) {
 	if err != nil {
 		return out, err
 	}
-	return inspectPlan(plan, declarations), nil
+	out = inspectPlan(plan, declarations)
+	out.DefaultRoots, out.PolicyOnly = inspectDefaultRoots(plan.Scopes, declarations, read, userSources)
+	return out, nil
+}
+
+// scopeProvenance names where a user [scopes.<alias>] entry was written, as path:line:column, when
+// the user config's sources locate it; otherwise it falls back to the files the scope was read from.
+func scopeProvenance(sources *Sources, alias, resource string, files []string) []string {
+	for _, p := range []string{"config.scopes." + alias + ".resource", "config.scopes." + alias + ".source"} {
+		if locs := sources.Locations(p); len(locs) > 0 {
+			return locs
+		}
+	}
+	return slices.Clone(files)
+}
+
+// inspectDefaultRoots composes each selected declared-root source's user-derived defaults with the
+// workspace's approved roots. It is pure: it reuses the gate's projection and composition, so it
+// never invokes a pack classifier or the host's aws.
+func inspectDefaultRoots(scopes []ScopedBrokerScope, declarations []ReadableBrokerDeclaration, read *WorkspaceRead, userSources *Sources) ([]ScopedPolicyDefaultRoot, []ScopedPolicyOnly) {
+	var roots []ScopedPolicyDefaultRoot
+	var policy []ScopedPolicyOnly
+	for _, d := range declarations {
+		b := d.CallBroker
+		if b == nil || b.Scope.Roots != "declared" {
+			continue
+		}
+		source := b.Source
+		defaults, policyOnly := ProjectDefaultCallRoots(source, b, scopes)
+		var approved []string
+		for _, e := range read.CallRoots(source) {
+			approved = append(approved, e.Repo)
+		}
+		composed := ComposeCallRoots(b, approved, defaults)
+		for _, e := range composed.Effective {
+			if e.Origin == DefaultCallRootOrigin {
+				roots = append(roots, ScopedPolicyDefaultRoot{Source: source, Alias: e.Alias, Resource: e.Resource, Files: scopeProvenance(userSources, e.Alias, e.Resource, e.Files), Status: DefaultRootActive})
+			}
+		}
+		for _, sup := range composed.Suppressed {
+			roots = append(roots, ScopedPolicyDefaultRoot{Source: source, Alias: sup.Default.Alias, Resource: sup.Default.Resource, Files: scopeProvenance(userSources, sup.Default.Alias, sup.Default.Resource, sup.Default.Files), Status: DefaultRootSuppressed, CoveredBy: sup.CoveredBy})
+		}
+		for _, dup := range composed.Duplicates {
+			roots = append(roots, ScopedPolicyDefaultRoot{Source: source, Alias: dup.Default.Alias, Resource: dup.Resource, Files: scopeProvenance(userSources, dup.Default.Alias, dup.Default.Resource, dup.Default.Files), Status: DefaultRootDuplicate})
+		}
+		for _, p := range policyOnly {
+			policy = append(policy, ScopedPolicyOnly{Source: source, Alias: p.Alias, Resource: p.Resource, Files: scopeProvenance(userSources, p.Alias, p.Resource, p.Files),
+				Reason: "outside the root grammar of " + source + ", so it is policy only and never a default root"})
+		}
+	}
+	return roots, policy
 }
 
 func inspectPlan(plan ReadableAllowancePlan, declarations []ReadableBrokerDeclaration) ScopedPolicyInspection {

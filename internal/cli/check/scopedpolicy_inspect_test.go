@@ -75,3 +75,25 @@ func TestCheckReportsInertScopedPolicy(t *testing.T) {
 		t.Errorf("check leaked a context value:\n%s", got)
 	}
 }
+
+// TestCheckReportsActiveSuppressedDuplicateAndPolicyOnlyDefaultRoots pins c2: yolo check names
+// active user defaults, the defaults a workspace root covers or duplicates, and policy-only reads.
+func TestCheckReportsActiveSuppressedDuplicateAndPolicyOnlyDefaultRoots(t *testing.T) {
+	user := "packs = [\"aws\"]\n" +
+		"[scopes.team]\nsource = \"aws\"\nresource = \"s3://demo-bucket/team/\"\n[scopes.team.allow]\nalways = [\"read\"]\n" +
+		"[scopes.nest]\nsource = \"aws\"\nresource = \"s3://other-bucket/\"\n[scopes.nest.allow]\nalways = [\"read\"]\n" +
+		"[scopes.open]\nsource = \"aws\"\nresource = \"s3://third-bucket/\"\n[scopes.open.allow]\nalways = [\"read\"]\n" +
+		"[scopes.bare]\nsource = \"aws\"\nresource = \"s3://\"\n[scopes.bare.allow]\nalways = [\"read\"]\n"
+	got := runScopedCheck(t, user, "[call_roots]\naws = [\"s3://demo-bucket/\", \"s3://other-bucket/\"]\n")
+	for _, want := range []string{
+		"aws s3://third-bucket/ (read-only) is a user-derived default root from scopes.open",
+		"user default s3://demo-bucket/team/ from scopes.team is suppressed",
+		"workspace-approved root s3://demo-bucket/ covers it",
+		"workspace-approved root s3://other-bucket/ also matches the user default scopes.nest",
+		"scopes.bare (aws s3://) allows read but is policy only, not a default root",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("check lacks %q:\n%s", want, got)
+		}
+	}
+}

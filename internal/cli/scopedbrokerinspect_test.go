@@ -98,3 +98,55 @@ func TestApproveListSummarizesOperationWithoutContextValues(t *testing.T) {
 		t.Error("a request with no operation must add no lines")
 	}
 }
+
+// scopedDefaultsUser authors user-derived default roots: one covered by a workspace root, one
+// that duplicates a workspace root, one active, and one bare-bucket read that is policy only.
+const scopedDefaultsUser = `packs = ["aws"]
+[scopes.team]
+source = "aws"
+resource = "s3://demo-bucket/team/"
+[scopes.team.allow]
+always = ["read"]
+[scopes.nest]
+source = "aws"
+resource = "s3://other-bucket/"
+[scopes.nest.allow]
+always = ["read"]
+[scopes.open]
+source = "aws"
+resource = "s3://third-bucket/"
+[scopes.open.allow]
+always = ["read"]
+[scopes.bare]
+source = "aws"
+resource = "s3://"
+[scopes.bare.allow]
+always = ["read"]
+`
+
+const scopedDefaultsProject = `[call_roots]
+aws = ["s3://demo-bucket/", "s3://other-bucket/"]
+`
+
+// TestConfigWhyCallRootsShowsDefaultSuppressedAndPolicyOnlyProvenance pins c3: call_roots.<source>
+// keeps the workspace value and adds the user-derived defaults, each with its scope alias and file.
+func TestConfigWhyCallRootsShowsDefaultSuppressedAndPolicyOnlyProvenance(t *testing.T) {
+	genericFixture(t, scopedDefaultsUser, configdoc.TOML, scopedDefaultsProject)
+	rc, out, errs := runConfigVerb(t, "why", "call_roots.aws")
+	if rc != 0 {
+		t.Fatalf("why call_roots.aws rc=%d out=%s err=%s", rc, out, errs)
+	}
+	for _, want := range []string{
+		"user-default root s3://third-bucket/ (read-only) from scopes.open",
+		"suppressed user default s3://demo-bucket/team/ from scopes.team",
+		"covered by workspace-approved root s3://demo-bucket/",
+		"user default s3://other-bucket/ from scopes.nest",
+		"duplicates workspace-approved root s3://other-bucket/",
+		"policy-only read scope s3:// from scopes.bare",
+		"config.toml:",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("call_roots.aws lacks %q:\n%s", want, out)
+		}
+	}
+}

@@ -90,6 +90,9 @@ func configWhy(args []string, out, errw io.Writer) int {
 	if len(steps) >= 1 && !steps[0].IsIndex && (steps[0].Key == "scopes" || steps[0].Key == "contexts") {
 		configWhyScopedPolicy(out, workspace, steps)
 	}
+	if len(steps) == 2 && !steps[0].IsIndex && steps[0].Key == "call_roots" && !steps[1].IsIndex {
+		configWhyDefaultCallRoots(out, workspace, steps[1].Key)
+	}
 	return 0
 }
 

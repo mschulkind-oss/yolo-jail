@@ -30,6 +30,58 @@ func configWhyScopedPolicy(out io.Writer, workspace string, steps []configdoc.St
 	}
 }
 
+// configWhyDefaultCallRoots is the user-derived half of `yolo config why call_roots.<source>`: the
+// default roots a user [scopes.<alias>] entry admits read-only, the ones a workspace root suppresses
+// or duplicates, and the read scopes that stay policy only. The workspace's own value and writers
+// are printed above it by the caller. Each line names its scope alias and user-config file:line.
+func configWhyDefaultCallRoots(out io.Writer, workspace string, source string) {
+	view, err := config.InspectScopedPolicy(workspace)
+	if err != nil {
+		fmt.Fprintf(out, "  user-derived default roots: unavailable — %s; run `yolo config check` and fix the finding it names\n", termsafe.Visible(err.Error()))
+		return
+	}
+	for _, line := range callRootDefaultLines(view, termsafe.Visible(source)) {
+		fmt.Fprintf(out, "  %s\n", line)
+	}
+}
+
+// callRootDefaultLines is the pure rendering of the default-root half of call_roots.<source>. It
+// shows names, resources and files only, never a context's field values.
+func callRootDefaultLines(view config.ScopedPolicyInspection, source string) []string {
+	var lines []string
+	for _, d := range view.DefaultRoots {
+		if d.Source != source {
+			continue
+		}
+		from := "scopes." + termsafe.Visible(d.Alias) + " (" + scopedFiles(d.Files) + ")"
+		switch d.Status {
+		case config.DefaultRootActive:
+			lines = append(lines, fmt.Sprintf("user-default root %s (read-only) from %s", termsafe.Visible(d.Resource), from))
+		case config.DefaultRootSuppressed:
+			lines = append(lines, fmt.Sprintf("suppressed user default %s from %s: covered by workspace-approved root %s", termsafe.Visible(d.Resource), from, termsafe.Visible(d.CoveredBy)))
+		case config.DefaultRootDuplicate:
+			lines = append(lines, fmt.Sprintf("user default %s from %s duplicates workspace-approved root %s; the workspace entry keeps its approval", termsafe.Visible(d.Resource), from, termsafe.Visible(d.Resource)))
+		}
+	}
+	for _, p := range view.PolicyOnly {
+		if p.Source != source {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("policy-only read scope %s from scopes.%s (%s): %s", termsafe.Visible(p.Resource), termsafe.Visible(p.Alias), scopedFiles(p.Files), termsafe.Visible(p.Reason)))
+	}
+	if len(lines) == 0 {
+		lines = append(lines, "no user-derived default root for "+source+"; a user scope with allow.always = [\"read\"] admits one read-only")
+	}
+	return lines
+}
+
+func scopedFiles(files []string) string {
+	if len(files) == 0 {
+		return "no user config file"
+	}
+	return termsafe.Visible(strings.Join(files, ", "))
+}
+
 // scopedPolicyLines renders the inspection for one table ("scopes" or "contexts"), narrowed to
 // name when it is not empty. It is pure so the approval and check surfaces can share its words.
 func scopedPolicyLines(view config.ScopedPolicyInspection, table, name string) []string {

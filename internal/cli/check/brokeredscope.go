@@ -131,6 +131,7 @@ func reportScopedPolicy(r *reporter, workspace string) {
 	if err != nil || len(view.Scopes) == 0 && len(view.Contexts) == 0 {
 		return
 	}
+	reportDefaultCallRoots(r, view)
 	for _, line := range view.Inert {
 		r.dim(termsafe.Visible(line + "; it grants nothing until its pack is selected (`yolo pack add <pack>`, then `yolo config check`)"))
 	}
@@ -161,5 +162,27 @@ func reportScopedPolicy(r *reporter, workspace string) {
 			termsafe.Visible(w.Source+" "+w.Resource+" still asks "+strings.Join(w.Writes, ", ")+
 				" although its read is withdrawn. Removing a read does not remove its write asks. "+
 				"Remove them with `yolo config unset scopes."+w.Alias+".requests --project`, or restore the read, then run host `yolo config apply`."))
+	}
+}
+
+// reportDefaultCallRoots is the default-root section of reportScopedPolicy: the user-derived read-only
+// roots a selected declared-root source admits, the ones a workspace root suppresses or duplicates,
+// and the allow.always read scopes that stay policy only. It names each by its scope alias, never
+// a context value. Nothing is printed when a config authors no such root.
+func reportDefaultCallRoots(r *reporter, view config.ScopedPolicyInspection) {
+	for _, d := range view.DefaultRoots {
+		switch d.Status {
+		case config.DefaultRootActive:
+			r.line(termsafe.Visible(d.Source + " " + d.Resource + " (read-only) is a user-derived default root from scopes." + d.Alias))
+		case config.DefaultRootSuppressed:
+			r.dim(termsafe.Visible(d.Source + " user default " + d.Resource + " from scopes." + d.Alias +
+				" is suppressed: workspace-approved root " + d.CoveredBy + " covers it, so it adds no admission"))
+		case config.DefaultRootDuplicate:
+			r.dim(termsafe.Visible("workspace-approved root " + d.Resource + " also matches the user default scopes." + d.Alias +
+				"; the workspace entry keeps the approval and the default is only disclosed"))
+		}
+	}
+	for _, p := range view.PolicyOnly {
+		r.dim(termsafe.Visible("scopes." + p.Alias + " (" + p.Source + " " + p.Resource + ") allows read but is policy only, not a default root: " + p.Reason))
 	}
 }

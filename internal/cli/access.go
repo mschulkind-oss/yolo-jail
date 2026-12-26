@@ -430,7 +430,10 @@ func renderAccessStatus(out *os.File, body []byte) {
 		State        string   `json:"state"`
 		Read         string   `json:"read"`
 		Repositories []string `json:"repositories"`
-		ScopeGrants  []struct {
+		// DefaultReadOnlyRoots are user-derived read-only roots (OQ-AR2). The broker lists them after
+		// the workspace-approved repositories, so they are the trailing entries of Repositories.
+		DefaultReadOnlyRoots []string `json:"default_read_only_roots"`
+		ScopeGrants          []struct {
 			Kind        string `json:"kind"`
 			Repo        string `json:"repo"`
 			Name        string `json:"name"`
@@ -471,7 +474,7 @@ func renderAccessStatus(out *os.File, body []byte) {
 	for _, w := range r.AuthorityWarnings {
 		fmt.Fprintf(out, "  authority warning: %s\n", termsafe.Visible(w))
 	}
-	for _, repo := range r.Repositories {
+	for _, repo := range accessRepositoryLines(r.Repositories, r.DefaultReadOnlyRoots) {
 		fmt.Fprintf(out, "  repository: %s\n", termsafe.Visible(repo))
 	}
 	for _, grant := range r.ScopeGrants {
@@ -499,6 +502,30 @@ func renderAccessStatus(out *os.File, body []byte) {
 	if r.Next != "" {
 		fmt.Fprintf(out, "  next: %s\n", termsafe.Visible(r.Next))
 	}
+}
+
+// accessRepositoryLines tags each repository line with its origin when the broker reports
+// default_read_only_roots. Without that field the lines are returned unchanged, so an older broker
+// renders as before. The broker appends the defaults after the workspace-approved repositories,
+// so the trailing entries are the user-default roots; a default that also repeats a workspace
+// root keeps the workspace tag on its first spelling.
+func accessRepositoryLines(repos, defaults []string) []string {
+	if len(defaults) == 0 {
+		return repos
+	}
+	split := len(repos) - len(defaults)
+	out := make([]string, 0, len(repos))
+	for i, repo := range repos {
+		switch {
+		case split >= 0 && i >= split && repo == defaults[i-split]:
+			out = append(out, repo+" (user-default, read-only)")
+		case split < 0 && slices.Contains(defaults, repo):
+			out = append(out, repo+" (user-default, read-only)")
+		default:
+			out = append(out, repo+" (workspace-approved)")
+		}
+	}
+	return out
 }
 
 func renderAccessPrediction(out *os.File, body []byte, command ...string) {

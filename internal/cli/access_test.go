@@ -832,3 +832,30 @@ func TestAccessAWSRunInstancesClientToken(t *testing.T) {
 		})
 	}
 }
+
+// TestAccessRendersDefaultReadOnlyRootOrigins pins c4: a default read-only root is tagged as
+// user-default, a workspace root as workspace-approved, and an absent field renders as before.
+func TestAccessRendersDefaultReadOnlyRootOrigins(t *testing.T) {
+	out, _ := accessFiles(t)
+	body := []byte(`{"source":"aws","state":"ready","read":"granted","repositories":["s3://demo-bucket/","s3://third-bucket/"],"default_read_only_roots":["s3://third-bucket/"]}`)
+	renderAccessStatus(out, body)
+	got, err := os.ReadFile(out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"repository: s3://demo-bucket/ (workspace-approved)",
+		"repository: s3://third-bucket/ (user-default, read-only)",
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("access lacks %q:\n%s", want, got)
+		}
+	}
+	plain := []byte(`{"source":"aws","state":"ready","read":"granted","repositories":["s3://demo-bucket/"]}`)
+	out2, _ := accessFiles(t)
+	renderAccessStatus(out2, plain)
+	got2, _ := os.ReadFile(out2.Name())
+	if strings.Contains(string(got2), "workspace-approved") || strings.Contains(string(got2), "user-default") || !strings.Contains(string(got2), "repository: s3://demo-bucket/\n") {
+		t.Errorf("absent default_read_only_roots must render unchanged:\n%s", got2)
+	}
+}
