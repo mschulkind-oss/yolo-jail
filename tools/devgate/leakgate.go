@@ -327,6 +327,16 @@ func reapLinuxSurvivors(private string, session int) []survivorProc {
 	return killed
 }
 
+// sharedTestCacheBasePrefix is packload.TestSharedCachePrefix: the TMPDIR base a go test
+// binary that cmd/go did not build (the sharded runner's `go test -c` binary) uses for its
+// embedded packs. It is a per-build cache by design, and the gate's private TMPDIR is removed
+// whole when the run ends, so its presence there is not a leak.
+const sharedTestCacheBasePrefix = "yolo-test-embedded-packs-"
+
+func sharedTestCacheLeftover(name string) bool {
+	return strings.HasPrefix(name, sharedTestCacheBasePrefix)
+}
+
 func runLeakGateCmd(args []string, outw, errw io.Writer) int {
 	return runLeakGateInDir("", args, outw, errw)
 }
@@ -422,11 +432,14 @@ func runLeakGateInDir(dir string, args []string, outw io.Writer, errw io.Writer)
 		leaked = true
 	}
 	entries, _ := os.ReadDir(private)
-	if len(entries) > 0 {
-		var names []string
-		for _, e := range entries {
-			names = append(names, e.Name())
+	var names []string
+	for _, e := range entries {
+		if sharedTestCacheLeftover(e.Name()) {
+			continue
 		}
+		names = append(names, e.Name())
+	}
+	if len(names) > 0 {
 		sort.Strings(names)
 		fmt.Fprintf(errw, "\nTMPDIR LEAK: the run left %d entries in its private TMPDIR (%s):\n", len(names), private)
 		for _, name := range names {
