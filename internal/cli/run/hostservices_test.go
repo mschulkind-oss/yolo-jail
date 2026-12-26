@@ -203,7 +203,7 @@ func TestExternalServiceWaitsForCompleteEndpoint(t *testing.T) {
 		// Two fields: the format an older publisher wrote, and also what a torn write
 		// looks like. It must NOT satisfy the wait.
 		h, ok := startExternalServiceHarness(t, socketsDir,
-			`test -n "$1" || exit 9; printf '127.0.0.1:1 Y29zdA==\n' > "$1"; : > `+shquote.Quote(marker)+`; sleep 30`,
+			`test -n "$1" || exit 9; printf '127.0.0.1:1 Y29zdA==\n' > "$1"; : > `+shquote.Quote(marker)+`; exec sleep 30`,
 			loopholes.TransportLoopbackTLS, timeout)
 		if ok {
 			if h.stop != nil {
@@ -238,7 +238,7 @@ func TestExternalServiceAcceptsCompleteEndpoint(t *testing.T) {
 	}
 	defer ln.Close()
 	h, ok := startExternalServiceHarness(t, socketsDir,
-		`test -n "$1" || exit 9; cp `+shquote.Quote(seed)+` "$1"; sleep 30`, loopholes.TransportLoopbackTLS, 0)
+		`test -n "$1" || exit 9; cp `+shquote.Quote(seed)+` "$1"; exec sleep 30`, loopholes.TransportLoopbackTLS, 0)
 	if !ok {
 		t.Fatal("a complete endpoint file did not satisfy the wait")
 	}
@@ -293,7 +293,7 @@ func TestExternalServiceRemovesStaleEndpoint(t *testing.T) {
 	// The deadline's magnitude cannot matter here: the stale file is removed (or not)
 	// synchronously BEFORE the spawn, so a survivor is on disk for the wait's first
 	// poll, and the Stat below checks the removal directly. Short, like its siblings.
-	h, ok := startExternalServiceHarness(t, socketsDir, `sleep 30`, loopholes.TransportLoopbackTLS,
+	h, ok := startExternalServiceHarness(t, socketsDir, `exec sleep 30`, loopholes.TransportLoopbackTLS,
 		300*time.Millisecond)
 	if ok {
 		if h.stop != nil {
@@ -361,7 +361,7 @@ func TestExternalServiceWarnsOnReadinessTimeout(t *testing.T) {
 	o.Stderr = &buf
 	o.ServiceReadyTimeout = 300 * time.Millisecond
 	spec := jsonx.NewOrderedMap()
-	spec.Set("command", []any{"sh", "-c", "sleep 30"})
+	spec.Set("command", []any{"sh", "-c", "exec sleep 30"})
 	h, ok := o.startExternalService("fake-svc", spec, socketsDir,
 		loopholes.TransportLoopbackTLS, "127.0.0.1", nil)
 	if ok {
@@ -1021,7 +1021,7 @@ func TestFrontedServiceStaleUpstreamNeitherSatisfiesNorBlocks(t *testing.T) {
 	// The daemon never binds anything. If the wait were existence-based, the
 	// stale file would satisfy it instantly and we would get a handle.
 	spec := jsonx.NewOrderedMap()
-	spec.Set("command", []any{"sh", "-c", "sleep 30"})
+	spec.Set("command", []any{"sh", "-c", "exec sleep 30"})
 	hd := &loopholes.HostDaemon{Publishes: loopholes.PublishesSocket}
 	h, ok := o.startExternalService("fake-svc", spec, socketsDir,
 		loopholes.TransportLoopbackTLS, "127.0.0.1", hd)
