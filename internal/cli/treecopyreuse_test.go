@@ -1,11 +1,16 @@
 package cli
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -16,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 	"github.com/mschulkind-oss/yolo-jail/internal/treedigest"
 )
 
@@ -23,11 +29,43 @@ import (
 // the request's stable copy root (TreeBuildRequest.ReuseCopies).
 func (fx *treeFixture) deliverReusing(t *testing.T, root string) (run.TreeDelivery, string) {
 	t.Helper()
+	return fx.deliverReusingIn(t, root, "macos-user", "/ws")
+}
+
+// deliverReusingIn is deliverReusing for a runtime and a workspace path.
+func (fx *treeFixture) deliverReusingIn(t *testing.T, root, rt, workspace string) (run.TreeDelivery, string) {
+	t.Helper()
 	var out, errw syncBuffer
-	req := run.TreeBuildRequest{Trees: []packload.Fork{fx.tree(t)}, Platform: patchedTestPlatform, Runtime: "macos-user",
-		Workspace: "/ws", Build: true, CopyRoot: root, ReuseCopies: true}
+	req := run.TreeBuildRequest{Trees: []packload.Fork{fx.tree(t)}, Platform: patchedTestPlatform, Runtime: rt,
+		Workspace: workspace, Build: true, CopyRoot: root, ReuseCopies: true}
 	got := deliverTreesForLaunch(req, &out, &errw, false)
 	return got[treeKeyCLI], out.String() + errw.String()
+}
+
+// deliverReusingInPerf is deliverReusingIn with the launch's perf events captured: the
+// preparation.copy_install span the delivery itself emits is what a launch reports about its copy.
+func (fx *treeFixture) deliverReusingInPerf(t *testing.T, root, rt, workspace string) (run.TreeDelivery, []perf.Event, string) {
+	t.Helper()
+	var out syncBuffer
+	var events []perf.Event
+	log := perf.NewTraced(nil, perf.MintTrace(), func(e perf.Event) { events = append(events, e) })
+	req := run.TreeBuildRequest{Trees: []packload.Fork{fx.tree(t)}, Platform: patchedTestPlatform, Runtime: rt,
+		Workspace: workspace, Build: true, CopyRoot: root, ReuseCopies: true}
+	_, got := runBuildSlot(run.BuildSlotRequest{Trees: &req, Perf: log}, &out, false)
+	return got[treeKeyCLI], events, out.String()
+}
+
+// copyInstallEnd is the end attributes of the preparation.copy_install span in events.
+func copyInstallEnd(events []perf.Event) map[string]string {
+	end := map[string]string{}
+	for _, e := range events {
+		if e.Name == "preparation.copy_install" && e.Kind == perf.KindEnd {
+			for _, a := range e.Attrs {
+				end[a.Key] = a.Value
+			}
+		}
+	}
+	return end
 }
 
 // countTreeCopies counts the copies the tree arm makes from here on.
@@ -119,37 +157,29 @@ func TestAReusableTreeCopyWhoseEntryIsReapedIsNeverPutInPlace(t *testing.T) {
 	}
 }
 
-// A COPY NO LAUNCH HOLDS IS REAPED, and one a launch holds is not: another entry's copy of the same
-// extension, and a directory a crashed launch left with no lease, go when a launch settles its own;
-// a copy whose lease another process holds stays. Red with every old copy kept forever, or with a
-// held one removed under the launch about to deliver it.
-func TestAMacosUserLaunchReapsOnlyTheTreeCopiesNoLaunchHolds(t *testing.T) {
+// A LAUNCH REAPS ONLY THE LEFTOVERS NO COPY CAN BE HANDED FROM: an unstamped `.tmp-` no launch
+// holds (a copy a crashed launch never finished) and a `.reap-` an interrupted removal left. A
+// superseded copy of another entry stays even though no launch holds it: its reclaiming is
+// PruneSharedTreeCopies', under the live-mount evidence. So do a stamped `.tmp-` a container may
+// still mount after its launch exits, and a `.tmp-` another launch holds; the lock file keeps its
+// inode. Red with the old reaping every unheld sibling copy.
+func TestAMacosUserLaunchReapsOnlyTheLeftoversNoLaunchCanBeHanded(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
 	fx := newTreeFixture(t, `"f.txt"`)
-	root := filepath.Join(t.TempDir(), "tree-copies")
+	root := filepath.Join(symlinkFreeTempDir(t), "tree-copies")
 	first, out := fx.deliverReusing(t, root)
 	if first.Dir == "" {
 		t.Fatalf("no copy was delivered: %+v\n%s", first, out)
 	}
 	slug := filepath.Dir(filepath.Dir(first.Dir))
-	sibling := func(name string, leased bool) string {
-		t.Helper()
-		dir := filepath.Join(slug, name)
-		if err := os.MkdirAll(filepath.Join(dir, treeCopyTreeLeaf), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if leased {
-			if err := os.WriteFile(filepath.Join(dir, treeCopyLeaseLeaf), nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return dir
-	}
-	stale := sibling("stale-entry", true)
-	orphan := sibling(".tmp-crashed", false)
-	held := sibling("held-entry", true)
+	superseded := makeCopyDir(t, slug, "stale-entry", true, true)
+	orphan := makeCopyDir(t, slug, ".tmp-crashed", true, false)
+	leaseless := makeCopyDir(t, slug, ".tmp-leaseless", false, false)
+	fallback := makeCopyDir(t, slug, ".tmp-fallback", true, true)
+	held := makeCopyDir(t, slug, ".tmp-held", true, false)
+	aside := makeCopyDir(t, slug, ".reap-interrupted", false, false)
 	lease, err := os.Open(filepath.Join(held, treeCopyLeaseLeaf))
 	if err != nil {
 		t.Fatal(err)
@@ -158,21 +188,376 @@ func TestAMacosUserLaunchReapsOnlyTheTreeCopiesNoLaunchHolds(t *testing.T) {
 	if err := syscall.Flock(int(lease.Fd()), syscall.LOCK_SH); err != nil {
 		t.Fatal(err)
 	}
+	lockBefore := ino(t, slug+".lock")
 
 	again, out := fx.deliverReusing(t, root)
 	if again.Dir != first.Dir {
 		t.Fatalf("the relaunch was handed %+v\n%s", again, out)
 	}
-	for _, gone := range []string{stale, orphan} {
+	for _, gone := range []string{orphan, leaseless, aside} {
 		if _, err := os.Lstat(gone); !os.IsNotExist(err) {
 			t.Errorf("%s survived the relaunch (%v)", gone, err)
 		}
 	}
-	if _, err := os.Lstat(held); err != nil {
-		t.Errorf("a copy another process holds was reaped: %v", err)
+	for _, kept := range []string{superseded, fallback, held} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Errorf("%s was reaped on the launch path: %v", kept, err)
+		}
+	}
+	if got := ino(t, slug+".lock"); got != lockBefore {
+		t.Errorf("the lock file's inode changed: %d -> %d", lockBefore, got)
 	}
 	if _, err := os.Stat(filepath.Join(first.Dir, "f.txt")); err != nil {
 		t.Errorf("the launch's own copy went: %v", err)
+	}
+}
+
+// makeCopyDir makes a copy directory named name under slug: its tree, a lease file when lease is
+// set, and a stamp file when stamped. Its contents are not a real copy; only its shape matters to
+// the reaper.
+func makeCopyDir(t *testing.T, slug, name string, lease, stamped bool) string {
+	t.Helper()
+	dir := filepath.Join(slug, name)
+	if err := os.MkdirAll(filepath.Join(dir, treeCopyTreeLeaf), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if lease {
+		if err := os.WriteFile(filepath.Join(dir, treeCopyLeaseLeaf), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stamped {
+		if err := os.WriteFile(filepath.Join(dir, treeCopyStampLeaf), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// symlinkFreeTempDir is a test's own temporary directory with every symlink in its path resolved,
+// so a path the code under test computes compares equal to the one the test made (Darwin's /var is
+// a link to /private/var).
+func symlinkFreeTempDir(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// reapTreeCopyLeftovers takes exactly the directories its doc names and nothing else: an unleased
+// or leaseless `.tmp-` with no stamp, and a `.reap-` as it is. Red with the old reaper's sibling
+// deletion, which took the superseded copy and the stamped fallback too.
+func TestReapTreeCopyLeftoversTakesOnlyUnleasedUnstampedTmpAndReapLeftovers(t *testing.T) {
+	slug := filepath.Join(symlinkFreeTempDir(t), "slug")
+	if err := os.MkdirAll(slug, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(slug+".lock", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lockBefore := ino(t, slug+".lock")
+	superseded := makeCopyDir(t, slug, "aaaa", true, true)
+	unstampedFinal := makeCopyDir(t, slug, "bbbb", true, false)
+	stampedTmp := makeCopyDir(t, slug, ".tmp-stamped", true, true)
+	stampedLeaseless := makeCopyDir(t, slug, ".tmp-stamped-leaseless", false, true)
+	heldTmp := makeCopyDir(t, slug, ".tmp-held", true, false)
+	own := makeCopyDir(t, slug, ".tmp-own", true, false)
+	makeCopyDir(t, slug, ".tmp-unleased", true, false)
+	makeCopyDir(t, slug, ".tmp-leaseless", false, false)
+	makeCopyDir(t, slug, ".reap-old", false, false)
+	lease, err := os.Open(filepath.Join(heldTmp, treeCopyLeaseLeaf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	if err := syscall.Flock(int(lease.Fd()), syscall.LOCK_SH); err != nil {
+		t.Fatal(err)
+	}
+
+	aside := reapTreeCopyLeftovers(slug, own)
+	if len(aside) != 3 {
+		t.Fatalf("reaped %d directories aside (%v), want the 2 unleased .tmp- and the .reap- leftover", len(aside), aside)
+	}
+	for _, p := range aside {
+		if !strings.HasPrefix(filepath.Base(p), treeCopyReapLeaf) {
+			t.Errorf("%s was returned for removal without being renamed to a %s directory", p, treeCopyReapLeaf)
+		}
+	}
+	ents, err := os.ReadDir(slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, e := range ents {
+		if !strings.HasPrefix(e.Name(), treeCopyReapLeaf) {
+			left = append(left, e.Name())
+		}
+	}
+	want := []string{"aaaa", "bbbb", ".tmp-held", ".tmp-own", ".tmp-stamped", ".tmp-stamped-leaseless"}
+	if strings.Join(left, " ") != strings.Join(sortedCopy(want), " ") {
+		t.Errorf("left beside the lock = %v, want %v", sortedCopy(left), sortedCopy(want))
+	}
+	for _, kept := range []string{superseded, unstampedFinal, stampedTmp, stampedLeaseless, heldTmp, own} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Errorf("%s was reaped: %v", kept, err)
+		}
+	}
+	if got := ino(t, slug+".lock"); got != lockBefore {
+		t.Errorf("the lock file's inode changed: %d -> %d", lockBefore, got)
+	}
+}
+
+// treeCopyHoldEnv names the slug directory TestHelperHoldsLeasedTmp leases a `.tmp-` in.
+const treeCopyHoldEnv = "YOLO_TEST_TREECOPY_HOLD_SLUG"
+
+// TestHelperHoldsLeasedTmp is the child process startLeaseHolder starts, not a test of its own: it
+// makes a `.tmp-` in the slug named by treeCopyHoldEnv exactly as a launch does, under the slug's
+// lock, reports its name on stdout, and holds the lease until its stdin closes.
+func TestHelperHoldsLeasedTmp(t *testing.T) {
+	slug := os.Getenv(treeCopyHoldEnv)
+	if slug == "" {
+		t.Skip("a helper process, started by a race test")
+	}
+	var dir string
+	var lease *os.File
+	err := withTreeCopyLock(slug, func() error {
+		d, err := os.MkdirTemp(slug, treeCopyTmpPrefix)
+		if err != nil {
+			return err
+		}
+		l, err := createTreeCopyLease(d)
+		if err != nil {
+			return err
+		}
+		dir, lease = d, l
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintf(os.Stdout, "held %s\n", filepath.Base(dir))
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	_ = lease.Close()
+}
+
+// leaseHolder is a child process holding a leased `.tmp-` in a slug while a test runs.
+type leaseHolder struct {
+	cmd   *exec.Cmd
+	stdin io.WriteCloser
+	out   *bufio.Reader
+	name  string
+	dir   string
+}
+
+// startLeaseHolder starts the child and returns once it has reported its lease is held.
+func startLeaseHolder(t *testing.T, slug string) *leaseHolder {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperHoldsLeasedTmp$")
+	cmd.Env = testtmp.ChildEnv(append(os.Environ(), treeCopyHoldEnv+"="+slug, "TMPDIR="+t.TempDir()))
+	cmd.Stderr = os.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	h := &leaseHolder{cmd: cmd, stdin: stdin, out: bufio.NewReader(stdout)}
+	line, err := h.out.ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "held ") {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatalf("the lease holder did not report its lease: %q (%v)", line, err)
+	}
+	h.name = strings.TrimSpace(strings.TrimPrefix(line, "held "))
+	h.dir = filepath.Join(slug, h.name)
+	return h
+}
+
+// release lets the child drop its lease and exit, and fails the test if it exits badly.
+func (h *leaseHolder) release(t *testing.T) {
+	t.Helper()
+	_ = h.stdin.Close()
+	_, _ = io.Copy(io.Discard, h.out)
+	if err := h.cmd.Wait(); err != nil {
+		t.Fatalf("the lease holder exited badly: %v", err)
+	}
+}
+
+// leaseHeldElsewhere is whether another open file holds dir's lease, so a nonblocking exclusive
+// flock on it fails.
+func leaseHeldElsewhere(dir string) bool {
+	l, err := os.Open(filepath.Join(dir, treeCopyLeaseLeaf))
+	if err != nil {
+		return false
+	}
+	defer l.Close()
+	if syscall.Flock(int(l.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+		_ = syscall.Flock(int(l.Fd()), syscall.LOCK_UN)
+		return false
+	}
+	return true
+}
+
+// sortedCopy is a sorted copy of names, so two name lists compare as sets.
+func sortedCopy(names []string) []string {
+	out := append([]string(nil), names...)
+	sort.Strings(out)
+	return out
+}
+
+// A WARM COPY IS SHARED ACROSS WORKSPACES: a second workspace's launch with the same copy root is
+// handed the first workspace's copy, the same directory, and makes no copy. Red with the copy root
+// scoped per workspace.
+func TestAWarmTreeCopyIsReusedByAnotherWorkspaceOnEachCopyingRuntime(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	for _, rt := range []string{"macos-user", "podman"} {
+		t.Run(rt, func(t *testing.T) {
+			fx := newTreeFixture(t, `"f.txt"`)
+			copies := countTreeCopies(t)
+			root := filepath.Join(symlinkFreeTempDir(t), "tree-copies")
+			first, out := fx.deliverReusingIn(t, root, rt, "/ws-a")
+			if first.Dir == "" {
+				t.Fatalf("no copy was delivered: %+v\n%s", first, out)
+			}
+			second, events, out := fx.deliverReusingInPerf(t, root, rt, "/ws-b")
+			if second.Dir != first.Dir || second.Entry != first.Entry {
+				t.Fatalf("workspace B was handed %+v, workspace A %+v\n%s", second, first, out)
+			}
+			if *copies != 1 {
+				t.Errorf("two workspaces' launches of one build made %d copies, want 1", *copies)
+			}
+			// The reuse is what workspace B's own delivery reports: its preparation.copy_install span ends
+			// mode=reused with no file copied.
+			if end := copyInstallEnd(events); end["mode"] != "reused" || end["files"] != "0" {
+				t.Errorf("workspace B's copy_install ended %+v, want mode=reused files=0\n%s", end, out)
+			}
+		})
+	}
+}
+
+// CONCURRENT COLD MISSES PUBLISH ONE WHOLE COPY: launches racing on a copy no launch has made all
+// get a whole, verified copy, exactly one copy is left at the final name, and no loser's `.tmp-`
+// survives beside it. The goroutines start on one channel close, so they race in the copy's
+// rename, and nothing waits on a clock. Red with a publication that serves or keeps a partial copy.
+func TestConcurrentColdMissesPublishOneWholeTreeCopy(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newTreeFixture(t, `"f.txt"`)
+	warm, out := fx.deliverReusing(t, filepath.Join(symlinkFreeTempDir(t), "warm"))
+	if warm.Dir == "" {
+		t.Fatalf("no copy was delivered: %+v\n%s", warm, out)
+	}
+	f := fx.tree(t)
+	root := filepath.Join(symlinkFreeTempDir(t), "cold")
+	slug := filepath.Join(root, run.PatchedCopySlug(f.Key()))
+	if err := os.MkdirAll(slug, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A separate process holds a leased `.tmp-` in the slug for the whole race: the reaper in every
+	// racer must leave it, and the racers' cold misses must still publish one copy beside it.
+	holder := startLeaseHolder(t, slug)
+	const racers = 8
+	type result struct {
+		dir string
+		err error
+	}
+	start := make(chan struct{})
+	results := make(chan result, racers)
+	var wg sync.WaitGroup
+	for i := 0; i < racers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			dir, _, err := reusableTreeCopy(f, warm.Entry, root, io.Discard)
+			results <- result{dir, err}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	ents, err := os.ReadDir(slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var copies []string
+	for _, e := range ents {
+		if e.Name() != holder.name {
+			copies = append(copies, e.Name())
+		}
+	}
+	if len(copies) != 1 {
+		t.Fatalf("the racers left %d copies beside the lock and the held lease, want one: %v", len(copies), copies)
+	}
+	if !leaseHeldElsewhere(holder.dir) {
+		t.Errorf("the lease holder's %s was not held after the race", holder.dir)
+	}
+	holder.release(t)
+	final := filepath.Join(slug, copies[0])
+	want := lines30(map[int]string{10: "ten", 12: "twelve"})
+	for r := range results {
+		if r.err != nil {
+			t.Errorf("a racer failed: %v", r.err)
+			continue
+		}
+		if r.dir != filepath.Join(final, treeCopyTreeLeaf) {
+			t.Errorf("a racer was handed %s, the one copy is %s", r.dir, final)
+		}
+		if got, err := os.ReadFile(filepath.Join(r.dir, "f.txt")); err != nil || string(got) != want {
+			t.Errorf("a racer's copy = %q (%v)", got, err)
+		}
+	}
+}
+
+// A TAMPERED FINAL COPY IS NOT SERVED OR REMOVED: when the copy at the final name fails
+// verification, a launch is handed its own stamped `.tmp-` copy, and both the final copy and that
+// fallback survive the launches after it. Red with a launch that unlinks the final copy it cannot
+// verify.
+func TestATamperedFinalTreeCopyFallsBackToAStampedTmpAndIsKept(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newTreeFixture(t, `"f.txt"`)
+	root := filepath.Join(symlinkFreeTempDir(t), "tree-copies")
+	first, out := fx.deliverReusing(t, root)
+	if first.Dir == "" {
+		t.Fatalf("no copy was delivered: %+v\n%s", first, out)
+	}
+	final := filepath.Dir(first.Dir)
+	writeFile(t, filepath.Join(first.Dir, "tampered.txt"), "not the copy's")
+
+	second, out := fx.deliverReusing(t, root)
+	if second.Dir == "" || second.Dir == first.Dir {
+		t.Fatalf("the tampered copy was handed again or nothing was: %+v\n%s", second, out)
+	}
+	if !strings.HasPrefix(filepath.Base(filepath.Dir(second.Dir)), treeCopyTmpPrefix) {
+		t.Errorf("the fallback copy is %s, want a %s directory", second.Dir, treeCopyTmpPrefix)
+	}
+	if _, err := os.Stat(filepath.Join(first.Dir, "tampered.txt")); err != nil {
+		t.Errorf("the tampered final copy was unlinked: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(second.Dir, "f.txt")); err != nil || string(got) != lines30(map[int]string{10: "ten", 12: "twelve"}) {
+		t.Errorf("the fallback copy's f.txt = %q (%v)", got, err)
+	}
+
+	third, out := fx.deliverReusing(t, root)
+	if third.Dir == "" {
+		t.Fatalf("the third launch was handed nothing\n%s", out)
+	}
+	for _, kept := range []string{final, filepath.Dir(second.Dir)} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Errorf("%s was reaped by a later launch: %v", kept, err)
+		}
 	}
 }
 

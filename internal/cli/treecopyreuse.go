@@ -39,11 +39,13 @@ import (
 // so a copy at its final name is whole: nothing is ever written into one after the rename.
 //
 // LIVENESS, NOT AGE. Each launch that hands a copy holds a shared flock on its lease for the rest of
-// its process. A launch settling its own copy reaps every other directory of the extension whose
-// lease it can lock exclusively — another entry's copy no launch holds, and a `.tmp-` a crashed copy
-// left — and keeps one it cannot. Creating a directory with its lease and reaping both happen under
-// the extension's own lock (<slug>.lock), so a reaper never sees a directory between its creation
-// and its lease, and a launch never takes a lease on a directory being reaped.
+// its process. A launch settling its own copy reaps only the leftovers no copy can be handed from: a
+// `.tmp-` a crashed copy left with no stamp and no lease held, and a `.reap-` an interrupted removal
+// left. A superseded copy another entry made, or a stamped `.tmp-` a container may still mount, is
+// PruneSharedTreeCopies' to reclaim under its live-mount evidence, never a launch's. Creating a
+// directory with its lease and reaping both happen under the extension's own lock (<slug>.lock), so
+// a reaper never sees a directory between its creation and its lease, and a launch never takes a
+// lease on a directory being reaped.
 //
 // THE TRUST is the overlay's: the copy is the host user's, in yolo's host state dir, which the
 // sandbox account cannot write; and the overlay that reads it is itself reused on its digest.
@@ -135,12 +137,11 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 	var lease *os.File
 	var reaped []string
 	err = withTreeCopyLock(slugDir, func() error {
-		keep := name
 		if l, ok := leaseTreeCopy(final, want); ok {
 			lease = l
 		} else {
-			// Anything at the final name that is not a whole, leasable, verified copy is reaped like a stray.
-			keep = ""
+			// Anything at the final name that is not a whole, leasable, verified copy is left alone:
+			// a later launch's copy is made beside it.
 			d, err := os.MkdirTemp(slugDir, treeCopyTmpPrefix)
 			if err != nil {
 				return err
@@ -152,7 +153,7 @@ func reusableTreeCopy(f packload.Fork, key, root string, errw io.Writer) (string
 			}
 			tmp, lease = d, l
 		}
-		reaped = reapTreeCopies(slugDir, keep, tmp)
+		reaped = reapTreeCopyLeftovers(slugDir, tmp)
 		return nil
 	})
 	// THE REMOVALS RUN OUTSIDE THE LOCK: each reaped copy was renamed aside under it, so no launch can
@@ -498,14 +499,15 @@ func hashStatDir(dir string, sem chan struct{}) ([32]byte, error) {
 	return out, nil
 }
 
-// reapTreeCopies takes every directory under slugDir other than keep and tmp that no launch
-// holds: one whose lease this process can lock exclusively, or one with no lease at all (a copy
-// can only lack one if its launch died between making the directory and its lease, both under the
-// lock this runs under). Each is renamed aside, so nothing is left at a name a launch would take,
-// and returned for the caller to remove once it has let go of the lock; a `.reap-` directory an
-// earlier removal left is returned as it is. Best-effort: a copy left behind costs disk, never a
-// launch.
-func reapTreeCopies(slugDir, keep, tmp string) (aside []string) {
+// reapTreeCopyLeftovers renames aside, under slugDir's lock, only the directories a launch can
+// never be handed: a `.tmp-` no launch holds (its lease is absent or lockable) that has no stamp,
+// which is a copy a crashed launch never finished, and a `.reap-` an earlier removal left behind.
+// Each renamed directory is returned for the caller to remove once it has let go of the lock. A
+// verified copy at its final name, a stamped `.tmp-` fallback (a container may still mount it after
+// its launch exits), a superseded copy, and the lock file are never touched here:
+// PruneSharedTreeCopies reclaims those under its live-mount evidence. tmp, this launch's own copy,
+// is skipped. Best-effort: a copy left behind costs disk, never a launch.
+func reapTreeCopyLeftovers(slugDir, tmp string) (aside []string) {
 	ents, err := os.ReadDir(slugDir)
 	if err != nil {
 		return nil
@@ -513,18 +515,14 @@ func reapTreeCopies(slugDir, keep, tmp string) (aside []string) {
 	for _, e := range ents {
 		name := e.Name()
 		p := filepath.Join(slugDir, name)
-		if name == keep || p == tmp || !e.IsDir() {
+		if p == tmp || !e.IsDir() {
 			continue
 		}
-		if !strings.HasPrefix(name, treeCopyReapLeaf) {
-			l, err := os.OpenFile(filepath.Join(p, treeCopyLeaseLeaf), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-			if err == nil {
-				locked := syscall.Flock(int(l.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
-				_ = l.Close()
-				if !locked {
-					continue
-				}
-			} else if !errors.Is(err, os.ErrNotExist) {
+		switch {
+		case strings.HasPrefix(name, treeCopyReapLeaf):
+			// An interrupted removal's leftover: already aside, so it is only removed.
+		case strings.HasPrefix(name, treeCopyTmpPrefix):
+			if !reapableTmpCopy(p) {
 				continue
 			}
 			dir, err := os.MkdirTemp(slugDir, treeCopyReapLeaf)
@@ -536,10 +534,30 @@ func reapTreeCopies(slugDir, keep, tmp string) (aside []string) {
 				continue
 			}
 			p = dir
+		default:
+			continue
 		}
 		aside = append(aside, p)
 	}
 	return aside
+}
+
+// reapableTmpCopy is whether the `.tmp-` directory dir is a crash leftover: it has no stamp, and no
+// launch holds its lease. A stamp means a copy that was whole and verified, which a launch may still
+// be mounting after it exits; a stamp that cannot be read is kept too.
+func reapableTmpCopy(dir string) bool {
+	if _, err := os.Lstat(filepath.Join(dir, treeCopyStampLeaf)); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	l, err := os.OpenFile(filepath.Join(dir, treeCopyLeaseLeaf), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	defer l.Close()
+	return syscall.Flock(int(l.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
 }
 
 // removeTreeCopy removes a copy, giving its directories their owner write bit first should a
