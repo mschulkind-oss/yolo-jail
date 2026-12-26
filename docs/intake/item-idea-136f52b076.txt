@@ -1,0 +1,20 @@
+Workspace opt-in and approval for user-defined remote MCP servers (all-or-nothing config + auth)
+
+Owner ruling (2026-12-26):
+User-defined remote/authenticated MCP servers (e.g. `atlassian`, `hs-observability-preprod`, `hs-observability-prod`, `slack`) must follow Option 2: define once in user config, opt-in per workspace with explicit human approval, and deliver server config + auth all-or-nothing.
+
+Problem today:
+`packs/pi/derive.lua` (`pi_mcp_servers`) unconditionally projects every user-level `mcp_servers` entry into every jail's `~/.pi/agent/mcp.json` and `~/.config/mcp/mcp.json`, even when the jail has no auth grant for that server. This causes two bugs:
+1. Unrelated jails (e.g. personal/OSS repos like `tillr` or `yolo-jail`) get Hyperscience MCP servers in `mcp.json` and Pi prints `MCP servers need attention: <server>: needs sign-in` on every startup.
+2. Server config delivery and auth delivery are decoupled instead of being one approved capability grant.
+
+Settled owner intent:
+- Remote/authenticated MCP servers defined in user config are NOT injected into every jail by default.
+- A jail must request (or declare in workspace config) and receive human approval for a user-defined MCP server before that server is projected into the jail.
+- Delivery is all-or-nothing: an approved jail receives both the `mcp.json` entry and the host-brokered auth route (`!yolo mcp-auth header <name>` / shared auth); an unapproved jail receives neither (no dead `mcp.json` entries, no `needs sign-in` nag, no leaked work tokens).
+- If an approved jail selects a server whose host sign-in is missing/expired, only that approved jail surfaces the sign-in guidance.
+
+Design questions to settle in the design seat:
+- Exact config/approval surface (workspace declaration + approval gate vs `yolo request` / `yolo approve` / `yolo allow` verb alignment with existing `service_grants` and scoped broker approvals).
+- Migration/compatibility for existing user-level `[mcp_servers.*]` entries (distinguishing local stdio tools like `chrome-devtools` or explicitly always-on entries from authenticated remote OAuth/brokered servers).
+- Parity across agent packs (`packs/pi/derive.lua`, `packs/claude/derive.lua`, `packs/codex/`, etc.).

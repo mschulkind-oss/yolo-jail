@@ -58,6 +58,7 @@ Select one bounded theme after v0.25.0 ships: zero-restart live operation and JI
 18. [Finish computed pack briefings (`t4`–`t5`)](../design/computed-briefings-plan.md) — decided; composition callers, fatal publication, and live scope refresh.
 19. [Finish unified workspace home alias slice and graduate (`u16`, `u20`)](../design/unified-workspace-home-plan.md) — decided; closes the last alias slice and retires stale prose.
 20. [Complete startup message gallery and ratchet (`smg3`–`smg8`)](../design/startup-message-gallery-plan.md) — decided; captures contrast sets and AST emit-site coverage.
+21. [Gate user-defined remote MCP servers behind per-workspace opt-in and approval](../design/workspace-mcp-opt-in.md) — couples server config projection and broker auth admission into one all-or-nothing capability grant across all agent packs.
 
 ## Icebox
 
