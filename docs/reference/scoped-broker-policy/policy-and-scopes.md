@@ -92,7 +92,7 @@ Every generic classification starts on `yolo.call-broker-classifier/1`. A classi
 
 ## What scope matching is not
 
-Scope matching never admits an operation (only the approved-root chain proof admits), never runs pack code or host binaries during config load/`yolo check`/`yolo config why`, never normalizes URLs, and never parses new TOML scope keys in legacy JSONC config files.
+Scope matching never admits an operation (only the approved-root chain proof admits, and a user-derived default root admits reads only, per the [root vocabulary](README.md)), never runs pack code or host binaries during config load/`yolo check`/`yolo config why`, never normalizes URLs, and never parses new TOML scope keys in legacy JSONC config files.
 
 ## Current values
 

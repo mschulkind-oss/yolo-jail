@@ -142,7 +142,9 @@ In a workspace (including from inside a jail), add a bucket to `call_roots.aws` 
 yolo request aws read s3://my-bucket/
 ```
 
-Then approve the workspace change on the host with `yolo config apply`.
+Then approve the workspace change on the host with `yolo config apply`. A bucket you allow for read in
+your own `[scopes.<alias>]` entry is already a read-only default root for the project, so the broker
+reads it without that line; writes still need the workspace root.
 
 The equivalent user config in `~/.config/yolo-jail/config.toml` is:
 

@@ -89,6 +89,10 @@
     safely refuses declared roots before touching originals because approval
     binds declaring filenames too; it never drops roots silently.
 
+  A user [scopes.<alias>] read scope whose resource matches the pack's root pattern is a
+    read-only default root: reads only, never writes. A workspace root for the same resource
+    suppresses it. `yolo config why` and `yolo check` name each default and where it comes from.
+
   [bold]scopes[/bold] — (table, [bold]TOML ONLY[/bold]): live broker policy for a selected call
     broker, keyed by a local bare alias. Each scope names source and either a
     single `resource = "..."` or a list `resources = ["...", "..."]` (never both);

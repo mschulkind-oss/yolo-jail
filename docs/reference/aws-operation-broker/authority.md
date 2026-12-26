@@ -43,8 +43,10 @@ aws = ["s3://demo-bucket/team/", "ce://host-login"]
 ```
 
 Legacy workspace JSONC uses `brokered.aws.roots`. TOML `brokered`, legacy
-`call_roots`, and `requests.aws.roots` are refused spellings. User-scope roots and
-outside-workspace declaring files are refused. A source must be declared by a
+`call_roots`, and `requests.aws.roots` are refused spellings. A user-scope `call_roots` is refused,
+and outside-workspace declaring files are refused. A user `[scopes.<alias>]` read scope whose resource
+matches the pack's `root_patterns` is a **read-only default root**: it admits reads, never
+writes, and a workspace root for the same resource suppresses it. A source must be declared by a
 selected pack in declared-root mode; remote-derived sources cannot use this key.
 
 The readable loader moves values **and writers** to canonical
@@ -114,6 +116,7 @@ stdin requires a new Allow-once answer, not a body-insensitive replay.
 | Current value | Setting | Defined in |
 | :--- | :--- | :--- |
 | Public TOML declaration | `call_roots.<source>`; workspace only | `internal/config`, readable schema and `lowerReadableCallRoots` |
+| User-derived default root | `[scopes.<alias>]` read matching `root_patterns`; read-only | `internal/config` (`inspectDefaultRoots`), `internal/callbroker` (`refuseDefaultOnlyWrite`) |
 | Canonical/legacy declaration | `brokered.<source>.roots` | `internal/config`, `WorkspaceRead.CallRoots` |
 | CE location | Exactly `ce://host-login` | `internal/awsclassify`, `classifyCE` |
 | Put tables / timed cap | `working_set`, `all`; 1h | `packs/aws`, call-broker manifest |

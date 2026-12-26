@@ -39,6 +39,7 @@ Related references: [pack brokers](../pack-brokers.md) (generic extension point)
 | :--- | :--- |
 | **Operation broker** | A host daemon that classifies agent calls into operations on resources and decides each one (`git`, `github`, `aws`, `circleci`). Not a credential-sharing or valued-grant bridge. |
 | **Root** | A resource approved for the workspace at the config-change gate. Admits operations; grants no read or write authority. |
+| **Default root** | A user `[scopes.<alias>]` read scope (`allow.always = ["read"]`) whose resource matches the pack's `root_patterns`. Admits reads only, never writes; a workspace root for the same resource suppresses it. Needs no gate approval; not a grant. Active declarations still need [SBP-D26](#SBP-D26) approval. |
 | **Cell** | One named operation kind (`read` or `write`) declared by a source. A cell is never named literal `read`. |
 | **Scope** | A resource string a rule or route targets, matched by the source's declaration; the **source scope** covers every admitted resource of that source. Never admits a resource. |
 | **Scope nesting** | Declaration-owned matching mode (`exact` byte identity or `segment` separator-delimited prefix under declared anchors). Not URI normalization, globs, or admission. |

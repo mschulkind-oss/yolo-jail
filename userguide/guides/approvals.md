@@ -95,7 +95,10 @@ yolo config apply                                    # you approve the roots and
 ```
 
 `call_roots` records which buckets and prefixes the project means to touch. It grants nothing by
-itself, and only a file inside the project may declare it. This is separate from `aws-auth`, which
+itself, and only a file inside the project may declare it. A bucket or prefix you already allow for
+read in your own `[scopes.<alias>]` (with `allow.always = ["read"]`) is also a read-only default root:
+the broker reads it without a project line, but never writes it, and a project `call_roots` line for
+the same bucket takes over its approval. This is separate from `aws-auth`, which
 serves Bedrock credentials; a jail that holds AWS credentials from another route can call AWS
 directly and bypasses this broker.
 
