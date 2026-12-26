@@ -4,7 +4,7 @@ date: 2026-12-21
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Task m5, write the human live loader check into the design as an open, UNMEASURED check; Tasks m1–m4 are done and MOD-D2 is recorded as built"
+next: "Tasks m1–m5 are done and MOD-D2 is recorded as built; the human live loader check is open and UNMEASURED in the design (MOD-D2 live check)"
 depends-on:
   - claude-code-mods-management.md
 tags: [plan, research, claude, mods, plugins, packs, mounts, seed-directory]
@@ -20,10 +20,11 @@ organization-policy notice belongs to the `claude` directory-map rollout
 ([AM-D28](../reference/agent-directory-map.md#AM-D28),
 [AM-D30](../reference/agent-directory-map.md#AM-D30)).
 
-**Status:** 2026-12-26. Tasks m1–m4 are done and MOD-D2 is built (`488e93598`, `779b8cfc3`, `371707503`;
-[build evidence](claude-code-mods-management.md#mod-d2-build-evidence)). Task m5 is open: it
-writes the human live loader check into the design, with its steps and how to read the result. It does not run
-the check or wait for it. The check has no result yet, and no rollback has been made.
+**Status:** 2026-12-26. Tasks m1–m5 are done and MOD-D2 is built (`488e93598`, `779b8cfc3`, `371707503`;
+[build evidence](claude-code-mods-management.md#mod-d2-build-evidence)). The human live
+loader check is open in the design, with its steps and how to read the result
+([MOD-D2 live check](claude-code-mods-management.md#mod-d2-live-check)). It has no result yet, and no rollback
+has been made.
 
 G5/MOD-D2 was the last automatable build in the design; its other build steps came first.
 It is a generic pack-manifest feature plus four declarations in the `claude` pack, not a Claude
