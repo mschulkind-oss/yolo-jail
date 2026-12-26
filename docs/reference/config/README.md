@@ -219,14 +219,15 @@ and every declaring file must be contained in that workspace. An empty list is v
 resets a lower readable list; other lists union in existing order, with duplicates within a
 single authored list refused. Declaring filenames remain part of the gate's provenance.
 
-**User-derived default roots.** A user `[scopes.<alias>]` entry with `allow.always = ["read"]`
-whose resource matches the declaring pack's `root_patterns` also admits that resource as a
-**read-only default root**, with no workspace `call_roots` line. It admits reads only: a write to it
-refuses with the `call_roots` step. A workspace root for the same resource suppresses the default,
-and a default that repeats a workspace root keeps the workspace's approval. A user read scope that
-does not match `root_patterns` stays policy-only. `yolo config why <source>`, `yolo check` and
-`yolo access` name each default and its origin, and a launch with an active default prints it
-with `(read-only)`. Neither form is a grant.
+**User-derived default roots.** A user `[scopes.<alias>]` entry whose `allow.always` grants read
+(broad `"read"` or at least one `"read.<cell>"`, not negated by `never`) and whose resource matches
+the declaring pack's `root_patterns` also admits that resource as a **read-only default root**, with
+no workspace `call_roots` line and no per-workspace gate prompt ([user-derived default roots](../scoped-broker-policy/policy-and-scopes.md#user-derived-default-roots)).
+It admits reads only: a write to it refuses naming `yolo config add call_roots.<source> <root> --project`.
+Any covering workspace-approved root (exact duplicate or prefix ancestor) suppresses the default while
+keeping workspace approval. A user read scope that does not match `root_patterns` stays policy-only.
+`yolo config why call_roots.<source>`, `yolo check`, and `yolo access` name each default and its
+origin, and a launch with an active default prints it with `(read-only)`. Neither form is a grant.
 
 Edit with `yolo config add call_roots.aws ce://host-login --project`, validate with
 `yolo config check`, then approve with host `yolo config apply`. Legacy JSONC

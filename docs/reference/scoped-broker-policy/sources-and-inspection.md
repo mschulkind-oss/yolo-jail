@@ -2,8 +2,8 @@
 title: "Scoped broker policy: per-source adapters and inspection"
 status: accepted
 stage: CURRENT
-verified: 2026-12-20
-verified_commit: f36b8371c
+verified: 2026-12-26
+verified_commit: 19c8f5116
 covers:
   - internal/gitbroker/fetchpolicy.go
   - internal/gitbroker/https.go
@@ -27,7 +27,7 @@ summary: "How git, github, aws, and circleci adapt the shared scoped policy, wha
 
 # Scoped broker policy: per-source adapters and inspection
 
-**Status:** Verified 2026-12-20 against `81367a706`.
+**Status:** Verified 2026-12-26 against `19c8f5116`.
 
 Each of the four shipped operation brokers retains its native transport and classification grammar while projecting onto the shared policy, approval, and lifecycle contract. Host inspection commands expose authored scopes, contexts, inert rules, and live timing without invoking pack classifiers or leaking secret field values.
 
@@ -57,13 +57,15 @@ GitHub mediates reads through one repository-level read cell covering supported 
 
 ## AWS and CircleCI (`[call_broker]` packs)
 
-- **AWS (`packs/aws/loopholes/aws-broker/loophole.toml`, `internal/awsclassify`):** declares `segment` nesting (separator `/`, anchors `s3://`, `ce://`, `ec2://`, `cloudwatch://`), a CLI execution context (`profile` → `AWS_PROFILE`, unsetting `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `route_anchors = ["s3://", "ce://", "cloudwatch://"]`), typed `/2` read cells (`list_objects`, `get_objects`, `head_objects`, four Cost Explorer queries, three CloudWatch metric reads, `ec2_read`, `ssm_read`), and write cells (`put_objects`, `delete_objects`, `ec2_mutate`, `ssm_send_command`, `ssm_start_session`) with EC2 working-set joins. Fenced EBS snapshot uploads use a dedicated executor execution budget override rather than a separate manifest cell. Core's `ScopeMatcher` parity with `awsclassify` root cover is pinned by unit tests (`s3://<bucket>` and `s3://<bucket>/` remain distinct scopes; `parseRoots` accepts bucket roots without a trailing slash). `aws-auth` and `reportAWSCredentialBypass` stay unchanged.
+- **AWS (`packs/aws/loopholes/aws-broker/loophole.toml`, `internal/awsclassify`):** declares `segment` nesting (separator `/`, anchors `s3://`, `ce://`, `ec2://`, `cloudwatch://`), four anchored offline `[call_broker.scope].root_patterns` entries pinned by manifest-to-classifier and `validateChain` parity tests (`internal/awsclassify/scopeparity_test.go`, `internal/callbroker/defaultroots_test.go`), a CLI execution context (`profile` → `AWS_PROFILE`, unsetting `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `route_anchors = ["s3://", "ce://", "cloudwatch://"]`), typed `/2` read cells (`list_objects`, `get_objects`, `head_objects`, four Cost Explorer queries, three CloudWatch metric reads, `ec2_read`, `ssm_read`), and write cells (`put_objects`, `delete_objects`, `ec2_mutate`, `ssm_send_command`, `ssm_start_session`) with EC2 working-set joins. Fenced EBS snapshot uploads use a dedicated executor execution budget override rather than a separate manifest cell. Core's `ScopeMatcher` parity with `awsclassify` root cover is pinned by unit tests (`s3://<bucket>` and `s3://<bucket>/` remain distinct scopes; `parseRoots` accepts bucket roots without a trailing slash), and AWS-specific default-root workspace precedence across S3, Cost Explorer, EC2, and CloudWatch is documented in [AWS broker: authority and roots](../aws-operation-broker/authority.md#user-derived-default-roots-and-workspace-precedence). `aws-auth` and `reportAWSCredentialBypass` stay unchanged.
 - **CircleCI (`packs/circleci/loopholes/circleci-broker/loophole.toml`, `internal/circleciclassify`):** declares `exact` nesting over remote-derived `gh/{owner}/{repo}` roots, nested project/pipeline/workflow/job/context resources, `workflow-project` and `job-project` lookups, read cells (`list_runs`, `get_resources`), write cells (`trigger_pipelines`, `rerun_workflows`, `cancel`, `approve_holds`, `project_envvars`, `contexts`, `project_settings`), and no execution-context block. Operations the classifier refuses remain refused regardless of authored rules and are reported as unimplemented during inspection.
 
 ## Host inspection, editing, and resilience
 
-- **`yolo config why` (`internal/cli/configwhy.go`):** reports provenance for `scopes` and `contexts` without revealing context field values.
-- **`yolo check` (`internal/cli/check/brokeredscope.go`):** inspects authored scopes and contexts offline (never starting a classifier or host program) and reports unselected-source inert scopes/contexts, declared-but-unimplemented capabilities, and workspace write asks that remain active after a read grant is removed (naming `[allow.<pack>] off = true` as the whole-source stop). Prints nothing when no scopes or contexts are authored, leaving existing check output and `aws-auth` bypass reporting unchanged.
+- **Launch disclosure (`internal/cli/run/brokeredscope.go`):** prints active user-derived default roots separately from workspace-approved `[call_roots]`, naming each root, its declaring user `[scopes.<alias>]`, and `(read-only)` tag ([`AR-D6`](README.md#AR-D6)). Launches with zero active user defaults emit no extra line.
+- **`yolo config why` (`internal/cli/configwhy.go`, `configwhyscoped.go`):** reports provenance for `scopes` and `contexts` without revealing context field values. For `call_roots.<source>`, preserves canonical workspace `brokered.<source>.roots` values and writer locations and additionally lists active user-derived default roots, workspace-covered suppressed defaults (naming the covering workspace root), and policy-only `allow.always` read scopes with their `[scopes.<alias>]` user-config file/line provenance.
+- **`yolo check` (`internal/cli/check/brokeredscope.go`):** inspects authored scopes, contexts, and composed default roots offline via `config.InspectScopedPolicy` (never starting a classifier or host program) and reports active user-derived default roots (`[scopes.<alias>]`, `(read-only)`), suppressed user defaults covered by a workspace root, workspace/default duplicates, non-root `allow.always` read scopes as policy-only, unselected-source inert scopes/contexts, declared-but-unimplemented capabilities, and workspace write asks that remain active after a read grant is removed (naming `[allow.<pack>] off = true` as the whole-source stop). Prints nothing when no scopes or contexts are authored, leaving existing check output and `aws-auth` bypass reporting unchanged.
+- **`yolo access` (`internal/cli/access.go`, `internal/callbroker/status.go`):** reads `yolo.access/1` status from the running broker (`AccessStatus.Repositories` for all effective roots, `DefaultReadOnlyRoots` as `default_read_only_roots,omitempty`), rendering `(user-default, read-only)` vs `(workspace-approved)` tags in text output while preserving raw JSON passthrough on `--json`.
 - **`yolo approve` (`internal/cli/approvesources.go`):** surfaces ordered read/write cell summaries, withheld candidates, and the execution context **name only** (never field values).
 - **Change timing (`internal/changetiming/changetiming.go`):** classifies `call_roots`, `scopes`, and `contexts` alongside `brokered` (live at next call when live broker scope is proved; otherwise next launch/restart; Apple Container reports no broker).
 - **Live reload resilience:** long-lived broker daemons opt into `config.EnableLiveUserConfigFallback`, retaining their last valid pre-edit user config on transient syntax errors with a loud note (cold launches, `yolo check`, and `yolo approve` stay strictly fail-closed).

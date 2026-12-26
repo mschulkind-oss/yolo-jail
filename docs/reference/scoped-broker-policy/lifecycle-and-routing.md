@@ -2,8 +2,8 @@
 title: "Scoped broker policy: lifecycle, snapshots, and routing"
 status: accepted
 stage: CURRENT
-verified: 2026-12-20
-verified_commit: 81367a706
+verified: 2026-12-26
+verified_commit: 19c8f5116
 covers:
   - internal/callbroker/daemon.go
   - internal/callbroker/hold.go
@@ -23,7 +23,7 @@ summary: "Unified broker approval lifecycle and budgets, live policy snapshot an
 
 # Scoped broker policy: lifecycle, snapshots, and routing
 
-**Status:** Verified 2026-12-20 against `81367a706`.
+**Status:** Verified 2026-12-26 against `19c8f5116`.
 
 All four operation brokers share one request, notification, in-call hold, and shutdown lifecycle. Generic brokers additionally support declaration-owned host execution contexts and a launch-bound live policy snapshot protocol (`yolo.broker-policy/1` / `yolo.call-broker-launch/3`) that decouples gate-approved workspace asks from immutable launch inputs.
 
@@ -40,8 +40,8 @@ All four operation brokers share one request, notification, in-call hold, and sh
 
 To deliver narrowed or widened workspace asks to a running generic broker without relaunching — and without reading raw workspace files — the snapshot architecture splits mutable asks from immutable launch contracts:
 
-- **Immutable launch input (`/3`):** `callbrokerinput.SnapshotLaunchVersion` freezes only the declaration hash, program and classifier identities, and host environment names; it carries no workspace cell values. `/2` and `/3` inputs never pair across mismatched versions.
-- **Private policy snapshot (`internal/brokerscope`):** gate-approved workspace asks (source-scope `read`, cell requests, and `[scopes]` requests) plus approved roots and policy model live in a private sidecar file (`0600`) bound to launch ID, source, workspace, declaration hash, input digest, and a monotonic sequence number. `brokerscope.ReplacePolicyContext` writes the immutable sidecar first and commits its locator and mirrored roots into the scope file atomically under the source lock.
+- **Immutable launch input (`/2` vs `/3`):** On `yolo.call-broker-launch/2`, `selectedCallBrokerLaunchInputWithDefaults` carries disjoint frozen `Roots` (workspace-approved) and `DefaultReadOnlyRoots` (non-suppressed user defaults), and `daemon.go` verifies both slices against the scope file at startup. On `yolo.call-broker-launch/3` (`callbrokerinput.SnapshotLaunchVersion`), launch input freezes only the declaration hash, program and classifier identities, and host environment names: both `MarshalJSON` and `ValidateAuthorityVersion` reject frozen authority (`roots`, `default_read_only_roots`, `effective_cells`, read standing), even as `null`. `/2` and `/3` inputs never pair across mismatched versions.
+- **Private policy snapshot (`internal/brokerscope`):** gate-approved workspace asks (source-scope `read`, cell requests, and `[scopes]` requests) plus disjoint composed `Roots` and `DefaultReadOnlyRoots` and policy model live in a private sidecar file (`0600`) bound to launch ID, source, workspace, declaration hash, input digest, and a monotonic sequence number. `brokerscope.ReplacePolicyContext` writes the immutable sidecar first and commits its locator alongside mirrored `File.Repos` and `File.DefaultReadOnlyRoots` atomically under the source lock. On `/2`, `yolo config apply` recomposes both disjoint lists via `config.ComposeCallRoots` and replaces them atomically (`ReplaceScopeRootsContext` / `ReplaceScopeRootsCheckedContext`), and bound CLI/HTTP daemons refresh both `classifier.Roots` and `classifier.DefaultReadOnlyRoots` at every live-authority boundary.
 - **Exclusive reader (`callbroker/snapshot_reader.go`):** a `/3` daemon reads its workspace asks solely from the committed snapshot at every effect boundary (`snapshotPolicy`, `currentSnapshot`) and never consults legacy grant files for snapshot-held asks. User ceilings, contexts, and routes are never stored in the snapshot; they are read fresh from host user config in one generation per boundary.
 - **Daemon-authored consumer proof (`brokerscope/consumer.go`):** `yolo config apply` never assumes a running broker reads snapshots (older brokers decode scope files leniently and ignore unknown keys). A consuming daemon publishes its own private `SnapshotConsumer` record bound to its live lease and PID. Before applying any changed ask, `verifySnapshotConsumer` proves that record under the source lock; without proof, apply changes nothing for that source (roots included), classifies the step as pending (`outcomeSnapshotPending` / `outcomeOlderAskPending`), and exits nonzero naming the jail to stop. Roots-only changes on legacy non-consuming brokers keep the baseline root-apply path.
 - **Failure semantics:** if snapshot or ancillary grant installation fails, apply writes a sequence-aware refusal marker under the same lock so the broker refuses every call for that source until repaired or relaunched; if the marker itself cannot be written, apply exits nonzero and states that the old policy remains live.
@@ -53,7 +53,7 @@ To deliver narrowed or widened workspace asks to a running generic broker withou
 
 ## Declaration changes at the config gate
 
-A source with no approved root and no requested root is **inactive**: selection alone raises no scope prompt, writes no scope record, and starts no classifier or host binary on any call. When an inactive source receives its first root, one prompt discloses both the roots and the declaration together. When an **active** source's declaration hash changes with roots unchanged, the gate presents a dedicated declaration-change prompt listing removed and added disclosure lines (with no `.git/config` origin or added/removed root counts) and refuses the source under both old and new declarations until approved. Origin wording matches root mode (declaring file for declared roots; `.git/config` for remote-derived roots), and pack read/exec trust disclosures remain unchanged.
+A source with no approved root, no requested root, and no eligible user-derived default root is **inactive**: selection alone raises no scope prompt, writes no scope record, and starts no classifier or host binary on any call. Under owner ruling [`AR-D4`](README.md#AR-D4), when a non-dormant source has **only** host-user-authored read-only default roots (and no workspace `[call_roots]` or prior workspace root record), `compareScope` hands over `approvedDefaultRoots` directly without raising a per-workspace gate prompt and without writing anything into workspace `.scope.json`; launch output still discloses the active user-derived defaults and their declaring `[scopes.<alias>]`. When a source has workspace-declared `[call_roots]`, the full [`SBP-D26`](README.md#SBP-D26) gate applies: first activation discloses roots and declaration together, and when an active workspace-declared source's declaration hash changes with roots unchanged, the gate presents a dedicated declaration-change prompt listing removed and added disclosure lines (with no `.git/config` origin or added/removed root counts) and refuses the source under both old and new declarations until approved. Origin wording matches root mode (declaring file for declared roots; `.git/config` for remote-derived roots), and pack read/exec trust disclosures remain unchanged.
 
 ## Execution contexts and routing
 

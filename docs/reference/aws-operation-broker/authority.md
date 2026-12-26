@@ -1,17 +1,17 @@
 ---
 title: "AWS broker: authority and roots"
 status: accepted
-stage: GRADUATED
-verified: 2026-11-17
-verified_commit: bde502e4a
-covers: [internal/config/callroots.go, internal/config/callbroker.go, internal/config/gateread.go, internal/config/readableallow.go, internal/configmigrate/lower.go, packs/aws, internal/awsclassify]
+stage: CURRENT
+verified: 2026-12-26
+verified_commit: 19c8f5116
+covers: [internal/config/callroots.go, internal/config/defaultcallroots.go, internal/config/callbroker.go, internal/config/gateread.go, internal/config/readableallow.go, internal/configmigrate/lower.go, packs/aws, internal/awsclassify]
 tags: [aws, config, authority]
 ---
 
 # AWS broker: authority and roots
 
-**Status:** Verified 2026-11-17 against `bde502e4a`. Linux synthetic config,
-mediation and live nested gate witnesses; no real account or native Mac claim.
+**Status:** Verified 2026-12-26 against `19c8f5116`. Linux synthetic config,
+mediation, default-root precedence, and live nested gate witnesses; no real account or native Mac claim.
 
 A service is admitted by three independent conditions: a standing user `read`
 grant, a gate-approved workspace root covering this service's call, and an exact
@@ -44,9 +44,9 @@ aws = ["s3://demo-bucket/team/", "ce://host-login"]
 
 Legacy workspace JSONC uses `brokered.aws.roots`. TOML `brokered`, legacy
 `call_roots`, and `requests.aws.roots` are refused spellings. A user-scope `call_roots` is refused,
-and outside-workspace declaring files are refused. A user `[scopes.<alias>]` read scope whose resource
-matches the pack's `root_patterns` is a **read-only default root**: it admits reads, never
-writes, and a workspace root for the same resource suppresses it. A source must be declared by a
+and outside-workspace declaring files are refused. A user `[scopes.<alias>]` standing-read scope whose resource
+matches the pack's `root_patterns` supplies a **read-only default root** ([`OQ-AR1`](../scoped-broker-policy/README.md#OQ-AR1), [`OQ-AR2`](../scoped-broker-policy/README.md#OQ-AR2)): it admits reads, never
+writes, and any covering workspace-approved root suppresses it. A source must be declared by a
 selected pack in declared-root mode; remote-derived sources cannot use this key.
 
 The readable loader moves values **and writers** to canonical
@@ -116,7 +116,8 @@ stdin requires a new Allow-once answer, not a body-insensitive replay.
 | Current value | Setting | Defined in |
 | :--- | :--- | :--- |
 | Public TOML declaration | `call_roots.<source>`; workspace only | `internal/config`, readable schema and `lowerReadableCallRoots` |
-| User-derived default root | `[scopes.<alias>]` read matching `root_patterns`; read-only | `internal/config` (`inspectDefaultRoots`), `internal/callbroker` (`refuseDefaultOnlyWrite`) |
+| User-derived default root | `[scopes.<alias>]` `allow.always` read matching `root_patterns`; read-only | `internal/config` (`ProjectDefaultCallRoots`, `ComposeCallRoots`), `internal/callbroker` (`refuseDefaultOnlyWrite`) |
+| AWS offline `root_patterns` | 4 anchored RE2 patterns (`s3://`, `ce://host-login`, `ec2://`, `cloudwatch://`) | `packs/aws/loopholes/aws-broker/loophole.toml` |
 | Canonical/legacy declaration | `brokered.<source>.roots` | `internal/config`, `WorkspaceRead.CallRoots` |
 | CE location | Exactly `ce://host-login` | `internal/awsclassify`, `classifyCE` |
 | Put tables / timed cap | `working_set`, `all`; 1h | `packs/aws`, call-broker manifest |
@@ -134,6 +135,30 @@ active request nor compatibility. The permanent caller
 `TestAWSNeverConsultsRetiredSourceRequestsOrAnswers` pins no old execution, replay
 or spending without deleting or hiding historical records.
 
+## User-derived default roots and workspace precedence
+
+The generic default-root derivation, read-only admission, and no-prompt defaults-only handoff belong to [Scoped broker policy](../scoped-broker-policy/policy-and-scopes.md#user-derived-default-roots) ([`OQ-AR1`](../scoped-broker-policy/README.md#OQ-AR1), [`OQ-AR2`](../scoped-broker-policy/README.md#OQ-AR2), [`AR-D1`](../scoped-broker-policy/README.md#AR-D1)–[`AR-D6`](../scoped-broker-policy/README.md#AR-D6)). The `aws` pack supplies its offline root grammar and service-specific workspace precedence:
+
+### Shipped `root_patterns`
+
+`packs/aws/loopholes/aws-broker/loophole.toml` declares four anchored RE2 patterns under `[call_broker.scope].root_patterns`, pinned against `internal/awsclassify` and `callbroker.Classifier.validateChain` by `internal/awsclassify/scopeparity_test.go` and `internal/callbroker/defaultroots_test.go`:
+
+- **S3 bucket or trailing-slash prefix:** `^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/([A-Za-z0-9._-]+/)*)?$` (`parseRoots` still enforces S3's dotted-quad IP and `..`-in-bucket checks at runtime).
+- **Cost Explorer:** `^ce://host-login$`.
+- **EC2 fence:** `^ec2://[a-z0-9][a-z0-9._-]{0,62}$` (trailing `/` is intentionally rejected because `parseEC2FenceRoot` returns canonical `ec2://<name>` and `validateChain` requires byte-equality without silent normalization).
+- **CloudWatch:** `^cloudwatch://(?:host-login|[A-Za-z0-9._:-]+(?:/[A-Za-z0-9._:-]+)*)$`.
+
+Valid `[scopes.<alias>]` resources that fail `root_patterns` — such as bare anchors (`s3://`, `ce://`, `ec2://`, `cloudwatch://`), S3 prefixes missing `/` (`s3://demo-bucket/team`), `ce://host-login/get-tags`, trailing-slash `ec2://dev-fence/`, and sub-resource scopes (`ec2://dev-fence/instance/i-123`) — remain policy-only scopes, start no broker on their own, and are reported as policy-only by `yolo check` and `yolo config why call_roots.aws`.
+
+### Per-service workspace precedence ([`AR-D4`](../scoped-broker-policy/README.md#AR-D4))
+
+Core passes disjoint `Roots` (workspace-approved) and `DefaultReadOnlyRoots` (non-suppressed user defaults) in `callbroker.CLIInput` with no AWS branch in core:
+
+- **S3:** Core suppresses any user default strictly covered by a workspace-approved root (`s3://b` / `s3://b/` covering `s3://b/team/`). When a user default (`s3://b/`) is broader than a workspace-approved descendant (`s3://b/team/`), both stay active so S3's longest-covering-root rule keeps writes and timed approvals on `s3://b/team/` while admitting read-only calls on sibling prefixes (`s3://b/other/`).
+- **Cost Explorer:** `classifyCE` admits `ce://host-login` from either `Roots` or `DefaultReadOnlyRoots`.
+- **EC2:** An explicit `YOLO_AWS_FENCE` selector may target any effective `ec2://` root (workspace-approved or user-derived default). When `YOLO_AWS_FENCE` is unset and the workspace has **exactly one** workspace-approved `ec2://` root, `parseEC2FenceRoot` selects that workspace fence without failing on ambiguity against user defaults; otherwise (multiple workspace fences, or zero workspace fences with multiple user defaults), `YOLO_AWS_FENCE` remains required.
+- **CloudWatch:** `cwMatchRoot` runs in two passes — first against workspace-approved `Roots` (preferring a workspace namespace root over workspace `cloudwatch://host-login`), and only if no workspace root covers the query, against `DefaultReadOnlyRoots` (preferring a default namespace root over default `cloudwatch://host-login`). A user namespace default never shadows workspace `cloudwatch://host-login` ask rules, timed approvals, or context routes.
+
 ## Scoped broker policy
 
-[Scoped broker policy](../scoped-broker-policy/README.md) governs AWS read/write rules, `never` ceilings, and segment scopes (`s3://`, `ce://`, `ec2://`, `cloudwatch://`). A user `never` ceiling is read for the `aws` source like any other ceiling: `never = ["all.put_objects"]` refuses that one cell even when `always` names `all`, and the refusal offers no approval. A legacy `always = ["read"]` call keeps its request digest because a read that runs is not an approval subject, and an asking read files one request that binds its subject. Scope rows, `[scopes]` metadata, and declared contexts never widen what an approved root covers. `aws-auth` and the AWS credential-bypass report are unchanged, and the report stays a report, not a routine warning. Witness: `TestScopedBrokerNeverCeilingRefusesOneCellThroughTheRealFront` (`integration/scoped_broker_policy_test.go`, fake host `aws`, Linux podman only).
+[Scoped broker policy](../scoped-broker-policy/README.md) governs AWS read/write rules, `never` ceilings, user-derived default roots, and segment scopes (`s3://`, `ce://`, `ec2://`, `cloudwatch://`). A user `never` ceiling is read for the `aws` source like any other ceiling: `never = ["all.put_objects"]` refuses that one cell even when `always` names `all`, and the refusal offers no approval. A legacy `always = ["read"]` call keeps its request digest because a read that runs is not an approval subject, and an asking read files one request that binds its subject. Scope rows, `[scopes]` metadata, and declared contexts never widen what an approved workspace root covers for writes, and only eligible `allow.always` read scopes matching `root_patterns` supply read-only default admission. `aws-auth` and the AWS credential-bypass report are unchanged, and the report stays a report, not a routine warning. Witness: `TestScopedBrokerNeverCeilingRefusesOneCellThroughTheRealFront` (`integration/scoped_broker_policy_test.go`, fake host `aws`, Linux podman only).
