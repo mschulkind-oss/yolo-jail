@@ -718,3 +718,37 @@ func (o *Options) receiptSetupName() string {
 	}
 	return ""
 }
+
+// markFetchedCheckoutsUsed records, on a receipt match, that each fetched checkout the configured
+// packs read was used by this launch. It asks the store for the commits in one batch per mirror
+// and runs no other git command.
+func (o *Options) markFetchedCheckoutsUsed() {
+	sp := o.loadSharedPacks()
+	if sp == nil {
+		return
+	}
+	store := &packsrc.Store{Dir: paths.PacksDir()}
+	var addrs []packsrc.Addr
+	var entries []config.PackEntry
+	for _, e := range sp.entries {
+		if e.Local != "" || e.Embedded() || e.IsLocal() {
+			continue
+		}
+		a, err := packsrc.Parse(e.Source)
+		if err != nil || a.Kind != packsrc.KindGit {
+			continue
+		}
+		addrs = append(addrs, a)
+		entries = append(entries, e)
+	}
+	if len(addrs) == 0 {
+		return
+	}
+	commits, err := store.ExistingCommits(addrs)
+	if err != nil {
+		return
+	}
+	for i, a := range addrs {
+		store.MarkCheckoutUsed(a, commits[i])
+	}
+}

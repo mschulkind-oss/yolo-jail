@@ -798,6 +798,7 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 		o.noteWorkspacePacks(kept.workspacePacks())
 		o.recordAndRetireLoopholeNames(kept.Configured)
 		keptDiff := kept.diff(use)
+		o.markFetchedCheckoutsUsed()
 		if o.configFullRan && o.configReceiptKey != "" {
 			// The config check ran in full and the pack check matched: the stored pack results stand,
 			// and the receipt is rewritten under the config's new key.
