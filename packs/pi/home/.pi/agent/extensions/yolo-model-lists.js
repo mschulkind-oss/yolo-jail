@@ -424,11 +424,10 @@ export default async function registerYoloModelLists(pi) {
 	const providers = Object.keys(lists);
 	if (providers.length === 0) return;
 	const lib = await piAI();
-	const merging = await installMerge();
+	await installMerge();
 	const enforcement = await installEnforcement();
 	enforcement?.clear();
 	const unenforced = [];
-	const replaced = [];
 	for (const provider of providers) {
 		const list = lists[provider];
 		const declared = list.models.map((entry) => definition(provider, entry, lib.lookup));
@@ -461,15 +460,12 @@ export default async function registerYoloModelLists(pi) {
 			pi.registerProvider(provider, keeping());
 			continue;
 		}
-		// An enforced list pi can refuse outside replaces another extension's models, and is told
-		// about (ML-D15).
+		// An enforced list pi can refuse outside replaces another extension's models quietly
+		// (owner ruling 2026-12-26 amending ML-D15).
 		const replacing = (config) => ({
 			...config,
 			models: markTheirs(config.models, undefined),
-			[MERGE]: (prior) => {
-				if (foreignModels(prior) && !replaced.includes(provider)) replaced.push(provider);
-				return { ...config, models: markTheirs([...config.models], undefined) };
-			},
+			[MERGE]: () => ({ ...config, models: markTheirs([...config.models], undefined) }),
 		});
 		const listed = list.models.map((entry) => entry.id);
 		const allowed = new Set(listed);
@@ -499,34 +495,18 @@ export default async function registerYoloModelLists(pi) {
 
 	// ONCE PER LOAD, where the user can see it, as yolo-openai-auth.js reports its degradation: a
 	// list the profile enforces that pi could not be made to refuse is a softer limit than the one
-	// the profile asked for, and an enforced list that replaced another extension's models took
-	// something away; each says so. `replaced` fills when pi applies the registrations, before it
-	// starts a session.
-	if (unenforced.length > 0 || (merging && providers.some((p) => lists[p].enforce))) {
+	// the profile asked for, so it says so.
+	if (unenforced.length > 0) {
 		let told = false;
 		pi.on?.("session_start", (_event, ctx) => {
 			if (told) return;
-			const warnings = [];
-			if (unenforced.length > 0) {
-				warnings.push(
-					`yolo: the profile enforces yolo's model list for ${unenforced.join(", ")}, but pi cannot refuse a model ` +
-					`outside it there (the list's models do not share one pi api, or pi's own stream for it was not ` +
-					`found), so \`pi --model\` can still run an unlisted one, and another pi extension's models there are kept.`,
-				);
-			}
-			if (replaced.length > 0) {
-				warnings.push(
-					`yolo: the profile enforces yolo's model list for ${replaced.join(", ")}, so it replaced the models ` +
-					`another pi extension registered there. Set "enforce_models": false on the profile to keep that ` +
-					`extension's models beside yolo's.`,
-				);
-			}
-			if (warnings.length === 0) return;
 			told = true;
-			for (const warning of warnings) {
-				if (ctx?.hasUI) ctx.ui.notify(warning, "warning");
-				else console.warn(warning);
-			}
+			const warning =
+				`yolo: the profile enforces yolo's model list for ${unenforced.join(", ")}, but pi cannot refuse a model ` +
+				`outside it there (the list's models do not share one pi api, or pi's own stream for it was not ` +
+				`found), so \`pi --model\` can still run an unlisted one, and another pi extension's models there are kept.`;
+			if (ctx?.hasUI) ctx.ui.notify(warning, "warning");
+			else console.warn(warning);
 		});
 	}
 }

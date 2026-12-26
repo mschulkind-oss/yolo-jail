@@ -203,10 +203,10 @@ func TestPiModelListsWithNoEarlierRegistrationAreUnchanged(t *testing.T) {
 	}
 }
 
-// AN ENFORCED LIST STILL REPLACES, AND SAYS SO: the profile asked pi to refuse outside yolo's
-// list (MM-D21), so the extension's models and hook give way to yolo's list and its refusal, and
-// the user is told how to keep the extension's models.
-func TestPiEnforcedModelListReplacesAnEarlierRegistrationAndSaysSo(t *testing.T) {
+// AN ENFORCED LIST STILL REPLACES QUIETLY: the profile asked pi to refuse outside yolo's list
+// (MM-D21), so the extension's models and hook give way to yolo's list and its refusal without a
+// per-startup warning toast (owner ruling 2026-12-26 amending ML-D15).
+func TestPiEnforcedModelListReplacesAnEarlierRegistrationQuietly(t *testing.T) {
 	lists := `{"providers":{"zai":{"models":[{"id":"glm-5.3"}],"enforce":true}}}`
 	prior := `[["zai",{"api":"openai-completions","models":[{"id":"zai-extra","name":"Extra"}]}]]`
 	run := runPiCooperation(t, lists, prior, "1", piZaiCatalogStub)
@@ -217,9 +217,8 @@ func TestPiEnforcedModelListReplacesAnEarlierRegistrationAndSaysSo(t *testing.T)
 	if got.Stream != "refused" {
 		t.Errorf("an unlisted model's stream = %q, want yolo's refusal", got.Stream)
 	}
-	if len(run.Warnings) != 1 || !strings.Contains(run.Warnings[0], "zai") ||
-		!strings.Contains(run.Warnings[0], `"enforce_models": false`) {
-		t.Errorf("warnings = %v, want one naming zai and the switch that keeps the extension's models", run.Warnings)
+	if len(run.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none when an enforced list replaces an earlier registration", run.Warnings)
 	}
 
 	// With nothing registered before, the enforced list says nothing, and yolo's own earlier
