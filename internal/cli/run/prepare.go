@@ -2,6 +2,7 @@ package run
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1006,12 +1007,13 @@ func packSkillTargets(loadedPacks []*packload.Pack) []jailcontent.SkillTarget {
 		if p == nil || p.Decl == nil {
 			continue
 		}
+		staging := skillStagingFor(p.Name)
 		for _, s := range p.Decl.Slots() {
 			if s.EffectiveAccepts() != packdecl.AcceptsSkills || s.Into == "" {
 				continue
 			}
 			out = append(out, jailcontent.SkillTarget{
-				Staging: jailcontent.SkillStagingName(p.Name), Dest: s.Into, Agent: s.Agent,
+				Staging: staging(s.Into), Pack: p.Name, Dest: s.Into, Agent: s.Agent,
 				ProjectDirs: append([]string(nil), s.ProjectDirs...),
 				Reserved:    append([]string(nil), s.Reserved...), ReservedNotes: s.ReservedNotes,
 			})
@@ -1040,13 +1042,80 @@ func packSkillTargets(loadedPacks []*packload.Pack) []jailcontent.SkillTarget {
 			// Reserved is the destination's fence (packs/claude reserves `synced`): the
 			// composition withholds that child whichever layer ships it (OQ-NC11).
 			out = append(out, jailcontent.SkillTarget{
-				Staging: jailcontent.SkillStagingName(p.Name), Dest: c.Into,
+				Staging: staging(c.Into), Pack: p.Name, Dest: c.Into,
 				ProjectDirs: append([]string(nil), c.ProjectDirs...),
 				Reserved:    append([]string(nil), c.Reserved...), ReservedNotes: c.ReservedNotes,
 			})
 		}
 	}
+	return oneSkillTargetPerDest(out)
+}
+
+// skillStagingFor names the staged directory of each destination one pack declares: the pack's
+// first destination keeps the per-pack name (jailcontent.SkillStagingName), so a pack with one
+// destination stages exactly where it always has, and each further destination gets its own
+// directory (jailcontent.SkillTargetStagingName) rather than sharing one.
+func skillStagingFor(pack string) func(dest string) string {
+	n := 0
+	return func(dest string) string {
+		n++
+		if n == 1 {
+			return jailcontent.SkillStagingName(pack)
+		}
+		return jailcontent.SkillTargetStagingName(pack, dest)
+	}
+}
+
+// oneSkillTargetPerDest folds the targets that share one destination path into one. Two packs may
+// name one `into`, and each would otherwise stage its own directory at that path. The mount keeps
+// the first staging directory (assemble.go, seenSkillDest), so every routed skill lands in the
+// directory the agent actually reads, and the collision pre-flight sees one destination.
+//
+// The fold is a merge, not a drop: the declarations are the destination's facts, and a content pack
+// listed before the agent pack that owns the path must not hide the agent's identity, its Reserved
+// fence, or its ProjectDirs skip rule. The first non-empty Agent wins, and Pack moves to its owner
+// because MCP sign-in reads the owner's declarations; Reserved, ProjectDirs and ReservedNotes union.
+// The result therefore does not depend on pack order.
+func oneSkillTargetPerDest(targets []jailcontent.SkillTarget) []jailcontent.SkillTarget {
+	at := map[string]int{}
+	out := targets[:0:0]
+	for _, t := range targets {
+		i, seen := at[t.Dest]
+		if !seen {
+			at[t.Dest] = len(out)
+			t.ProjectDirs = append([]string(nil), t.ProjectDirs...)
+			t.Reserved = append([]string(nil), t.Reserved...)
+			t.ReservedNotes = maps.Clone(t.ReservedNotes)
+			out = append(out, t)
+			continue
+		}
+		m := &out[i]
+		if m.Agent == "" && t.Agent != "" {
+			m.Agent, m.Pack = t.Agent, t.Pack
+		}
+		m.ProjectDirs = appendMissing(m.ProjectDirs, t.ProjectDirs)
+		m.Reserved = appendMissing(m.Reserved, t.Reserved)
+		for child, note := range t.ReservedNotes {
+			if _, ok := m.ReservedNotes[child]; ok {
+				continue
+			}
+			if m.ReservedNotes == nil {
+				m.ReservedNotes = map[string]string{}
+			}
+			m.ReservedNotes[child] = note
+		}
+	}
 	return out
+}
+
+// appendMissing appends each of add that dst does not already hold, keeping dst's order.
+func appendMissing(dst, add []string) []string {
+	for _, v := range add {
+		if !slices.Contains(dst, v) {
+			dst = append(dst, v)
+		}
+	}
+	return dst
 }
 
 // handoffPointer is the per-workspace file the host agent files to carry a one-time task

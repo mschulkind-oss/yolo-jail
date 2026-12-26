@@ -150,12 +150,10 @@ type AddressedDelivery struct {
 // docs/reference/pack-system.md#briefing-governance (per kind before it), so a pack that declares `skills` and no
 // `briefing` gets its prose routed without its skills being rerouted, and a pack that declares one
 // narrow briefing keeps its unnamed briefing/ files broadcasting (borrowingSources).
-// That is narrower than the jail, deliberately: in a jail the skills source list is GLOBAL
-// (every pack's skills reach every destination), so a pack declaring `into: ".claude/skills"`
-// also has its skills merged into `.pi/agent/skills`. Mirroring that here would mean an
-// existing manifest suddenly writes into home directories its author never named, which is not
-// a fix anyone asked for. Inferring only for the kind a pack said nothing about closes F1
-// without widening what a declaration means.
+// The jail resolves skills through this same rule (OQ-S4, run.routeSkillSources): a pack declaring
+// `into: ".claude/skills"` on its skills reaches that destination only, and never `.pi/agent/skills`.
+// Inferring only for the kind a pack said nothing about closes F1 without widening what a
+// declaration means.
 //
 // SILENCE IS NOW PER CONTRIBUTION and only the zero-ceremony fallback is per kind — see
 // borrowingSources. A contribution carrying an `into` is still honored untouched, so nothing above

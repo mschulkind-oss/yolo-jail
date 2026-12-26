@@ -1029,7 +1029,7 @@ func adoptPackRecords(packs []*packload.Pack) {
 		sources, _ := p.SkillsSources()
 		skills = append(skills, jailSkillSources(p, sources)...)
 	}
-	jailcontent.SetPackSkillDirs(skills)
+	jailcontent.SetPackSkillDirs(routeSkillSources(skills, packs))
 	adoptKeeperPackRecords(packs)
 }
 

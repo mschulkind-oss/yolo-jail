@@ -870,9 +870,12 @@ fact-backed `jail-mechanics` built-in described above. A **reserved child** a de
 (`packs/claude` reserves `synced`) is withheld whichever layer ships it, and no lower layer fills
 it. What the writer refused or withheld prints on stderr at every invocation, as `Skills: …` lines
 beside the workspace ones.
-The **fan-out stays the jail's**: every selected pack's skills reach every destination their
-audience admits, where the host narrows a content `into`
-([`OQ-S4`](../plans/BACKLOG.md#OQ-S4), open).
+The **fan-out is one rule at both notches**: `packload.ResolveDestinations`, read per contribution
+([`OQ-S4`](../plans/BACKLOG.md#OQ-S4), settled 2026-12-21). A contribution that declares `into` on
+its skills delivers only to that destination. One that omits `into` borrows every destination its
+`agents` audience admits, and no audience means every destination. The jail stages and the host
+composes from the same route, and `yolo pack footprint` reports each destination as `declared` or
+`borrowed`. Built-in and workspace skills are not narrowed by this rule.
 
 ### The workspace layer
 
@@ -968,9 +971,10 @@ name and replace it. Only Claude reads a plugin; at another agent's destination 
 nothing looks for, which is cheaper than teaching the loop which agent is which.
 
 Each source carries an **audience**, matched against the destination's declared identity by
-the same empty-is-broadcast rule the briefing half uses. Without it the source list is global —
-every selected pack's skills reach every destination — so an agent-specific skill would be
-copied into another agent's tree with nothing able to stop it.
+the same empty-is-broadcast rule the briefing half uses. The audience decides which destinations
+an omitted `into` borrows at both notches: an addressed skill reaches only the destination whose
+`agent` it names, so an agent-specific skill is not copied into another agent's tree. A declared
+`into` needs no audience, because it names its destination.
 
 > [!WARNING]
 > **There is no layer reading the host's own `~/.<agent>/skills` tree, and adding one

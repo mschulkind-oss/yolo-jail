@@ -5,7 +5,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent/builtinskills"
@@ -23,7 +25,7 @@ func SetBuiltinSkillFactSheet(sheet *FactSheet) { builtinFactSheet = sheet }
 
 // PrepareSkills stages per-agent skills dirs on the host for :ro bind mounting.
 // Each pack-declared destination's staging dir gets the built-in skill suite
-// (builtinskills.FS) plus every selected pack's skills. Returns the staging
+// (builtinskills.FS) plus the pack skills routed to it (SkillPlan). Returns the staging
 // directory (AGENTS_DIR/<cname>).
 // CRITICAL: each skills_dir is SYNCED to its new content (prepareSkillTarget) — the dir itself
 // is NEVER rmtree+mkdir'd, because a running jail's bind mount captured its inode and a fresh
@@ -48,10 +50,10 @@ func SetBuiltinSkillFactSheet(sheet *FactSheet) { builtinFactSheet = sheet }
 // with a rename or `skills_tier: "namespaced"`, the host's two remedies.
 //
 // IT CARRIES AN AUDIENCE PER SOURCE since the audience selector (docs/reference/agent-briefings.md#audiences-what-varies-per-destination), where it was a flat
-// []string. A flat list was the `skills` half of the same defect the briefing half had: the
-// list is GLOBAL — every selected pack's skills reach every destination — so a source that
-// arrived as a bare path had no way to say who it was for, and a claude-specific skill was
-// copied into ~/.pi/agent/skills with nothing able to stop it.
+// []string. A flat list had no way to say who a source was for, so a claude-specific skill was
+// copied into ~/.pi/agent/skills with nothing able to stop it. Since OQ-S4 each record also
+// carries its resolved destinations (PackSkillSource.Routed and Into), so the list is no longer a
+// broadcast: a source reaches only the destinations ResolveDestinations gave it.
 var packSkillDirs []PackSkillSource
 
 // PackSkillSource is one skills SOURCE to layer in, the audience it names, and the pack-level
@@ -73,6 +75,14 @@ type PackSkillSource struct {
 	// Agents is the audience this source names. EMPTY MEANS BROADCAST (P2) — every pack that
 	// ships today, and the only thing a pack with no pack.json can ask for.
 	Agents []string
+	// Routed is true when the launch resolved this record through packload.SkillRoutes, the one
+	// ResolveDestinations rule the host also applies. Then Into is the exact set of destinations
+	// this record reaches, and Agents is not read: the resolution already applied the audience to
+	// a borrowed destination, and an explicit `into` names its destination with no audience.
+	// EMPTY Into with Routed set is the inert case: no selected destination admits the record.
+	// An unrouted record (a caller that never resolved the set) keeps the audience-only fan-out.
+	Routed bool
+	Into   []string
 	// Pack is the name of the pack this source belongs to. At a namespaced tier it is the
 	// subtree's name and the invocation namespace; it is the unit a collision names; and a
 	// workspace skill this source shadows is disclosed as shadowed BY this pack. "" reads as "a
@@ -118,8 +128,12 @@ func PackSkillDirs() []PackSkillSource { return packSkillDirs }
 // SkillTarget is one pack-declared skills destination: which staging dir to build, and
 // the jail path it will be mounted at.
 type SkillTarget struct {
-	// Staging is the staging subdir name (per PACK, so two packs cannot collide).
+	// Staging is the staging subdir name: one per destination (SkillTargetStagingName).
 	Staging string
+	// Pack is the name of the pack whose contribution or slot declared this destination. When
+	// packs share a destination, the agent pack that owns it is the owner (run.oneSkillTargetPerDest);
+	// otherwise the first pack to name it is.
+	Pack string
 	// Dest is the home-relative jail path the staged dir is mounted at.
 	Dest string
 	// Agent is the IDENTITY the declaring pack gave this destination — the launcher command
@@ -173,18 +187,29 @@ func SetPackSkillTargets(targets []SkillTarget) { packSkillTargets = targets }
 // and it cannot put back a record it has no way to read.
 func PackSkillTargets() []SkillTarget { return packSkillTargets }
 
-// SkillStagingName is the staging subdir for one pack's skills.
+// SkillStagingName is the staging subdir prefix for one pack's skills.
 func SkillStagingName(pack string) string { return "skills-" + pack }
+
+// SkillTargetStagingName is the staging subdir for ONE destination of one pack. A pack whose
+// contributions name two destinations needs two staged directories: one shared directory would
+// hold both destinations' content, and each agent would read the other's skills. The name is
+// injective in dest ("_" doubles and "/" becomes "_s"), so distinct destinations never share one.
+func SkillTargetStagingName(pack, dest string) string {
+	return SkillStagingName(pack) + "-" + skillDestSlug.Replace(dest)
+}
+
+var skillDestSlug = strings.NewReplacer("_", "__", "/", "_s")
 
 // SkillPlan is the jail's LAYER PLAN: one hostskills.Destination per target, in target order,
 // whose layers are every source addressed to that target's agent, grouped per pack in source
 // order. It is the host's plan type, so the host's Collisions reads it and the host's writer
 // (hostskills.ComposeInto) composes it.
 //
-// THE FAN-OUT IS THE JAIL'S, deliberately (OQ-NC11): every selected pack's skills reach every
-// destination their audience admits, where the host sends a pack's skills only to the
-// destinations it names (packload.ResolveDestinations). Which of the two is right is OQ-S4,
-// open, and one plan type does not decide it.
+// THE FAN-OUT IS packload.ResolveDestinations' (OQ-S4), the same rule the host composition
+// applies. A routed record reaches exactly the destinations the launch resolved for it: an explicit
+// `into` reaches only its own destination, and an omitted `into` reaches every destination its
+// audience admits. This function reads that resolution and never recomputes it. An unrouted record
+// has no resolution to read and keeps the audience-only fan-out.
 //
 // A destination is named "~/<dest>" — the path a message shows the user, which is also the path
 // the agent in the jail reads. The staging writes into its own scratch dir, never into Dir.
@@ -195,12 +220,16 @@ func SkillPlan(sources []PackSkillSource, targets []SkillTarget) []hostskills.De
 			Reserved: append([]string(nil), t.Reserved...), ReservedNotes: t.ReservedNotes}
 		index := map[string]int{}
 		for _, src := range sources {
-			// THE AUDIENCE FILTER, and it is the whole `skills` half of
-			// docs/reference/agent-briefings.md#audiences-what-varies-per-destination. The list is
-			// global, so this is the only point at which "who is this content for?" can be asked —
-			// and it is asked against the string the DESTINATION declared about itself, never
-			// anything derived (OQ-BA2).
-			if !sourceAddressesAgent(src.Agents, t.Agent) {
+			if src.Routed {
+				// THE RESOLVED DESTINATION SET. The rule already named every destination this
+				// record reaches, so the record is delivered to a target only when it named it.
+				if !slices.Contains(src.Into, t.Dest) {
+					continue
+				}
+			} else if !sourceAddressesAgent(src.Agents, t.Agent) {
+				// THE AUDIENCE FILTER for an unrouted record, the `skills` half of
+				// docs/reference/agent-briefings.md#audiences-what-varies-per-destination, asked
+				// against the string the DESTINATION declared about itself (OQ-BA2).
 				continue
 			}
 			i, seen := index[src.Pack]

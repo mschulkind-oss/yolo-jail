@@ -1814,24 +1814,42 @@ The user-config sub-question of the fence's ruling is settled:
 > any container exists, on an attach too, with the host's message; it is not a boot failure
 > inside a running jail. The jail composes through the host's layer plan and writer, so the
 > remedy holds there: a pack's skills are called `<namespace>-<skill>` in a jail as at the host,
-> and a wrapped plugin is delivered as the host delivers it. The destinations each pack's
-> skills reach still differ between the notches ([below](#skills-fanout-s4)).
+> and a wrapped plugin is delivered as the host delivers it. Both notches send each pack's skills
+> to the same destinations, by one rule ([below](#skills-fanout-s4)).
 
 <a id="skills-fanout-s4"></a>
 
-> [!WARNING]
-> **The jail's skills fan-out is not a hole in the selection gate. The S4 audit settled that the
-> gate holds; do not re-audit it as one.** In a jail every selected pack's skills reach every
-> skills destination the selected packs declare, where the host narrows a content `into` (the
-> note under [`briefing`](#briefing)). The fan-out bypasses nothing. `into` is a path, and core
-> has no concept of an agent to check it against. Every destination traces to a contribution on a
-> pack in `packs`, and `packs` is user scope only, so a repo-committed config cannot add one.
-> Selecting a pack is consent to its declared destinations, which `yolo pack footprint` shows
-> beforehand. What the audit did find is a reporting gap: a manifest understates where its
-> content goes, because the merge is global. Whether the jail should narrow to match the host is
-> [`OQ-S4`](../plans/BACKLOG.md#OQ-S4),
-> which is open, and `internal/cli/run/packskillsdelivery_test.go` pins today's behavior so that
-> answering it moves a test on purpose.
+> [!NOTE]
+> **One rule decides where a pack's skills land, at both notches.** The jail and the host both
+> resolve each skills contribution through `packload.ResolveDestinations`
+> (`internal/packload/mergedest.go`), read per contribution as `packload.SkillRoutes`. The jail
+> does not recompute a second fan-out. The unit is the contribution, not the pack: a pack that
+> names two destinations keeps each source with its own. This is [`OQ-S4`](../plans/BACKLOG.md#OQ-S4),
+> settled as a designer decision on 2026-12-21 and overturnable by the owner.
+>
+> - **A declared `into` is the whole delivery.** A contribution that names `into` on its `skills`
+>   reaches that destination only, at the jail and at the host.
+> - **An omitted `into` borrows.** A contribution that names no `into` (a zero-ceremony content
+>   pack, or an addressed `agents = [...]` pack) reaches every destination the selected set declares
+>   that its `agents` audience admits. An audience that names nothing admits every destination.
+>   Audience filtering is the same at both notches: a destination whose `agent` the audience does
+>   not name never receives the contribution. With no selected destination admitting it, the
+>   contribution is inert.
+> - **One unique destination needs no agent pack.** A declared `into` creates its destination
+>   without an agent pack being selected. Two packs that declare the same `into` share one staging
+>   target, and the fatal skill-name collision check still applies. When one of them is the agent
+>   pack that owns the `into`, the shared target takes that agent's identity and `reserved` fence
+>   whichever pack is listed first; `reserved` and `project_dirs` union across the packs.
+> - **Built-in and workspace skills are not narrowed.** They still reach every declared destination,
+>   with the `project_dirs` skip and the `reserved` fence applied as before.
+> - **`yolo pack footprint` labels each destination.** A skills claim says `declared` when the
+>   contribution names the destination itself, and a separate claim marks each `borrowed`
+>   destination with the rule that delivers it. An agent slot (`agent` set) declares a destination
+>   and delivers nothing, so it is not labelled. The footprint lists what the host and the jail
+>   deliver, not only the final path.
+>
+> `internal/cli/run/packskillsdelivery_test.go` pins both notches on these rules, including explicit
+> narrowing, audience-only borrowing, and the shapes where one pack has several contributions.
 
 #### `briefing`
 

@@ -1968,8 +1968,14 @@ func packFootprintLocal(arg string, pr richtext.Printer, errw io.Writer) int {
 func reportFootprint(packs []*packload.Pack, pr richtext.Printer) int {
 	packload.ResolveSelectedSkillPayloads(packs, packsrc.LaunchStore(paths.PacksDir()), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath())}, false)
 	printSourcedSkillProjection(pr, packs)
+	// The skills routes come from the SAME resolution the host composition and the jail's staging
+	// read (packload.SkillRoutes), so a borrowed destination is printed where it is delivered.
+	routes := packload.SkillRoutes(packs)
 	for _, p := range packs {
 		fp := packload.FootprintOf(p)
+		if r, ok := routes[p.Name]; ok {
+			fp.Claims = append(fp.Claims, packload.BorrowedSkillClaims(p.Name, r)...)
+		}
 		pr.Printf("[bold]%s[/bold]", p.Name)
 		if len(fp.Claims) == 0 {
 			pr.Printf("  [dim](no declared claims)[/dim]")

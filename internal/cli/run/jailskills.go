@@ -103,6 +103,50 @@ func jailSkillSources(p *packload.Pack, sources []packload.SkillsSource) []jailc
 	return out
 }
 
+// routeSkillSources stamps each skills record with the destinations ResolveDestinations resolved
+// for it (packload.SkillRoutes), the one fan-out rule the host composition also applies (OQ-S4).
+// It is per RECORD, not per pack: a directory source reaches the destinations its own contribution
+// reached, and a registration reaches the ones its row reached, so two contributions of one pack
+// that name different destinations stay different at the jail as they are at the host.
+//
+// A pack's wrapped plugins are split into a record of their own that reaches every destination
+// the pack's directory sources reach. That is the host's rule: a plugin rides every non-sourced
+// skills layer its pack has (hostskills.ComposeHostSkillsFor). The launch and an attach both call
+// it on the records they built from the selected set, so the staging and the collision pre-flight
+// read the same routes. A record whose pack is not in the set keeps Routed false and the
+// audience-only fan-out; no selected pack produces one.
+func routeSkillSources(sources []jailcontent.PackSkillSource, packs []*packload.Pack) []jailcontent.PackSkillSource {
+	routes := packload.SkillRoutes(packs)
+	out := make([]jailcontent.PackSkillSource, 0, len(sources))
+	for _, src := range sources {
+		r, ok := routes[src.Pack]
+		if !ok {
+			out = append(out, src)
+			continue
+		}
+		src.Routed = true
+		switch {
+		case src.Registration != nil:
+			src.Into = append([]string(nil), r.Rows[src.Registration.Row]...)
+		case src.Dir == "":
+			// A root-plugin record carries plugins and no directory: it rides the pack's layers.
+			src.Into = append([]string(nil), r.Dests...)
+		default:
+			src.Into = append([]string(nil), r.Dirs[src.Dir]...)
+		}
+		if src.Dir != "" && len(src.Plugins) > 0 {
+			plugins := src
+			plugins.Dir = ""
+			plugins.Into = append([]string(nil), r.Dests...)
+			src.Plugins = nil
+			out = append(out, src, plugins)
+			continue
+		}
+		out = append(out, src)
+	}
+	return out
+}
+
 // checkSkillCollisions is the launch pre-flight for a skill NAME two packs ship to one
 // destination (S1, and OQ-NC11 for the jail): the host's refusal, over the jail's own plan — its
 // destinations, its fan-out, every tier — so the message and its remedies are the host's.

@@ -546,6 +546,9 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 			}
 		}
 	}
+	// Route every skills record through the resolved destinations BEFORE anything reads them: the
+	// collision pre-flight below and the staging the jail reads (packload.SkillRoutes, OQ-S4).
+	skillDirs = routeSkillSources(skillDirs, loaded)
 	if err := o.validatePackDeclarations(loaded, skillDirs, quiet); err != nil {
 		return nil, nil, nil, err
 	}

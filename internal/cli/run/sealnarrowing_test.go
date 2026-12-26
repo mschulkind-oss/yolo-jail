@@ -272,9 +272,12 @@ func TestNarrowedSealedBuildJailSkipsBriefingsAndUnrelatedPacks(t *testing.T) {
 		}
 		return false
 	}
-	hasVolumeMountPrefix := func(argv []string, substr string) bool {
+	// A mount is `src:dst[:opts]`, and the STAGED-DIRECTORY name is the basename of src. Match
+	// that basename, never the whole string: a lane or workspace path can contain "skills-" too.
+	hasVolumeMountPrefix := func(argv []string, prefix string) bool {
 		for _, v := range argvValues(argv, "-v") {
-			if strings.Contains(v, substr) {
+			src, _, _ := strings.Cut(v, ":")
+			if strings.HasPrefix(filepath.Base(src), prefix) {
 				return true
 			}
 		}

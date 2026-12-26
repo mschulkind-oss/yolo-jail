@@ -71,11 +71,11 @@ func (p *Pack) SkillsSourceDir(c packdecl.Contribution) (string, string) {
 // SkillsSource is one resolved skills source: the absolute directory, and the AUDIENCE the
 // contribution that named it declared.
 //
-// The audience travels WITH the source because that is the only place it can travel: the jail
-// merges every selected pack's skills into every declared destination through one global list
-// (jailcontent's packSkillDirs), so a source that arrived as a bare path had no way to say who
-// it was for — which is `skills`' half of the defect the audience selector (docs/reference/agent-briefings.md#audiences-what-varies-per-destination) closes, and it is
-// the same shape jailcontent.PackBriefing needed for `briefing`.
+// The audience travels WITH the source because that is the only place it can travel: a source
+// that arrived as a bare path had no way to say who it was for, which is `skills`' half of the
+// defect the audience selector (docs/reference/agent-briefings.md#audiences-what-varies-per-destination) closes, and it is
+// the same shape jailcontent.PackBriefing needed for `briefing`. Where the source lands is a
+// separate question, answered per contribution by SkillRoutes (OQ-S4).
 type SkillsSource struct {
 	// Dir is the absolute source directory.
 	Dir string

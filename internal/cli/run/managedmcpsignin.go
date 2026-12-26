@@ -177,14 +177,7 @@ func (o *Options) freezeDeliveredMCPSignIn(staging string, packs []*packload.Pac
 				}
 			}
 		}
-		owner := ""
-		for _, pack := range packs {
-			if pack != nil && jailcontent.SkillStagingName(pack.Name) == target.Staging {
-				owner = pack.Name
-				break
-			}
-		}
-		deliveries = append(deliveries, ManagedMCPDelivery{Pack: owner, Agent: target.Agent, Root: filepath.Join(staging, target.Staging), Refusals: refusals})
+		deliveries = append(deliveries, ManagedMCPDelivery{Pack: target.Pack, Agent: target.Agent, Root: filepath.Join(staging, target.Staging), Refusals: refusals})
 	}
 	o.launchInputMCP.SignIn = ResolveManagedMCPSignIn(servers, packs, frozen.UserPacks, deliveries, sources)
 	o.launchInputMCP.SignIn.Advice = frozen.Advice

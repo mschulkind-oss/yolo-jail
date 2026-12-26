@@ -659,9 +659,15 @@ func FootprintOf(p *Pack) Footprint {
 			// let it stay hidden — an author who moved their skills to `my-skills/` saw a
 			// claim identical to the one a working pack makes. Resolved through the same
 			// helper delivery uses, so the line cannot claim a source delivery would not read.
-			add(packdecl.KindSkills, audienceTarget(c),
-				audienceDetail(c, "from "+c.SkillsSource()+"/ — merged (workspace < built-in < packs < your local pack)"),
-				false)
+			skillsDetail := audienceDetail(c, "from "+c.SkillsSource()+"/ — merged (workspace < built-in < packs < your local pack)")
+			if c.Into != "" && c.Agent == "" {
+				// Declared: this contribution named its destination, so its skills reach that one
+				// destination and no other (ResolveDestinations, both notches). An agent slot
+				// (`agent` set) declares a destination and delivers nothing itself, so it is
+				// not labelled.
+				skillsDetail += " — declared: delivered only to this destination"
+			}
+			add(packdecl.KindSkills, audienceTarget(c), skillsDetail, false)
 		case packdecl.KindBriefing:
 			detail := "concat"
 			review := strings.HasPrefix(c.After, "host:")
