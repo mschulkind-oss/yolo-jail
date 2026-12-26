@@ -406,7 +406,7 @@ func cachePurgeCovers(seg string) bool {
 // deleted would otherwise keep claiming one forever.
 var stateReclaimers = map[string]Reclaimer{
 	"captures": {Func: "capture.PruneSupersededCaptures", Detail: "newest per program", Trigger: "yolo prune --apply; post-launch slot, daily"},
-	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated; stale pack-trees/home/.discard entries inside an active <cname>/ go past a 1h floor (PruneStaleAgentSubdirsGuarded)", Trigger: "yolo prune --apply"},
+	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated; stale pack-trees/home/tree-copies/.discard entries inside an active <cname>/ go past a 1h floor (PruneStaleAgentSubdirsGuarded)", Trigger: "yolo prune --apply"},
 	"build":    {Func: "PruneOrphanImageRoots", Detail: "+ legacy build roots, dangling out-links", Trigger: "yolo prune --apply"},
 	"home":     {Func: "PruneShadowedHome", Detail: "overlay-masked seeds", Trigger: "yolo prune --apply"},
 	// ⚠ "keep 3 generations" is true of the STAMPED buckets — the skills/files/briefing/
@@ -431,6 +431,13 @@ var stateReclaimers = map[string]Reclaimer{
 	"dev-bundles":    {Func: "PruneDevBundles", Detail: "newest 3 + in use by a running jail or process kept; liveness-gated", Trigger: "after each `just dev` build, the housekeeping slot, and yolo prune --apply"},
 	"flake-bundles":  {Func: "PruneFlakeBundles", Detail: "keep current + newest 2 + live mounts + running processes + 1h grace", Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
 	"embedded-packs": {Func: "PruneEmbeddedPackTrees", Detail: "other builds' trees, lease-gated; current build kept", Trigger: "yolo prune --apply"},
+	// The machine-wide verified patched-extension tree copies (paths.SharedTreeCopyRoot; STC-D1..D5),
+	// which podman and macos-user launches reuse across workspaces. Fail-closed: the newest valid copy
+	// per extension, and any copy a launch leases or a live container mounts, are kept; podman
+	// liveness that cannot be read declines the sweep.
+	"tree-copies": {Func: "PruneSharedTreeCopies",
+		Detail:  "newest valid copy per extension + live mounts and leases kept; fail-closed on container liveness",
+		Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
 	// The host agent floor (paths.HostFloorDir): yolo's own copies of the selected packs' agents,
 	// which `yolo host` runs. Self-bounded in the two ways that matter — an install keeps its
 	// program's current and previous version, and `yolo host apply --assert` removes an entry no

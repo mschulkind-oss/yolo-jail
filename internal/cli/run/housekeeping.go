@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -312,6 +313,7 @@ func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname s
 			o.runtimeFamily(rt, storegc.FamilyImageRoots, func() { o.reapBuildStateLinks(rt, guard) }),
 			plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
 			storegc.FuncAuthority{Of: storegc.FamilyPackTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapPackTrees(guard) }},
+			storegc.FuncAuthority{Of: storegc.FamilyClasses, Fn: func(*storegc.Pass) storegc.Result { return o.reapSharedTreeCopies(rt, guard) }},
 			storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
 			storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
 			storegc.FuncAuthority{Of: storegc.FamilySkillImports, Fn: func(*storegc.Pass) storegc.Result { return o.reapSkillImports(rt, guard) }},
@@ -409,6 +411,7 @@ func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 				}),
 				plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
 				storegc.FuncAuthority{Of: storegc.FamilyPackTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapPackTrees(guard) }},
+				storegc.FuncAuthority{Of: storegc.FamilyClasses, Fn: func(*storegc.Pass) storegc.Result { return o.reapSharedTreeCopies("macos-user", guard) }},
 				storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
 				storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
 				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
@@ -1253,6 +1256,51 @@ func (o *Options) reapSkillImports(rt string, guard prune.Guard) storegc.Result 
 			prune.FmtBytes(res.Bytes), n, res.Compacted)
 	}
 	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+// reapSharedTreeCopies reclaims superseded and unleased verified patched-extension tree copies
+// under the machine-wide root (paths.SharedTreeCopyRoot; STC-D1..D5). Per extension the newest valid
+// copy is kept, and so is any copy a launch leases or a live podman container mounts.
+//
+// Podman's live mounts are read whenever rt is podman or podman is installed beside another
+// backend. A podman that cannot answer declines the sweep (storegc.VerdictUnknown) rather than
+// reading its unknown mounts as empty. With no podman installed, no podman container can mount a
+// copy, so the mount set is known to be empty. A no-op inside a jail.
+func (o *Options) reapSharedTreeCopies(rt string, guard prune.Guard) storegc.Result {
+	if o.inJail() {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "in-jail"}
+	}
+	root := paths.SharedTreeCopyRoot()
+	if root == "" {
+		return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "no home"}
+	}
+	mountSources := map[string]bool{}
+	if rt == "podman" || o.podmanInstalled() { // parity: NotApplicable — podman's liveness question is only asked where podman can hold a copy's mount; Apple Container and macos-user keep no podman mounts, so the reaper asks nothing there
+		run := o.pruneRunFunc()
+		srcs, ok := prune.LiveMountSourceSet("podman", prune.LiveYoloContainers("podman", run), run)
+		if !ok {
+			return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: "podman could not report its live mounts"}
+		}
+		mountSources = srcs
+	}
+	rep := prune.PruneSharedTreeCopies(root, mountSources, true, true, o.Now(), guard)
+	if rep.Declined {
+		return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: "shared tree-copy root could not be read"}
+	}
+	if rep.Removed > 0 {
+		o.housekeepingNote("shared tree copies: reclaimed %s across %d copy(ies)", prune.FmtBytes(rep.Bytes), rep.Removed)
+	}
+	return storegc.Result{Verdict: storegc.VerdictDone}
+}
+
+// podmanInstalled reports whether podman is on PATH, through the injected LookPath when set.
+func (o *Options) podmanInstalled() bool {
+	if o.LookPath != nil {
+		_, ok := o.LookPath("podman")
+		return ok
+	}
+	_, err := exec.LookPath("podman")
+	return err == nil
 }
 
 func (o *Options) reapHostArchiveBuckets(guard prune.Guard) {

@@ -226,8 +226,13 @@ every one. The four that carry meaning for how a jail behaves:
   tree per launch, bound `:ro` at `/ctx/packs`, never edited, swept once unreferenced and
   unmounted or when its container is known gone ([`OQ-PK2`](pack-system.md#oq-pk2)). A `packs/` directory there is the one
   shared tree a jail launched before per-launch trees still binds; nothing writes it. On
-  macos-user, `tree-copies/` holds each patched extension's copy, one per build and shared
-  by the launches handed it ([`PPX-D51`](pi-extensions.md#PPX-D51)).
+  podman and macos-user, the machine-wide `<GlobalStorage>/tree-copies/` holds each patched
+  extension's copy, one per build, shared across workspaces by the launches handed it
+  ([`PPX-D51`](pi-extensions.md#PPX-D51)). Apple Container keeps its copy per launch for the jail's
+  life ([`PPX-D22`](pi-extensions.md#PPX-D22)).
+  Its reclaimer is `PruneSharedTreeCopies`: it keeps the newest valid copy per extension and any
+  copy a lease or a live podman container holds, and it runs deferred (`yolo prune --apply`, the
+  post-launch slot, hourly store GC), declining the whole sweep when podman's liveness is unknown.
 
 Also worth knowing by name, because each is a distinct on-disk contract rather than a
 cache: `approvals/` (never mounted), `captures/` (the machine-wide install-capture store,

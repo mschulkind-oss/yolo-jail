@@ -2,6 +2,8 @@ package stores
 
 import (
 	"go/ast"
+	"go/parser"
+	"go/token"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -590,5 +592,104 @@ func TestTestOptionsStubsPodmanWorkloads(t *testing.T) {
 	o, _ := testOptions(t)
 	if got := o.PodmanWorkloads(); got.Conflict != nil || got.Missing || got.Err != nil {
 		t.Fatalf("testOptions PodmanWorkloads() = %+v; want the empty state", got)
+	}
+}
+
+// THE SHARED TREE COPIES ARE YOLO'S OWN, AND THEIR RECLAIMER IS CALLED (stc4). The row for
+// paths.SharedTreeCopyRoot's leaf names PruneSharedTreeCopies, and that symbol is invoked from
+// the production store passes, not just defined. A reaper that stops being called would keep
+// its table row and silently stop reclaiming.
+func TestTreeCopiesRowIsYolosOwn(t *testing.T) {
+	leaf := filepath.Base(paths.SharedTreeCopyRootUnder("/h"))
+	r, ok := stateReclaimers[leaf]
+	if !ok {
+		t.Fatalf("stateReclaimers has no %q row for the shared tree-copy root", leaf)
+	}
+	if r.Func != "PruneSharedTreeCopies" {
+		t.Errorf("tree-copies reclaimer = %q, want PruneSharedTreeCopies", r.Func)
+	}
+	if !strings.Contains(r.Detail, "fail-closed") {
+		t.Errorf("tree-copies detail = %q: want the fail-closed wording", r.Detail)
+	}
+	if want := "yolo prune --apply; post-launch slot; hourly store-gc"; r.Trigger != want {
+		t.Errorf("tree-copies trigger = %q, want exactly %q", r.Trigger, want)
+	}
+
+	o, state := testOptions(t)
+	writeFile(t, filepath.Join(state, leaf, "slug", "v1", "tree", "f"), 10)
+	var row *Store
+	rows := stateStores(o, nil)
+	for i := range rows {
+		if rows[i].Key == "state."+leaf {
+			row = &rows[i]
+		}
+	}
+	if row == nil || row.Verdict != VerdictYolo || row.Reclaimer.Func != "PruneSharedTreeCopies" {
+		t.Errorf("tree-copies row = %+v, want a yolo-owned row reclaimed by PruneSharedTreeCopies", row)
+	}
+}
+
+// The agents row names the shared tree-copies' .discard leftovers, which the stale sweep reaps.
+func TestAgentsRowNamesTreeCopyDiscards(t *testing.T) {
+	if d := stateReclaimers["agents"].Detail; !strings.Contains(d, "pack-trees/home/tree-copies/.discard") {
+		t.Errorf("agents detail %q does not name pack-trees/home/tree-copies/.discard", d)
+	}
+}
+
+// prunecallsite: every production store pass that wires the tree-copy reaper calls it, and the
+// reaper calls PruneSharedTreeCopies. This pins the call sites, so deleting the wiring fails here.
+func TestTreeCopyReaperIsCalledFromEverySlot(t *testing.T) {
+	runDir := filepath.Join("..", "run")
+	want := map[string]bool{"runStoreGCPassWithRuntime": false, "runStorePass": false, "runMacosUserHousekeeping": false}
+	for _, f := range parsePackageFiles(t, runDir) {
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			if _, tracked := want[fn.Name.Name]; !tracked {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if call, ok := n.(*ast.SelectorExpr); ok && call.Sel.Name == "reapSharedTreeCopies" {
+					want[fn.Name.Name] = true
+				}
+				return true
+			})
+		}
+	}
+	for name, called := range want {
+		if !called {
+			t.Errorf("%s does not call reapSharedTreeCopies: the tree-copy reclaimer is not wired into that slot", name)
+		}
+	}
+}
+
+// PruneSharedTreeCopies is CALLED by the manual prune path itself: the call sits inside prune.Run
+// in prunecmd.go, not merely somewhere else in internal/prune. A call moved to another file, or
+// deleted, fails here.
+func TestPruneSharedTreeCopiesIsCalledInProduction(t *testing.T) {
+	path := filepath.Join("..", "..", "prune", "prunecmd.go")
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inRun := false
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "Run" || fn.Recv != nil {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "PruneSharedTreeCopies" {
+					inRun = true
+				}
+			}
+			return true
+		})
+	}
+	if !inRun {
+		t.Error("prune.Run (internal/prune/prunecmd.go) does not call PruneSharedTreeCopies")
 	}
 }

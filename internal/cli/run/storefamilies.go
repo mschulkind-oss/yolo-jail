@@ -218,6 +218,7 @@ func (o *Options) runStoreGCPassWithRuntime(rt string, p *storegc.Pass, cancelle
 	auths = append(auths,
 		plainFamily(storegc.FamilyEmbeddedTrees, o.reapEmbeddedPackTrees),
 		storegc.FuncAuthority{Of: storegc.FamilyPackTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapPackTrees(guard) }},
+		storegc.FuncAuthority{Of: storegc.FamilyClasses, Fn: func(*storegc.Pass) storegc.Result { return o.reapSharedTreeCopies(rt, guard) }},
 		storegc.FuncAuthority{Of: storegc.FamilyStagedPacks, Fn: func(*storegc.Pass) storegc.Result { return o.reapStagedPackTrees() }},
 		storegc.FuncAuthority{Of: storegc.FamilyHostFloor, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostFloor() }},
 		storegc.FuncAuthority{Of: storegc.FamilyHostTrees, Fn: func(*storegc.Pass) storegc.Result { return o.reapHostTrees() }},
