@@ -111,6 +111,11 @@ yolo pack lint <dir>         # check it
 yolo features                # what this yolo can read in a pack, such as patch-series
 ```
 
+`yolo pack build` and `yolo pack upgrade` run each pack-tree program's `build` with `YOLO_PACK_COMMIT`
+set to the pack's resolved git commit. It is unset for `file://` packs, local clone working trees,
+embedded packs and dev checkout overrides. A pack that declares a Go `build` can stamp that commit
+into the binary with `-ldflags "-X main.commit=${YOLO_PACK_COMMIT:-dev}"`.
+
 A launch leaves out any part of a pack this yolo cannot read, such as a field a newer yolo added,
 and says which part; `yolo pack lint` refuses the same field, so a misspelling is still caught.
 

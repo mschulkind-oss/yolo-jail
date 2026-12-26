@@ -1304,6 +1304,8 @@ program is a two-line wrapper script, and the binary it execs is delivered besid
 `from` is refused on a program delivered any other way, and `run` and `prebuilt` on every other
 program and kind, because no other reader consumes them.
 
+**`YOLO_PACK_COMMIT` in the build.** A `via: "pack"` program's `build` runs with `YOLO_PACK_COMMIT` set to the full resolved git commit SHA of the pack it comes from, when that pack was fetched from git (a remote git source, `git+file://`, or a local clone's origin fallback). It is unset for a `file://` pack, for a `local` clone's working tree, for an embedded pack, and for a dev checkout override (`programs.overrides`), because a directory has no commit and yolo never runs `git` to invent one. The variable is delivered the same way on a container build and a `macos-user` build, for `yolo pack build`, `yolo pack upgrade`, a fresh launch and `yolo host`. A built program's recipe cache key includes the commit when it is non-empty, so a new pin rebuilds it, and a program with no commit keeps its existing key. The variable does not reach a `copy-only` program (no `build`), a `prebuilt` artifact, the `BuildCaches` keys (`GOCACHE`, `GOMODCACHE`, `npm`/`pnpm`/`uv`), or a `via: "source"` fork, and those keys do not depend on it.
+
 **A fresh launch builds it** in the fork route's sealed build jail, keyed on the tree digest of
 `from` in the launch's own staged copy of the pack, so an unchanged tree is a store hit that prints
 nothing, and an edit is built once. The build's result line names that digest. A program with no

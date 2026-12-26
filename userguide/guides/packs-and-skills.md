@@ -206,6 +206,26 @@ stops and says why; `host_floor = { "<pack>" = false }` lets it run your own cop
 If your fork is a few changes on top of someone else's project, yolo can keep them on its newest
 release for you instead: see [Follow an Upstream with a Patch Series](patch-series.md).
 
+### Stamp the revision into a program your pack builds
+
+A `via = "pack"` program is built from its own pack's tree. When the pack was fetched from git,
+the build runs with `YOLO_PACK_COMMIT` set to the commit the pack is pinned to, so the program can
+report its revision. It is unset for a local `file://` pack, so fall back to `dev`:
+
+```toml
+name = "tools-mine"
+
+[[program]]
+bin = "board"
+via = "pack"
+from = "tools/board-cli"
+build = "go build -ldflags \"-X main.commit=${YOLO_PACK_COMMIT:-dev}\" -o board ."
+run = "board"
+```
+
+The Go package needs a `var commit string` in `main` for the `-X` flag to set it. A new pack commit
+rebuilds the program, so the stamp follows the pin.
+
 ## Select only skills from a pack
 
 On the host, narrow a user pack without writing a wrapper pack or installing it per project:
