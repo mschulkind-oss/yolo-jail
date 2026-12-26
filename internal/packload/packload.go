@@ -1326,6 +1326,12 @@ func LoadDirStagedForUse(root, name string) (*Pack, []string) {
 	return loadDir(root, name, true, false, true)
 }
 
+// LoadDirStagedForLocalUse is LoadDirForLocalUse for a launch-staged tree whose repository sources
+// sit under StagedRepoSourcesDir.
+func LoadDirStagedForLocalUse(root, name string) (*Pack, []string) {
+	return loadDir(root, name, true, true, true)
+}
+
 // PlanRepoSourcesFromRoot returns the repo-relative paths the pack at root reads (packdecl.PlanRepoSources),
 // sorted. It reads the manifest only and reports no problems; LoadDir reports them.
 func PlanRepoSourcesFromRoot(root string) []string {

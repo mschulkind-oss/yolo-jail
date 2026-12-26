@@ -526,7 +526,12 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	// contribution this build cannot read is skipped and named in Pack.SkewNotes rather than
 	// failing the pack (docs/reference/patched-forks.md PF-D68). Each caller says so its own way.
 	load := packload.LoadDirForUse
-	if followsSymlinks(entry) {
+	switch {
+	case loadFrom != root && len(out.RepoSources) > 0 && followsSymlinks(entry):
+		load = packload.LoadDirStagedForLocalUse
+	case loadFrom != root && len(out.RepoSources) > 0:
+		load = packload.LoadDirStagedForUse
+	case followsSymlinks(entry):
 		load = packload.LoadDirForLocalUse
 	}
 	if out.Pack == nil {
