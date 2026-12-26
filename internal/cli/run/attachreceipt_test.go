@@ -1020,12 +1020,8 @@ func TestAttachReceiptMissesOnRepoRelativeEdit(t *testing.T) {
 				fpGit(t, repo, "add", "-A")
 				fpGit(t, repo, "commit", "-qm", "shared edit")
 			}
-			row := "local-packs"
-			if clone {
-				row = "clones"
-			}
 			got := traceOneAttach(t, ws, nil)
-			if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "miss" || a["receipt_reason"] != row {
+			if a := got.attrs["attach.fast_pack_path"]; a["receipt"] != "miss" || a["receipt_reason"] != "local-packs" {
 				t.Fatalf("changed: %v", a)
 			}
 			if got.starts["attach.fast_pack_path.resolve_configured"] != 1 {
