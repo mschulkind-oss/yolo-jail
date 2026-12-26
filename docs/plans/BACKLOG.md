@@ -763,20 +763,17 @@ for that jail's teardown, so the jail's `internal daemon jail-keeper` outlives i
 else stops it. Seen 2026-10-18 by the integration cleanup fixture (`stopHomeProcesses`), which now
 stops it in a later round. Whether the worker should end its capture jail first is open.
 
-### <a id="stale-mise-shims"></a>🔧 **A mise shim another workspace installed shadows the jail's own tool**
+### <a id="login-rc-live-dir"></a>🔧 **A macos-user login shell runs a pack program's launcher instead of its live upgrade**
 
-The mise data directory, `/mise`, is shared by every jail on a machine, and its `shims/` directory
-sits ahead of `/bin` on the jail's PATH (`BootPath`). So a tool any workspace installed with mise
-leaves a shim that `command -v` reports in every other jail, whatever that workspace configures.
-Measured 2026-10-18 in this repository's jail (mise 2026.10.3): `rg`, `python3` and `overmind`
-resolve to `/mise/shims/` although no mise config this workspace reads declares them. Running the
-shim falls through to the image's copy (`/mise/shims/rg --version` printed the image's ripgrep
-15.2.0, not the installed 14.1.0, and `python3` reported `/bin/python3` as its executable), so what
-runs is right today and only the reported path is wrong. The cost is a mise lookup on every call, a
-`command -v` answer that names the wrong file, and a dependence on mise falling through. The
-macos-user sandbox home has the same exposure; the order itself is by design on both backends
-([OQ-DM3](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)). A shims directory
-per workspace would end it.
+`~/.yolo/bin/live` holds the programs `yolo pack upgrade` replaced while a session runs, and it
+belongs on PATH after `~/.yolo/bin/block` and before `~/.yolo/bin/launch`
+([LPU-D4](../design/live-pack-program-upgrade.md#LPU-D4)). The login files `entrypoint.WriteLoginRC`
+writes run `mise env` and then move only two directories back to the front: their loop reads
+`for _yolo_d in "$HOME/.yolo/bin/launch" "$HOME/.yolo/bin/block"`. So in a login or interactive
+shell on macos-user the launcher comes before the live program. The agent's own launch
+(`LaunchArgvWithGuard`) moves all three and is not affected. Found 2026-12-26 by reading the code,
+not on a Mac. The fix is to add `live` to the loop, between the two, with a test that runs the
+written file and checks the order.
 
 ### <a id="launch-two-reads"></a>🔧 **A fresh launch reads the workspace config twice: once to load, once at its gate**
 

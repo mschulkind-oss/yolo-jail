@@ -1,109 +1,132 @@
 ---
-title: "Isolating inactive mise shims from jail PATH"
+title: "Only the tools a workspace activates reach its PATH, never the shared mise shims"
 date: 2026-12-10
-status: draft
-stage: DESIGN
-next: "Owner ruling on OQ-MS1 and OQ-MS2 before revising OQ-DM3 / OQ-PD27 and implementing"
+status: accepted
+stage: BUILT
+next: "Graduate into the PATH section of docs/reference/program-delivery/evergreen-and-updates.md, correcting the references named in §5"
 tags: [mise, path, shims, containers, macos-user]
-summary: "Draft design for preventing inactive mise shims from sibling workspaces in the shared machine store from appearing on PATH, surfacing the collision with OQ-DM3 and OQ-PD27 for owner ruling."
-design-audit:
-  content-sha256: "58402df2106b245f0639cc2a7a5f989df49008258538d9177d7b99947fc7c6e3"
-  open-oqs:
-    - OQ-MS1
-    - OQ-MS2
+summary: "The shared mise shims directory is off PATH on every jail backend. Each workspace gets the bin directories of the mise tools it activates, so another workspace's install no longer shows up as a command that fails when run."
 ---
 
-# Isolating inactive `mise` shims from jail `PATH`
+# Only the tools a workspace activates reach its `PATH`, never the shared `mise` shims
 
-**Status:** 2026-12-10. Draft for owner ruling; nothing built. Evidence verified at `02aa54e0c`.
+**Status:** 2026-12-26. Both questions ruled 2026-12-10; built in `5048bbc68` (2026-12-15) and checked against the tree at `8931a40e0`. MEASURED: in a Linux container jail, none of the shared store's 115 shims resolves through `PATH` ([§1](#1-the-problem)). UNMEASURED: the `macos-user` half on a Mac.
 
-> **In short.** The `mise` data store (`/mise` in containers, `~/.yolo/mise` on `macos-user`) is shared across workspaces on a host, and `entrypoint.HomePathDirs` puts `$MISE_DATA_DIR/shims` unconditionally on `PATH`. Because `mise` has no `MISE_SHIMS_DIR` override, any tool installed by workspace A leaves a shim in the shared directory that `command -v` / `which` resolves in workspace B — and fails on invocation when the tool is neither active in workspace B nor present in the base image. Ending this exposure requires choosing between dropping `$MISE_DATA_DIR/shims` from `HomePathDirs` in favor of `mise env` / `mise activate` or synthesizing a per-workspace shims directory, which collides with [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) and [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27).
+> **In short.** What a workspace can run should follow from what it activates, not from what another workspace on the machine once installed. So the shared shims directory is off `PATH`, and `mise` adds the active tools' own directories instead.
 
-**Why it matters.** In a `podman-self` jail (`blender` workspace), `which ffmpeg` resolves to `/mise/shims/ffmpeg` (left by another workspace's `mise` install), and invoking it fails with `mise ERROR No version is set for shim: ffmpeg`. Scripts and agents that probe `command -v <tool>` treat the tool as installed and then fail at runtime; for tools that are also in the image (such as `rg` or `python3`), `command -v` reports the wrong path and every invocation pays a `mise` lookup before falling through ([stale mise shims](../plans/BACKLOG.md#stale-mise-shims)).
+**Why it matters.** Scripts and agents ask `command -v <tool>` before using a tool. A shim another workspace left behind answered yes, and then the tool failed when run.
 
-**The shape.** Either remove `$MISE_DATA_DIR/shims` from `HomePathDirs` and expose only active `mise` tool `bin/` directories via `mise env` / `mise activate`, or replace `$MISE_DATA_DIR/shims` in `HomePathDirs` with a yolo-maintained per-workspace shims directory.
+**The shape.** `entrypoint.HomePathDirs`, the one list both backends build `PATH` from, no longer names the shims directory. `mise env` or `mise activate` adds the active tools, and yolo then moves its own directories back to the front.
 
-**Cost.** Revises [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) (which pinned mise shims ahead of the floor on `SandboxPath` for parity with `BootPath`) and potentially changes `macos-user` launch activation (`LaunchArgvWithGuard`, `ProvisionArgv`) or adds per-workspace shim generation at boot.
+**Cost.** A process that clears its environment without running `mise` sees no `mise` tools, and each `macos-user` launch makes one more `mise env` call. The rulings also reverse part of [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3).
 
-**Start at [§2](#2-collision-with-standing-rulings)** — why this cannot be built without an owner ruling, followed by the open questions in [§5](#5-open-questions).
+**Start at [§2](#2-how-active-tools-reach-path)**, which says who puts what on `PATH`, and when.
 
-**Needs your ruling:** [OQ-MS1](#OQ-MS1), [OQ-MS2](#OQ-MS2).
+**Needs your ruling:** None.
 
-**Reads with:** [`macos-user-suite-on-a-developer-mac.md`](../reference/macos-user-suite-on-a-developer-mac.md) (owns [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) and the floor-vs-shims precedence rule), [`program-delivery/rulings.md`](../reference/program-delivery/rulings.md) (owns [`OQ-PD1`](../reference/program-delivery/rulings.md#OQ-PD1), [`OQ-PD3`](../reference/program-delivery/rulings.md#OQ-PD3), [`OQ-PD12a`](../reference/program-delivery/rulings.md#OQ-PD12a), and [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27)), [`BACKLOG.md`](../plans/BACKLOG.md#stale-mise-shims) (prior measurement of cross-workspace shim shadowing).
+**Reads with:** [`evergreen-and-updates.md`](../reference/program-delivery/evergreen-and-updates.md#path-order-and-the-b2-collision-check) (owns the `PATH` order), [`macos-user-suite-on-a-developer-mac.md`](../reference/macos-user-suite-on-a-developer-mac.md#nix-floor-and-mise-shim-precedence) (what the change means for the Mac tests), [`rulings.md`](../reference/program-delivery/rulings.md) (owns the `OQ-PD` rulings cited here).
 
 ---
 
-## 1. Problem
+## 1. The problem
 
-Every jail on a host shares one machine-tier `mise` data store so installed tool bytes are not duplicated per workspace: `/mise` in container jails and `macosuser.SandboxMiseData` (`<machine-home>/.yolo/mise`, `internal/macosuser/macosuser.go`) on `macos-user`. `mise` writes a shim for every installed binary into `$MISE_DATA_DIR/shims` (`(*Env).MiseShims`, `internal/entrypoint/env.go`), and `mise` exposes no `MISE_SHIMS_DIR` setting to relocate shims per workspace (`mise reshim --help`, `mise settings ls --all` on `mise 2026.10.17`).
+Three terms used throughout:
 
-Four sites place `e.MiseShims()` unconditionally on `PATH`:
+- The **`mise` store** is the directory where [`mise`](https://mise.jdx.dev/), the tool-version manager, keeps installed tools. Every workspace on a machine shares one: `/mise` in a container jail, and `.yolo/mise` under the machine home on `macos-user`, the backend that confines the agent with macOS itself instead of a container.
+- A [**shim**](https://mise.jdx.dev/dev-tools/shims.html) is a small stand-in that `mise` writes to the store's `shims/` directory for each installed binary. It picks the real version when run. It is not the tool.
+- An **active tool** is one that the `mise` configuration in effect for this workspace selects: the project's `mise.toml` or the home's `mise/config.toml`. A tool that is only installed in the store is not active.
 
-1. `entrypoint.HomePathDirs` (`internal/entrypoint/boot.go`) — the shared head `[BlockDir, LaunchDir, NpmBin, MiseShims, GoBin, LocalBin]` used by both `entrypoint.BootPath` (`internal/entrypoint/boot.go`) and `macosuser.sandboxPathForHomes` / `SandboxPath` (`internal/macosuser/macosuser.go`).
-2. `entrypoint.Bashrc` (`internal/entrypoint/shell.go`) — mirrors `BootPath` in its `export PATH=...` line before interactive `eval "$(mise activate bash)"`.
-3. `entrypoint.BootstrapScript` (`internal/entrypoint/shell.go`) — interpolates `__YOLO_MISE_SHIMS__` onto its provisioning `PATH`.
-4. `macosuser.sandboxEnvPairs` (`internal/macosuser/macosuser.go`) — passes `SandboxPath` (and `DarwinLoginPathEnv`) into `LaunchArgvWithGuard` and `ProvisionArgv` (`internal/macosuser/provision.go`), which do not run `mise env`.
+One shims directory serves every workspace, and `mise` has no setting to give each workspace its own (`mise settings ls --all` on `mise 2026.11.6` lists four settings that name shims, and none moves the directory, 2026-12-26). With that directory on `PATH`, a tool installed for workspace A looked installed in workspace B too:
 
-When workspace A installs a tool via `mise` (for example `ffmpeg`), `/mise/shims/ffmpeg` exists for every workspace on the machine:
+| The tool in workspace B | `command -v <tool>` | Running it |
+| :--- | :--- | :--- |
+| Not active, not in the image (`ffmpeg`) | The shim | Fails: `mise ERROR No version is set for shim: ffmpeg` |
+| Not active, but in the image (`rg`, `python3`) | The shim, which is the wrong path | Works, after a `mise` lookup on every call |
 
-- **Tool absent from the base image (live failure):** In workspace B (which does not declare `ffmpeg` in its `mise.toml`), `command -v ffmpeg` and `which ffmpeg` return `/mise/shims/ffmpeg`, and executing it fails with `mise ERROR No version is set for shim: ffmpeg`.
-- **Tool present in the base image (shadowing):** `mise`'s `not_found_system_fallback = true` falls through to `/bin/<tool>` on execution, but `command -v` reports `/mise/shims/<tool>` and every call pays a `mise` lookup ([stale mise shims](../plans/BACKLOG.md#stale-mise-shims)).
+**Measured after the change,** 2026-12-26, in this repository's container jail (`yolo --version` prints `0.23.0+346.gc96ac97b213f`, `mise 2026.11.6`). `ls /mise/shims | wc -l` counts 115 shims. Running `bash -c "command -v <name>"` for each of them:
 
-## 2. Collision with standing rulings
+- no name resolves to `/mise/shims`;
+- 84 names resolve to nothing, which is the honest answer;
+- `rg` and `python3` resolve to `/bin`, and `node`, which this repository activates, resolves to `/mise/installs/node/24.19.0/bin/node`.
 
-Resolving this collides with two settled decisions in the reference tree:
+## 2. How active tools reach `PATH`
 
-- **[`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) (owner ruling, 2026-10-18):** *"Mise shims outrank the floor, for parity with the jail (option B). Preserves `SandboxPath`'s order; the floor test checks the floor's reach past `$HOME` and `$MISE_DATA_DIR`, and blames `path_helper` or Homebrew only when that second lookup loses."*
-- **[`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) (implementation decision, reversible, 2026-10-04):** *"`macos-user`'s `SandboxPath` derives its head from `entrypoint.HomePathDirs` (matching `BootPath`) and keeps macOS's own tail."*
+Each launch builds `PATH` in this order:
 
-Removing `e.MiseShims()` from `HomePathDirs` reverses [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3) and leaves `macos-user` without `mise` activation unless `LaunchArgvWithGuard` and `ProvisionArgv` also activate `mise` (or `macos-user` diverges from `HomePathDirs`, reversing [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27)). Conversely, replacing `$MISE_DATA_DIR/shims` with a yolo-generated per-workspace shims directory introduces a new boot-managed directory and synchronization contract not settled in any design doc.
+1. **Yolo sets the base `PATH`.** It starts with `entrypoint.HomePathDirs`: the three yolo directories below, then the npm, Go and `~/.local/bin` install directories. The platform's own directories follow.
+2. **`mise` adds the active tools.** `mise env` prints an `export PATH=…` line that puts each active tool's `bin/` directory first.
+3. **Yolo moves its own directories back to the front,** because step 2 went ahead of them.
 
-## 3. Candidate approaches and trade-offs
+Yolo's own directories, in the order that must hold:
 
-| Approach | How active tools reach `PATH` | Inactive sibling shims | Cross-backend parity | Main cost / risk |
+| Directory | Holds |
+| :--- | :--- |
+| `~/.yolo/bin/block` | Stand-ins that refuse a blocked tool |
+| `~/.yolo/bin/live` | Programs that `yolo pack upgrade` replaced while the session runs ([`LPU-D4`](live-pack-program-upgrade.md#LPU-D4)) |
+| `~/.yolo/bin/launch` | Launchers that install or update a pack's program, then run it |
+
+Every way into a jail does steps 2 and 3 for itself:
+
+| Entry | Backend | Where it happens |
+| :--- | :--- | :--- |
+| First session | Container | `miseActivate` in `internal/cli/run/command.go` |
+| Attach to a running jail | Container | `activationPrefix` in `internal/entrypoint/boot.go` |
+| Interactive shell | Container | `Bashrc` in `internal/entrypoint/shell.go`, using `mise activate bash`; step 3 repeats at every prompt |
+| Non-interactive shell that reads `.bashrc` | Container | `Bashrc` keeps the active tools already on `PATH` and does not run `mise` |
+| Agent launch | `macos-user` | `LaunchArgvWithGuard` in `internal/macosuser/macosuser.go` |
+| Provisioning | `macos-user` | The `miseActivate` line in `internal/macosuser/provision.go` |
+| Login or interactive shell | `macos-user` | `WriteLoginRC` in `internal/entrypoint/darwin.go`, with the gap in [§5](#5-what-remains) |
+
+**If `mise env` fails,** for example on a `mise.toml` it cannot parse, its error is discarded and the shell continues without the active tools. They are then missing, or the image's copy runs in their place.
+
+**A tool activated mid-session** appears at the next prompt of an interactive container shell. Processes that are already running keep the `PATH` they started with.
+
+**Three uses of the shims directory remain, and none puts it on `PATH`:**
+
+- `wrapperFallback` names one shim by its full path, only for a tool this workspace's configuration declares.
+- The boot cache lists the directory to notice that something was installed.
+- The launch timing report runs the `node` shim by its full path, to compare its speed with `/bin/node` (`buildSessionCmd` in `internal/cli/run/command.go`).
+
+## 3. Alternatives
+
+| Approach | Verdict |
+| :--- | :--- |
+| **Take the shims directory off `PATH` and let `mise` add active tools** | **Chosen** ([OQ-MS1](#OQ-MS1)). Containers already ran `mise env`, and running a tool directly also saves the shim's lookup on each call. |
+| Generate a filtered shims directory for each workspace | Rejected. It is one more directory to build and prune, it goes stale when someone runs `mise use` mid-session, and it keeps the lookup on every call. |
+| Leave the shims directory on `PATH` | Rejected. `command -v` would keep naming tools that cannot run. |
+| Change containers first, and `macos-user` after a Mac measurement | Rejected ([OQ-MS2](#OQ-MS2)). The two backends would build `PATH` from different lists, against [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27). |
+| Give an inactive tool a default version, as the operator's report suggested | Rejected by the designer under [`OQ-PD1`](../reference/program-delivery/rulings.md#OQ-PD1) and [`OQ-PD3`](../reference/program-delivery/rulings.md#OQ-PD3). A project's tools come from its own committed files, and this would let workspace A's installs decide what runs in workspace B. |
+
+## 4. Invariants
+
+- **The shims directory is on no yolo-built `PATH`,** on either backend.
+- **Blockers, then live programs, then launchers, come before every `mise` tool** ([`OQ-PD12a`](../reference/program-delivery/rulings.md#OQ-PD12a), [`LPU-D4`](live-pack-program-upgrade.md#LPU-D4)).
+- **An active tool comes before the image's copy,** and on `macos-user` before the packages yolo supplies from nix.
+- **Both backends take the start of `PATH` from `HomePathDirs`** ([`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27)).
+- **A non-interactive `bash` never runs `mise activate`.** `mise` holds a lock while it starts other tools, and activating again inside one of them can deadlock.
+- **Installed tools stay shared.** Only what `PATH` shows is per workspace; no workspace gets its own copy of the store.
+
+`TestInactiveMiseShimNotExposedOnJailPath` and `TestMiseActivationKeepsBlockersAndLaunchersAhead` pin the container side. `TestAnInactiveMiseShimIsNotExposedOnSandboxPath` and `TestTheSandboxPathHeadIsBootPathsHead` pin `macos-user`.
+
+## 5. What remains
+
+None of this needs a ruling.
+
+- **The `macos-user` login files leave out the live directory.** `WriteLoginRC` moves only `launch` and `block` back to the front, so in a login or interactive shell a program replaced by `yolo pack upgrade` loses to its launcher. It is filed as [a backlog bug](../plans/BACKLOG.md#login-rc-live-dir).
+- **A Mac check.** `rg -i 'mise shim|mise env|OQ-MS|YOLO-JAIL-34' docs/lab-reports` matches only a 2026-12-09 report, from before the change (searched 2026-12-26). What to check: in a workspace that does not activate `jq`, with a `jq` shim in the shared store, `command -v jq` should name the nix copy.
+- **References that still put the shims directory on `PATH`.** Correct these when this doc graduates:
+  - [`tool-provisioning.md`](../reference/tool-provisioning.md#3-path-resolution--precedence)
+  - [`jail-home.md`](../reference/jail-home.md#path)
+  - [`agent-program-runtimes.md`](../reference/agent-program-runtimes.md)
+  - [`mise-node-dynamic-linking.md`](../reference/mise-node-dynamic-linking.md)
+  - [`mcp-configuration.md`](../reference/mcp-configuration.md)
+  - [`pack-system.md`](../reference/pack-system.md), in its `PATH order` table row
+
+## 6. Decision Ledger
+
+Both rows are owner rulings, recorded in `14cb17d12` on 2026-12-10 and quoted as written there.
+
+| ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| **A. Drop `MiseShims()` and rely on `mise env` / `mise activate`** | Containers already run `eval "$(mise env -s bash)"` in `activationPrefix` (`internal/entrypoint/boot.go`) and `eval "$(mise activate bash)"` in interactive `Bashrc` (`internal/entrypoint/shell.go`); `macos-user` runs `eval "$(mise env -s zsh)"` in its session wrapper (or diverges under [OQ-MS2](#OQ-MS2)). | Eliminated — only active tool `bin/` dirs enter `PATH`. | Full if `macos-user` adopts `mise env`; split if deferred. | Supersedes [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3); adds one `mise env` call on `macos-user` launch; `Bashrc` must preserve active mise `bin/` entries when resetting `PATH` for non-interactive shells; `env -i` subprocesses outside an activated shell do not see mise tools. |
-| **B. Per-workspace filtered shims directory** | Boot/provisioning populates `~/.yolo/mise-shims/` with shims/symlinks only for tools active in this workspace's `mise` config; `HomePathDirs` names that directory instead of `$MISE_DATA_DIR/shims`. | Eliminated for declared tools at boot. | Full — `HomePathDirs` keeps its exact slot order on both backends. | New generated directory to build and prune; goes stale if the user runs `mise use` / `mise install` mid-session (unless refreshed or paired with `mise activate`); keeps per-invocation shim dispatch overhead. |
-| **C. Keep status quo** | `$MISE_DATA_DIR/shims` stays on `HomePathDirs`. | Remain visible and broken for non-image tools. | Unchanged. | Declines the user report; `command -v` continues advertising broken shims. |
-
-### Rejected alternative: globally activating a default version
-
-The operator report suggested *"or activate a default version cleanly"* as a fallback. That alternative is **rejected** under [`OQ-PD1`](../reference/program-delivery/rulings.md#OQ-PD1) and [`OQ-PD3`](../reference/program-delivery/rulings.md#OQ-PD3): project toolchains follow repo-committed `mise.toml` / `mise.lock`. Auto-activating a tool installed by workspace A inside workspace B would leak undeclared dependencies across workspaces and break workspace hermeticity.
-
-## 4. Invariants any chosen design must preserve
-
-- **Blockers and launchers stay ahead of `mise`.** `BlockDir` (`~/.yolo/bin/block`) and `LaunchDir` (`~/.yolo/bin/launch`) must continue to outrank active `mise` tools ([`OQ-PD12a`](../reference/program-delivery/rulings.md#OQ-PD12a)), and `privateClientPathShell` (`internal/entrypoint/boot.go`, `internal/entrypoint/shell.go`) must stay ahead of `mise`-prepended entries.
-- **Active `mise` tools still outrank the image and nix floor.** Any tool declared by the workspace's `mise.toml` (or user global `mise/config.toml`) must still win over `/bin` and the macOS nix floor.
-- **No `mise` hook deadlock in non-interactive shells.** Interactive `Bashrc` keeps the `[[ $- == *i* ]]` guard around `mise activate bash` (`internal/entrypoint/shell.go`) so non-interactive `bash -lc` does not re-enter `mise` locking.
-- **Machine-tier store stays shared.** Installed tool bytes remain in `/mise` (containers) and `SandboxMiseData` (`macos-user`); isolation applies to `PATH` exposure, not to duplicating tool installations per workspace.
-
-## 5. Open Questions
-
-1. 💬 **OQ-MS1: How should jails expose active `mise` tools without exposing inactive shims from other workspaces?**
-
-   Because the `mise` store is shared across workspaces and `$MISE_DATA_DIR/shims` sits on `HomePathDirs` (per [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)), a tool installed in workspace A (such as `ffmpeg`) resolves via `which`/`command -v` in workspace B and fails with `mise ERROR No version is set for shim: ffmpeg`. `mise` has no `MISE_SHIMS_DIR` setting.
-
-   - **A — Drop `$MISE_DATA_DIR/shims` from `HomePathDirs` (`BootPath`, `Bashrc`, `BootstrapScript`, `SandboxPath`) and rely on `mise env` / `mise activate`.** Only active tool `bin/` directories appear on `PATH`, ending both broken shims and shim lookup overhead, and revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3).
-   - **B — Generate a per-workspace filtered shims directory (for example `~/.yolo/mise-shims`) in `HomePathDirs`.** Preserves shim-based lookup and [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)'s `PATH` shape, at the cost of a boot-maintained directory that can lag mid-session `mise use`.
-   - **C — Keep `$MISE_DATA_DIR/shims` on `HomePathDirs` and decline the request.**
-
-   <!-- vantage: question id=OQ-MS1 leaning="A (Drop $MISE_DATA_DIR/shims from HomePathDirs and rely on mise env / mise activate) — containers already activate mise this way, mise has no MISE_SHIMS_DIR override, and direct bin paths eliminate both broken inactive shims and per-invocation shim overhead." -->
-
-   _Leaning:_ A (Drop `$MISE_DATA_DIR/shims` from `HomePathDirs` and rely on `mise env` / `mise activate`) — containers already activate `mise` this way, `mise` has no `MISE_SHIMS_DIR` override, and direct `bin/` paths eliminate both broken inactive shims and per-invocation shim overhead.
-
-   **Answer:**
-   > Option A — drop `$MISE_DATA_DIR/shims` from `HomePathDirs` (`BootPath`, `Bashrc`, `BootstrapScript`, `SandboxPath`) and rely on `mise env` / `mise activate` so only active tool `bin/` directories appear on `PATH` (revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3)).
-
-2. 💬 **OQ-MS2: If [OQ-MS1](#OQ-MS1) chooses Option A, should `macos-user` move to `mise env` in the same change or keep `$MISE_DATA_DIR/shims` until measured on Mac hardware?**
-
-   Containers already run `eval "$(mise env -s bash)"` in `activationPrefix`, whereas `macos-user`'s `LaunchArgvWithGuard` and `ProvisionArgv` currently invoke `env -i` with `SandboxPath` and no `mise env` call. Moving both backends together preserves [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) parity and fixes inactive shims on `macos-user` too, but adds a `mise env` invocation to every `macos-user` launch.
-
-   - **A — Move both containers and `macos-user` together (preserve [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) parity).** Add `mise env` activation to `macos-user`'s launch, provisioning, and login-rc paths alongside dropping `MiseShims()` from `HomePathDirs`.
-   - **B — Drop `MiseShims()` on containers first; keep `$MISE_DATA_DIR/shims` on `macos-user` until measured on a Mac.** Fixes container jails immediately with zero macOS launch-latency risk, at the cost of temporarily diverging `SandboxPath` from `HomePathDirs` ([`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27)).
-
-   <!-- vantage: question id=OQ-MS2 leaning="A (Move both containers and macos-user together) — keeps HomePathDirs as the single cross-backend PATH head (OQ-PD27) and fixes the identical inactive-shim exposure on macos-user in one pass." -->
-
-   _Leaning:_ A (Move both containers and `macos-user` together) — keeps `HomePathDirs` as the single cross-backend `PATH` head ([`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27)) and fixes the identical inactive-shim exposure on `macos-user` in one pass.
-
-   **Answer:**
-   > Option A — move both containers and `macos-user` together (preserving [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) parity), adding `mise env` activation to `macos-user`'s launch, provisioning, and login-rc paths alongside dropping `MiseShims()` from `HomePathDirs`.
+| <a id="OQ-MS1"></a>[OQ-MS1](#OQ-MS1) | How should jails expose active tools without exposing other workspaces' shims? *"Option A — drop `$MISE_DATA_DIR/shims` from `HomePathDirs` (`BootPath`, `Bashrc`, `BootstrapScript`, `SandboxPath`) and rely on `mise env` / `mise activate` so only active tool `bin/` directories appear on `PATH` (revising [`OQ-DM3`](../reference/macos-user-suite-on-a-developer-mac.md#OQ-DM3))."* | 2026-12-10 | [§2](#2-how-active-tools-reach-path) | ✅ `5048bbc68` |
+| <a id="OQ-MS2"></a>[OQ-MS2](#OQ-MS2) | Should `macos-user` change at the same time, or wait for a Mac measurement? *"Option A — move both containers and `macos-user` together (preserving [`OQ-PD27`](../reference/program-delivery/rulings.md#OQ-PD27) parity), adding `mise env` activation to `macos-user`'s launch, provisioning, and login-rc paths alongside dropping `MiseShims()` from `HomePathDirs`."* | 2026-12-10 | [§2](#2-how-active-tools-reach-path) | ✅ `5048bbc68`, unmeasured on a Mac |

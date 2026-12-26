@@ -147,12 +147,12 @@ interactions that a clean GitHub runner never encounters.
 
 ### Nix floor and mise shim precedence
 
-Per [OQ-DM3](#OQ-DM3), mise shims outrank the nix floor on `macosuser.SandboxPath`, matching
-`BootPath` in containers (`entrypoint.HomePathDirs`,
-[`OQ-PD27`](program-delivery/rulings.md#decision-ledger)). Because the mise store is shared
-across workspaces on the Mac (`/Users/_yolojail/.yolo/mise` in separate-account mode), a shim left
-by another workspace's mise install shadows the floor's `node`, `npm`, or `jq` regardless of what
-the test workspace configures.
+A mise tool the workspace activates outranks the nix floor, as it outranks the image's copy in a
+container. The shared shims directory is not on `macosuser.SandboxPath`
+([OQ-MS1](../design/mise-shim-isolation.md#OQ-MS1)), so a tool another workspace installed into the
+shared mise store (`/Users/_yolojail/.yolo/mise` in separate-account mode) does not shadow the
+floor's `node`, `npm`, or `jq`. An active tool, or a program in one of the home's install
+directories, still can.
 
 `macosUserFloorProbe`
 ([`integration/macosuserfloor_test.go`](../../integration/macosuserfloor_test.go)) therefore asks
@@ -164,8 +164,7 @@ two lookups per binary:
 
 Mise or another home/mise directory winning the first lookup is logged as by design; only the
 second lookup (`@floor`) can fail the floor's reach, and `path_helper` or Homebrew is blamed only
-when `@floor` loses. The container jail has the same shared-shims exposure through `/mise/shims`
-([stale mise shims](../plans/BACKLOG.md#stale-mise-shims)).
+when `@floor` loses.
 
 ### Doorway ownership
 
@@ -323,7 +322,7 @@ Verified on Linux under `go test -short`: `TestMacosUserSuiteSpendsNoRootSudo`,
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="OQ-DM1"></a>[OQ-DM1](#OQ-DM1) | **The suite never needs passwordless root `sudo`** (option B, remove the need). Rejects tests requesting root privileges not required by the product. Every privileged step goes through the one run-as rule (`macosuser.RunAsSandboxArgv`) or is the invoking user's own; capture prepare steps run as production runs them; the CA test reads CAs the host already trusts and never writes a keychain; a static guard test (`TestMacosUserSuiteSpendsNoRootSudo`) fails on any unapproved `sudo` spelled in `integration/` | 2026-10-18 | [The gate and the privilege floor](#the-gate-and-the-privilege-floor) | ✅ (verified on Mac hardware 2026-10-19) |
 | <a id="OQ-DM2"></a>[OQ-DM2](#OQ-DM2) | **An honest countable skip for a closed unified log store** (option A). The host's unified log store being closed is the Mac's policy: probe it once (`log show` as the invoking user); the log-bridge test skips naming the policy; `SeatbeltProfileEnforcesItsRules` skips only its `macos_log_store_read_refused` case; both skips are recorded in the suite's ledger | 2026-10-18 | [Countable unified-log policy skips](#countable-unified-log-policy-skips) | ✅ (verified on Mac hardware 2026-10-19) |
-| <a id="OQ-DM3"></a>[OQ-DM3](#OQ-DM3) | **Mise shims outrank the floor, for parity with the jail** (option B). Preserves `SandboxPath`'s order; the floor test checks the floor's reach past `$HOME` and `$MISE_DATA_DIR`, and blames `path_helper` or Homebrew only when that second lookup loses | 2026-10-18 | [Nix floor and mise shim precedence](#nix-floor-and-mise-shim-precedence) | ✅ (verified on Mac hardware 2026-10-19) |
+| <a id="OQ-DM3"></a>[OQ-DM3](#OQ-DM3) | **Mise shims outrank the floor, for parity with the jail** (option B). Preserves `SandboxPath`'s order; the floor test checks the floor's reach past `$HOME` and `$MISE_DATA_DIR`, and blames `path_helper` or Homebrew only when that second lookup loses. **Superseded in part 2026-12-10 by [OQ-MS1](../design/mise-shim-isolation.md#OQ-MS1):** the shims directory left `PATH` on both backends, so only the tools a workspace activates outrank the floor; the two-lookup floor test stands | 2026-10-18 · amended 2026-12-10 | [Nix floor and mise shim precedence](#nix-floor-and-mise-shim-precedence) | ✅ (verified on Mac hardware 2026-10-19) |
 | <a id="OQ-DM4"></a>[OQ-DM4](#OQ-DM4) | **A developer Mac clears a `NOT MEASURED on a Mac` line, with provenance** (option A). Local developer-Mac measurements count when they record host, date, and whether `macos-user.yml` has confirmed them | 2026-10-18 | [Developer-Mac measurements](#developer-mac-measurements) | ✅ |
 
 ### Rejected alternatives
