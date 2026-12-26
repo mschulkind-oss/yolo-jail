@@ -44,15 +44,16 @@ import (
 func fakeSocatOnPath(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
+	// The fake holds like a real socat until its test ends, so it goes through the held-process
+	// helpers (fakeprocs_test.go): a bare `sleep` here outlived the test and leaked a process.
+	held := heldDir(t)
 	// The argv is `socat UNIX-LISTEN:<sock>,fork,mode=777 TCP:…`; take the path
 	// between "UNIX-LISTEN:" and the first "," and touch it.
-	script := `#!/bin/sh
-arg="$1"
+	script := "#!/bin/sh\n" + recordPID(held) + `arg="$1"
 p="${arg#UNIX-LISTEN:}"
 p="${p%%,*}"
 : > "$p"
-exec sleep 30
-`
+` + holdUntil(filepath.Join(held, "death")) + "\n"
 	if err := os.WriteFile(filepath.Join(bin, "socat"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
