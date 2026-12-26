@@ -545,6 +545,10 @@ type Options struct {
 	launchInputMountArgv []string
 	launchMCPSelection   launchMCPSelection
 	launchInputMCP       frozenLaunchMCP
+	hostHome             string
+	hostAgent            string
+	mcpSignInStore       string
+	hostPacks            []*packload.Pack
 	// runtime is the backend Run resolved (resolveRuntime), recorded for the compositions that
 	// run below it and must see the same one — the jail-daemon payload the caller tokens are
 	// minted from (profilechannel.go). "" until Run resolves it, which every hand-built test

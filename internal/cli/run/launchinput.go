@@ -63,6 +63,9 @@ type LaunchInputContext struct {
 	LoopholeName         string
 	ProviderAllowlist    *providerallowlist.LaunchInput
 	UnnarrowedService    bool
+	MCPSignInStore       string
+	HostAgent            string
+	HostPacks            []*packload.Pack
 }
 
 // CallBrokerLaunchInput is the shared private launch-input contract consumed
@@ -315,6 +318,9 @@ func (o *Options) writeLaunchInput(lp *loopholes.Loophole, cname string) bool {
 		UnnarrowedService:    snapshotSettingBool(o.getSettingsSnapshot(lp.Name), "unnarrowed"),
 		GrantedAuthServices:  o.resolvedAuthServiceGrants().Granted,
 		GrantedMCPServers:    o.resolvedMCPServerGrants(),
+		MCPSignInStore:       o.mcpSignInStore,
+		HostAgent:            o.hostAgent,
+		HostPacks:            o.hostPacks,
 	}
 	if launchInput == "call-broker-scope" {
 		input, err := selectedCallBrokerLaunchInputWithDefaults(lp, o.approvedScopes, o.approvedDefaultRoots, o.callBrokerCells, o.approvedLoopholeGrants, o.resolvedAuthServiceGrants(), config.ApprovalAuthServicesPath(o.Workspace), o.approvedHTTPBindings)

@@ -154,3 +154,24 @@ func hostEnvironValue(environ []string, name string) string {
 	}
 	return value
 }
+
+// hostMCPAuthStart spawns this launch's mcp-auth-broker (Linux, mcp_sign_in_store = "file"); a
+// seam so a launch test can observe the call without starting the daemon.
+var hostMCPAuthStart = run.StartHostMCPAuthBroker
+
+func hostMCPAuthBroker(launch *hostComposition, errw io.Writer) func() {
+	if config.InJail() {
+		return nil
+	}
+	home := paths.Home()
+	if notice := run.HostMCPAuthBrokerNotice(launch.cfg, launch.packs, launch.agent, home, launch.workspace); notice != "" {
+		fmt.Fprintf(errw, "yolo host: %s\n", notice)
+		return nil
+	}
+	stop, err := hostMCPAuthStart(launch.cfg, launch.packs, launch.agent, home, launch.workspace, errw)
+	if err != nil {
+		fmt.Fprintf(errw, "yolo host: MCP sign-in sharing is not active for this launch (%v)\n", err)
+		return nil
+	}
+	return stop
+}

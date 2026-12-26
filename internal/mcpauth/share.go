@@ -124,10 +124,15 @@ func (s Share) HomeRel() string {
 	return s.Home
 }
 
+type ReplicaRoot struct {
+	Dir string `json:"dir"`
+}
+
 type Replica struct {
 	Pack       string               `json:"pack"`
 	DeriveFile string               `json:"derive_file"`
-	Root       []string             `json:"workspace_state_subdirs"`
+	Root       []string             `json:"workspace_state_subdirs,omitempty"`
+	RootDir    *ReplicaRoot         `json:"root,omitempty"`
 	Store      string               `json:"store"`
 	Lock       packdecl.MCPAuthLock `json:"lock"`
 	Decl       packdecl.MCPAuth     `json:"decl"`
@@ -152,16 +157,25 @@ func (s Share) Validate() error {
 		}
 	}
 	for _, r := range s.Replicas {
-		if r.Pack == "" || filepath.Base(r.Pack) != r.Pack || r.Pack == "." || r.Pack == ".." || !filepath.IsAbs(r.DeriveFile) || filepath.Base(r.DeriveFile) != "derive.lua" || len(r.Root) != 2 || r.Root[0] != "home" || r.Decl.Format != "json" || r.Lock.Protocol != "flock" || r.Store == "" || r.Decl.Lock == nil || *r.Decl.Lock != r.Lock {
+		if r.Pack == "" || filepath.Base(r.Pack) != r.Pack || r.Pack == "." || r.Pack == ".." || !filepath.IsAbs(r.DeriveFile) || filepath.Base(r.DeriveFile) != "derive.lua" || r.Decl.Format != "json" || r.Lock.Protocol != "flock" || r.Store == "" || r.Decl.Lock == nil || *r.Decl.Lock != r.Lock {
 			return errors.New("a pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
+		}
+		if r.RootDir != nil {
+			if len(r.Root) != 0 || r.RootDir.Dir == "" || !filepath.IsAbs(r.RootDir.Dir) || filepath.Clean(r.RootDir.Dir) != r.RootDir.Dir {
+				return errors.New("a pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
+			}
+		} else {
+			if len(r.Root) != 2 || r.Root[0] != "home" {
+				return errors.New("a pack's MCP sign-in setting is not supported, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
+			}
+			if filepath.Base(r.Root[1]) != r.Root[1] {
+				return errors.New("a pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
+			}
 		}
 		for _, part := range append(append([]string(nil), r.Root...), r.Store, r.Lock.Path) {
 			if part == "" || filepath.IsAbs(part) || filepath.Clean(part) != part || strings.HasPrefix(part, "../") || part == ".." {
 				return errors.New("a pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
 			}
-		}
-		if filepath.Base(r.Root[1]) != r.Root[1] {
-			return errors.New("a pack's MCP sign-in setting names an unsafe path, so the sign-in is not shared. This is a bug in the pack: report it to the pack's author")
 		}
 		for _, entry := range r.Shared {
 			if entry.Name == "" || entry.URL == "" || entry.Key == "" || !validDigest(entry.Identity) {

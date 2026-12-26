@@ -26,15 +26,21 @@ import (
 func produceMCPAuthShare(in LaunchInputContext) ([]byte, error) {
 	// This slice has one kernel and Codex's flock. A different backend must never
 	// receive an access-token replica as if its lock or credential store were known.
-	if in.Runtime != "podman" || runtime.GOOS != "linux" || !in.MCPProven {
+	if (in.Runtime != "podman" && in.Runtime != hostNotchRuntime) || runtime.GOOS != "linux" || !in.MCPProven {
 		return json.Marshal(mcpauth.Share{Version: 1, Jail: in.Container, Workspace: in.Workspace, Home: shareHomeRel(in), WrittenAt: time.Now().UTC(), Replicas: []mcpauth.Replica{}})
 	}
-	if in.PackTree == "" {
-		return nil, fmt.Errorf("mcp-auth: selected staged pack tree is absent; retry the launch")
-	}
-	packs, err := loadPackTree(in.PackTree)
-	if err != nil {
-		return nil, fmt.Errorf("mcp-auth: cannot read selected staged packs; retry with a readable pack tree: %w", err)
+	var packs []*packload.Pack
+	if in.Runtime == hostNotchRuntime && len(in.HostPacks) > 0 {
+		packs = in.HostPacks
+	} else {
+		if in.PackTree == "" {
+			return nil, fmt.Errorf("mcp-auth: selected staged pack tree is absent; retry the launch")
+		}
+		var err error
+		packs, err = loadPackTree(in.PackTree)
+		if err != nil {
+			return nil, fmt.Errorf("mcp-auth: cannot read selected staged packs; retry with a readable pack tree: %w", err)
+		}
 	}
 	return mcpShareFromPacks(in, packs)
 }
@@ -51,13 +57,39 @@ func mcpShareFromPacks(in LaunchInputContext, packs []*packload.Pack) ([]byte, e
 		if decl.Format != "json" || decl.Lock == nil || decl.Lock.Protocol != "flock" {
 			continue
 		}
-		rootPart, store, lock, err := replicaPaths(decl.Store, decl.Lock.Path)
-		if err != nil {
-			return nil, fmt.Errorf("mcp-auth: %s: %w", pack.Name, err)
+		if in.Runtime == hostNotchRuntime {
+			if in.MCPSignInStore != config.MCPSignInStoreFile {
+				continue
+			}
+			if in.HostAgent != "" && !packInstallsAgent(pack, in.HostAgent) {
+				continue
+			}
 		}
-		replica := mcpauth.Replica{Pack: pack.Name, DeriveFile: filepath.Join(pack.Root, "derive.lua"), Root: []string{"home", rootPart}, Store: store, Lock: *decl.Lock, Decl: *decl, Shared: []mcpauth.SharedEntry{}}
-		replica.Lock.Path = lock
-		replica.Decl.Lock = &replica.Lock
+		var replica mcpauth.Replica
+		if in.Runtime == hostNotchRuntime {
+			if in.Home == "" || !filepath.IsAbs(in.Home) {
+				return nil, fmt.Errorf("mcp-auth: %s: host home is unavailable", pack.Name)
+			}
+			replica = mcpauth.Replica{
+				Pack:       pack.Name,
+				DeriveFile: filepath.Join(pack.Root, "derive.lua"),
+				RootDir:    &mcpauth.ReplicaRoot{Dir: filepath.Clean(in.Home)},
+				Store:      filepath.ToSlash(path.Clean(decl.Store)),
+				Lock:       *decl.Lock,
+				Decl:       *decl,
+				Shared:     []mcpauth.SharedEntry{},
+			}
+			replica.Lock.Path = filepath.ToSlash(path.Clean(decl.Lock.Path))
+			replica.Decl.Lock = &replica.Lock
+		} else {
+			rootPart, store, lock, err := replicaPaths(decl.Store, decl.Lock.Path)
+			if err != nil {
+				return nil, fmt.Errorf("mcp-auth: %s: %w", pack.Name, err)
+			}
+			replica = mcpauth.Replica{Pack: pack.Name, DeriveFile: filepath.Join(pack.Root, "derive.lua"), Root: []string{"home", rootPart}, Store: store, Lock: *decl.Lock, Decl: *decl, Shared: []mcpauth.SharedEntry{}}
+			replica.Lock.Path = lock
+			replica.Decl.Lock = &replica.Lock
+		}
 		refs := make([]luahook.MCPServerRef, 0, len(names))
 		identities := map[string]string{}
 		clientIDs := map[string]string{}
@@ -139,22 +171,24 @@ func mcpShareFromPacks(in LaunchInputContext, packs []*packload.Pack) ([]byte, e
 		}
 		share.Replicas = append(share.Replicas, replica)
 	}
-	var err error
-	if share.Once, share.Sources, err = onceShare(in, packs); err != nil {
-		return nil, err
-	}
-	onceAll, withheld, withheldMCP, err := onceServersAndWithheldOf(in)
-	if err != nil {
-		return nil, err
-	}
-	share.WithheldAuthServices = withheld
-	share.WithheldMCPServers = withheldMCP
-	// With no store to adopt from, the broker still serves the header route for these servers
-	// (ID-22): a sign-in another jail's broker or `yolo host` adopted is in the one canonical
-	// store, and an agent that sends the token as a header (pi) reads it from there. Nothing
-	// adopts or writes back without a source, so OQ-MA8's both-or-neither rule for adoption holds.
-	if len(share.Once) == 0 {
-		share.Once = onceAll
+	if in.Runtime != hostNotchRuntime {
+		var err error
+		if share.Once, share.Sources, err = onceShare(in, packs); err != nil {
+			return nil, err
+		}
+		onceAll, withheld, withheldMCP, err := onceServersAndWithheldOf(in)
+		if err != nil {
+			return nil, err
+		}
+		share.WithheldAuthServices = withheld
+		share.WithheldMCPServers = withheldMCP
+		// With no store to adopt from, the broker still serves the header route for these servers
+		// (ID-22): a sign-in another jail's broker or `yolo host` adopted is in the one canonical
+		// store, and an agent that sends the token as a header (pi) reads it from there. Nothing
+		// adopts or writes back without a source, so OQ-MA8's both-or-neither rule for adoption holds.
+		if len(share.Once) == 0 {
+			share.Once = onceAll
+		}
 	}
 	if err := share.Validate(); err != nil {
 		return nil, err

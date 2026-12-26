@@ -1229,6 +1229,10 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// program exits, so a launch that keeps it stays resident; on a Mac, or under the credential
 	// view above, a line saying it is not kept. After the view, whose variable decides the store.
 	onceSession := hostOnceSignIn(launch, environ, trace.log, errw)
+	stopMCPBroker := hostMCPAuthBroker(launch, errw)
+	if stopMCPBroker != nil {
+		defer stopMCPBroker()
+	}
 	// The launch selection's variables (MM-D30), disclosed above with its argv.
 	environ = selection.applyEnv(environ)
 	// THE SESSION HOMES (docs/reference/per-session-profiles.md, Host launches, OQ-SP4; hostsessionhome.go): a
@@ -1412,7 +1416,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 			return rc
 		}
 	}
-	if onceSession != nil || credViews.Active() || !preLaunch.Settled(0) {
+	if onceSession != nil || credViews.Active() || stopMCPBroker != nil || !preLaunch.Settled(0) {
 		trace.log.HandedOver("resident")
 		return launchservice.RunAgent(target, argv, environ, stdin, out, rawErrw, nil,
 			hostServiceSignals, "yolo host: ")

@@ -93,7 +93,7 @@ func (b *broker) replicaStoreDir(replica mcpauth.Replica) (string, string, error
 		return "", "", err
 	}
 	defer roots.close()
-	base := filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel(), replica.Root[1])
+	base := b.replicaBase(replica)
 	if roots.unifiedRoot != nil && roots.storeRoot == roots.unifiedRoot {
 		unifiedDir := path.Dir(filepath.ToSlash(replica.Decl.Store))
 		base = filepath.Join(paths.UnifiedHome(b.share.Workspace), unifiedDir)

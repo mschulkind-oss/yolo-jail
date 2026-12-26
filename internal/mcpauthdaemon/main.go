@@ -287,7 +287,19 @@ func (b *broker) auditEvents(events []mcpauth.Event) {
 	}
 }
 
+// replicaBase is the directory a replica's store and lock paths are relative to: the host's own
+// home for a `{ "root": { "dir" } }` replica, else the launch's state slice.
+func (b *broker) replicaBase(replica mcpauth.Replica) string {
+	if replica.RootDir != nil {
+		return replica.RootDir.Dir
+	}
+	return filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel(), replica.Root[1])
+}
+
 func (b *broker) root(replica mcpauth.Replica) (*os.Root, error) {
+	if replica.RootDir != nil {
+		return os.OpenRoot(replica.RootDir.Dir)
+	}
 	// The launch's home (Share.HomeRel: the selected setup's, or the legacy one), opened refusing a
 	// link at every component below .yolo (docs/reference/named-setups.md#state-per-setup).
 	homePath := filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel())
@@ -328,7 +340,7 @@ func (b *broker) replicaRoots(replica mcpauth.Replica) (replicaRootSet, error) {
 		sliceRoot:       sliceRoot,
 		storeRoot:       sliceRoot,
 		lockRoot:        sliceRoot,
-		lockDisplayBase: filepath.Join(paths.WorkspaceStateDir(b.share.Workspace), b.share.HomeRel(), replica.Root[1]),
+		lockDisplayBase: b.replicaBase(replica),
 	}
 	unifiedDir := path.Dir(filepath.ToSlash(replica.Decl.Store))
 	if unifiedDir == "" || unifiedDir == "." {
