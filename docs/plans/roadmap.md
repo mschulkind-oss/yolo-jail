@@ -41,7 +41,7 @@ Select one bounded theme after v0.25.0 ships: zero-restart live operation and JI
 
 1. [Eliminate `yolo pack install` with JIT pack resolution](../design/jit-pack-resolution.md) — settles offline/missing-commit behavior so launches resolve packs on demand.
 2. [Audit and enable zero-restart live operation](../design/zero-restart-live-operation.md) ([plan seed](../design/zero-restart-live-operation-plan.md)) — decided (`ZRL-D1`–`ZRL-D11`); settles the 75-key `changetiming` audit, keeper-owned single-hop loopback-TLS live broker doorway, `LA-D7` effective-config briefings, and pure `yolo config drift --json` (keeping whole pack-tree swaps and two-hop `http_proxy` activation restart-only).
-3. [Silence routine host-wrapper diagnostics while keeping mandatory disclosures](../design/host-wrapper-diagnostics-silence.md) — keeps `yolo host -- <bin>` stderr quiet when nothing changed.
+3. [Silence routine host-wrapper diagnostics while keeping mandatory disclosures](../design/host-wrapper-diagnostics-silence.md) — decided ([`HWD-D1`](../design/host-wrapper-diagnostics-silence.md#HWD-D1)); nothing to build, since a wrapped launch with nothing to do already prints no routine line.
 4. [Settle workspace backup placement for `yolo config migrate`](../design/config-migration-backup-location.md) — decides whether workspace migration backups stay beside the file or move under `.yolo/`.
 5. [Isolate active `mise` tools from inactive shims](../design/mise-shim-isolation.md) — prevents other workspaces' shims from leaking into a jail's `PATH`.
 6. [Refine non-btrfs Tier-2 local scratch mount (`YOLO-JAIL-32`)](../design/tier2-local-scratch-mount.md) — builds on shipped `scratch_dir` to settle device/filesystem verification and restart-surviving scratch policy.
