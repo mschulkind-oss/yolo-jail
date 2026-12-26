@@ -1,0 +1,14 @@
+Redesign broker-scope approval prompt UI for human-readable change summaries
+
+Owner feedback (2026-12-26): the current broker-scope approval prompt UI (`internal/config/scopeapproval.go`, `scopeBlock()`) is too broken for small patches and does not list changes in a human-understandable way.
+
+Observed failures in the current prompt UI:
+- Emits broken/empty lines like `read from :` and nonsensical summaries like `0 added, 0 removed, 0 now read from a different place` when scope state transitions involve empty/default sets.
+- Mixes raw internal scope keys, policy verbs, and root lists in a way that makes it hard for a human approving a workspace launch (`[y/N]`) to see at a glance: (1) which broker/service is asking, (2) what exact access is being added, changed, or removed, (3) where each grant came from (workspace config vs user config), and (4) what approving writes into workspace state.
+
+Settled constraints:
+- Preserve `AR-D4` (`12d79de66`): user-wide read-only default roots (`[scopes.<alias>]` with `allow.always = ["read"]`, zero workspace `[call_roots]`) never prompt per workspace and never write into `.scope.json`.
+- Preserve fail-closed approval semantics and TCB invariants (`internal/config/scopeapproval.go` is in `.github/CODEOWNERS`).
+
+Goal:
+Design and implement a clean, human-first rework of the broker-scope approval prompt UI in `internal/config/scopeapproval.go` (and callers in `internal/cli/run/`), with golden/snapshot tests pinning the rendered prompt text for every transition (initial grant, widening, narrowing, source change, multi-broker) and explicit assertions that no empty labels (`read from :`) or zero-delta noise lines (`0 added, 0 removed`) can ever be rendered.
