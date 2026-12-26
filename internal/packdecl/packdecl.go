@@ -515,6 +515,10 @@ type Install struct {
 	// without digesting it. "" for every other program, and when no loader filled it. Never
 	// serialized.
 	PackRoot string `json:"-"`
+	// PackCommit is a pack-tree program's enclosing pack's full resolved git commit SHA (HonoredInstalls
+	// fills it from Pack.Commit), exported to its build as YOLO_PACK_COMMIT. "" when the pack did not come
+	// from a pinned git commit. Runtime-only: never serialized (PKC-D2).
+	PackCommit string `json:"-"`
 	// ForkedBy names the fork pack whose build this program is, "" for every program that is
 	// not a fork's. Provenance only: every line that says what a source-built program is names
 	// the pack that supplied its bytes, not only the pack that owns its name.

@@ -301,18 +301,15 @@ func resolvePackForUpgrade(ref, workspace, packsDir, destDir string) (*packload.
 		name := remotePackDisplayName(addr)
 		// Fetch before resolving, every time: a cached mirror holds the commit it had at its last
 		// fetch, which is stale once the remote ref has moved (LPU-D3).
-		if err := fetchRemotePackRef(packsDir, packsrc.RefreshPack{Name: name, Source: ref, AllowDefaultRef: true}); err != nil {
+		if err := fetchRemotePackRefForUpgrade(packsDir, packsrc.RefreshPack{Name: name, Source: ref, AllowDefaultRef: true}); err != nil {
 			return nil, err
 		}
-		store := &packsrc.Store{Dir: packsDir}
-		res, err := store.Resolve(addr, name)
+		res, err := resolveRemotePackForUpgrade(packsDir, addr, name)
 		if err != nil {
 			return nil, err
 		}
-		entry := config.PackEntry{Name: name, Source: ref, AllowDefaultRef: true}
-		return resolvedOrProblems(entry, config.ResolvedPack{
-			Pack: &packload.Pack{Name: name, Root: res.Root},
-		})
+		entry, resolved := remoteUpgradeResolution(name, ref, res)
+		return resolvedOrProblems(entry, resolved)
 	}
 
 	return nil, fmt.Errorf("no shipped pack, host-configured pack, or remote pack reference named %q — run `yolo pack ls` to list configured packs", ref)
@@ -390,6 +387,26 @@ func remotePackDisplayName(addr packsrc.Addr) string {
 		return "remote-pack"
 	}
 	return base
+}
+
+// Seams for the explicit remote-reference branch of resolvePackForUpgrade: the fetch and the store
+// resolve it makes. Tests replace them with a controlled resolver to pin the branch's own call site.
+var (
+	fetchRemotePackRefForUpgrade = fetchRemotePackRef
+	resolveRemotePackForUpgrade  = func(packsDir string, addr packsrc.Addr, name string) (*packsrc.Resolved, error) {
+		return (&packsrc.Store{Dir: packsDir}).Resolve(addr, name)
+	}
+)
+
+// remoteUpgradeResolution is the configured-entry shape of an explicit remote reference the upgrade
+// resolved: the fetched commit is recorded on both the resolved pack and the loaded pack, so a
+// pack-tree build sees the same YOLO_PACK_COMMIT provenance a launch does (PKC-D2).
+func remoteUpgradeResolution(name, ref string, res *packsrc.Resolved) (config.PackEntry, config.ResolvedPack) {
+	entry := config.PackEntry{Name: name, Source: ref, AllowDefaultRef: true}
+	return entry, config.ResolvedPack{
+		Commit: res.Commit,
+		Pack:   &packload.Pack{Name: name, Root: res.Root, Commit: res.Commit},
+	}
 }
 
 // fetchRemotePackRef fetches pack's remote ref into the store now, recording the commit it lands

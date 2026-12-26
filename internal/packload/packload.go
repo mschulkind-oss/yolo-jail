@@ -180,6 +180,11 @@ type Pack struct {
 	// resolved from, taken before the snapshot was removed (config.ResolvePack). "" for every other pack.
 	// The attach diff compares it to the running jail's digest, because the snapshot path no longer exists.
 	WorkingTreeDigest string
+	// Commit is the full resolved git commit SHA this pack was fetched at (config.ResolvePack sets it
+	// whenever the pack is loaded). "" for a file:// pack, an active `local` clone working tree, an
+	// embedded pack, and a staged copy without a recorded commit. It is provenance, never a cache input
+	// of its own; a pack-tree build exports it as YOLO_PACK_COMMIT (docs/design/pack-build-commit-env.md PKC-D1).
+	Commit string
 
 	// origDecl is the declaration this pack was CLONED FROM by ResolveDestinations, or nil for a
 	// pack that is not a clone. The clone's Decl appends a synthesized `{into, from}` copy of each
@@ -1195,6 +1200,7 @@ func (p *Pack) HonoredInstalls() (granted []packdecl.Install, refused []string) 
 			// The root its source directory is relative to, so the host floor can ask whether that
 			// directory is there without digesting it.
 			granted[i].PackRoot = p.Root
+			granted[i].PackCommit = p.Commit
 		}
 	}
 	return granted, nil

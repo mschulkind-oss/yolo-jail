@@ -64,6 +64,10 @@ type PackTreeEntry struct {
 	Namespace      string `json:"namespace,omitempty"`
 	NamespaceOwner string `json:"namespace_owner,omitempty"`
 	Landing        string `json:"landing,omitempty"`
+	// Commit is Pack.Commit, the full resolved git commit SHA the pack was fetched at, so a reader of the
+	// tree recovers the pack's provenance (YOLO_PACK_COMMIT, PKC-D2). Absent from an older tree, which
+	// decodes with "" and so builds without the export.
+	Commit string `json:"commit,omitempty"`
 	// BareStep is Pack.BareStep, the exact command that lists the entry bare, so an attach that
 	// refuses two of the pack's names delivered alike prints the command the launch would.
 	// Absent from an older tree, whose refusal names the step in words.
@@ -85,6 +89,7 @@ func (e PackTreeEntry) ApplyNaming(p *Pack) {
 	p.ImportIdentity = e.ImportIdentity
 	p.Namespace, p.NamespaceOwner, p.Landing, p.BareStep, p.NamespaceStep = e.Namespace, e.NamespaceOwner, e.Landing, e.BareStep, e.NamespaceStep
 	p.WorkspaceFile = e.WorkspaceFile
+	p.Commit = e.Commit
 }
 
 type packTreeRecord struct {
@@ -121,6 +126,7 @@ func WritePackTreeRecordForWorkspace(root string, packs []*Pack, workspace strin
 		}
 		entry.PatchBranches = mappings
 		entry.ImportIdentity = p.ImportIdentity
+		entry.Commit = p.Commit
 		entry.SourcedSkillsWithheld = p.SourcedSkillsWithheld
 		entry.Projection = p.Projection
 		if p.Projection != nil {

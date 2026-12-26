@@ -559,6 +559,9 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		out.Pack.SourceRoot = workingTreeSource
 	}
 	if out.Pack != nil {
+		// The resolved commit reaches the pack on every path (snapshot hit or miss): "" when the
+		// pack did not come from a pinned git commit (PKC-D1).
+		out.Pack.Commit = commit
 		// A staged or filtered copy of an embedded pack is still yolo's own
 		// (packload.Pack.Official); nothing else is. A file:// entry, the conventional local pack
 		// included, is content at a path on this machine (packload.Pack.Local), and a staged or

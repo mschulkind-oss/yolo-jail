@@ -158,6 +158,10 @@ type Fork struct {
 	// path with its symlinks resolved, digested and copied exactly as From would be, under the
 	// pack's own build and run. "" for a build of the pack's tree, and for every fork.
 	Checkout string
+	// PackCommit is the full resolved git commit SHA of the pack this pack-tree program's build comes
+	// from (Pack.Commit, projected by PackTreePrograms). PackTreeResolve clears it for a Checkout and for
+	// a prebuilt pin. "" for every other delivery (PKC-D2).
+	PackCommit string
 	// Upstream marks the UPSTREAM BUILD of a patched fork or patched extension
 	// (docs/reference/patched-forks.md §8.5, "Skip the patches", YOLO_SKIP_PATCHES): the upstream's newest list entry
 	// built under the fork's own build recipe with no series applied. Its Patches and PatchBranch are

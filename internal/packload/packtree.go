@@ -125,6 +125,9 @@ func (f Fork) PrebuiltOptInClause(platform string) string {
 func PackTreeResolve(f Fork, platform string, usePrebuilt bool) ForkPin {
 	p := ForkPin{Fork: f}
 	if f.Checkout != "" {
+		// A dev checkout override builds the user's own tree, never the pack's commit (PKC-D1, BG-D19).
+		p.Fork.PackCommit = ""
+
 		digest, err := f.Digest()
 		switch {
 		case err != nil:
@@ -152,6 +155,7 @@ func PackTreeResolve(f Fork, platform string, usePrebuilt bool) ForkPin {
 			return p
 		}
 		f.PrebuiltWhy = "programs.overrides." + f.Bin + ".prebuilt is set"
+		f.PackCommit = ""
 		f.Prebuilt = &pb
 		p.Fork, p.Commit = f, pb.SHA256
 		return p
@@ -173,6 +177,7 @@ func PackTreeResolve(f Fork, platform string, usePrebuilt bool) ForkPin {
 		return p
 	}
 	f.PrebuiltWhy = "no " + f.From + " in the pack"
+	f.PackCommit = ""
 	f.Prebuilt = &pb
 	p.Fork, p.Commit = f, pb.SHA256
 	return p
@@ -222,8 +227,9 @@ func PackTreePrograms(packs []*Pack) []Fork {
 				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
 				Platforms:   append([]string(nil), c.Platforms...),
 				Root:        p.Root, From: c.From, Run: c.Run,
-				NodeFloor: c.NodeFloor,
-				Prebuilts: clonePrebuilts(c.Prebuilt),
+				NodeFloor:  c.NodeFloor,
+				Prebuilts:  clonePrebuilts(c.Prebuilt),
+				PackCommit: p.Commit,
 			})
 		}
 	}
