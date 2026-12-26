@@ -8,7 +8,7 @@ next: "Execute Task s1, then deliver the keeper doorway and cancellation protoco
 depends-on:
   - zero-restart-live-operation.md
 tags: [plan, live-apply, brokers, changetiming, zero-restart]
-summary: "Implementation hand-off for the accepted 75-key changetiming audit, keeper-owned live-broker doorway, fenced lost-reply cleanup, in-jail witness, live policy publication, effective-config briefings, and additive daemon activation."
+summary: "Implementation hand-off for the accepted full changetiming key audit, keeper-owned live-broker doorway, fenced lost-reply cleanup, in-jail witness, live policy publication, effective-config briefings, and additive daemon activation."
 ---
 
 # Zero-restart live operation: implementation plan
@@ -19,7 +19,7 @@ summary: "Implementation hand-off for the accepted 75-key changetiming audit, ke
 
 ## Current state
 
-The design is accepted. The 75-key audit, host-private keeper control protocol, read-only live endpoint directory, in-jail witness, live host-policy publication, effective-config briefings, and additive in-jail daemon protocol remain implementation work. The plan must be checked against HEAD before implementation and must pin the lost-reply race described in `ZRL-D11` rather than treating a status snapshot as cleanup proof.
+The design is accepted. The `changetiming` key audit, host-private keeper control protocol, read-only live endpoint directory, in-jail witness, live host-policy publication, effective-config briefings, and additive in-jail daemon protocol remain implementation work. The plan must be checked against HEAD before implementation and must pin the lost-reply race described in `ZRL-D11` rather than treating a status snapshot as cleanup proof.
 
 ## Map
 
@@ -47,10 +47,10 @@ The design is accepted. The 75-key audit, host-private keeper control protocol, 
 - **After:** none
 - **Seat:** build
 - **Waits on questions:** none
-- **Scope:** `internal/changetiming/`, `internal/config/workspacescope.go`, `internal/config/provisioners.go`, `internal/cli/configdrift.go`
+- **Scope:** `internal/changetiming/`, `internal/config/workspacescope.go`, `internal/config/provisioners.go`, `internal/cli/configdrift.go`, tests in `internal/cli/run/` that pin these outcomes, `docs/design/zero-restart-live-operation.md` ([§2.3](zero-restart-live-operation.md#23-completing-the-changetiming-key-audit-and-safe-promotions-zrl-d1-zrl-d7) table only, when a new key must be added)
 - **Verify:** targeted short tests for `internal/changetiming`, `internal/config`, and `internal/cli` covering classification and drift JSON
 - **Criteria:**
-  - **c1:** Every one of the 75 `schemaRows` keys has one audit bucket and an explicit setup-aware reason; no key falls through to unexplained `at next restart` (`ZRL-D1`).
+  - **c1:** Every `schemaRows` key (76 at `736ee96df`; the 75 in this task's title is the earlier count, kept because the title names the task) has exactly one audit bucket, as listed in design [§2.3](zero-restart-live-operation.md#23-completing-the-changetiming-key-audit-and-safe-promotions-zrl-d1-zrl-d7), and an explicit setup-aware reason; no key falls through to unexplained `at next restart`. A test compares the buckets with `schemaRows` as sets in both directions and asserts no literal total. `mcp_sign_in_store` is in bucket 6 with the per-setup outcomes that section gives: `not applicable` on Podman and Apple Container, `next session` on `macos-user`, `applied now` at the host (added to `hostApplyConsumedKeys`), and `user scope only` in workspace config. A key that joins `schemaRows` later is placed by that section's rule, not raised as a conflict (`ZRL-D1`).
   - **c2:** `repo_instructions`, `perf_logging`, and `skill_imports` receive the settled next-session disposition, while two-hop `http_proxy` activation/rebinding remains restart-only on Podman and mediated grants for an already-running proxy remain live (`ZRL-D4`, `ZRL-D7`).
   - **c3:** `yolo config drift --json` emits the sorted contract from the design, preserves exit codes, reports `user_scope_checked: false` in jail, and classifies purely from frozen launch facts and effective config (`ZRL-D5`, `ZRL-D9`).
   - **c4:** The `provisioners` workspace/user-scope validator mismatch is aligned without broadening workspace approval authority.
