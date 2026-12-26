@@ -98,6 +98,16 @@ func TestPruneJSONParsesAndCarriesTheSummary(t *testing.T) {
 		t.Errorf("image_cache = %d bytes / %d files, want %d / 2",
 			imageCache.Bytes, imageCache.Count, tarBytes)
 	}
+	// The shared tree-copy ledger (STC-D5) is a category even when nothing was reclaimed.
+	found := false
+	for _, c := range rep.Categories {
+		if c.Name == "shared_tree_copies" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no shared_tree_copies category in the JSON report: %+v", rep.Categories)
+	}
 	// Empty lists are `[]`, never `null`: a consumer looping over the value
 	// should not have to special-case "nothing happened".
 	if rep.RemovedContainers == nil || rep.RemovedImages == nil {

@@ -250,7 +250,7 @@ func PruneStaleAgentSubdirsGuarded(agentsDir string, known map[string]struct{}, 
 		if st, err := os.Lstat(cdir); err != nil || !st.IsDir() {
 			continue
 		}
-		for _, sub := range []string{"pack-trees", "home", ".discard"} {
+		for _, sub := range []string{"pack-trees", "home", ".discard", "tree-copies"} {
 			subDir := filepath.Join(cdir, sub)
 			if st, err := os.Lstat(subDir); err != nil || !st.IsDir() {
 				continue

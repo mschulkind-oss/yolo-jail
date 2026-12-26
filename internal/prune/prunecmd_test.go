@@ -1420,3 +1420,125 @@ func TestReclaimLedgerCompleteCategoriesAddsUnnamedSources(t *testing.T) {
 		t.Errorf("categories sum %d != ledger total %d: %+v", sum, l.total(), cats)
 	}
 }
+
+// TestPruneSharedTreeCopiesInRun pins the manual-prune call site: a superseded copy under the
+// shared root is removed on apply and reported under shared_tree_copies, and an unknown runtime
+// declines the sweep and leaves the copy in place.
+func TestPruneSharedTreeCopiesInRun(t *testing.T) {
+	o, gs := baseOpts(t)
+	o.Now = func() time.Time { return tcNow }
+	root := filepath.Join(gs, "tree-copies")
+	superseded := tcCopy(t, root, "slug", "v1", true, 3*time.Hour)
+	tcCopy(t, root, "slug", "v2", true, time.Hour)
+
+	var buf bytes.Buffer
+	o.Out = &buf
+	o.Apply = true
+	o.Format = outfmt.JSON
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("apply rc = %d:\n%s", rc, buf.String())
+	}
+	if exists(superseded) {
+		t.Fatalf("apply left the superseded copy:\n%s", buf.String())
+	}
+	var rep Report
+	if err := json.Unmarshal(buf.Bytes(), &rep); err != nil {
+		t.Fatalf("json: %v\n%s", err, buf.String())
+	}
+	var found *ReportCategory
+	for i := range rep.Categories {
+		if rep.Categories[i].Name == "shared_tree_copies" {
+			found = &rep.Categories[i]
+		}
+	}
+	if found == nil || found.Count != 1 || found.Bytes == 0 {
+		t.Fatalf("shared_tree_copies = %+v, want count 1 with bytes", found)
+	}
+
+	// Unknown liveness declines: the copy survives and the command fails loudly.
+	superseded2 := tcCopy(t, root, "slug2", "v1", true, 3*time.Hour)
+	tcCopy(t, root, "slug2", "v2", true, time.Hour)
+	o.Exec = func([]string, time.Duration) ProbeResult { return ProbeResult{Ran: false} }
+	buf.Reset()
+	o.Format = ""
+	if rc := Run(o); rc != 1 {
+		t.Fatalf("unknown-liveness rc = %d, want 1 (declined):\n%s", rc, buf.String())
+	}
+	if !exists(superseded2) {
+		t.Error("declined sweep removed a copy")
+	}
+}
+
+// TestPruneSharedTreeCopiesDeclinesOnPodmanInspectFailure: a live podman container whose inspect
+// cannot be read makes the mount evidence unknown, so the shared-copy sweep declines and keeps
+// every copy, and the command fails.
+func TestPruneSharedTreeCopiesDeclinesOnPodmanInspectFailure(t *testing.T) {
+	o, gs := baseOpts(t)
+	o.Now = func() time.Time { return tcNow }
+	o.DetectRuntime = func() string { return "podman" }
+	o.Exec = func(argv []string, _ time.Duration) ProbeResult {
+		if len(argv) >= 2 && argv[1] == "ps" {
+			return ProbeResult{Ran: true, Stdout: "yolo-a running\n"}
+		}
+		if len(argv) >= 2 && argv[1] == "inspect" {
+			return ProbeResult{Ran: true, RC: 125}
+		}
+		return ProbeResult{Ran: true}
+	}
+	root := filepath.Join(gs, "tree-copies")
+	superseded := tcCopy(t, root, "slug", "v1", true, 3*time.Hour)
+	tcCopy(t, root, "slug", "v2", true, time.Hour)
+	var buf bytes.Buffer
+	o.Out = &buf
+	o.Apply = true
+	if rc := Run(o); rc != 1 {
+		t.Fatalf("inspect-failure rc = %d, want 1 (declined):\n%s", rc, buf.String())
+	}
+	if !exists(superseded) {
+		t.Fatalf("declined sweep removed a copy:\n%s", buf.String())
+	}
+}
+
+// TestPruneSharedTreeCopiesMacosUserWithoutPodman: on macos-user with no podman installed the
+// mount set is known to be empty, so the superseded copy is reclaimed.
+func TestPruneSharedTreeCopiesMacosUserWithoutPodman(t *testing.T) {
+	o, gs := baseOpts(t)
+	o.Now = func() time.Time { return tcNow }
+	o.DetectRuntime = func() string { return macosUserRuntime }
+	o.HasBinary = func(string) bool { return false }
+	root := filepath.Join(gs, "tree-copies")
+	superseded := tcCopy(t, root, "slug", "v1", true, 3*time.Hour)
+	tcCopy(t, root, "slug", "v2", true, time.Hour)
+	var buf bytes.Buffer
+	o.Out = &buf
+	o.Apply = true
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("macos-user rc = %d:\n%s", rc, buf.String())
+	}
+	if exists(superseded) {
+		t.Fatalf("macos-user without podman kept the superseded copy:\n%s", buf.String())
+	}
+}
+
+// TestPruneSharedTreeCopiesMacosUserPodmanNotAnswering: on macos-user, an installed podman that
+// does not answer is a dim skip with its next step, not a failure. The copies survive it, because
+// podman's mounts are unknown, and the command still exits 0.
+func TestPruneSharedTreeCopiesMacosUserPodmanNotAnswering(t *testing.T) {
+	o, gs := baseOpts(t)
+	o.Now = func() time.Time { return tcNow }
+	o.DetectRuntime = func() string { return macosUserRuntime }
+	o.HasBinary = func(bin string) bool { return bin == "podman" }
+	o.Exec = func(argv []string, _ time.Duration) ProbeResult { return ProbeResult{Ran: false} }
+	root := filepath.Join(gs, "tree-copies")
+	superseded := tcCopy(t, root, "slug", "v1", true, 3*time.Hour)
+	tcCopy(t, root, "slug", "v2", true, time.Hour)
+	var buf bytes.Buffer
+	o.Out = &buf
+	o.Apply = true
+	if rc := Run(o); rc != 0 {
+		t.Fatalf("macos-user with silent podman rc = %d, want 0:\n%s", rc, buf.String())
+	}
+	if !exists(superseded) {
+		t.Fatalf("copy removed while podman mounts were unknown:\n%s", buf.String())
+	}
+}

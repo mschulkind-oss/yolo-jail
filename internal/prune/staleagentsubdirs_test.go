@@ -131,3 +131,27 @@ func TestYoloPruneSweepsStaleStagingInsideActiveAgentDirs(t *testing.T) {
 		t.Errorf("--apply left the stale skeleton:\n%s", out.String())
 	}
 }
+
+// TestPruneStaleAgentSubdirsSweepsTreeCopiesPastGraceAndKeepsMountedAndRecent pins STC-D5's
+// per-jail tree-copies/ subdirectory: an old unmounted entry goes, a mounted one and a recent one stay.
+func TestPruneStaleAgentSubdirsSweepsTreeCopiesPastGraceAndKeepsMountedAndRecent(t *testing.T) {
+	agents := t.TempDir()
+	now := time.Now()
+	c := filepath.Join(agents, "jail-a", "tree-copies")
+	stale := staged(t, filepath.Join(c, "20250101-stale"), 3*time.Hour, now)
+	mounted := staged(t, filepath.Join(c, "20250101-mounted"), 3*time.Hour, now)
+	recent := staged(t, filepath.Join(c, "20260101-recent"), time.Minute, now)
+	known := map[string]struct{}{"jail-a": {}}
+	mounts := map[string]bool{filepath.Join(mounted, "tree"): true}
+
+	_, n, names := PruneStaleAgentSubdirsGuarded(agents, known, mounts, true, true, true, time.Hour, true, now, nil)
+	if n != 1 || len(names) != 1 || names[0] != "jail-a/tree-copies/20250101-stale" {
+		t.Fatalf("removed %d %v; want only the stale tree-copies entry", n, names)
+	}
+	if exists(stale) {
+		t.Error("stale tree-copies entry survived")
+	}
+	if !exists(mounted) || !exists(recent) {
+		t.Error("a mounted or recent tree-copies entry was removed")
+	}
+}

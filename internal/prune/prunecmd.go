@@ -140,6 +140,9 @@ type Options struct {
 	// real paths.* getters. Injected so apply tests use a temp root.
 	AgentsDir    func() string
 	ContainerDir func() string
+	// SharedTreeRoot resolves the machine-wide tree-copy root (STC-D1..D5); nil => paths.SharedTreeCopyRoot.
+	// Injected so tests never sweep the real host root.
+	SharedTreeRoot func() string
 	// CacheRelocations maps a cache subdir name to the absolute host directory
 	// that actually holds its bytes (the `cache_relocations` user-config key).
 	// nil => nothing relocated, which is the pre-feature behavior exactly.
@@ -356,6 +359,11 @@ func fillDefaults(o *Options) {
 	}
 	if o.GlobalStorage == nil {
 		o.GlobalStorage = pathsGlobalStorage
+	}
+	if o.SharedTreeRoot == nil {
+		// <GlobalStorage>/tree-copies, the same leaf paths.SharedTreeCopyRootUnder names, resolved
+		// through o.GlobalStorage so an injected storage root governs the sweep too.
+		o.SharedTreeRoot = func() string { return filepath.Join(o.GlobalStorage(), "tree-copies") }
 	}
 	if o.GlobalHome == nil {
 		o.GlobalHome = pathsGlobalHome
@@ -1539,6 +1547,8 @@ func Run(opts Options) int {
 	// the SAME tri-state liveness as the other sweeps: unknown → decline.
 	var agentStagingBytes int64
 	var agentStagingDirs int
+	var sharedCopyBytes int64
+	var sharedCopyCount int
 	if !opts.NoBuildRoots {
 		p.line("")
 		p.line("[bold]Orphaned agent staging[/bold]")
@@ -1586,7 +1596,7 @@ func Run(opts Options) int {
 	// skeleton a live jail mounts is never stale.
 	if !opts.NoBuildRoots {
 		p.line("")
-		p.line("[bold]Stale staging inside active agent dirs[/bold]  [dim](pack-trees, home, .discard past 1h)[/dim]")
+		p.line("[bold]Stale staging inside active agent dirs[/bold]  [dim](pack-trees, home, .discard, tree-copies past 1h)[/dim]")
 		sessionNames, sessionsKnown := SessionStagingNames(opts.AgentsDir(), paths.HostServicesBase(paths.IsMacOS))
 		var mountSources map[string]bool
 		mountsKnown := false
@@ -1627,6 +1637,70 @@ func Run(opts Options) int {
 				p.line("  [dim]none[/dim]")
 			}
 			ledger.add("stale_agent_subdirs", "stale staging in active agent dirs", b)
+		}
+	}
+
+	// --- Shared tree copies (STC-D1..D5) ---
+	// Per slug the newest valid copy is kept; a copy a launch leases or a live container mounts is
+	// kept too. Mount evidence comes from every container runtime that could hold a copy: the
+	// target runtime, and podman whenever it is installed (also beside container and macos-user).
+	// A target runtime that cannot answer declines; a sibling that cannot answer is reported
+	// and the command still exits 0 (OQ-LS2, image-retention.md "Declining, and how loud").
+	if !opts.NoBuildRoots {
+		p.line("")
+		p.line("[bold]Shared tree copies[/bold]  [dim](superseded or unleased copies, newest valid kept)[/dim]")
+		var rts []string
+		if !macosUser && rt != "" {
+			rts = append(rts, rt)
+		}
+		if opts.HasBinary("podman") && rt != "podman" {
+			rts = append(rts, "podman")
+		}
+		mountSources := map[string]bool{}
+		mountsKnown, mountTarget := true, true
+		mountWhy := ""
+		for _, mrt := range rts {
+			mlive := live
+			if mrt != rt || macosUser {
+				mlive = LiveYoloContainers(mrt, opts.Exec)
+			}
+			srcs, ok := LiveMountSourceSet(mrt, mlive, opts.Exec)
+			if !ok {
+				mountsKnown, mountWhy, mountTarget = false, mrt, mrt == rt && !macosUser
+				break
+			}
+			for src := range srcs {
+				mountSources[src] = true
+			}
+		}
+		switch {
+		case !mountsKnown && mountTarget:
+			p.line(fmt.Sprintf("  [dim]skipped — could not read a running jail's mounts from %s; declining to sweep[/dim]", mountWhy))
+			p.line(runtimeDeclineNextStep(mountWhy))
+			decline()
+		case !mountsKnown:
+			p.line(fmt.Sprintf("  [dim]skipped — could not read a running jail's mounts from %s (not the target runtime); declining to sweep[/dim]", mountWhy))
+			p.line(runtimeDeclineNextStep(mountWhy))
+		default:
+			rep := PruneSharedTreeCopies(opts.SharedTreeRoot(), mountSources, true, apply, opts.Now(), nil)
+			sharedCopyBytes, sharedCopyCount = rep.Bytes, rep.Removed
+			switch {
+			case rep.Declined:
+				p.line("  [dim]skipped — could not read the shared tree-copy root; declining to sweep[/dim]")
+				decline()
+			case rep.Removed == 0:
+				p.line("  [dim]none[/dim]")
+			default:
+				p.line(fmt.Sprintf("  %s: %s across %s copy(ies)", verb(apply, "would remove", "removed"), FmtBytes(rep.Bytes), fmtComma(rep.Removed)))
+				for _, n := range rep.Names {
+					p.line("    • " + n)
+				}
+			}
+			for _, e := range rep.Errors {
+				p.line("  [dim]" + e + "[/dim]")
+				decline()
+			}
+			ledger.add("shared_tree_copies", "shared tree copies", rep.Bytes)
 		}
 	}
 
@@ -2277,6 +2351,7 @@ func Run(opts Options) int {
 				{Name: "flake_bundles", Bytes: flakeBundleBytes, Count: flakeBundleCount, Unit: "generations"},
 				{Name: "pack_trees", Bytes: packTreeBytes, Count: packTreeCount, Unit: "trees"},
 				{Name: "agent_staging", Bytes: agentStagingBytes, Count: agentStagingDirs, Unit: "dirs"},
+				{Name: "shared_tree_copies", Bytes: sharedCopyBytes, Count: sharedCopyCount, Unit: "copies"},
 				{Name: "shadowed_home", Bytes: shadowedBytes, Count: shadowedItems, Unit: "paths"},
 				{Name: "caches", Bytes: cacheBytes, Count: cacheFiles, Unit: "files"},
 				{Name: "sealed_build_cache", Bytes: buildCacheBytes, Count: buildCacheFiles, Unit: "files"},
