@@ -127,11 +127,19 @@ func (o *Options) capturesAuthority() storegc.Authority {
 				if err != nil {
 					return storegc.Result{Verdict: storegc.VerdictUnknown, Reason: err.Error()}
 				}
-				done()
 				if len(rep.Retired) > 0 {
 					o.housekeepingNote("captures: reclaimed %s across %d retired entry(ies)",
 						prune.FmtBytes(rep.Bytes), len(rep.Retired))
 				}
+				if rep.Plan.Deferred > 0 && len(rep.Retired) > 0 {
+					// Backlog left behind by the retirement-start budget. "pass budget spent" is the
+					// signal runStoreGCPassWithRuntime turns into a one-minute continuation. The 24h
+					// stamp stays unwritten so that continuation and the hourly recurrence run again.
+					// Requiring progress (Retired > 0) keeps a pass whose budget went to declined
+					// retirements from re-running every minute.
+					return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
+				}
+				done()
 				return storegc.Result{Verdict: storegc.VerdictDone}
 			}
 		}
