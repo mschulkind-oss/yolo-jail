@@ -353,3 +353,118 @@ func TestCleanupDoesNotInheritTheStepsSpentDeadline(t *testing.T) {
 		t.Errorf("err=%v cleanup budget=%v running=%d", err, cleanup, f.spawn.running())
 	}
 }
+
+// stopTimesOut makes every deactivate and cancel of the fixture's keeper run out of time, the way a
+// broker that has not exited at its deadline does: the keeper answers with its own refusal, and its
+// entry stays listed as ending.
+func stopTimesOut(f *doorwayFixture) func(req liveRequest) (liveReply, error, bool) {
+	return func(req liveRequest) (liveReply, error, bool) {
+		switch req.Op {
+		case liveOpDeactivate:
+			return f.live.deactivate(expired(), req.Name, req.ActivationID), nil, true
+		case liveOpCancel:
+			return f.live.cancelActivation(expired(), req.Name, req.RequestID), nil, true
+		}
+		return liveReply{}, nil, false
+	}
+}
+
+// cleanupRecorded says the history of workspace ws records an unconfirmed cleanup of name.
+func cleanupRecorded(t *testing.T, ws, name string) bool {
+	t.Helper()
+	read, err := jailhistory.Read(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.ContainsFunc(read.Events, func(e jailhistory.Event) bool {
+		return e.Kind == jailhistory.KindBrokerCleanupUnconfirmed && e.Name == name
+	})
+}
+
+// rollbackWhoseStopTimedOut is a config that asks for aws-auth, whose witness fails, and whose
+// rollback stop ran out of time: the keeper still lists the broker as ending, and the key is pending.
+func rollbackWhoseStopTimedOut(t *testing.T) *doorwayFixture {
+	t.Helper()
+	f := newDoorwayFixture(t, svcOff, svcOn, "")
+	f.spawn.stuck = true
+	f.witness = func() ExecResult { return ExecResult{Ran: true, RC: 1, Stderr: "connection refused"} }
+	f.intercept = stopTimesOut(f)
+	f.apply(t, 3)
+	st := f.live.status()
+	if len(st.Active) != 1 || !st.Active[0].Ending || !f.drifted(t) || !cleanupRecorded(t, f.o.Workspace, "aws-auth") {
+		t.Fatalf("want one ending broker, a pending key and cleanup_unconfirmed: active=%+v drifted=%v",
+			st.Active, f.drifted(t))
+	}
+	return f
+}
+
+// THE NEXT APPLY FINISHES AN ENDING STOP BY ACTIVATION ID, then activates the name again, proves it
+// from inside the jail, and folds the key, although the config asks for the broker the same way as
+// before.
+func TestAnEndingRollbackIsFinishedByActivationIDBeforeTheNameActivates(t *testing.T) {
+	f := rollbackWhoseStopTimedOut(t)
+	ending := f.live.status().Active[0]
+	f.spawn.brokers[0].die() // the process has exited by now
+	f.intercept, f.witness, f.calls = nil, nil, nil
+	answer(f.o, "y")
+	out := f.apply(t, 0)
+	d, a := slices.Index(f.ops(), liveOpDeactivate), slices.Index(f.ops(), liveOpActivate)
+	if d < 0 || a < 0 || d > a || f.calls[d].ActivationID != ending.ActivationID {
+		t.Fatalf("ops %v, want a deactivate of %s before the activation:\n%s", f.ops(), ending.ActivationID, out)
+	}
+	if f.spawn.running() != 1 || !published(f.live, "aws-auth") || f.drifted(t) {
+		t.Errorf("running=%d published=%v drifted=%v:\n%s", f.spawn.running(), published(f.live, "aws-auth"), f.drifted(t), out)
+	}
+}
+
+// AN INCOMPLETE EARLIER STOP keeps the name unactivated: apply says so with its next step, records
+// the unconfirmed cleanup again, and leaves the ending broker listed.
+func TestAnIncompleteEarlierStopNeverActivatesTheName(t *testing.T) {
+	f := rollbackWhoseStopTimedOut(t)
+	f.witness = nil
+	answer(f.o, "y")
+	f.calls = nil
+	out := f.apply(t, 3)
+	if slices.Contains(f.ops(), liveOpActivate) || f.spawn.running() != 1 || !f.live.status().Active[0].Ending {
+		t.Errorf("ops %v: the name was activated over an incomplete stop:\n%s", f.ops(), out)
+	}
+	for _, want := range []string{"aws-auth", "yolo config apply", "yolo stop"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if !cleanupRecorded(t, f.o.Workspace, "aws-auth") || !f.drifted(t) {
+		t.Errorf("cleanup_unconfirmed was not recorded again, or the key folded")
+	}
+}
+
+// A RECORDED BROKER turned off whose stop timed out, then turned back on: apply plans its restart
+// rather than finding nothing to apply, and the broker runs again with its key folded.
+func TestATurnedOffBrokerWhoseStopTimedOutIsRestartedWhenTurnedBackOn(t *testing.T) {
+	f := newDoorwayFixture(t, svcOn, svcOff, "")
+	f.spawn.stuck = true
+	if r := f.live.activate(context.Background(), reqA, liveSpec("aws-auth", `{}`)); !r.OK {
+		t.Fatal(r)
+	}
+	f.intercept = stopTimesOut(f)
+	f.apply(t, 3)
+	if f.spawn.running() != 1 || !f.drifted(t) || !cleanupRecorded(t, f.o.Workspace, "aws-auth") {
+		t.Fatalf("the stop was not left incomplete: running=%d drifted=%v", f.spawn.running(), f.drifted(t))
+	}
+
+	writeWorkspaceConfig(t, f.o.Workspace, svcOn)
+	f.spawn.brokers[0].die()
+	f.intercept, f.calls = nil, nil
+	answer(f.o, "y")
+	out := f.apply(t, 0)
+	if strings.Contains(out, "Nothing to apply") || !strings.Contains(out, "+ loopholes.aws-auth: applied now") {
+		t.Fatalf("apply found nothing to do for an ending broker:\n%s", out)
+	}
+	d, a := slices.Index(f.ops(), liveOpDeactivate), slices.Index(f.ops(), liveOpActivate)
+	if d < 0 || a < 0 || d > a {
+		t.Errorf("ops %v, want the ending stop finished before the activation", f.ops())
+	}
+	if f.spawn.running() != 1 || !published(f.live, "aws-auth") || f.drifted(t) {
+		t.Errorf("running=%d published=%v drifted=%v:\n%s", f.spawn.running(), published(f.live, "aws-auth"), f.drifted(t), out)
+	}
+}

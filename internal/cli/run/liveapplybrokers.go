@@ -153,7 +153,7 @@ func loopholeChanges(in applyPlanInput, bv, cv any) (out []applyChange, ok bool)
 			c.key = "loopholes" // no path of its own to fold
 		}
 		facts := in.brokerFacts(name)
-		_, live := in.doorway.active(name)
+		a, live := in.doorway.active(name)
 		switch {
 		case !in.doorway.ready:
 			c.reason = in.doorway.reason
@@ -163,11 +163,12 @@ func loopholeChanges(in applyPlanInput, bv, cv any) (out []applyChange, ok bool)
 			c.reason = "it reads its settings when it starts, and it started with this jail"
 		case facts.lp == nil && live:
 			c.kind, c.outcome, c.sign = changeBrokerOff, outcomeAppliedNow, "-"
+			c.activationID = endingActivationID(a)
 		case facts.lp == nil:
 			c.outcome, c.reason = outcomeAppliedNow, "it is not running in this jail"
 		case liveBrokerIneligible(facts.lp) != "":
 			c.reason = liveBrokerIneligible(facts.lp)
-		case live && brokerRecorded(in.boot, name, facts.lp):
+		case live && !a.Ending && brokerRecorded(in.boot, name, facts.lp):
 			c.reason = "it reads its settings when it starts, and it is running"
 		default:
 			c.kind, c.outcome, c.sign = changeBrokerOn, outcomeAppliedNow, "+"
@@ -202,6 +203,59 @@ func orphanChanges(in applyPlanInput, plan []applyChange) []applyChange {
 	}
 	for _, f := range in.doorway.status.InFlight {
 		add(f.Name, "", f.RequestID)
+	}
+	return out
+}
+
+// endingActivationID is the activation a stop must end by ID: an ending broker's own, and none for a
+// broker whose stop is not yet begun, which ends by name as it always has.
+func endingActivationID(a liveBrokerStatus) string {
+	if a.Ending {
+		return a.ActivationID
+	}
+	return ""
+}
+
+// endingChanges is one change per live broker whose stop an earlier apply began and could not prove,
+// that no change of this plan already speaks for: such a broker is neither running nor in sync, so
+// the config's record saying it is on does not stop this apply from finishing that stop by ID and,
+// when the config still asks for it, starting it again. A broker it cannot start says why instead.
+// Folds nothing of its own; the start folds its key as any other start does.
+func endingChanges(in applyPlanInput, plan []applyChange) []applyChange {
+	if !in.doorway.ready || !in.bootOK {
+		return nil
+	}
+	var out []applyChange
+	for _, a := range in.doorway.status.Active {
+		if !a.Ending || slices.ContainsFunc(plan, func(c applyChange) bool {
+			return c.broker == a.Name && (c.kind == changeBrokerOn || c.kind == changeBrokerOff)
+		}) {
+			continue
+		}
+		key := "loopholes." + a.Name
+		if strings.Contains(a.Name, ".") {
+			key = "loopholes"
+		}
+		facts := in.brokerFacts(a.Name)
+		why := ""
+		switch {
+		case facts.fromLaunch:
+			why = "it reads its settings when it starts, and it started with this jail"
+		case facts.lp != nil && liveBrokerIneligible(facts.lp) != "":
+			why = liveBrokerIneligible(facts.lp)
+		}
+		switch {
+		case why != "":
+			out = append(out, applyChange{kind: changeKey, sign: "~", broker: a.Name, key: "loopholes",
+				label: "loopholes." + a.Name, outcome: outcomeNextRestart, reason: why})
+		case facts.lp == nil:
+			out = append(out, applyChange{kind: changeBrokerOff, sign: "-", broker: a.Name, key: key,
+				outcome: outcomeAppliedNow, label: "host service " + a.Name, activationID: a.ActivationID,
+				requestID: a.RequestID, reason: "an earlier apply's stop of it is not confirmed"})
+		default:
+			out = append(out, applyChange{kind: changeBrokerOn, sign: "+", broker: a.Name, key: key,
+				outcome: outcomeAppliedNow, label: key, reason: "an earlier apply's stop of it is not confirmed, so it starts again"})
+		}
 	}
 	return out
 }
@@ -309,6 +363,16 @@ func (o *Options) startLiveBroker(run *applyRun, c *applyChange, deadline time.T
 	st, err := callKeeperSeam(ctx, run.cname, liveRequest{Op: liveOpStatus})
 	if err != nil {
 		return &brokerStepError{reason: "could not ask this jail's background yolo process: " + err.Error(), next: liveRetryNext}
+	}
+	// A stop of this name an earlier apply began and could not prove is finished by its activation ID
+	// before the name is activated again; if it still cannot be proven, the name stays down.
+	for _, a := range st.Active {
+		if a.Name != c.broker || !a.Ending {
+			continue
+		}
+		if err := deactivateLiveBroker(run.cname, c.broker, a.ActivationID); err != nil {
+			return unconfirmedCleanup("an earlier apply's stop of it is still running", err, a.ActivationID, a.RequestID)
+		}
 	}
 	for _, f := range st.InFlight {
 		if f.Name == c.broker {

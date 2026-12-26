@@ -593,6 +593,7 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 			label: strings.Join(changedPaths(in.boot, in.current, k), ", "), key: k, outcome: o, reason: why})
 	}
 
+	plan = append(plan, endingChanges(in, plan)...)
 	plan = withBrokerOrder(append(plan, orphanChanges(in, plan)...))
 
 	if !in.running {
