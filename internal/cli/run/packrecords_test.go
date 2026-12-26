@@ -143,6 +143,10 @@ func TestPackRecordScopeRestoresTheUnrecordedState(t *testing.T) {
 	})
 	// The unrecorded answer: whatever the lazy resolver says on this machine.
 	unrecorded := loopholes.PackModules()
+	// The skill record's unrecorded answer is whatever the lazy resolver finds in this process's
+	// pack store, which other tests in the process may have shaped. Restore must return to the
+	// state captured here, not to a fixed "none": a fixed empty answer is only true on a clean store.
+	unrecordedSkills := jailcontent.PackSkillDirs()
 
 	restore := packRecordScope()
 	loopholes.SetPackModules([]loopholes.PackModule{{Dir: "/nowhere/x", HostExecApproved: true}})
@@ -155,8 +159,9 @@ func TestPackRecordScopeRestoresTheUnrecordedState(t *testing.T) {
 			"resolver fallback is dead for the rest of the process",
 			moduleDirs(got), moduleDirs(unrecorded))
 	}
-	if got := jailcontent.PackSkillDirs(); len(got) != 0 {
-		t.Errorf("PackSkillDirs() = %v after restore, want none", got)
+	if got := jailcontent.PackSkillDirs(); !sameSkillDirs(got, unrecordedSkills) {
+		t.Errorf("PackSkillDirs() = %s after restore, want the unrecorded answer %s",
+			skillDirsOf(got), skillDirsOf(unrecordedSkills))
 	}
 }
 
@@ -289,4 +294,26 @@ func sameSkillSources(a, b []jailcontent.PackSkillSource) bool {
 		}
 	}
 	return true
+}
+
+// sameSkillDirs compares two skill-source records by their directory and registration name.
+func sameSkillDirs(a, b []jailcontent.PackSkillSource) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Dir != b[i].Dir || (a[i].Registration == nil) != (b[i].Registration == nil) {
+			return false
+		}
+	}
+	return true
+}
+
+// skillDirsOf names each skill-source record's directory for a failure message.
+func skillDirsOf(s []jailcontent.PackSkillSource) []string {
+	out := make([]string, 0, len(s))
+	for _, e := range s {
+		out = append(out, e.Dir)
+	}
+	return out
 }

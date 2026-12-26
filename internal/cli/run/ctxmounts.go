@@ -21,12 +21,15 @@ package run
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
@@ -276,20 +279,103 @@ func (o *Options) rootfulPodmanHost(rt string) bool {
 type packCtxMount struct {
 	pack   string
 	from   string // home-relative, as declared
+	into   string // the grant's `into`, relative to /ctx: the key a when_mount env names
 	source string
 	dest   string
 	file   bool
 }
 
-// packCtxMounts returns the pack `mount` grants a container launch delivers, handing
-// `note` one line per grant it skips: an absent source (the pack's content simply is not
-// there, and a missing bind source would abort the container start) or an Apple Container
-// that would ignore `:ro`. The sole decider for both hostMountArgs and the briefing.
+// packMountDelivery is what packMountEligibility decides for one pack `mount` grant.
+type packMountDelivery int
+
+const (
+	// packMountDeliver binds the grant.
+	packMountDeliver packMountDelivery = iota
+	// packMountSkipSilent drops the grant with no line: it was never meant for this launch
+	// (an `optional` source that is absent, a `same_platform` grant on another platform).
+	packMountSkipSilent
+	// packMountSkipWarning drops the grant with a line naming why.
+	packMountSkipWarning
+)
+
+// samePlatformJail reports whether the jail runs the host's own platform, the `same_platform`
+// fact (MOD-D2): hostcas.HostPlatform against hostcas.JailPlatform, arch included. A container
+// VM on a Mac is linux, and macos-user's sandbox is darwin under a linux/<arch> jail name, so
+// both are false here. A var so a test can state the fact it needs.
+var samePlatformJail = func() bool {
+	return hostcas.HostPlatform() == hostcas.JailPlatform()
+}
+
+// packMountEligibility decides one pack `mount` grant from the facts its caller probed: present
+// (the host source exists), sameOS (samePlatformJail), and roUnsafe (the backend's refusal to
+// honor :ro, "" when it honors it). It is pure, so the rule is pinned without a filesystem.
+//
+//   - a same_platform grant on a jail of another platform is silent, whatever else holds;
+//   - an absent source is silent when optional, a warning otherwise;
+//   - a backend that cannot bind :ro drops a same_platform grant silently, any other with a warning.
+func packMountEligibility(mt packdecl.HostFile, present, sameOS bool, roUnsafe string) packMountDelivery {
+	switch {
+	case mt.SamePlatform && !sameOS:
+		return packMountSkipSilent
+	case !present && mt.Optional:
+		return packMountSkipSilent
+	case !present:
+		return packMountSkipWarning
+	case roUnsafe != "" && mt.SamePlatform:
+		return packMountSkipSilent
+	case roUnsafe != "":
+		return packMountSkipWarning
+	}
+	return packMountDeliver
+}
+
+// packMountsDecision is one packCtxMounts answer for one (backend, pack set), with the lines it
+// printed, so every later caller of the same launch reads the same list and hears the same lines.
+type packMountsDecision struct {
+	key    string
+	mounts []packCtxMount
+	lines  []string
+}
+
+// packCtxMounts returns the pack `mount` grants a launch delivers on rt, handing `note` one line
+// per warned skip. It is THE decision: hostMountArgs (the argv), briefedCtxMounts (the briefing)
+// and macosCtxLinks (macos-user) all read it, and the env fold and disclosure read its `into` set
+// (deliveredMountInto). The answer is memoized per (rt, pack set) on the Options, so a launch
+// probes the host once: a source present for the argv is present for the briefing, too.
 func (o *Options) packCtxMounts(rt string, packs []*packload.Pack, note func(string)) []packCtxMount {
 	if note == nil {
 		note = func(string) {}
 	}
+	key := packMountsKey(rt, packs)
+	if d := o.packMounts; d == nil || d.key != key {
+		var lines []string
+		mounts := o.decidePackCtxMounts(rt, packs, func(s string) { lines = append(lines, s) })
+		o.packMounts = &packMountsDecision{key: key, mounts: mounts, lines: lines}
+	}
+	d := o.packMounts
+	for _, l := range d.lines {
+		note(l)
+	}
+	return append([]packCtxMount(nil), d.mounts...)
+}
+
+// packMountsKey names one decision: the backend and each pack's identity, in order.
+func packMountsKey(rt string, packs []*packload.Pack) string {
+	var b strings.Builder
+	b.WriteString(rt)
+	for _, p := range packs {
+		fmt.Fprintf(&b, "|%p", p)
+	}
+	return b.String()
+}
+
+// decidePackCtxMounts is the probing half of packCtxMounts: it stats each source, then applies
+// packMountEligibility. It runs once per (rt, pack set) per launch.
+func (o *Options) decidePackCtxMounts(rt string, packs []*packload.Pack, note func(string)) []packCtxMount {
 	roUnsafe := o.roBindsUnsupported(rt)
+	// macos-user is never a same-platform jail: its sandbox is the host's own darwin, but a
+	// same_platform grant is skipped there without a warning (MOD-D2), never delivered.
+	sameOS := rt != "macos-user" && samePlatformJail() // parity: HonoredBy — macos-user is never a same-platform jail; its siting (macosCtxLinks) delivers no same_platform grant
 	var out []packCtxMount
 	for _, p := range packs {
 		if p == nil {
@@ -300,20 +386,51 @@ func (o *Options) packCtxMounts(rt string, packs []*packload.Pack, note func(str
 			src := filepath.Join(homeDir(), filepath.FromSlash(mt.From))
 			dest := packload.MountCtxPath(mt)
 			dir, file := isDir(src), isFile(src)
-			switch {
-			case !dir && !file:
-				note("[yellow]Warning: pack " + p.Name + " mount source " +
-					"does not exist, skipping: ~/" + mt.From + "[/yellow]")
+			present := dir || file
+			switch packMountEligibility(mt, present, sameOS, roUnsafe) {
+			case packMountSkipSilent:
 				continue
-			case roUnsafe != "":
-				note("[yellow]Skipping pack " + p.Name + " mount ~/" +
-					mt.From + " → " + dest + ": " + roUnsafe + "[/yellow]")
+			case packMountSkipWarning:
+				if !present {
+					note("[yellow]Warning: pack " + p.Name + " mount source " +
+						"does not exist, skipping: ~/" + mt.From + "[/yellow]")
+				} else {
+					note("[yellow]Skipping pack " + p.Name + " mount ~/" +
+						mt.From + " → " + dest + ": " + roUnsafe + "[/yellow]")
+				}
 				continue
 			}
-			out = append(out, packCtxMount{pack: p.Name, from: mt.From, source: src, dest: dest, file: file})
+			out = append(out, packCtxMount{pack: p.Name, from: mt.From, into: mt.To,
+				source: src, dest: dest, file: file})
 		}
 	}
 	return out
+}
+
+// deliveredMountInto is the exact `into` of every pack mount this launch delivers, the set a
+// `when_mount` env folds against. Nil when sealed (assembleRunCmd hands a sealed build no host
+// mount) and on macos-user, which exports no conditional env: its grants are links and copies,
+// not a bind the jail's env is pointed at, so a when_mount env is withheld there even though the
+// grant it names was delivered (the disclosure still names that grant; see deliveredPackMounts).
+func (o *Options) deliveredMountInto(packs []*packload.Pack) []string {
+	if o.runtime == "macos-user" { // parity: HonoredBy — macos-user exports no conditional env; its pack grants are siting links and copies (macosCtxLinks)
+		return nil
+	}
+	var out []string
+	for _, m := range o.deliveredPackMounts(packs) {
+		out = append(out, m.into)
+	}
+	return out
+}
+
+// deliveredPackMounts is the pack mounts this launch delivers, each with its identity; empty when
+// sealed. On macos-user it is the same decision macosCtxLinks sites (packCtxMounts("macos-user")),
+// so the banner names a grant exactly when its link or copy crossed.
+func (o *Options) deliveredPackMounts(packs []*packload.Pack) []packCtxMount {
+	if o.Sealed { // parity: HonoredBy — a sealed launch hands the build no host mount; macosCtxLinks and the sealed notch decide the macos-user arm
+		return nil
+	}
+	return o.packCtxMounts(o.runtime, packs, nil)
 }
 
 // briefedCtxMounts is what the agent's briefing lists under "Additional Context Mounts":

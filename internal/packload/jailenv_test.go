@@ -63,7 +63,7 @@ func TestJailOnlyEnvIsFilteredBeforeTheHostFold(t *testing.T) {
 	}
 	for _, atHost := range []bool{false, true} {
 		found := false
-		for _, e := range envFold([]*Pack{p}, sel, "agent", atHost) {
+		for _, e := range envFold([]*Pack{p}, sel, "agent", atHost, nil) {
 			found = found || e.Key == "PLATFORM"
 		}
 		if found == atHost {

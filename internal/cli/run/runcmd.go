@@ -768,6 +768,8 @@ type Options struct {
 	// scratchRemovalOnce makes the two teardown arms one remover spawn. A pointer for
 	// perfReportOnce's reason: Options is copied by value.
 	scratchRemovalOnce *sync.Once
+	// packMounts is the launch's one packCtxMounts decision (ctxmounts.go); nil until first read.
+	packMounts *packMountsDecision
 	// durable is this launch's durable dir (durabledir.go): made by ensureDurableDir on a
 	// fresh launch, read back from the running jail's environment on an attach, and read by
 	// refreshJailBriefings and by the backend's $YOLO_DURABLE_DIR emission. Nil until one of

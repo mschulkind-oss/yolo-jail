@@ -29,6 +29,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
@@ -1975,6 +1976,45 @@ func ProbeRunningJail(workspace, setupFlag string) (cname string, running bool) 
 	return cname, known && cid != ""
 }
 
+// mountClaimKey names one delivered pack mount exactly: its pack, its host source as written and
+// its jail destination. Destination alone is not enough: a different source delivered to the same
+// `into` does not prove this grant crossed.
+func mountClaimKey(pack, from, into string) string {
+	return pack + "\x00" + from + "\x00" + into
+}
+
+// deliveredMountKeys is the set of pack mounts this launch delivers, by mountClaimKey: what the
+// disclosure reads for a conditional mount claim.
+func (o *Options) deliveredMountKeys(packs []*packload.Pack) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range o.deliveredPackMounts(packs) {
+		out[mountClaimKey(m.pack, m.from, m.into)] = true
+	}
+	return out
+}
+
+// keepDeliveredClaim narrows a disclosure filter to what the launch actually does with a
+// conditional claim (MOD-D2). A claim with no `into` is unconditional and kept as keep says. A
+// mount claim (optional or same_platform) is kept only when that exact grant was delivered. An env
+// claim (when_mount) is kept only when the composed credential scope folds that exact assignment
+// (its pack, key, value and when_mount), so a withheld or shadowed assignment is never disclosed
+// as exported.
+func keepDeliveredClaim(keep func(packload.Claim) bool, mounted map[string]bool,
+	scope *packload.CredentialScope) func(packload.Claim) bool {
+	return func(c packload.Claim) bool {
+		if keep != nil && !keep(c) {
+			return false
+		}
+		if c.Into == "" {
+			return true
+		}
+		if c.Kind != packdecl.KindEnv {
+			return mounted[mountClaimKey(c.Pack, c.Target, c.Into)]
+		}
+		return scope != nil && scope.ExportsEnv(c.Pack, c.Target, c.Value, c.Into)
+	}
+}
+
 // notePackHostAccess prints, to stderr, what each loaded pack READS from the host this
 // launch — its mounts, host-file reads, installer URLs, host-prepended briefings, and env
 // vars. This is the transparency half of the fetched-pack approval model: a pack (fetched or
@@ -2026,6 +2066,12 @@ func (o *Options) notePackHostAccess(loadedPacks []*packload.Pack, channel *pack
 	if o.Sealed {
 		keep = sealKeepsClaim
 	}
+	var scope *packload.CredentialScope
+	if channel != nil {
+		scope = channel.scope
+	}
+	mounted := o.deliveredMountKeys(loadedPacks)
+	keep = keepDeliveredClaim(keep, mounted, scope)
 	out := o.pr(o.Stderr)
 	if lines := disclosedClaimsWhere(loadedPacks, disclosureRead, served, keep); len(lines) > 0 {
 		out.print("[dim]Your packs set up the following for this launch:[/dim]")
@@ -2039,7 +2085,8 @@ func (o *Options) notePackHostAccess(loadedPacks []*packload.Pack, channel *pack
 		o.noteLoopholeGrants(o.runtime, nil)
 		return
 	}
-	if line := sealedWithheldLine(disclosedClaimsWhere(loadedPacks, disclosureRead, served, sealWithholdsClaim),
+	if line := sealedWithheldLine(disclosedClaimsWhere(loadedPacks, disclosureRead, served,
+		keepDeliveredClaim(sealWithholdsClaim, mounted, scope)),
 		miseWithheld); line != "" {
 		out.print("[dim]" + richtext.Escape(line) + "[/dim]")
 	}

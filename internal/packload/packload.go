@@ -769,6 +769,10 @@ type EnvFoldEntry struct {
 	// when it points at none. The credential gate withholds an entry whose daemon is not
 	// served at the notch it composes for (ScopeInput.Served).
 	ServedBy string
+	// WhenMount is the `into` of the winning contribution's `when_mount` ("" when it has none):
+	// the delivery fact this assignment was folded on. The launch disclosure matches a conditional
+	// env claim against it, so a withheld assignment and a surviving one of the same key differ.
+	WhenMount string
 	// RegionProfileSetting is the entry's contribution's `region_profile_setting`: the setting
 	// of the ServedBy loophole naming the profile the credential it points at comes from, which
 	// picks the section of the platform's region file an agent reached by it reads
@@ -1054,21 +1058,32 @@ func ProfilesOnly(profiles map[string]string) GateSelection {
 // is delivery order, not something this fold resolves; a collision is reported by the
 // footprint's env-key claims.
 func EnvFold(packs []*Pack, sel GateSelection, agent string) []EnvFoldEntry {
-	return envFold(packs, sel, agent, false)
+	return envFold(packs, sel, agent, false, nil)
 }
 
 // envFold filters jail-only contributions BEFORE reducing a pack's static keys, so
 // withholding a later jail-only assignment at the host preserves an earlier ordinary one.
-func envFold(packs []*Pack, sel GateSelection, agent string, atHost bool) []EnvFoldEntry {
+//
+// A `when_mount` contribution folds only when delivered names its exact `into` (the launch's
+// delivered mounts, ScopeInput.DeliveredInto), and never at the host: a nil delivered set is a
+// fold with no delivery fact, which withholds every such contribution rather than guessing.
+func envFold(packs []*Pack, sel GateSelection, agent string, atHost bool, delivered map[string]bool) []EnvFoldEntry {
 	var out []EnvFoldEntry
 	for _, p := range packs {
 		static := map[string]string{}
 		servedBy := map[string]string{}
+		whenMount := map[string]string{}
 		var gated []packdecl.Contribution
 		for _, c := range p.Decl.Contributions() {
 			// c.Bin: a private client's env is never the ordinary fold's
 			// (packdecl.PrivateProgramEnvContributions), as EnvContributions skips it.
 			if c.Kind != packdecl.KindEnv || c.Bin != "" || (atHost && c.JailOnly) {
+				continue
+			}
+			// A when_mount env exists only where its exact mount crossed: never at the host, and
+			// never without the delivery fact. Withholding it here leaves every earlier
+			// assignment of the key in place, which is the later-wins order this fold keeps.
+			if c.WhenMount != "" && (atHost || !delivered[c.WhenMount]) {
 				continue
 			}
 			if c.Profile != "" || c.Platform != "" {
@@ -1078,10 +1093,12 @@ func envFold(packs []*Pack, sel GateSelection, agent string, atHost bool) []EnvF
 			for k, v := range c.Vars {
 				static[k] = v
 				servedBy[k] = c.ServedBy
+				whenMount[k] = c.WhenMount
 			}
 		}
 		for _, k := range sortedMapKeys(static) {
-			out = append(out, EnvFoldEntry{Key: k, Value: static[k], ServedBy: servedBy[k], Pack: p.Name})
+			out = append(out, EnvFoldEntry{Key: k, Value: static[k], ServedBy: servedBy[k],
+				WhenMount: whenMount[k], Pack: p.Name})
 		}
 		for _, c := range gated {
 			if !gateFiresFor(packs, p, gateOf(c), sel, agent) {
@@ -1089,7 +1106,7 @@ func envFold(packs []*Pack, sel GateSelection, agent string, atHost bool) []EnvF
 			}
 			for _, k := range sortedMapKeys(c.Vars) {
 				out = append(out, EnvFoldEntry{Key: k, Value: c.Vars[k], ServedBy: c.ServedBy,
-					RegionProfileSetting: c.RegionProfileSetting, Pack: p.Name})
+					RegionProfileSetting: c.RegionProfileSetting, WhenMount: c.WhenMount, Pack: p.Name})
 			}
 		}
 	}

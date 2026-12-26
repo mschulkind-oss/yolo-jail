@@ -66,6 +66,13 @@ type Claim struct {
 	// the line by its digest (LaunchDisclosureSentence, OQ-RO9) while `yolo pack footprint` keeps
 	// the Detail whole.
 	BuildLine, BuildKey string
+	// Into is the mount a conditional claim is delivered by: a mount's `into` (relative to /ctx)
+	// when it is `optional` or `same_platform`, or an env's `when_mount`. "" for an unconditional
+	// claim. The launch disclosure keeps a conditional claim only when that mount was delivered.
+	Into string
+	// Value is an env claim's value, so the launch disclosure matches the exact assignment that
+	// the fold kept (ScopeCredentials' ExportsEnv). "" for every other kind.
+	Value string
 }
 
 // Footprint is every claim one pack makes, in declaration order.
@@ -716,6 +723,9 @@ func FootprintOf(p *Pack) Footprint {
 			add(packdecl.KindReadsHost, c.Host, readOnlyHostFileDetail, true)
 		case packdecl.KindMount:
 			add(packdecl.KindMount, c.Host, mountClaimDetail(c), true)
+			if c.Optional || c.SamePlatform {
+				fp.Claims[len(fp.Claims)-1].Into = c.Into
+			}
 		case packdecl.KindEnv:
 			// UNGATED ONLY. A `profile`-gated contribution is claimed by its own loop below,
 			// with the gate in the Detail; claiming it here as well printed every gated
@@ -727,6 +737,8 @@ func FootprintOf(p *Pack) Footprint {
 			}
 			for _, k := range sortedMapKeys(c.Vars) {
 				add(packdecl.KindEnv, k, "="+c.Vars[k]+whenMountClause(c.WhenMount), false)
+				fp.Claims[len(fp.Claims)-1].Into = c.WhenMount
+				fp.Claims[len(fp.Claims)-1].Value = c.Vars[k]
 			}
 		case packdecl.KindHook:
 			add(packdecl.KindHook, c.Hook, "", false)
@@ -1027,6 +1039,8 @@ func FootprintOf(p *Pack) Footprint {
 		}
 		for _, k := range sortedMapKeys(wm.Vars) {
 			add(packdecl.KindEnv, k, "="+wm.Vars[k]+" "+envGateClause(wm.Profile, wm.Platform)+whenMountClause(wm.WhenMount), false)
+			fp.Claims[len(fp.Claims)-1].Into = wm.WhenMount
+			fp.Claims[len(fp.Claims)-1].Value = wm.Vars[k]
 		}
 	}
 

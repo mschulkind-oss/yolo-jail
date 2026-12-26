@@ -366,9 +366,11 @@ func (o *Options) composePackChannelWith(cfg *jsonx.OrderedMap, packs []*packloa
 	// it takes out a pack env value of its name in a jail as it does at the host, and never a
 	// shape var.
 	in := packload.ScopeInput{
-		Packs:     packs,
-		Providers: providers,
-		Profiles:  packload.ProfileTable(profiles),
+		Packs: packs,
+		// The pack mounts this launch delivers: a when_mount env folds only against these (MOD-D2).
+		DeliveredInto: o.deliveredMountInto(packs),
+		Providers:     providers,
+		Profiles:      packload.ProfileTable(profiles),
 		// Each agent's whole active set (§4.5): every entry's claimed key reaches that agent.
 		Sets:              packload.ProfileSets(profiles),
 		Resolved:          resolved,

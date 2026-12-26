@@ -50,7 +50,11 @@ import (
 type ScopeInput struct {
 	// AtHost withholds env contributions marked jail_only from unconfined launches.
 	AtHost bool
-	Packs  []*Pack
+	// DeliveredInto is the exact `into` of every pack mount this launch delivered (relative to
+	// /ctx). A `when_mount` env exports only when its named mount is in this set; nil withholds
+	// every such env, which is every launch that delivered nothing, sealed ones included.
+	DeliveredInto []string
+	Packs         []*Pack
 	// Providers is the launch's composed provider table (ComposeProviders): the claims are
 	// read off it, so a user's override of a provider's api_key_env_name re-points the gate
 	// exactly as it re-points the pre-flight.
@@ -191,6 +195,8 @@ type CredentialScope struct {
 	profiles map[string]string
 	served   *ServedDaemons
 	atHost   bool
+	// delivered is ScopeInput.DeliveredInto as a set, the fact every when_mount fold reads.
+	delivered map[string]bool
 	// sel is the gate's view of the selection (SelectionOf over the gate's own inputs).
 	sel GateSelection
 	// unservedEnv is every pack env variable withheld because its daemon is not served here,
@@ -271,6 +277,7 @@ func ScopeCredentials(in ScopeInput) (*CredentialScope, error) {
 		profiles:         in.Profiles,
 		served:           in.Served,
 		atHost:           in.AtHost,
+		delivered:        deliveredSet(in.DeliveredInto),
 		// THE GATE'S VIEW OF THE SELECTION (OQ-BR8): each agent's profile and the platform of
 		// the provider it resolves to, over this launch's own table, so every fold below and
 		// every reader of Selection() answers a `platform` gate from one resolution. Over the
@@ -286,7 +293,7 @@ func ScopeCredentials(in ScopeInput) (*CredentialScope, error) {
 		}
 		s.mcpAgents[agent] = true
 	}
-	s.sharedFold = s.servedFold(envFold(in.Packs, s.sel, "", s.atHost))
+	s.sharedFold = s.servedFold(envFold(in.Packs, s.sel, "", s.atHost, s.delivered))
 	for _, e := range s.sharedFold {
 		if s.sharedPackEnv == nil {
 			s.sharedPackEnv = map[string]string{}
@@ -313,7 +320,7 @@ func ScopeCredentials(in ScopeInput) (*CredentialScope, error) {
 			Granted:    sortedUnique(in.Grants[agent]),
 			EnvSources: jsonx.NewOrderedMap(),
 			PackEnv:    map[string]string{},
-			Fold:       s.servedFold(envFold(in.Packs, s.sel, agent, s.atHost)),
+			Fold:       s.servedFold(envFold(in.Packs, s.sel, agent, s.atHost, s.delivered)),
 		}
 		if profile != "" {
 			d.Provider = ProviderFor(in.Resolved, profile)
@@ -510,7 +517,7 @@ func (s *CredentialScope) FoldFor(agent string) []EnvFoldEntry {
 	if d := s.agents[agent]; d != nil {
 		return d.Fold
 	}
-	return s.servedFold(envFold(s.packs, s.sel, agent, s.atHost))
+	return s.servedFold(envFold(s.packs, s.sel, agent, s.atHost, s.delivered))
 }
 
 // UnservedEnvLines names every pack env variable this notch withheld because the jail daemon
@@ -1555,4 +1562,53 @@ func agentKeys(m map[string]*AgentDelivery) map[string]string {
 		out[k] = ""
 	}
 	return out
+}
+
+// deliveredSet is ScopeInput.DeliveredInto as the set the env fold reads; nil when none crossed.
+func deliveredSet(into []string) map[string]bool {
+	if len(into) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(into))
+	for _, k := range into {
+		out[k] = true
+	}
+	return out
+}
+
+// ExportsEnv reports whether the composed scope exports this exact assignment: the one pack's
+// env contribution that is the WINNING entry for its key in a composition a process receives,
+// with its key, value and when_mount. A fold entry that a later entry of the same key replaces
+// (in the fold, or by env_sources or a shape var) is not exported, so it is false for it. The
+// shared composition and every agent's composition are read, since each is a process's env.
+func (s *CredentialScope) ExportsEnv(pack, key, value, into string) bool {
+	exports := func(fold []EnvFoldEntry, comp EnvComposition) bool {
+		winner, ok := lastFoldEntry(fold, key)
+		if !ok || winner.Pack != pack || winner.Value != value || winner.WhenMount != into {
+			return false
+		}
+		e, ok := comp.Lookup(key)
+		return ok && !e.Unset && e.Origin == FromPackEnv && e.Pack == pack && e.Value == value
+	}
+	if exports(s.sharedFold, s.SharedEnv()) {
+		return true
+	}
+	for _, agent := range s.Agents() {
+		if exports(s.FoldFor(agent), s.EnvFor(agent)) {
+			return true
+		}
+	}
+	return false
+}
+
+// lastFoldEntry is the entry that wins key in fold: the last one written, as composeEnv keeps.
+func lastFoldEntry(fold []EnvFoldEntry, key string) (EnvFoldEntry, bool) {
+	var winner EnvFoldEntry
+	found := false
+	for _, e := range fold {
+		if e.Key == key {
+			winner, found = e, true
+		}
+	}
+	return winner, found
 }
