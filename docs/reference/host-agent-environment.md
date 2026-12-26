@@ -1318,7 +1318,7 @@ explains what each of these is for; this table is the only place the values them
 | Host wrapper dir | `<host state>/bin/wrap` | `paths.WrapDir`, `paths.WrapDirUnder` |
 | Generated-bin parent | `<host state>/bin` | `paths.GeneratedBinDir` |
 | Jail blocker dir (first on PATH) | `~/.yolo/bin/block` | `entrypoint.BootPath` |
-| Jail launcher dir (second on PATH, ahead of every install prefix) | `~/.yolo/bin/launch` | `entrypoint.BootPath` |
+| Jail launcher dir (third on PATH, after `~/.yolo/bin/live` and ahead of every install prefix) | `~/.yolo/bin/launch` | `entrypoint.BootPath` |
 | Host blocker dir (first on a `yolo host --` child's PATH, when anything is blocked) | `<host state>/bin/block/<digest of the scripts>`, written once and reused | `paths.HostBlockDir`; `cli.composeHostBlockers` |
 | Wrapper body | `exec <yolo> host -- <bin> "$@"`, with a generated-by header; `<yolo>` is the applying yolo's absolute path, spelled as [HE-D14](#he-d14) rules | `hostwrap.BodyFor`, `hostwrap.Spelling`, `cli.hostWrapperYolo` |
 | Wrapper set | every valid bin name a selected pack's `program` contributions install, filtered by manifest `host_wrapper` default and user-scope `host_wrappers` policy | `hostwrap.BinsFiltered` over `Pack.HonoredInstalls`, `Install.HostWrapperDefault`, `config.HostWrappersAllows` |

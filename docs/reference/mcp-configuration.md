@@ -1072,8 +1072,8 @@ The `node` and `npx` wrappers now do exactly two things: export the fontconfig v
 `exec` the **nix** binary directly.
 
 - **Fontconfig** is chromium's font configuration, unrelated to the loader.
-- **`exec`ing `/bin/node` rather than the mise shim** skips mise's per-directory environment
-  resolution on every MCP cold start, and gets a binary whose `RPATH` makes it self-contained.
+- **`exec`ing `/bin/node` rather than whatever `node` is on PATH** keeps a workspace's mise pin from
+  choosing the server's Node, and gets a binary whose `RPATH` makes it self-contained.
 
 > [!WARNING]
 > **The wrappers no longer set `LD_LIBRARY_PATH`, and re-adding it is the whack-a-mole this
@@ -1102,13 +1102,15 @@ args = ["-y", "some-mcp@latest"]
 env = { SOME_API_KEY = "${SOME_API_KEY}" }
 ```
 
-resolves `npx` through PATH to the mise shim, not to the wrapper.
+resolves `npx` through PATH, not to the wrapper: to the workspace's
+[active mise node](program-delivery/evergreen-and-updates.md#active-mise-tools) if it pins one, and otherwise to
+the image's.
 
 **What that costs is now small, and worth stating precisely** so nobody re-fixes the old
 problem. The crash class is gone: nix-ld resolves the FHS node's libraries env-free, so a
 scrubbed-environment spawn no longer dies. What a bypassing server misses is the fontconfig
-export (which matters only if it drives chromium) and the mise-shim resolution cost on cold
-start. The mitigation, if it is ever wanted, is to rewrite a bare `node`/`npx` command to the
+export (which matters only if it drives chromium) and, where the workspace pins a Node, the image's
+one. The mitigation, if it is ever wanted, is to rewrite a bare `node`/`npx` command to the
 wrapper path inside the one shared loader — one change in one place rather than a call-site
 hunt.
 

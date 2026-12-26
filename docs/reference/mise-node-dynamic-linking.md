@@ -232,7 +232,7 @@ the afternoon again.
 
 > [!NOTE]
 > **The root problem was never "we rely on mise too much."** It is that jail infrastructure
-> used to resolve `node` **by PATH accident** — mise shims precede `/bin`, so npm-global
+> used to resolve `node` **by PATH accident** — mise's node came before `/bin`, so npm-global
 > installs and `env node` shebangs ran under the FHS node while the MCP presets already used
 > the nix one. With nix-ld in place that stops being a correctness issue at all. mise stays
 > where it is good: per-project tooling declared in a project's own config.

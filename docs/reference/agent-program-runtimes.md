@@ -75,8 +75,9 @@ itself.
 
 Without a floor, the workspace pin decides both, by accident of `PATH` order. A generated npm
 launcher ends by exec'ing the npm bin, which is a JavaScript file with a `#!/usr/bin/env node`
-shebang. `node` then resolves through `PATH`, where the mise shims come before `/bin` (`BootPath`
-in `internal/entrypoint` owns that order), and mise answers with the workspace's pin.
+shebang. `node` then resolves through `PATH`, where the workspace's
+[active mise tools](program-delivery/evergreen-and-updates.md#active-mise-tools) come before `/bin`, so the answer
+is the workspace's pin.
 
 **The failure this prevents.** Measured 2026-09-21 against pi 0.86.1: pi's package states
 `engines.node: ">=22.19.0"`, and its bundle entry imports `enableCompileCache` from `node:module`
@@ -136,7 +137,7 @@ candidates in this order and takes the first that satisfies:
 
 | # | Candidate | Why it is here |
 | :--- | :--- | :--- |
-| 1 | **The image's node**, at `/bin/node`, whose version is read from the name of the nix store path it links into (`<hash>-nodejs-slim-24.20.0`), and by a bounded `--version` exec only when that name is not a nixpkgs node's. On macos-user, which has no image, the stand-in is the **package floor's node**: each `node` in an entry of the sandbox's real `PATH` that does not lie under `$HOME`, in `PATH` order (`packageFloorNodes`) | Self-contained, always present, no install, and the node the MCP wrappers already target. It is read at an absolute path, never through `PATH`, because `PATH` would hit the mise shims first. On macos-user, dropping every entry under the home drops the sandbox's own prefixes, above all the mise shims, whose node *is* the workspace pin. `imageProbePath` in `internal/entrypoint` applies the same rule when it asks what the launch provides on that backend |
+| 1 | **The image's node**, at `/bin/node`, whose version is read from the name of the nix store path it links into (`<hash>-nodejs-slim-24.20.0`), and by a bounded `--version` exec only when that name is not a nixpkgs node's. On macos-user, which has no image, the stand-in is the **package floor's node**: each `node` in an entry of the sandbox's real `PATH` that does not lie under `$HOME`, in `PATH` order (`packageFloorNodes`) | Self-contained, always present, no install, and the node the MCP wrappers already target. It is read at an absolute path, never through `PATH`, because `PATH` would reach the workspace's active mise node first. On macos-user, dropping every entry under the home drops the sandbox's own prefixes, and with them any mise tool directory there, whose node *is* the workspace pin. `imageProbePath` in `internal/entrypoint` applies the same rule when it asks what the launch provides on that backend |
 | 2 | **The newest satisfying node in the mise store**, `$MISE_DATA_DIR/installs/node/*` | Already-installed toolchains, resolved offline by path. The store's directory names are versions, so nothing is executed and nothing is fetched |
 | 3 | **An interpreter the provisioning stage installs** for this floor. It reaches the floor *check*, and the stage then regenerates the *launcher* to exec it, on the launch that installs it ([below](#a-stage-installed-interpreter-reaches-the-launcher-one-boot-late)) | An interpreter is environment, and the environment is provisioned before the agent runs, never on first use ([`OQ-AR2`](#oq-ar2)) |
 | 4 | Nothing satisfies it | **The launch refuses** ([The refusal](#the-refusal)) |

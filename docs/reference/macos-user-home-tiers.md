@@ -182,7 +182,7 @@ target, which is machine tier too, since the key is the user's and not a workspa
 > default is `$HOME/.local/share/mise`, and `~/.local` is a layout link — so leaving the default
 > in place puts one machine-wide store inside every workspace's sidecar, which no other backend
 > does, and nothing fails. `macosuser.SandboxMiseData` names `<home>/.yolo/mise` and is read by
-> the launch env, the bootstrap env and the PATH's shims dir alike.
+> the launch env and the bootstrap env alike.
 >
 > ⚠ **Its guard asks the layout, not a spelling.** The check used to be
 > `strings.Contains(want, "/.local/")` — the spelling its own comment mentions rather than the
@@ -274,7 +274,7 @@ layout, so they have to be loaded before it can be derived.
 | The layout applies above genStep #1 | it is the first step in `bootSteps` that writes into the home and the first `genStep`; on this backend only `hydrate_session_env` and `start_egress_probe` run before it, and the packs that supply its two tier lists load in its own step |
 | `Dirs` before `Links` | `Apply` walks the fields in declaration order; `MkdirAll` THROUGH a dangling symlink fails (`Stat` misses, `Mkdir` hits `EEXIST`, `Lstat` says "not a directory") |
 | The `SharedDirs` mirror before anything RESOLVES one | `Mirrors` is applied in the same step as the `Links`, above every generator |
-| `MISE_DATA_DIR` names a path outside the workspace tier | `macosuser.SandboxMiseData` is the one function the launch env, the bootstrap env and the PATH's shims dir all read; `assertOutsideTheWorkspaceTier` asks the deriver |
+| `MISE_DATA_DIR` names a path outside the workspace tier | `macosuser.SandboxMiseData` is the one function the launch env and the bootstrap env both read; `assertOutsideTheWorkspaceTier` asks the deriver |
 | `InstallHomeOverlay` replaces its destinations and nothing else — never the layout, never a directory above or beside a destination | the host lists every destination beside the tree (`.yolo-home-overlay.json`), and `installOverlayDestination` replaces exactly one listed path at a time ([below](#the-overlay-replaces-its-destinations-and-nothing-else)) |
 | Nothing is laid or delivered through a link the layout did not lay | `DarwinHomeLayout.linkedSidecarPaths`, checked first by `Apply` and again by `InstallHomeOverlay`; `overlayLinks.route` for a link at or above each listed destination; `DarwinHomeLayout.homeFileThroughLayout` for the git config `configure_git` writes and for every file the host_files step writes, which also follows a selected pack hook's link while it points at that hook's target ([HT-D14](#ht-d14); [below](#nothing-is-delivered-through-a-link-the-layout-did-not-lay)) |
 | A redirect is laid only when this launch lays the directory that holds it | `DeriveDarwinHomeLayout` tracks the home-relative dirs it laid and filters `paths.HomeFileRedirects()` against them |

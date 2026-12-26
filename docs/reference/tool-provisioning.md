@@ -11,7 +11,8 @@ the picture stops feeling accidental.
 re-verified against this tree 2026-09-22; findings first gathered 2026-08-05. Updated
 2026-09-25 for the deletion of the LSP install recipes and for the per-program Node floor
 ([`agent-program-runtimes.md`](agent-program-runtimes.md)), which takes an agent CLI
-that declares one out of the workspace pin's reach.
+that declares one out of the workspace pin's reach. The PATH claims were re-verified 2026-12-26 against
+`534a42ff9`, after the mise shims left PATH ([Active mise tools](program-delivery/evergreen-and-updates.md#active-mise-tools)).
 Citations are by **file and symbol, never by line**: the line numbers this page used to
 carry all drifted, and a wrong one costs more than no pointer at all.
 
@@ -40,10 +41,10 @@ carry all drifted, and a wrong one costs more than no pointer at all.
   3. npm globals;
   4. Go `go install` + native curl installers.
 
-  PATH puts the mise shim dir ahead of `/bin`, but
-  **mise only creates a shim for a tool it installed** — and yolo default-installs none — so
-  in a default jail a bare `node`/`python`/`go` falls through to the **baked** copy, and a
-  mise copy wins only where a workspace pinned one.
+  mise puts a tool's own directory ahead of `/bin`, but
+  **only for a tool the workspace activates** ([Active mise tools](program-delivery/evergreen-and-updates.md#active-mise-tools)) —
+  and yolo activates none by default — so in a default jail a bare `node`/`python`/`go` falls
+  through to the **baked** copy, and a mise copy wins only where a workspace pinned one.
 - **By default there is ONE of each runtime, not two.** node, python, AND go
   are now all Nix-baked (`/bin/node`, `/bin/python3`, `/bin/go` — all
   RPATH-self-contained). mise no longer installs any of them by default
@@ -56,7 +57,7 @@ carry all drifted, and a wrong one costs more than no pointer at all.
 - **Which node runs:** by default, everything (bare `node`, `npx`, shebangs,
   agent CLIs, MCP servers) resolves to the **baked** `/bin/node` — one node. Only
   if a workspace pins `node` in `mise.toml` does a mise node reappear and win for
-  PATH-resolved commands (mise shims sit before `/bin`); MCP servers → the **baked** `/bin/node` (the wrapper
+  PATH-resolved commands (active mise tools sit before `/bin`); MCP servers → the **baked** `/bin/node` (the wrapper
   execs it by absolute path). This split is deliberate and documented in
   [`mise-node-dynamic-linking.md`](mise-node-dynamic-linking.md).
 - **A mise runtime is a per-workspace opt-in, not a default.** yolo declares **no default
@@ -272,8 +273,7 @@ exec /bin/node "$@"
 ```
 
 i.e. it sets chromium's font configuration and then execs the **baked**
-`/bin/node` — which also skips mise's per-directory environment resolution on every MCP
-cold start.
+`/bin/node`, so a workspace's `node` pin never changes what an MCP preset runs under.
 
 > **The wrapper does NOT set `LD_LIBRARY_PATH`, and re-adding it is the whack-a-mole this
 > repo deliberately ended.** The loader problem it used to carry — an FHS node losing
@@ -311,7 +311,7 @@ cold start.
 
 | Consumer | Node it runs | Why |
 |---|---|---|
-| Bare `node`, shebangs, `npx` | **mise** node | mise shims precede `/bin` in PATH ([§3](#3-path-resolution--precedence)) |
+| Bare `node`, shebangs, `npx` | **mise** node | active mise tools precede `/bin` in PATH ([§3](#3-path-resolution--precedence)) |
 | An npm-delivered agent CLI whose `program` declares a `node_floor` (today only `pi`, `22.19`) | the node the launcher **resolved for that floor**: the image's `/bin/node` when it satisfies, else the newest satisfying one in the mise store | the generated launcher execs that absolute interpreter instead of the bin's `#!/usr/bin/env node`, so the workspace pin does not reach it ([`agent-program-runtimes.md`, Resolution](agent-program-runtimes.md#resolution)) |
 | Every other npm-delivered agent CLI (no `node_floor`) | **mise** node | its launcher ends in a bare `exec "$REAL_BIN"`, so the bin's `#!/usr/bin/env node` resolves through PATH |
 | MCP presets | **baked** `/bin/node` | wrapper still execs `/bin/node` explicitly |
@@ -333,20 +333,25 @@ section): aligning made the two match; removing means there's only one.
 
 ## 3. PATH resolution & precedence
 
-The entrypoint assembles the rich PATH, and **`BootPath` (`internal/entrypoint/boot.go`) is
+The entrypoint assembles the base PATH, and **`BootPath` (`internal/entrypoint/boot.go`) is
 the one authority for its order**:
 
 ```
 $HOME/.yolo/bin/block       blockers (blocked-tool shims)
+$HOME/.yolo/bin/live        programs `yolo pack upgrade` replaced mid-session
 $HOME/.yolo/bin/launch      lazy installers/updaters
 $NPM_CONFIG_PREFIX/bin      npm globals
-<mise shims>                $MISE_DATA_DIR/shims
 $GOPATH/bin                 go install
 $HOME/.local/bin            native installers, and anything a user drops there
 /run/yolo/packages/bin      store-delivered packages — absent unless the launch opted in
 /bin
 /usr/bin
 ```
+
+The directories of the workspace's active mise tools are not in this list. `mise env` or
+`mise activate` adds them when a session starts, and they land after `launch` and before the npm
+globals ([Active mise tools](program-delivery/evergreen-and-updates.md#active-mise-tools), which also covers
+the interactive shell, where the shared shims directory still appears).
 
 The `export PATH` in the generated `.bashrc` (`internal/entrypoint/shell.go`) is a
 **second, independently-written copy of that same order** — the PATH an interactive shell
@@ -357,11 +362,11 @@ Anything that moves one has to move the other.
 
 Three things about the order that are decisions rather than accidents:
 
-- **The two generated script dirs are adjacent at the head, and their relative order
-  carries the meaning.** `~/.yolo/bin/block` holds the blocked-tool blockers and is FIRST,
+- **yolo's own dirs are at the head, and their relative order carries the meaning.** `~/.yolo/bin/block` holds the blocked-tool blockers and is FIRST,
   because interception has to outrank installation: a tool that is both blocked and
   pack-declared must resolve to the blocker. `~/.yolo/bin/launch` holds the lazy
-  installer/updater launchers and is SECOND — **ahead of every install prefix**, because a
+  installer/updater launchers and is THIRD, after `~/.yolo/bin/live`, whose upgraded programs
+  must win over their launchers — and **ahead of every install prefix**, because a
   launcher placed after what it installs is unreachable from its own second invocation
   onward, so the lazy install worked and the update the same script carries silently never
   ran again. What replaced the old trailing position is a **generation-time** check
@@ -382,16 +387,16 @@ Three things about the order that are decisions rather than accidents:
   `/bin/yolo`.
 
 Walking the common commands. Resolution differs by whether the workspace **pins**
-a runtime in `mise.toml` — mise only creates a shim for tools it installs, so a
-runtime yolo doesn't default-install and the workspace doesn't pin has **no mise
-shim** and falls through PATH to the baked `/bin`:
+a runtime in `mise.toml` — mise adds only the tools the workspace activates, so a
+runtime the workspace doesn't pin has **no mise directory on PATH** and falls through to the
+baked `/bin`:
 
 | You type | Default (no pin) | If workspace pins it |
 |---|---|---|
-| `node` | **baked** `/bin/node` (no mise shim) | `<mise shims>/node` — the pinned version |
+| `node` | **baked** `/bin/node` | `/mise/installs/node/<version>/bin/node` — the pinned version |
 | `npx` / `npm` | baked node's npm/npx | mise node's |
-| `python` / `python3` | **baked** `/bin/python3` (no mise shim) | `<mise shims>/python[3]` |
-| `go` | **baked** `/bin/go` (no mise shim) — nixos-unstable go | `<mise shims>/go` — the pinned version |
+| `python` / `python3` | **baked** `/bin/python3` | the pinned version, from its own directory under `/mise/installs/` |
+| `go` | **baked** `/bin/go` — nixos-unstable go | `/mise/installs/go/<version>/bin/go` — the pinned version |
 | `staticcheck` (this repo's mise `go:` pin) | its mise-store install, `/mise/installs/go-honnef-co-go-tools-cmd-staticcheck/<version>/bin/` (mise `go:`; `mise which staticcheck`) | — |
 | `gopls`, or anything else you `go install` | `$GOPATH/bin/…`, cataloged as an orphan at boot | — |
 | `copilot`, and any npm package you install globally yourself | `$NPM_CONFIG_PREFIX/bin/…` (npm global) | — |
@@ -404,14 +409,14 @@ so the default column is the norm.)
 
 Key consequences of the ordering:
 
-- **mise wins over baked *only for tools mise actually installs*** — a shim
-  exists just for installed tools, and the mise shim dir precedes `/bin`. Since node,
-  python, and go are no longer mise defaults, in the default setup there's no
-  `node`/`python`/`go` shim and the baked `/bin/node`,`/bin/python3`,`/bin/go`
+- **mise wins over baked *only for tools the workspace activates*** — each active tool's
+  directory precedes `/bin`, and a tool another workspace installed adds nothing. Since node,
+  python, and go are no longer mise defaults, in the default setup none of the three is
+  active and the baked `/bin/node`,`/bin/python3`,`/bin/go`
   win by PATH fall-through — *and* are still reached by absolute path where it
   matters (the MCP wrapper's `/bin/node`, the venv-precreate script's
   `/bin/python3`). A workspace that pins node/python/go
-  reintroduces the shim and mise wins again for those. The baked `go` on PATH is
+  activates it, and mise wins again for those. The baked `go` on PATH is
   also what mise's `go:` backend (staticcheck) shells out to for `go install`.
 - **An installed agent CLI is still reached through its launcher**, not directly: the
   launch dir outranks `~/.npm-global/bin` and `~/.local/bin`, so every invocation is
@@ -423,7 +428,7 @@ Key consequences of the ordering:
   (`internal/entrypoint/mcp.go`), never resolved via PATH.
 - **`macos-user` carries a THIRD list** (`macosuser.SandboxPath`), and since 2026-10-04 its
   head IS this order: it takes the six home entries from `entrypoint.HomePathDirs`, the
-  function `BootPath` is built from, so a mise shim outranks a pipx-installed tool on that
+  function `BootPath` is built from, so an active mise tool outranks a pipx-installed one on that
   backend as it does in every container
   ([OQ-PD27](program-delivery/rulings.md#decision-ledger)). Until then it was a hand-written
   copy with `$HOME/.local/bin` third. Only its tail differs, by decision: the darwin store

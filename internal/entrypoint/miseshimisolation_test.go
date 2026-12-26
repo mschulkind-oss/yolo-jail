@@ -77,7 +77,8 @@ func TestInactiveMiseShimNotExposedOnJailPath(t *testing.T) {
 
 // TestMiseActivationKeepsBlockersAndLaunchersAhead verifies that when mise env
 // or mise activate prepends active tool bin/ dirs to PATH, BlockDir and LaunchDir
-// remain ahead of them (mise-shim-isolation.md §4), and non-interactive Bashrc
+// remain ahead of them (docs/reference/program-delivery/evergreen-and-updates.md,
+// "Active mise tools"), and non-interactive Bashrc
 // preserves active mise install dirs already on PATH.
 func TestMiseActivationKeepsBlockersAndLaunchersAhead(t *testing.T) {
 	root := t.TempDir()

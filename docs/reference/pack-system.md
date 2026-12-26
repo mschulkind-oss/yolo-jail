@@ -5526,8 +5526,8 @@ only place the values themselves are stated.
 | Scaffolded briefing file | `briefing/<pack>.md`, or `briefing/prose.md` for a reserved name | `cli.scaffoldBriefingRel` |
 | Conventional skills source | `skills/` | `packdecl.Contribution.SkillsSource` |
 | Blocker dir (first on PATH) | `~/.yolo/bin/block` | `entrypoint.BootPath` |
-| Launcher dir (second on PATH) | `~/.yolo/bin/launch` | `entrypoint.BootPath` |
-| PATH order | `block : launch : $NPM_CONFIG_PREFIX/bin : <mise-shims> : $GOPATH/bin : $HOME/.local/bin : /run/yolo/packages/bin : /bin : /usr/bin` | `entrypoint.BootPath` (and one independently-written copy, the `.bashrc` export; `macosuser.SandboxPath` takes its head from `entrypoint.HomePathDirs`) |
+| Launcher dir (third on PATH, after `~/.yolo/bin/live`) | `~/.yolo/bin/launch` | `entrypoint.BootPath` |
+| PATH order | `block : live : launch : $NPM_CONFIG_PREFIX/bin : $GOPATH/bin : $HOME/.local/bin : /run/yolo/packages/bin : /bin : /usr/bin`, with the workspace's [active mise tools](program-delivery/evergreen-and-updates.md#active-mise-tools) added after `launch` | `entrypoint.BootPath` (and one independently-written copy, the `.bashrc` export; `macosuser.SandboxPath` takes its head from `entrypoint.HomePathDirs`) |
 | Shim bypass | `YOLO_BYPASS_SHIMS=1` | `internal/entrypoint` |
 | Unversioned npm launcher poll | once per jail start (a claim on `~/.local/state/yolo/launch-checks/<bin>.<id>`) | `entrypoint` launcher generation (`_update_due`) |
 | `install_hints` managers | `brew`, `brew-cask`, `apt`, `dnf`, `pacman`, `nix` | `packdecl` install-hints validation |

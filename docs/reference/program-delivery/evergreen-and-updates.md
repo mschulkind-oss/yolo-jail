@@ -7,6 +7,7 @@ verified_commit: d6e0b8df6
 covers:
   - internal/entrypoint/boot.go
   - internal/entrypoint/shell.go
+  - internal/entrypoint/darwin.go
   - internal/entrypoint/shims.go
   - internal/entrypoint/launchercollision.go
   - internal/entrypoint/agentupdates.go
@@ -16,16 +17,20 @@ covers:
   - internal/config/config.go
   - internal/config/derived.go
   - internal/cli/packupdate.go
+  - internal/cli/run/command.go
   - internal/notty/notty.go
   - internal/macosuser/macosuser.go
+  - internal/macosuser/provision.go
   - packs/omp/pack.toml
-tags: [evergreen, launchers, path, agent-updates, refresh, pnpm, reference]
-summary: "How agent dependencies stay current: invocation-triggered updates, the B2 PATH order and collision check (including pnpm mise delegation), the user-scope agent_updates policy, detached bounded update acts, MCP/LSP transitive refresh, install-prefix locking, yolo pack update, and per-agent delivery."
+tags: [evergreen, launchers, path, mise, shims, agent-updates, refresh, pnpm, reference]
+summary: "How agent dependencies stay current: invocation-triggered updates, the B2 PATH order and collision check (including pnpm mise delegation), how a workspace's active mise tools reach PATH without the shared shims, the user-scope agent_updates policy, detached bounded update acts, MCP/LSP transitive refresh, install-prefix locking, yolo pack update, and per-agent delivery."
 ---
 
 # Evergreen agent updates, PATH order, and bounded update acts
 
-**Status:** Verified 2026-12-03 against `d6e0b8df6`.
+**Status:** Verified 2026-12-03 against `d6e0b8df6`; [Active mise tools](#active-mise-tools) verified
+2026-12-26 against `534a42ff9`. That section is MEASURED in a Linux container jail and UNMEASURED on
+a Mac ([the check still owed](../../plans/BACKLOG.md#mise-shims-mac-check)).
 
 Agent dependencies — agent CLIs and the yolo-installed MCP and LSP servers they drive — are
 **evergreen** ([`OQ-PD11`](rulings.md#OQ-PD11), [`OQ-PD12`](rulings.md#OQ-PD12)). They update
@@ -82,6 +87,82 @@ Both `~/.yolo/bin/block` and `~/.yolo/bin/launch` live under the writable `~/.yo
 anchor (cleared contents-only by `resetAnchorDir`), while `~/.yolo/bin/live` is a nested `:ro`
 bind mount on Podman (and a host-owned `0755` directory on `macos-user`); the parent `~/.yolo/bin`
 is never placed on PATH.
+
+### Active mise tools
+
+What a workspace can run follows from what it activates, not from what another workspace on the
+machine once installed. Three terms:
+
+- The **mise store** is the directory where [mise](https://mise.jdx.dev/), the tool-version manager,
+  keeps installed tools. Workspaces share it: `/mise` in a container jail, and `.yolo/mise` under the
+  machine home on `macos-user`. (Apple Container is the exception: each workspace has its own.)
+- A [**shim**](https://mise.jdx.dev/dev-tools/shims.html) is a small stand-in that mise writes to the
+  store's `shims/` directory for each installed binary. It picks the real version when run. It is
+  not the tool.
+- An **active tool** is one that the mise configuration in effect for this workspace selects: the
+  project's `mise.toml`, or the home's `mise/config.toml`. A tool that is only installed in the store
+  is not active.
+
+The shims directory is therefore in none of the three definitions above
+([`OQ-MS1`](rulings.md#OQ-MS1)). With it on PATH, `command -v ffmpeg` names a shim that another
+workspace's install left behind, and running it fails with `No version is set for shim`. Scripts and
+agents ask `command -v` first, so they take the tool for installed.
+
+Active tools arrive in three steps:
+
+1. **Yolo sets the base PATH**, from the definitions above.
+2. **mise adds the active tools.** `mise env` prints an `export PATH=…` line that puts each active
+   tool's own directory in the store first.
+3. **Yolo moves `block`, `live` and `launch` back to the front**, because step 2 went ahead of them.
+
+So an active tool comes after yolo's own three directories, and before the install prefixes and the
+copy in the image or the macOS nix floor (the packages yolo supplies from nix on `macos-user`). Every
+way into a jail does steps 2 and 3 for itself, on both backends ([`OQ-MS2`](rulings.md#OQ-MS2)):
+
+| Entry | Backend | Where it happens |
+| :--- | :--- | :--- |
+| First session | Container | `miseActivate` in `internal/cli/run` |
+| Attach to a running jail | Container | `activationPrefix` in `internal/entrypoint` |
+| Interactive shell | Container | `Bashrc` in `internal/entrypoint`, through `mise activate bash`; step 3 repeats at every prompt |
+| Non-interactive shell that reads `.bashrc` | Container | `Bashrc` keeps the active tools already on PATH and does not run mise |
+| Agent launch | `macos-user` | `LaunchArgvWithGuard` in `internal/macosuser` |
+| Provisioning | `macos-user` | `ProvisionArgv` in `internal/macosuser` |
+| Login or interactive shell | `macos-user` | `WriteLoginRC` in `internal/entrypoint`, which [leaves `live` out of step 3](../../plans/BACKLOG.md#login-rc-live-dir) |
+
+> [!WARNING]
+> **An interactive container shell still has the shims directory on PATH.** Yolo does not put it
+> there; `mise activate` does, by its own default. In that shell, and in anything started from it,
+> `command -v` still names other workspaces' tools. An agent that yolo launches directly is not
+> affected, because its session runs `mise env` instead. The fix is
+> [in the backlog](../../plans/BACKLOG.md#interactive-shell-mise-shims).
+
+**What to expect:**
+
+- **If `mise env` fails,** for example on a `mise.toml` it cannot parse, its error is discarded and
+  the shell continues without the active tools. They are then missing, or the image's copy runs.
+- **A tool activated mid-session** appears at the next prompt of an interactive container shell. A
+  process that is already running keeps the PATH it started with.
+- **A process that clears its environment** without running mise sees no mise tools.
+
+**Yolo still uses the shims directory in three places, none of which puts it on PATH:**
+`wrapperFallback` names one shim by its full path, for a tool this workspace declares; the boot cache
+lists the directory to notice a new install; and the launch timing report (`buildSessionCmd`) runs
+the `node` shim by its full path, to compare its speed with `/bin/node`.
+
+> [!WARNING]
+> **Do not run `mise activate` in a non-interactive `bash`.** mise holds a lock while it starts other
+> tools, and activating again inside one of them can deadlock. `Bashrc` guards it for that reason.
+
+> [!WARNING]
+> **Do not give an inactive tool a default version so that its shim works.** A project's tools come
+> from its own committed files ([`OQ-PD1`](rulings.md#OQ-PD1), [`OQ-PD3`](rulings.md#OQ-PD3)); a
+> default would let workspace A's installs decide what runs in workspace B. *(Rejected by the
+> designer, not by an owner ruling; the owner may overturn it.)*
+
+`TestInactiveMiseShimNotExposedOnJailPath` and `TestMiseActivationKeepsBlockersAndLaunchersAhead` pin
+the container side. `TestAnInactiveMiseShimIsNotExposedOnSandboxPath` and
+`TestTheSandboxPathHeadIsBootPathsHead` pin `macos-user`. None of them runs the real
+`mise activate`, which is why they pass with the interactive-shell gap open.
 
 ### Generation-time collision check (`launchercollision.go`)
 

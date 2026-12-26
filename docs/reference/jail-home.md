@@ -500,18 +500,24 @@ create.
 `BootPath` is the single authority, applied once in `execBash`:
 
 ```
-$HOME/.yolo/bin/block : $HOME/.yolo/bin/launch : $NPM_CONFIG_PREFIX/bin :
-<mise shims> : $GOPATH/bin : $HOME/.local/bin : /run/yolo/packages/bin :
-/bin : /usr/bin
+$HOME/.yolo/bin/block : $HOME/.yolo/bin/live : $HOME/.yolo/bin/launch :
+$NPM_CONFIG_PREFIX/bin : $GOPATH/bin : $HOME/.local/bin :
+/run/yolo/packages/bin : /bin : /usr/bin
 ```
 
-The two generated dirs are **adjacent, at the front**, and their order relative to each
-other carries the meaning:
+mise then adds the directories of the tools this workspace activates, after `launch` and before the
+npm prefix. The shared mise shims directory is not in the list
+([Active mise tools](program-delivery/evergreen-and-updates.md#active-mise-tools), which names the one
+shell where it still appears).
+
+yolo's own dirs are **at the front**, and their order relative to each other carries the meaning:
 
 - **Blockers first.** Interception is their entire job, so they must precede everything —
   the launchers included. A tool that is both blocked and pack-declared gets one of each,
   and the blocker wins by position.
-- **Lazy installers second, ahead of every install prefix.** A launcher installs into
+- **Live upgrades second.** `~/.yolo/bin/live` holds the programs `yolo pack upgrade` replaced while
+  the session runs, so they must win over their launchers.
+- **Lazy installers third, ahead of every install prefix.** A launcher installs into
   `$NPM_CONFIG_PREFIX/bin` or `$HOME/.local/bin`; ordered *after* those, it is unreachable
   the moment it succeeds. The lazy install then works exactly once per home and the hourly
   update the same script carries never runs again. Evergreen agent dependencies need the
@@ -1807,7 +1813,7 @@ only place the values themselves are stated.
 | Skeleton redirect links | `.bashrc` → `.config/bashrc`, `.claude.json` → `.claude/claude.json`, `.gitconfig` → `.config/git/config` | `paths.HomeFileRedirects`, `buildHomeSkeleton` |
 | Generated-script dirs, and their bind anchor | `~/.yolo/bin/{block,launch}`, anchored at `~/.yolo/bin` | `Env.BlockDir`, `Env.LaunchDir`, `Env.GeneratedBinDir` |
 | Retired generated-script dirs (emptied, not removed) | `~/.yolo-shims`, `~/.yolo-launchers` | `entrypoint.retiredGeneratedDirs` |
-| PATH | `BlockDir:LaunchDir:NpmBin:MiseShims:GoBin:LocalBin:StorePackagesBin:/bin:/usr/bin` | `entrypoint.BootPath` |
+| PATH | `BlockDir:LiveDir:LaunchDir:NpmBin:GoBin:LocalBin:StorePackagesBin:/bin:/usr/bin` | `entrypoint.BootPath` |
 | Store-package farm | `/run/yolo/packages` (`bin/`, `lib/`) | `entrypoint.StorePackagesBin`, `StorePackagesLib` |
 | mise store | `/mise`, with `MISE_DATA_DIR`, `RUSTUP_HOME`, `CARGO_HOME` under it | `assemble_parts.go`, `internal/cli/run/storagehelpers.go` (`jailMiseStoreDir`) |
 | mise store volume name (macOS) | `yolo-mise-data-v2` on a Podman Machine; `<container name>.mise`, one per workspace, on Apple Container | `internal/prune/misevolumes.go` (`SharedMiseVolume`, `MiseVolumeName`) |

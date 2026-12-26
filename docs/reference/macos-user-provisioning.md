@@ -537,7 +537,7 @@ constraint a directory in the account home does not have.
 
 | State | podman | macos-user |
 | :--- | :--- | :--- |
-| mise data (`installs/`, `shims/`) | machine-wide: `MISE_DATA_DIR=/mise`, a store dir or named volume (`assemble_parts.go`) | machine-wide: `macosuser.SandboxMiseData` names `<account home>/.yolo/mise` in the launch env, the bootstrap env and the PATH's shims dir |
+| mise data (`installs/`, `shims/`) | machine-wide: `MISE_DATA_DIR=/mise`, a store dir or named volume (`assemble_parts.go`) | machine-wide: `macosuser.SandboxMiseData` names `<account home>/.yolo/mise` in the launch env and the bootstrap env |
 | mise config (`~/.config/mise/config.toml`) | per-workspace: the `config` bind | per-workspace: the `config` sidecar symlink |
 | npm prefix (`~/.npm-global`) | per-workspace: the `npm-global` bind | per-workspace: sidecar symlink |
 | agent CLI installs (`~/.local`) | per-workspace: the `local` bind | per-workspace: sidecar symlink |
@@ -547,9 +547,10 @@ constraint a directory in the account home does not have.
 unset default is `$HOME/.local/share/mise`, and under the home-tier layout `~/.local` is a
 symlink into `<workspace>/.yolo/home` — so leaving the default in place would put the tool store
 in the **per-workspace** tier, which is the inverse of every other backend. It is emitted
-alongside `PATH` because the two are one fact: the shims dir on that PATH is
-`<MISE_DATA_DIR>/shims`, so a process resolving the shims from one value and the store from
-another would run a shim whose install is elsewhere.
+alongside `PATH` because the two are one fact: `mise env` adds each
+[active tool](program-delivery/evergreen-and-updates.md#active-mise-tools)'s directory from
+`<MISE_DATA_DIR>/installs`, so a step that named another store would look for its tools where they
+were never installed.
 
 `~/.yolo/mise` sits under yolo's own namespace in the account home, whose sibling `~/.yolo/bin`
 **is** a layout symlink. The two tiers meeting inside one directory is the layout's rule working
@@ -918,7 +919,7 @@ Rulings a future change would otherwise undo, kept with the IDs source comments 
 | **P1** — a backend either provides a mechanism or **refuses it out loud** | Rendering the config for a mechanism that does nothing is the failure this whole mechanism exists to end, and it has produced an instance per imperative key on this backend. |
 | **P2** — the declarative path is the one that composes | `packages:` works here precisely because nix needs nothing pre-installed. Every imperative installer assumes a runtime something else put there — which is why the floor has to exist before the stage can. |
 | **P3** — convergence beats a second dialect | Two ways to say "install neovim" depending on backend is a tax on every user and every doc. One mechanism on every backend; only the primitive enforcing the boundary may differ. |
-| **P4** — third-party installers run confined; yolo's own generators need not | The bootstrap runs outside Seatbelt, which is tolerable because it executes only yolo's code against a root-owned staged tree. The one other program it runs is `git`, to record the identity and the workspace's `safe.directory` entry, and it looks that up only on the part of the sandbox's PATH outside the sandbox home: the floor's `git` in the nix store, or the system's. The home's own PATH directories (`~/.local/bin`, the mise shims and the rest) are the agent's to write, so a `git` found there would be the agent's code running unconfined. The stage runs `npm install` postinstall hooks and mise plugins — vendor code — and the container runs that inside the jail, so running it unconfined here would be a regression the container never had. ⚠ Sharpened by measurement rather than confirmed: see the `(allow default)` warning. |
+| **P4** — third-party installers run confined; yolo's own generators need not | The bootstrap runs outside Seatbelt, which is tolerable because it executes only yolo's code against a root-owned staged tree. The one other program it runs is `git`, to record the identity and the workspace's `safe.directory` entry, and it looks that up only on the part of the sandbox's PATH outside the sandbox home: the floor's `git` in the nix store, or the system's. The home's own PATH directories (`~/.local/bin`, the npm prefix and the rest) are the agent's to write, so a `git` found there would be the agent's code running unconfined. The stage runs `npm install` postinstall hooks and mise plugins — vendor code — and the container runs that inside the jail, so running it unconfined here would be a regression the container never had. ⚠ Sharpened by measurement rather than confirmed: see the `(allow default)` warning. |
 | **The ordering is not a preference** | `mise install` needs `mise` and the generated script needs `npm`, so a stage without a floor is a script that fails on its first line. And the stage could not ship before the home split laid the per-workspace surfaces it writes into — plus one the split does not cover, because the layout links directories and the generated script and the LSP sentinel are home-*root* files, which the stage had to place itself. |
 
 ## Current values

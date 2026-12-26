@@ -16,18 +16,21 @@ covers:
   - internal/cli/programcapturehost.go
   - internal/notty/
 tags: [program-delivery, rulings, decisions, history, reference]
-summary: "Every settled ruling and implementation decision behind program delivery, by id (OQ-PD1–OQ-PD31, OQ-NI1, PD-NF1–PD-NF8, PD-D1), plus retired sibling dispositions against trust-paths.md and image-staging-vs-baking.md."
+summary: "Every settled ruling and implementation decision behind program delivery, by id (OQ-PD1–OQ-PD31, OQ-NI1, PD-NF1–PD-NF8, PD-D1, OQ-MS1–OQ-MS2), plus retired sibling dispositions against trust-paths.md and image-staging-vs-baking.md."
 ---
 
 # Program delivery: why it is this way
 
-**Status:** Verified 2026-12-03 against `d6e0b8df6`.
+**Status:** Verified 2026-12-03 against `d6e0b8df6`; the two `OQ-MS` rows verified 2026-12-26 against
+`534a42ff9`.
 
 The program-delivery reference ([README](README.md)) says what is; this page says why, by ID. Each
 row preserves the ruling or decision as settled in the graduated `docs/design/program-delivery.md`
 (decided 2026-08-24, amended 2026-09-03 with P6/evergreen, extended 2026-10-16 with `PD-NF1`, and
 completed 2026-12-02 with [`OQ-PD19`](#oq-pd19)–[`OQ-PD21`](#oq-pd21)). Where a later row
-supersedes or narrows an earlier one, the later row wins.
+supersedes or narrows an earlier one, the later row wins. The two `OQ-MS` rows (*MS*: mise shims) are
+owner rulings from the graduated `docs/design/mise-shim-isolation.md`, recorded in `14cb17d12` and
+quoted as written there.
 
 **Graduation is complete; there is no graduation work left on this page.** Commit `d2e323c5a`
 (`docs: graduate program-delivery into docs/reference/program-delivery/`) created this
@@ -87,6 +90,8 @@ rows it re-checked, and it is filed as its own item, not as a graduation. *(Reco
 | <a id="PD-NF7"></a>PD-NF7 | *Implementation decision under [`PD-NF1`](#PD-NF1), reversible:* **a patched build's own build-step failures are failed builds of the newer candidate**, superseding [`PF-D21`](../patched-forks.md#PF-D21) and [`PF-D45`](../patched-forks.md#PF-D45) ([`PF-D91`](../patched-forks.md#PF-D91)–[`PF-D96`](../patched-forks.md#PF-D96)). An unreachable upstream at `yolo host` runs the good build and says it could not check. | 2026-10-16 | [Exceptions and adjacent rules](no-fallback.md#exceptions-and-adjacent-rules-pd-nf4pd-nf8), [`patched-forks.md`](../patched-forks.md) |
 | <a id="PD-NF8"></a>PD-NF8 | *Implementation decision under [`PD-NF1`](#PD-NF1), reversible:* **ordinary preparation judges a failed check by whether it had resolved a candidate.** Unresolved check → could-not-check; failed preparation of a resolved candidate → recorded and retried in front of the program on the next launch, refusing if it fails again. `YOLO_USE_INSTALLED` runs the prepared copy without retry; `--update` stays strict. | 2026-10-16 | [Exceptions and adjacent rules](no-fallback.md#exceptions-and-adjacent-rules-pd-nf4pd-nf8) |
 | <a id="PD-D1"></a>[`PD-D1`](#PD-D1) | *Designer decision, 2026-12-17 (clarified 2026-12-19), reversible by the owner (designed, not yet built), under [`OQ-PD12a`](#OQ-PD12a) and [`PD-NF1`](#PD-NF1):* **narrow `ServerRefreshSpecs` baking on `npm`, `native`, and `source` (`packdecl.InstallKindSource`) launchers to packs declaring at least one config surface consuming `ctx.mcp_servers` (probed via `surfaceConsumesMCP`, excluding `serverBins`), resolve the guest `NPM_CONFIG_PREFIX` in `runRefreshServers` so any inherited empty or out-of-`--home` prefix (such as a read-only nix-store prefix) falls back to `<home>/.npm-global`, and explicitly wire `NPM_CONFIG_PREFIX` (from `Env.NpmPrefix`, defaulting to `$HOME/.npm-global`, stripping conflicting `NPM_CONFIG_PREFIX`/`npm_config_prefix`), `HOME`, and `NPM_CONFIG_CACHE` into `runServerInstall`/`runServerView` subprocess env.** Non-MCP `npm`, `native`, and `source` launchers (e.g. `muse-code`, `omp`, or a user CLI pack such as `flapboard`) bake `SERVERS_ENABLED=0` and never invoke `yolo internal refresh-servers` — so launching an unrelated program neither blocks nor emits a server-update warning, because no server update runs — while `brewTapLauncher` (`packdecl.InstallKindBrew`) and `privateClientLauncher` already omit server refresh. Core keeps no agent registry. Replacement requirement & rejected alternative: degrading failed newer-version MCP server installs to a warning instead of refusing is rejected because it collides with standing owner ruling [`PD-NF1`](#PD-NF1); MCP-consuming agent launchers retain [`PD-NF1`](#PD-NF1) refusal (`*ServerUpdateRefusal` / exit 75 + `YOLO_USE_INSTALLED`), and cross-program blast radius is eliminated by trigger isolation (`SERVERS_ENABLED=0`) rather than warning-only fallback. | 2026-12-17 · clarified 2026-12-19 | [MCP and LSP transitive refresh](evergreen-and-updates.md#mcp-and-lsp-transitive-refresh) |
+| <a id="OQ-MS1"></a>[`OQ-MS1`](#OQ-MS1) | *Owner ruling:* how jails expose active tools without exposing other workspaces' shims. *"Option A — drop `$MISE_DATA_DIR/shims` from `HomePathDirs` (`BootPath`, `Bashrc`, `BootstrapScript`, `SandboxPath`) and rely on `mise env` / `mise activate` so only active tool `bin/` directories appear on `PATH` (revising [`OQ-DM3`](../macos-user-suite-on-a-developer-mac.md#OQ-DM3))."* Not chosen: a filtered shims directory for each workspace, which goes stale when someone runs `mise use` mid-session and keeps mise's lookup on every call. **Built in `5048bbc68` except in an interactive container shell**, where `mise activate` [adds the directory back](../../plans/BACKLOG.md#interactive-shell-mise-shims). | 2026-12-10 · shipped 2026-12-15 | [Active mise tools](evergreen-and-updates.md#active-mise-tools) |
+| <a id="OQ-MS2"></a>[`OQ-MS2`](#OQ-MS2) | *Owner ruling:* whether `macos-user` changes at the same time. *"Option A — move both containers and `macos-user` together (preserving [`OQ-PD27`](#OQ-PD27) parity), adding `mise env` activation to `macos-user`'s launch, provisioning, and login-rc paths alongside dropping `MiseShims()` from `HomePathDirs`."* Built in `5048bbc68`; [not yet measured on a Mac](../../plans/BACKLOG.md#mise-shims-mac-check). | 2026-12-10 · shipped 2026-12-15 | [Active mise tools](evergreen-and-updates.md#active-mise-tools) |
 
 ---
 

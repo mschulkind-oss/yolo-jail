@@ -775,6 +775,40 @@ shell on macos-user the launcher comes before the live program. The agent's own 
 not on a Mac. The fix is to add `live` to the loop, between the two, with a test that runs the
 written file and checks the order.
 
+### <a id="interactive-shell-mise-shims"></a>🔧 **An interactive container shell still finds other workspaces' mise tools**
+
+[`OQ-MS1`](../reference/program-delivery/rulings.md#OQ-MS1) took the shared mise shims directory off
+`PATH`, and `5048bbc68` built that for every way into a jail but one. An interactive container shell
+runs `mise activate bash`, and mise adds the directory back itself, because its `activate_shims`
+setting is on by default. Measured 2026-12-26 in this repository's jail (`mise 2026.11.6`, 115 shims
+in the store), with `command -v` on each name:
+
+| Shell | Names that resolve to a shim | Names that resolve to nothing |
+| :--- | :--- | :--- |
+| `bash -c`, as an agent's commands run | 0 | 84 |
+| `bash -i`, as shipped | 114 | 0 |
+| `bash -i`, with `MISE_ACTIVATE_SHIMS=false` exported first | 0 | 85 |
+
+In the second row `command -v 2to3` names a shim, and running it prints `mise ERROR No version is set
+for shim: 2to3`. The proposed fix is for `Bashrc` (`internal/entrypoint/shell.go`) to export
+`MISE_ACTIVATE_SHIMS=false` before `mise activate bash`. It must be exported: set only on the
+`mise activate` command it changed nothing, and 114 names still resolved to a shim.
+
+It is done when an interactive `bash` on the generated `.bashrc` has no shims directory on `PATH` at
+startup, after a prompt and after a `cd`, with yolo's own directories still first. The stand-in `mise`
+in `miseshimisolation_test.go` never adds the directory, so the new test needs one that does, both
+from `activate` and from its prompt hook, unless the variable is in its environment. Then remove the
+warning from [Active mise tools](../reference/program-delivery/evergreen-and-updates.md#active-mise-tools).
+
+### <a id="mise-shims-mac-check"></a>🔧 **No Mac has confirmed that macos-user hides other workspaces' mise tools**
+
+The `macos-user` half of `5048bbc68` ([`OQ-MS2`](../reference/program-delivery/rulings.md#OQ-MS2)) is
+covered only by unit tests that run on Linux. The one Mac report that mentions it, from 2026-12-09, is
+older than the change. On a Mac, in a workspace that does not activate `jq` and with a `jq` shim in the
+shared mise store, `command -v jq` should name the nix copy, both from the agent and from a login
+shell. When that is measured, drop UNMEASURED from the status line of
+[`evergreen-and-updates.md`](../reference/program-delivery/evergreen-and-updates.md).
+
 ### <a id="launch-two-reads"></a>🔧 **A fresh launch reads the workspace config twice: once to load, once at its gate**
 
 What a launch builds from comes from its first read, and what its gate approves from the second.
