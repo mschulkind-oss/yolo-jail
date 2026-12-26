@@ -51,7 +51,7 @@ arg="$1"
 p="${arg#UNIX-LISTEN:}"
 p="${p%%,*}"
 : > "$p"
-sleep 30
+exec sleep 30
 `
 	if err := os.WriteFile(filepath.Join(bin, "socat"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
