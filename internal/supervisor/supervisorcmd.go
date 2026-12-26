@@ -1,12 +1,16 @@
 package supervisor
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // StartedLinePrefix begins the one line Main writes on its OWN stderr once it holds a payload
@@ -30,24 +34,54 @@ var stderr io.Writer = os.Stderr
 // (start, restart-per-policy, log-rotate, SIGTERM/SIGINT teardown). Baked into
 // the jail image.
 //
+// It also reads the eligible additions (paths.JailDaemonAdditionsEnv). It starts none of them, but
+// with at least one it opens the control socket and stays running, even with nothing else to do.
+//
 // argv carries any args after the `supervise` subcommand; the supervisor takes
-// no flags (its whole input is YOLO_JAIL_DAEMONS), so argv is accepted only to
-// match the yolo-jaild dispatch signature.
+// no flags (its whole input is those two payloads), so argv is accepted only to
+// match the yolo-jaild dispatch signature. inputs reads the entry snapshot a commit names.
 //
 // Its own stderr carries one line saying what it is doing — the readiness line above, or why it
 // is exiting with nothing to do — because a caller that sends that stderr to a file (the
 // macos-user guest) has no other way to tell "started" from "exited at once".
-func Main(argv []string) int {
+func Main(argv []string, inputs InputReader) int {
 	raw := strings.TrimSpace(os.Getenv("YOLO_JAIL_DAEMONS"))
-	if raw == "" {
-		fmt.Fprintln(stderr, "yolo-jaild supervise: YOLO_JAIL_DAEMONS is unset; nothing to supervise")
+	specs := ParseEnv(raw)
+	additions, conflicts, problems := ParseAdditions(os.Getenv(paths.JailDaemonAdditionsEnv), specs)
+	slog := newSupervisorLogger()
+	for _, p := range problems {
+		slog.logf("eligible addition dropped: %s", p)
+	}
+	if len(specs) == 0 && len(additions) == 0 {
+		if raw == "" {
+			fmt.Fprintln(stderr, "yolo-jaild supervise: YOLO_JAIL_DAEMONS is unset; nothing to supervise")
+		} else {
+			fmt.Fprintln(stderr, "yolo-jaild supervise: YOLO_JAIL_DAEMONS names no valid daemon; "+
+				"nothing to supervise")
+		}
 		return 0
 	}
-	specs := ParseEnv(raw)
-	if len(specs) == 0 {
-		fmt.Fprintln(stderr, "yolo-jaild supervise: YOLO_JAIL_DAEMONS names no valid daemon; "+
-			"nothing to supervise")
-		return 0
+
+	var adm *admitter
+	var ln net.Listener
+	if len(additions) > 0 {
+		listener, lock, err := openControl()
+		switch {
+		case errors.Is(err, errControlHeld):
+			// Starting anything would duplicate that supervisor's listeners.
+			slog.logf("not starting: %v", err)
+			fmt.Fprintf(stderr, "yolo-jaild supervise: %v; starting nothing\n", err)
+			return 1
+		case err != nil:
+			slog.logf("no daemon can be added to this jail: control socket: %v", err)
+			fmt.Fprintf(stderr, "yolo-jaild supervise: no daemon can be added to this jail: %v\n", err)
+			if len(specs) == 0 {
+				return 1
+			}
+		default:
+			defer lock.Close()
+			ln, adm = listener, newAdmitter(additions, conflicts, inputs, realClock{})
+		}
 	}
 
 	stop := make(chan struct{})
@@ -68,8 +102,13 @@ func Main(argv []string) int {
 	for _, s := range specs {
 		names = append(names, s.Name)
 	}
-	fmt.Fprintf(stderr, "%s%s (pid %d)\n", StartedLinePrefix, strings.Join(names, ", "), os.Getpid())
+	if len(names) > 0 {
+		fmt.Fprintf(stderr, "%s%s (pid %d)\n", StartedLinePrefix, strings.Join(names, ", "), os.Getpid())
+	} else {
+		fmt.Fprintf(stderr, "yolo-jaild supervise: nothing to start; %d daemon(s) can be added later (pid %d)\n",
+			len(additions), os.Getpid())
+	}
 
-	Run(specs, stop)
+	run(specs, adm, ln, stop)
 	return 0
 }

@@ -150,7 +150,7 @@ func TestTheHatchDoesNotReachTheOrphanRefusal(t *testing.T) {
 	b, _ := requiredServiceBoot(t, `printf 'ready wire-bridge\n' >&3`, true)
 	oldLegacy, oldFind := legacySupervisorPIDFiles, findJailDaemonOrphans
 	legacySupervisorPIDFiles = []string{filepath.Join(t.TempDir(), "absent-legacy.pid")}
-	findJailDaemonOrphans = func(string) ([]orphanedJailDaemon, error) {
+	findJailDaemonOrphans = func(string, string) ([]orphanedJailDaemon, error) {
 		return []orphanedJailDaemon{{Name: "wire-bridge", PID: 8214}}, nil
 	}
 	t.Cleanup(func() { legacySupervisorPIDFiles, findJailDaemonOrphans = oldLegacy, oldFind })

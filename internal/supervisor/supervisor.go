@@ -14,15 +14,21 @@
 // (daemonlog.go) — every line carrying a logstamp timestamp, the supervisor's own
 // spawn-failure and giving-up lines beside the child's output, the 1s→30s exponential backoff,
 // and SIGTERM/SIGINT → terminate children (5s grace → kill).
+//
+// A second payload, paths.JailDaemonAdditionsEnv, names daemons it starts none of at boot and may
+// add later, one session's request at a time (additions.go, admit.go, control.go).
 package supervisor
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -227,6 +233,29 @@ type child struct {
 	// slog is the supervisor-owned lifecycle log (yolo-jaild.log, DB-D5); nil in unit tests
 	// that construct child directly without Run.
 	slog *supervisorLogger
+	// env, life and clk are an added daemon's (admit.go), all nil for one started at boot. env is
+	// its whole environment, fixed at its commit, so a restart never reads a later entry's. life
+	// hears each process start and end and every line of that process's OWN readiness pipe, where
+	// a boot daemon forwards the entrypoint's. clk is time, for a test to advance.
+	env  []string
+	life childLife
+	clk  clock
+}
+
+// childLife is told what an added daemon's processes do. spawned returns the process's generation,
+// which answered hands back with each line it wrote.
+type childLife interface {
+	spawned(pid int) (generation int)
+	answered(generation int, line string)
+	exited()
+	spawnFailed(err error)
+}
+
+func (c *child) after(d time.Duration) <-chan time.Time {
+	if c.clk == nil {
+		return time.After(d)
+	}
+	return c.clk.After(d)
 }
 
 // errStopping is start()'s report that teardown claimed this child while the
@@ -276,8 +305,21 @@ func (c *child) start() (err error) {
 	// today, since every daemon is handed the same pipe as fd 3 deliberately —
 	// but only by coincidence, and the next fd wired through here would not be
 	// so lucky.
-	var ready *os.File
-	if fd, err := strconv.Atoi(os.Getenv(paths.JailDaemonReadyFDEnv)); err == nil && fd >= 3 {
+	var ready, answers *os.File
+	if c.life != nil {
+		// ONE PIPE PER START, so an answer belongs to the process that wrote it.
+		if answers, ready, err = os.Pipe(); err != nil {
+			lf.Close()
+			return err
+		}
+		defer func() {
+			if err != nil {
+				_ = answers.Close()
+			}
+		}()
+		cmd.ExtraFiles = []*os.File{ready}
+		cmd.Env = append(slices.Clone(c.env), paths.JailDaemonReadyFDEnv+"=3")
+	} else if fd, err := strconv.Atoi(os.Getenv(paths.JailDaemonReadyFDEnv)); err == nil && fd >= 3 {
 		if dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0); err == nil {
 			ready = os.NewFile(uintptr(dup), "jail-daemon-ready")
 			cmd.ExtraFiles = []*os.File{ready}
@@ -336,7 +378,26 @@ func (c *child) start() (err error) {
 	c.done = make(chan struct{})
 	c.copied = copied
 	c.mu.Unlock()
+	if c.life != nil {
+		go readAnswers(answers, c.life, c.life.spawned(cmd.Process.Pid))
+	}
 	return nil
+}
+
+// readAnswers hands life each line of one process's readiness pipe until every holder has closed
+// it. A line too long to be an answer is handed over cut, so it is refused rather than waited on.
+func readAnswers(pipe *os.File, life childLife, generation int) {
+	defer pipe.Close()
+	r := bufio.NewReaderSize(pipe, 4096)
+	for {
+		line, err := r.ReadSlice('\n')
+		if len(line) > 0 {
+			life.answered(generation, strings.TrimRight(string(line), "\n"))
+		}
+		if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+			return
+		}
+	}
 }
 
 // spawnSpan is the jail-half span over one spawn of the named daemon.
@@ -387,6 +448,9 @@ func (c *child) waitAndMaybeRestart(stop <-chan struct{}) bool {
 	c.mu.Unlock()
 	err := cmd.Wait()
 	close(done) // signal terminate() that this process has reaped
+	if c.life != nil {
+		c.life.exited()
+	}
 	awaitCopy(copied)
 	if isStopped(stop) {
 		return false
@@ -410,7 +474,7 @@ func (c *child) waitAndMaybeRestart(stop <-chan struct{}) bool {
 		c.slog.logf("daemon %s: exited with status 0 — restart policy \"on-failure\": not restarting", c.spec.Name)
 		return false
 	}
-	sleepInterruptible(stop, time.Duration(c.backoff*float64(time.Second)))
+	c.sleep(stop, time.Duration(c.backoff*float64(time.Second)))
 	c.backoff = minFloat(c.backoff*2, RestartBackoffMax)
 	return !isStopped(stop)
 }
@@ -439,7 +503,7 @@ func (c *child) terminate(timeout time.Duration) {
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-done:
-	case <-time.After(timeout):
+	case <-c.after(timeout):
 		_ = cmd.Process.Kill()
 	}
 }
@@ -463,13 +527,16 @@ func (c *child) superviseOne(stop <-chan struct{}) {
 			if errors.Is(err, errStopping) {
 				return // teardown owns the process start() spawned
 			}
+			if c.life != nil {
+				c.life.spawnFailed(err)
+			}
 			if c.spec.Restart == "no" {
 				c.logf("spawn failed: %v — restart policy %q: giving up, this daemon will not run", err, c.spec.Restart)
 				c.slog.logf("daemon %s: spawn failed: %v — restart policy %q: giving up, this daemon will not run", c.spec.Name, err, c.spec.Restart)
 				return
 			}
 			c.logf("spawn failed: %v — restart policy %q: retrying in %.0fs", err, c.spec.Restart, c.backoff)
-			sleepInterruptible(stop, time.Duration(c.backoff*float64(time.Second)))
+			c.sleep(stop, time.Duration(c.backoff*float64(time.Second)))
 			c.backoff = minFloat(c.backoff*2, RestartBackoffMax)
 			continue
 		}
@@ -481,7 +548,11 @@ func (c *child) superviseOne(stop <-chan struct{}) {
 
 // Run supervises specs until stop is closed. Returns when all daemons have
 // settled (or stop fired + children terminated).
-func Run(specs []Spec, stop <-chan struct{}) {
+func Run(specs []Spec, stop <-chan struct{}) { run(specs, nil, nil, stop) }
+
+// run is Run with, when adm is not nil, daemons added over the control socket ln. They are
+// supervised beside specs and torn down with them.
+func run(specs []Spec, adm *admitter, ln net.Listener, stop <-chan struct{}) {
 	trace := openTrace()
 	defer trace.Close()
 	slog := newSupervisorLogger()
@@ -500,22 +571,47 @@ func Run(specs []Spec, stop <-chan struct{}) {
 	pending := make(map[string]bool, len(specs))
 	for i, s := range specs {
 		children[i] = &child{spec: s, backoff: RestartBackoffInitial, trace: trace, slog: slog}
-		pending[s.Name] = true
 	}
 	var wg sync.WaitGroup
-	for _, c := range children {
+	supervise := func(c *child, stop <-chan struct{}, finished func()) {
+		pendingMu.Lock()
+		pending[c.spec.Name] = true
+		pendingMu.Unlock()
 		wg.Add(1)
-		go func(c *child) {
+		go func() {
 			defer func() {
 				pendingMu.Lock()
 				delete(pending, c.spec.Name)
 				pendingMu.Unlock()
+				if finished != nil {
+					finished()
+				}
 				wg.Done()
 			}()
 			c.superviseOne(stop)
-		}(c)
+		}()
+	}
+	for _, c := range children {
+		supervise(c, stop, nil)
+	}
+	if adm != nil {
+		boot := children
+		adm.trace, adm.slog, adm.supervise = trace, slog, supervise
+		adm.boot = func() []DaemonStatus {
+			out := make([]DaemonStatus, len(boot))
+			for i, c := range boot {
+				out[i] = c.bootStatus()
+			}
+			return out
+		}
+		go adm.serve(ln)
 	}
 	<-stop
+	if adm != nil {
+		// Closed first: from here no commit can start a child this teardown would not see.
+		children = append(slices.Clone(children), adm.close()...)
+		_ = ln.Close()
+	}
 	// Terminate all children (5s grace each), matching the shutdown handler.
 	var tw sync.WaitGroup
 	for _, c := range children {
@@ -538,6 +634,18 @@ func Run(specs []Spec, stop <-chan struct{}) {
 	slog.logf("supervisor shutdown complete (pid %d)", os.Getpid())
 }
 
+// bootStatus is the control status row of a daemon started at boot. The entrypoint alone hears
+// such a daemon's readiness, so the row says only whether a process is running.
+func (c *child) bootStatus() DaemonStatus {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := DaemonStatus{Name: c.spec.Name, Boot: true, State: StateDown, Log: logPath(c.spec.Name)}
+	if c.cmd != nil && !isStopped(c.done) {
+		s.State, s.PID = StateRunning, c.cmd.Process.Pid
+	}
+	return s
+}
+
 // --- small helpers ---
 func isStopped(stop <-chan struct{}) bool {
 	select {
@@ -548,10 +656,10 @@ func isStopped(stop <-chan struct{}) bool {
 	}
 }
 
-func sleepInterruptible(stop <-chan struct{}, d time.Duration) {
+func (c *child) sleep(stop <-chan struct{}, d time.Duration) {
 	select {
 	case <-stop:
-	case <-time.After(d):
+	case <-c.after(d):
 	}
 }
 

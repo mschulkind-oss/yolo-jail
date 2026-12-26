@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/listeners"
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
+	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/supervisor"
 )
@@ -121,6 +123,11 @@ func supervisorIsAlive(pidFile string) bool {
 }
 
 func anyJailDaemonSupervisorAlive() bool {
+	// The control socket too: a supervisor holding eligible additions answers on it even when the
+	// PID file could not be written.
+	if supervisorAnswers() {
+		return true
+	}
 	if supervisorIsAlive(supervisorPIDFile) {
 		return true
 	}
@@ -132,18 +139,27 @@ func anyJailDaemonSupervisorAlive() bool {
 	return false
 }
 
+// supervisorAnswers is supervisor.ControlAnswers, a variable so a test never asks the jail it
+// runs in.
+var supervisorAnswers = supervisor.ControlAnswers
+
 type orphanedJailDaemon struct {
 	Name string
 	PID  int
 }
 
 // findOrphanedJailDaemons finds only direct children described by the current
-// daemon manifest. It deliberately compares the full command (apart from the
+// daemon manifest, raw, or by the eligible additions, any of which a session may
+// have had started since boot. It deliberately compares the full command (apart from the
 // executable's directory): a process merely using the same TCP port is never
 // ours to kill. This runs only after both the current and legacy supervisor PID
 // files proved dead, so a matching process has no supervisor left to manage it.
-func findOrphanedJailDaemons(raw string) ([]orphanedJailDaemon, error) {
+func findOrphanedJailDaemons(raw, additions string) ([]orphanedJailDaemon, error) {
 	specs := supervisor.ParseEnv(raw)
+	added, _, _ := supervisor.ParseAdditions(additions, specs)
+	for _, a := range added {
+		specs = append(specs, a.Spec)
+	}
 	if len(specs) == 0 {
 		return nil, nil
 	}
@@ -180,11 +196,26 @@ func daemonCommandMatches(argv, wanted []string) bool {
 		return false
 	}
 	for i := 1; i < len(argv); i++ {
-		if argv[i] != wanted[i] {
+		if !daemonArgMatches(argv[i], wanted[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// daemonArgMatches compares one argument. An eligible addition's `{listen}` is resolved only when
+// it starts, to an address no payload records, so there any loopback address matches it.
+func daemonArgMatches(arg, wanted string) bool {
+	before, after, templated := strings.Cut(wanted, loopholedecl.TokenListen)
+	if !templated {
+		return arg == wanted
+	}
+	rest, ok := strings.CutPrefix(arg, before)
+	if !ok {
+		return false
+	}
+	address, ok := strings.CutSuffix(rest, after)
+	return ok && loopholedecl.ListenAddressProblem(address) == ""
 }
 
 var findJailDaemonOrphans = findOrphanedJailDaemons
@@ -215,7 +246,7 @@ var findJailDaemonOrphans = findOrphanedJailDaemons
 // The message carries the PID because that is the one fact that turns this from a mystery
 // into a command the operator can type.
 func refuseOnOrphanedJailDaemons(e *Env) error {
-	orphans, err := findJailDaemonOrphans(e.Getenv("YOLO_JAIL_DAEMONS"))
+	orphans, err := findJailDaemonOrphans(e.Getenv("YOLO_JAIL_DAEMONS"), e.Getenv(paths.JailDaemonAdditionsEnv))
 	if err != nil {
 		return fmt.Errorf("find orphaned in-jail daemons: %w", err)
 	}
@@ -235,7 +266,8 @@ func refuseOnOrphanedJailDaemons(e *Env) error {
 
 // startJailDaemonSupervisor starts `yolo-jaild supervise` as a detached child, once,
 // guarded by a tmpfs PID file so repeated `podman exec yolo-entrypoint` calls don't
-// stack supervisors. Absent/empty YOLO_JAIL_DAEMONS means nothing to do.
+// stack supervisors. Absent/empty YOLO_JAIL_DAEMONS and no eligible additions
+// (paths.JailDaemonAdditionsEnv) mean nothing to do.
 // The supervisor is the baked-in Go binary (cmd/yolo-jaild) invoked with the
 // `supervise` subcommand, resolved on PATH from the image /bin. It reads
 // YOLO_JAIL_DAEMONS from the inherited environment — no argv, no PYTHONPATH.
@@ -244,8 +276,16 @@ func refuseOnOrphanedJailDaemons(e *Env) error {
 // *requiredServiceError, which the boot step (startJailDaemons) refuses on or, under the
 // reachability hatch, lets through (OQ-R8). Every other error is a plain one the hatch
 // does not reach: the orphan refusal and its lookup.
-func startJailDaemonSupervisor(e *Env) error {
-	if strings.TrimSpace(e.Getenv("YOLO_JAIL_DAEMONS")) == "" {
+//
+// ONLY THE JAIL'S OWN BOOT STARTS A SUPERVISOR FOR ELIGIBLE ADDITIONS. sessionPass says this is a
+// session's pass instead (bootRun.sessionPass): a supervisor it started would be in that session's
+// process tree and end with it, taking every other session's added daemons along. So a session's
+// pass starts none for additions alone, and one it must start for the boot daemons is not told of
+// them, which leaves the jail unable to add a daemon rather than adding one with the wrong life.
+func startJailDaemonSupervisor(e *Env, sessionPass bool) error {
+	boot := strings.TrimSpace(e.Getenv("YOLO_JAIL_DAEMONS")) != ""
+	added, _, _ := supervisor.ParseAdditions(e.Getenv(paths.JailDaemonAdditionsEnv), nil)
+	if !boot && len(added) == 0 {
 		return nil
 	}
 	if anyJailDaemonSupervisorAlive() {
@@ -254,6 +294,9 @@ func startJailDaemonSupervisor(e *Env) error {
 	}
 	if err := refuseOnOrphanedJailDaemons(e); err != nil {
 		return err
+	}
+	if !boot && sessionPass {
+		return nil
 	}
 	readyNames := strings.Fields(strings.ReplaceAll(e.Getenv(paths.JailDaemonReadyNamesEnv), ",", " "))
 	ready := map[string]bool{}
@@ -273,6 +316,11 @@ func startJailDaemonSupervisor(e *Env) error {
 	}
 	cmd := exec.Command(bin, "supervise")
 	cmd.Env = os.Environ()
+	if sessionPass {
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+			return strings.HasPrefix(kv, paths.JailDaemonAdditionsEnv+"=")
+		})
+	}
 	var readyRead, readyWrite *os.File
 	if len(ready) > 0 {
 		readyRead, readyWrite, err = os.Pipe()

@@ -3,6 +3,7 @@
 // daemons:
 //
 //	yolo-jaild supervise          # read YOLO_JAIL_DAEMONS + supervise each entry
+//	yolo-jaild supervise-control  # one JSON request on stdin to that supervisor: add a daemon
 //	yolo-jaild oauth-terminator   # in-jail TLS terminator for Claude OAuth
 //	yolo-jaild openai-auth-adapter # in-jail Codex refresh adapter
 //	yolo-jaild aws-credential-adapter # in-jail AWS container-credentials endpoint
@@ -45,6 +46,7 @@ Usage:
 
 Subcommands:
   supervise                 read YOLO_JAIL_DAEMONS and supervise each entry
+  supervise-control         send the supervisor one JSON request (status, prepare, commit, cancel)
   oauth-terminator          in-jail TLS terminator for Claude OAuth
   openai-auth-adapter       in-jail Codex refresh adapter
   aws-credential-adapter    in-jail AWS container-credentials endpoint
@@ -85,7 +87,9 @@ func run(args []string) int {
 	sub, rest := args[0], args[1:]
 	switch sub {
 	case "supervise":
-		return supervisor.Main(rest)
+		return supervisor.Main(rest, readEntryInputs)
+	case "supervise-control":
+		return supervisor.ControlMain(rest, os.Stdin, os.Stdout, os.Stderr)
 	case "oauth-terminator":
 		return oauthterminator.Main(rest)
 	case "openai-auth-adapter":
@@ -112,7 +116,7 @@ func run(args []string) int {
 // usage is a var so a test can observe the scope rule run is under when it dispatches
 // (TestRunJudgesGuestScopeAgainstTheRealHome).
 var usage = func() int {
-	fmt.Fprintln(os.Stderr, "yolo-jaild runs yolo's background services inside the jail, and yolo starts it for you. Usage: yolo-jaild <supervise|oauth-terminator|openai-auth-adapter|"+
+	fmt.Fprintln(os.Stderr, "yolo-jaild runs yolo's background services inside the jail, and yolo starts it for you. Usage: yolo-jaild <supervise|supervise-control|oauth-terminator|openai-auth-adapter|"+
 		"aws-credential-adapter|call-broker-http-front|http-auth-proxy|wire-bridge|nix-roots|reap-worktrees|durable-size> [args...]")
 	return 2
 }

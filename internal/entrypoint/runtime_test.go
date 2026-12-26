@@ -38,7 +38,7 @@ func TestJailDaemonSupervisorWaitsForReadinessAcknowledgement(t *testing.T) {
 		paths.JailDaemonReadyNamesEnv: "wire-bridge",
 	})
 	e.Stderr = &stderr
-	if err := startJailDaemonSupervisor(e); err != nil {
+	if err := startJailDaemonSupervisor(e, false); err != nil {
 		t.Fatalf("startJailDaemonSupervisor() = %v, want readiness acknowledgement", err)
 	}
 	// A WAIT THAT ENDS AT ONCE PRINTS NOTHING (docs/reference/report-tiers.md, progress lines:
@@ -63,7 +63,7 @@ func TestJailDaemonSupervisorRefusesNegativeReadiness(t *testing.T) {
 		"YOLO_JAIL_DAEMONS":           "present",
 		paths.JailDaemonReadyNamesEnv: "wire-bridge",
 	})
-	err := startJailDaemonSupervisor(e)
+	err := startJailDaemonSupervisor(e, false)
 	if err == nil || !strings.Contains(err.Error(), "no-route") {
 		t.Fatal("startJailDaemonSupervisor() succeeded after negative readiness")
 	}
@@ -84,7 +84,7 @@ func TestJailDaemonSupervisorRefusesExitBeforeReadiness(t *testing.T) {
 		"YOLO_JAIL_DAEMONS":           "present",
 		paths.JailDaemonReadyNamesEnv: "wire-bridge",
 	})
-	err := startJailDaemonSupervisor(e)
+	err := startJailDaemonSupervisor(e, false)
 	if err == nil {
 		t.Fatal("startJailDaemonSupervisor() succeeded after supervisor exited before readiness")
 	}
@@ -111,7 +111,7 @@ func TestJailDaemonSupervisorReusesLegacySupervisor(t *testing.T) {
 		"YOLO_JAIL_DAEMONS":           "present",
 		paths.JailDaemonReadyNamesEnv: "wire-bridge",
 	})
-	if err := startJailDaemonSupervisor(e); err != nil {
+	if err := startJailDaemonSupervisor(e, false); err != nil {
 		t.Fatalf("startJailDaemonSupervisor() = %v, want reuse of the live legacy supervisor", err)
 	}
 }
@@ -134,7 +134,7 @@ func TestFindOrphanedJailDaemonsMatchesOnlyDeclaredCommand(t *testing.T) {
 	writeProcCmdline("102", "yolo-jaild\x00a-different-daemon\x00")
 	writeProcCmdline("103", "unrelated\x00wire-bridge\x00")
 
-	orphans, err := findOrphanedJailDaemons(`[{"name":"wire-bridge","cmd":["yolo-jaild","wire-bridge"]}]`)
+	orphans, err := findOrphanedJailDaemons(`[{"name":"wire-bridge","cmd":["yolo-jaild","wire-bridge"]}]`, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestFindOrphanedJailDaemonsMatchesOnlyDeclaredCommand(t *testing.T) {
 // half the ruling kept.
 func TestOrphanedJailDaemonRefusesAndNamesThePID(t *testing.T) {
 	oldFind := findJailDaemonOrphans
-	findJailDaemonOrphans = func(string) ([]orphanedJailDaemon, error) {
+	findJailDaemonOrphans = func(string, string) ([]orphanedJailDaemon, error) {
 		return []orphanedJailDaemon{{Name: "wire-bridge", PID: 8214}}, nil
 	}
 	t.Cleanup(func() { findJailDaemonOrphans = oldFind })
@@ -188,7 +188,7 @@ func TestStartSupervisorRefusesOnAnOrphan(t *testing.T) {
 	dir := t.TempDir()
 	supervisorPIDFile = filepath.Join(dir, "absent-yolo-jaild.pid")
 	legacySupervisorPIDFiles = []string{filepath.Join(dir, "absent-legacy.pid")}
-	findJailDaemonOrphans = func(string) ([]orphanedJailDaemon, error) {
+	findJailDaemonOrphans = func(string, string) ([]orphanedJailDaemon, error) {
 		return []orphanedJailDaemon{{Name: "wire-bridge", PID: 8214}}, nil
 	}
 	t.Cleanup(func() {
@@ -199,7 +199,7 @@ func TestStartSupervisorRefusesOnAnOrphan(t *testing.T) {
 	e := NewEnv(map[string]string{"YOLO_JAIL_DAEMONS": `[{"name":"wire-bridge","cmd":["yolo-jaild","wire-bridge"]}]`})
 	e.Stderr = &stderr
 
-	err := startJailDaemonSupervisor(e)
+	err := startJailDaemonSupervisor(e, false)
 	if err == nil {
 		t.Fatal("startJailDaemonSupervisor must propagate the orphan refusal; got nil — either the " +
 			"call was removed or its error is being swallowed")
@@ -213,7 +213,7 @@ func TestStartSupervisorRefusesOnAnOrphan(t *testing.T) {
 // never on the check having run.
 func TestNoOrphansIsNotARefusal(t *testing.T) {
 	oldFind := findJailDaemonOrphans
-	findJailDaemonOrphans = func(string) ([]orphanedJailDaemon, error) { return nil, nil }
+	findJailDaemonOrphans = func(string, string) ([]orphanedJailDaemon, error) { return nil, nil }
 	t.Cleanup(func() { findJailDaemonOrphans = oldFind })
 
 	var stderr bytes.Buffer
@@ -256,7 +256,7 @@ func TestJailDaemonReadinessWaitIsNarrated(t *testing.T) {
 			})
 			e.Stderr = &stderr
 			e.progressCfg = progress.Config{Immediate: true}
-			_ = startJailDaemonSupervisor(e)
+			_ = startJailDaemonSupervisor(e, false)
 			got := stderr.String()
 			if !strings.Contains(got, "Waiting for in-jail services (wire-bridge)…\n") ||
 				!strings.Contains(got, tc.want) {
@@ -306,7 +306,7 @@ func TestASlowReadinessWaitNamesTheDaemonLog(t *testing.T) {
 	})
 	e.Stderr = &stderr
 	e.progressCfg = progress.Config{Grace: time.Nanosecond, Heartbeat: time.Nanosecond, Tick: tick}
-	err := startJailDaemonSupervisor(e)
+	err := startJailDaemonSupervisor(e, false)
 	close(stop)
 	<-ticking
 	if err != nil {

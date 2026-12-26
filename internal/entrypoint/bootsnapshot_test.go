@@ -291,7 +291,7 @@ func TestSupervisorReuseNoticeIsAlwaysOnInBootLogWithoutVerboseOrTiming(t *testi
 	e.Stderr = &term
 	e.LogOnly = &logBuf
 
-	if err := startJailDaemonSupervisor(e); err != nil {
+	if err := startJailDaemonSupervisor(e, false); err != nil {
 		t.Fatalf("startJailDaemonSupervisor: %v", err)
 	}
 	if term.Len() != 0 {

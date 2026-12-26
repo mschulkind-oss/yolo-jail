@@ -188,7 +188,7 @@ func TestRequiredDaemonsAreSpansToTheirReadinessAnswer(t *testing.T) {
 		paths.JailDaemonReadyNamesEnv: "wire-bridge,other",
 	})
 	e.trace = jailtrace.NewWriter(&buf, 1, time.Now)
-	if err := startJailDaemonSupervisor(e); err == nil {
+	if err := startJailDaemonSupervisor(e, false); err == nil {
 		t.Fatal("a failed readiness answer did not refuse")
 	}
 	got := strings.Join(traceEvents(parseTraceLines(t, buf.Bytes())), ",")

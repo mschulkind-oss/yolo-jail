@@ -111,7 +111,7 @@ func notStartedError(home string, failed map[string]string, pending []string, ca
 // last line lists it under its own heading (genFailuresError).
 func startJailDaemons(b *bootRun) {
 	e := b.e
-	err := startJailDaemonSupervisor(e)
+	err := startJailDaemonSupervisor(e, b.sessionPass)
 	if err == nil {
 		return
 	}

@@ -1,12 +1,16 @@
 package supervisor
 
 import (
+	"bufio"
 	"bytes"
+	"io"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // syncBuffer is a bytes.Buffer safe to read while Main writes it from another goroutine.
@@ -41,7 +45,7 @@ func TestMainAnnouncesItIsSupervisingBeforeItRuns(t *testing.T) {
 	t.Cleanup(func() { stderr = old })
 
 	done := make(chan int, 1)
-	go func() { done <- Main(nil) }()
+	go func() { done <- Main(nil, nil) }()
 	deadline := time.Now().Add(5 * time.Second)
 	for !strings.Contains(buf.String(), StartedLinePrefix) {
 		if time.Now().After(deadline) {
@@ -76,7 +80,7 @@ func TestMainSaysWhyItHasNothingToSupervise(t *testing.T) {
 			old := stderr
 			stderr = &buf
 			t.Cleanup(func() { stderr = old })
-			if rc := Main(nil); rc != 0 {
+			if rc := Main(nil, nil); rc != 0 {
 				t.Errorf("rc = %d", rc)
 			}
 			got := buf.String()
@@ -84,5 +88,36 @@ func TestMainSaysWhyItHasNothingToSupervise(t *testing.T) {
 				t.Errorf("stderr = %q", got)
 			}
 		})
+	}
+}
+
+// WITH NOTHING TO START AND ONE ELIGIBLE ADDITION, Main stays up, starts nothing and answers.
+func TestMainStaysRunningForAnEligibleAddition(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("JAIL_HOME", "")
+	t.Setenv("YOLO_JAIL_DAEMONS", "")
+	t.Setenv(paths.LaunchIDEnv, "")
+	t.Setenv(paths.JailDaemonAdditionsEnv, `[{"name":"later","cmd":["/bin/sh","-c","exit 0"]}]`)
+	useControlDir(t)
+	pr, pw := io.Pipe()
+	old := stderr
+	stderr = pw
+	t.Cleanup(func() { stderr = old })
+	done := make(chan int, 1)
+	go func() { done <- Main(nil, nil) }()
+	line, err := bufio.NewReader(pr).ReadString('\n')
+	if err != nil || !strings.Contains(line, "nothing to start; 1 daemon(s) can be added later") {
+		t.Fatalf("stderr = %q, %v", line, err)
+	}
+	reply, rc := send(t, `{"version":1,"op":"status"}`)
+	if rc != 0 || reply.Instance == "" || len(reply.Daemons) != 1 || reply.Daemons[0].State != StateEligible ||
+		reply.Daemons[0].Generation != 0 {
+		t.Errorf("status = %d, %+v", rc, reply)
+	}
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if rc := <-done; rc != 0 {
+		t.Errorf("rc = %d", rc)
 	}
 }
