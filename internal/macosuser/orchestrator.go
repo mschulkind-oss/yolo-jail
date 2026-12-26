@@ -338,7 +338,9 @@ type Options struct {
 	// in a dry run, composes none. Neither is the caller's to set.
 	SessionID string
 	LaunchID  string
-	CATrust   CATrust
+	// KeeperOwnedLiveDirs means the keeper, not this session, removes the live anchors.
+	KeeperOwnedLiveDirs bool
+	CATrust             CATrust
 	// OnAgentStart runs once, just before the session's command starts: after the workspace lock
 	// is released and every step before the session has succeeded. Never on a dry run, a refusal,
 	// or a launch a signal ended first. The run pipeline hands its macos-user arm's AgentStarting
@@ -815,7 +817,7 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 	return BuildRunPlanWithStages(opts.Workspace, opts.Config, opts.Agents, opts.AgentArgv,
 		selfExe, opts.HostPackRoot, overlay, opts.HostCtx, env, darwin,
 		opts.BlockedTools, opts.JailDaemons, floors, programs,
-		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
+		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, KeeperOwnedLiveDirs: opts.KeeperOwnedLiveDirs, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, PackTreeStagedCurrent: packTreeCurrent, HostHome: opts.HostHome, HostUser: opts.HostUser,
 			DarwinUserTempDir: deps.darwinUserTempDir(opts.Mode), SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune,
 			PodmanWorkloadsSocket: opts.HostCtx.PodmanWorkloads.Socket,
@@ -1397,10 +1399,15 @@ func RunMacosUser(deps Deps, opts Options) int {
 	// removal runs as the host user, which owns the staging root, so none can prompt.
 	steps.begin("session_sweep")
 	sessionKey := SessionKey(plan.Cname, plan.SessionID)
-	record := openSessionRecordOrWarn(deps, out, sessionKey)
+	ownedLaunchID := ""
+	if !opts.KeeperOwnedLiveDirs {
+		ownedLaunchID = opts.LaunchID
+	}
+	record := openSessionRecordOrWarn(deps, out, sessionKey, ownedLaunchID)
 	teardown := &sessionTeardown{deps: deps}
 	defer teardown.finish(out, record, sessionKey, plan.StagedDir)
 	defer teardown.remove(plan.SessionGuestBinRemoveCommands)
+	defer teardown.remove(plan.LiveDirsRemoveCommands)
 	if deps.SessionRecordDir != nil {
 		sweepGoneSessions(deps, out, deps.SessionRecordDir())
 	}

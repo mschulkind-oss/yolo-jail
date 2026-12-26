@@ -197,6 +197,8 @@ type keeperRecord struct {
 	Started   time.Time `json:"started"`
 	Workspace string    `json:"workspace"`
 	Runtime   string    `json:"runtime"`
+	// LaunchID identifies the anchors shared by all sessions of this keeper.
+	LaunchID string `json:"launch_id,omitempty"`
 	// Home is the workspace home the jail binds (Options.homeDir; docs/reference/named-setups.md#state-per-setup),
 	// which the reap of an unkept jail captures its config edits from.
 	Home string `json:"home,omitempty"`

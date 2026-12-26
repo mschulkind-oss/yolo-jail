@@ -289,7 +289,8 @@ func cleanOverlayDest(d string) (string, error) {
 // any other link in the account home, because a regular file written in its place would be a
 // real file where the next launch's layout needs its link, which OQ-HT2 then refuses forever.
 type overlayLinks struct {
-	follow map[string]string
+	liveFilesDir string
+	follow       map[string]string
 	// yours is set when the home is the invoking user's own (the run-as-you layout, HOME the
 	// workspace sidecar): a remedy that removes something there needs no sudo.
 	yours bool
@@ -370,6 +371,11 @@ func (l overlayLinks) route(home, dest string) (pastLink bool, err error) {
 		if fi.Mode()&os.ModeSymlink == 0 {
 			continue
 		}
+		if last && l.liveFilesDir != "" {
+			if target, err := os.Readlink(cur); err == nil && liveFilesTargetBeneath(target, filepath.Dir(l.liveFilesDir)) {
+				return pastLink, nil
+			}
+		}
 		if !pastLink {
 			return false, fmt.Errorf("yolo did not write at %s: it is a link yolo did not make. Writing through "+
 				"it would put the file outside the sandbox's protection.\nRemove the link (the "+
@@ -420,7 +426,8 @@ type overlayRoot struct {
 // (retireOverlayDestinations), and records what it delivered for the next install to do the
 // same (HomeOverlayInstalledName). Neither ever fails the boot: what they could not do is a
 // line through warn. With no sidecar root there is nowhere to keep the record, so neither runs.
-func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, links overlayLinks, warn, note func(string)) error {
+func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, links overlayLinks, liveFilesDir string, warn, note func(string)) error {
+	links.liveFilesDir = liveFilesDir
 	dests, destDigests, err := readHomeOverlayManifestFull(overlay)
 	if err != nil {
 		return err
@@ -445,7 +452,11 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 				wantDigest = dg
 			}
 		}
-		if !inheritedCoreConfigDestination(d) && wantDigest != "" && prev.Digests[d] == wantDigest {
+		sourceLink := false
+		if fi, err := os.Lstat(filepath.Join(overlay, filepath.FromSlash(d))); err == nil {
+			sourceLink = fi.Mode()&os.ModeSymlink != 0
+		}
+		if !sourceLink && !inheritedCoreConfigDestination(d) && wantDigest != "" && prev.Digests[d] == wantDigest {
 			if wantStat := prev.StatDigests[d]; wantStat != "" &&
 				overlayLiveStatMatches(home, roots, links, d, wantStat) {
 				installed[d] = wantDigest
@@ -462,7 +473,7 @@ func installHomeOverlayDestinations(overlay, home string, roots []overlayRoot, l
 				continue
 			}
 		}
-		copied, err := installOverlayDestination(overlay, home, roots, links, d)
+		copied, err := installOverlayDestination(overlay, home, roots, links, d, liveFilesDir)
 		if err != nil {
 			errs = append(errs, err)
 			// The home still holds the previous delivery, if any: keep what proves it yolo's.
@@ -1034,9 +1045,11 @@ func closeOverlayRoots(roots []overlayRoot) {
 // must also lie under one of `roots`, because this runs outside Seatbelt with the sandbox
 // account's full reach and a link the agent planted would otherwise aim the write at a
 // directory the agent itself cannot reach. The destination ITSELF is never followed, which
-// would replace whatever it points at. In the account home a link there is refused:
-// replacing it would put a real directory where a layout link may belong (which the next boot
-// refuses, OQ-HT2). Past a layout link, in the sidecar, where the layout lays no links, it is
+// would replace whatever it points at. In the account home a link there is refused unless its
+// target is under this workspace's host-owned live-files anchors. Only verified live-files
+// links may come from the prepared overlay; every other destination root remains a copy.
+// Replacing any other account-home link could displace a layout link (OQ-HT2). Past a layout
+// link, in the sidecar, where the layout lays no links, it is
 // an occupant like any other and is replaced — the rename moves the LINK aside and the removal
 // unlinks it, so what it points at is never touched.
 //
@@ -1047,7 +1060,7 @@ func closeOverlayRoots(roots []overlayRoot) {
 // resolved again by each call and follow the new link; the handle names the directory that
 // was checked, and os.Root refuses a component swapped for a link that leaves it. A swap
 // can make the install fail or land in the directory the agent moved, never outside.
-func installOverlayDestination(overlay, home string, roots []overlayRoot, links overlayLinks, dest string) (bool, error) {
+func installOverlayDestination(overlay, home string, roots []overlayRoot, links overlayLinks, dest, liveFilesDir string) (bool, error) {
 	rel := filepath.FromSlash(dest)
 	src := filepath.Join(overlay, rel)
 	srcInfo, err := os.Lstat(src)
@@ -1056,7 +1069,14 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 			"does not contain it (%w). Run yolo again. If this repeats, report it with this "+
 			"message: %s", dest, err, IssuesURL)
 	}
-	if !srcInfo.IsDir() && !srcInfo.Mode().IsRegular() {
+	liveTarget := ""
+	if srcInfo.Mode()&os.ModeSymlink != 0 {
+		target, readErr := os.Readlink(src)
+		if readErr == nil && liveFilesTargetBeneath(target, liveFilesDir) {
+			liveTarget = target
+		}
+	}
+	if !srcInfo.IsDir() && !srcInfo.Mode().IsRegular() && liveTarget == "" {
 		return false, fmt.Errorf("yolo cannot copy ~/%s into the sandbox home: the prepared copy has a %s "+
 			"there, and yolo copies only files and folders. Run yolo again. If this repeats, "+
 			"report it with this message: %s", dest, srcInfo.Mode().Type(), IssuesURL)
@@ -1084,9 +1104,11 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 	// opened beneath. A concurrent swap can make them disagree, and then the link is refused.
 	if curErr == nil && cur.Mode()&os.ModeSymlink != 0 && !(pastLink && inSidecar) {
 		target, _ := dir.Readlink(base)
-		return false, fmt.Errorf("not installing ~/%s: it is a symbolic link (to %s) in the account "+
-			"home, and the overlay neither follows a link at a destination nor replaces one "+
-			"there. Remove the link and launch again", dest, target)
+		if liveFilesDir == "" || !liveFilesTargetBeneath(target, filepath.Dir(liveFilesDir)) {
+			return false, fmt.Errorf("not installing ~/%s: it is a symbolic link (to %s) in the account "+
+				"home, and the overlay neither follows a link at a destination nor replaces one "+
+				"there. Remove the link and launch again", dest, target)
+		}
 	}
 	if curErr != nil && !os.IsNotExist(curErr) {
 		return false, curErr
@@ -1130,7 +1152,12 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 	// and bytes, and nothing else is there (overlayInstalledFrom, MMP-D35). An unchanged relaunch
 	// rewrites nothing and the delivered inodes stay; a destination edited between sessions fails
 	// the comparison and is replaced as before.
-	if curErr == nil && overlayInstalledFrom(src, srcInfo, dir, base) {
+	if liveTarget != "" && curErr == nil && cur.Mode()&os.ModeSymlink != 0 {
+		if target, err := dir.Readlink(base); err == nil && target == liveTarget {
+			return false, nil
+		}
+	}
+	if liveTarget == "" && curErr == nil && overlayInstalledFrom(src, srcInfo, dir, base) {
 		return false, nil
 	}
 
@@ -1138,7 +1165,9 @@ func installOverlayDestination(overlay, home string, roots []overlayRoot, links 
 	// renamed into place would look like a complete delivery. Every file is a copy of the staged
 	// one, never a hard link (copyTreeStrictBeneath says why); a copy is the design, so it is not
 	// reported, and only a copy that FAILS is.
-	if srcInfo.IsDir() {
+	if liveTarget != "" {
+		err = dir.Symlink(liveTarget, staged)
+	} else if srcInfo.IsDir() {
 		err = dir.Mkdir(staged, 0o755)
 		if err == nil {
 			err = copyTreeStrictBeneath(src, dir, staged)
@@ -1311,4 +1340,14 @@ func containingOverlayRoot(roots []overlayRoot, resolved string) (overlayRoot, s
 		}
 	}
 	return best, bestRel, found
+}
+
+// liveFilesTargetBeneath admits only absolute strict descendants of the host-provided anchor.
+// A sibling launch is allowed only when checking an existing destination against the parent.
+func liveFilesTargetBeneath(target, anchor string) bool {
+	if anchor == "" || !filepath.IsAbs(anchor) || !filepath.IsAbs(target) {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(anchor), filepath.Clean(target))
+	return err == nil && rel != "." && filepath.IsLocal(rel)
 }

@@ -53,6 +53,8 @@ type RunPlan struct {
 	Seatbelt    string
 	// ProfileRemoveCommands remove the session's Seatbelt profile when the session ends.
 	ProfileRemoveCommands [][]string
+	// LiveDirsRemoveCommands are owned by this session only when no keeper holds the anchors.
+	LiveDirsRemoveCommands [][]string
 	// SessionTmpDir is the run-as-you session's own TMPDIR (sessiontmp.go, MMP-D17), "" in the
 	// account mode or when the user's temp dir is not known. A stage command makes it before the
 	// bootstrap, and SessionTmpRemoveCommands remove it when the session ends.
@@ -504,6 +506,8 @@ type PlanSession struct {
 	// LaunchID is the unified launch id (L-<UTC>-<hash>, JH-D5/JH-D6) minted by the launcher,
 	// exported as YOLO_LAUNCH_ID into the guest environment.
 	LaunchID string
+	// KeeperOwnedLiveDirs leaves shared live anchors to the workspace keeper.
+	KeeperOwnedLiveDirs bool
 	// Setup is the launch's setup name, which with the workspace names its jail (cnameFor;
 	// named-setups-plan.md SUP-D2): the session key, the staged pack tree and home overlay, and the
 	// launch lock the backend is handed. "" names the legacy jail, keyed by the workspace alone.
@@ -812,8 +816,16 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	var homeReadonly HomeReadonly
 	if hostHomeOverlay.Tree != "" {
 		homeOverlay = StagedHomeOverlay(cname, "")
-		homeReadonly = ResolveHomeReadonly(sandboxHome, homes.Home,
-			hostHomeOverlay.WorkspaceDirs, hostHomeOverlay.Dests)
+	}
+	var readonlyDests []string
+	if hostHomeOverlay.Tree != "" || session.LaunchID != "" {
+		readonlyDests = append(readonlyDests, hostHomeOverlay.Dests...)
+	}
+	if session.LaunchID != "" {
+		readonlyDests = append(readonlyDests, ".yolo/bin/live")
+	}
+	if len(readonlyDests) != 0 {
+		homeReadonly = ResolveHomeReadonly(sandboxHome, homes.Home, hostHomeOverlay.WorkspaceDirs, readonlyDests)
 	}
 	// AND THE THIRD, on the same rule: the CONTEXT tree (DP-L1). The host CLI composed it
 	// — it is the only half that may read the invoking user's config and home — and this
@@ -973,6 +985,10 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	bootstrapEnv.Set(entrypoint.DarwinMachineHomeEnv, homes.Machine)
 	bootstrapEnv.Set(entrypoint.DarwinSharedHomeEnv, homes.Shared)
 	bootstrapEnv.Set(paths.DarwinRealHomeEnv, homes.Real)
+	if session.LaunchID != "" {
+		bootstrapEnv.Set(entrypoint.DarwinLiveProgramsDirEnv, StagedLiveProgramsDir(cname, session.LaunchID, stateDir))
+		bootstrapEnv.Set(entrypoint.DarwinLiveFilesDirEnv, StagedLiveFilesDir(cname, session.LaunchID, stateDir))
+	}
 	// THE SANDBOX'S TMPDIR, to the bootstrap too (MMP-D21; the account mode's, MMP-D36): its env
 	// is `env -i`'s closed list, so without it the bootstrap's children (the npm refresh, the nix
 	// root watcher, the identity step) would fall back to the shared /tmp the profile closes.
@@ -1258,6 +1274,9 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 		params.StagedReads = []string{sessionGuestBinDir, packRoot, homeOverlay,
 			entrypoint.InheritedDeliveryRecordPath(homeOverlay), ctxRoot, contextDir,
 			capturesRoot, tapProgramsRoot, envFile, daemonEnvFile, caBundleFile, caExtrasFile, fontsFile}
+		if session.LaunchID != "" {
+			params.StagedReads = append(params.StagedReads, StagedLiveProgramsDir(cname, session.LaunchID, stateDir), StagedLiveFilesDir(cname, session.LaunchID, stateDir))
+		}
 		params.FontReads = session.Fonts.SeatbeltReads()
 		params.SharedArtifactReads = session.SharedArtifactReads
 		params.WorktreeGitDir = worktreeGitDir
@@ -1290,15 +1309,21 @@ func BuildRunPlanWithStages(workspace string, cfg *jsonx.OrderedMap, agents, age
 	if tapProgramsRoot != "" {
 		profileRemove = append(profileRemove, []string{rmBin, "-rf", tapProgramsRoot})
 	}
+	var liveDirsRemove [][]string
+	if !session.KeeperOwnedLiveDirs {
+		liveDirsRemove = LiveDirsRemoveCommands(cname, session.LaunchID, stateDir)
+	}
+
 	return RunPlan{
-		RunAs:                 runAs,
-		Workspace:             workspace,
-		Cname:                 cname,
-		SessionID:             sessionID,
-		SessionHomeDir:        sessionHomeDir,
-		Unconfined:            session.Unconfined,
-		ProfilePath:           profilePath,
-		ProfileRemoveCommands: profileRemove,
+		LiveDirsRemoveCommands: liveDirsRemove,
+		RunAs:                  runAs,
+		Workspace:              workspace,
+		Cname:                  cname,
+		SessionID:              sessionID,
+		SessionHomeDir:         sessionHomeDir,
+		Unconfined:             session.Unconfined,
+		ProfilePath:            profilePath,
+		ProfileRemoveCommands:  profileRemove,
 		// workspace_readonly and its config lock, each raw-path `devices` entry's ioctl
 		// carve-out (devices.go), and macos_log, whose "off" is a deny (SeatbeltProfile).
 		Seatbelt:                 seatbelt,

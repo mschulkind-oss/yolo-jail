@@ -67,8 +67,10 @@ const (
 // MacosUserArm is one macos-user launch's signal arm. The zero value is not usable: make one with
 // NewMacosUserArm. Every method is safe from any goroutine.
 type MacosUserArm struct {
-	mu    sync.Mutex
-	phase macosUserPhase
+	mu                  sync.Mutex
+	phase               macosUserPhase
+	liveLaunchID        string
+	keeperOwnedLiveDirs bool
 	// ending is 128+N of the first signal that ended the launch in setup, or that was forwarded to
 	// the session; 0 for none.
 	ending int
@@ -93,6 +95,26 @@ type MacosUserArm struct {
 	// imagePaste is the active session's Ctrl+V paste-arm callback handed to the TTY proxy
 	// (docs/reference/image-paste.md#per-backend, PA-D10).
 	imagePaste func() (string, bool)
+}
+
+// SetLiveAnchors records the effective launch ID and teardown owner after choosing a keeper.
+func (a *MacosUserArm) SetLiveAnchors(launchID string, keeperOwned bool) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.liveLaunchID, a.keeperOwnedLiveDirs = launchID, keeperOwned
+}
+
+// LiveAnchors returns the live-anchor identity shared by Run and the backend options adapter.
+func (a *MacosUserArm) LiveAnchors() (string, bool) {
+	if a == nil {
+		return "", false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.liveLaunchID, a.keeperOwnedLiveDirs
 }
 
 // SetImagePaste installs (or clears, when nil) the Ctrl+V image paste callback for the

@@ -833,7 +833,7 @@ into = ".pi/agent/yolo-ext/example"
 `
 
 func TestPackUpgradeCompanionFiles(t *testing.T) {
-	for _, mode := range []string{"swap", "prune", "unchanged", "unchanged-direct", "second-unrouted", "legacy", "no-tree", "missing-routes", "unreadable-routes", "unrouted", "topology", "removed-files", "built-changed", "built-unchanged", "built-only-unchanged", "program-built-changed", "program-env-changed", "build-failure", "second-build-failure", "staging-failure", "binary-staging-failure", "second-binary-staging-failure", "repin-failure", "fetch-failure"} {
+	for _, mode := range []string{"swap", "macos-user", "prune", "unchanged", "unchanged-direct", "second-unrouted", "legacy", "no-tree", "missing-routes", "unreadable-routes", "unrouted", "topology", "removed-files", "built-changed", "built-unchanged", "built-only-unchanged", "program-built-changed", "program-env-changed", "build-failure", "second-build-failure", "staging-failure", "binary-staging-failure", "second-binary-staging-failure", "repin-failure", "fetch-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -990,6 +990,9 @@ func TestPackUpgradeCompanionFiles(t *testing.T) {
 					return &capture.Entry{Key: fmt.Sprintf("key-%d", buildCount), Tree: tree, Root: captureRoot}, nil
 				},
 			}
+			if mode == "macos-user" {
+				runner.rt = "macos-user"
+			}
 			if mode == "legacy" {
 				runner.liveFilesDir = ""
 			}
@@ -997,7 +1000,7 @@ func TestPackUpgradeCompanionFiles(t *testing.T) {
 				runner.packTreeDir = ""
 			}
 			resp := runner.upgrade(context.Background(), packUpgradeRequest{Packs: []string{"coherent"}})
-			success := mode == "swap" || mode == "prune" || mode == "unchanged" || mode == "unchanged-direct" || mode == "built-unchanged" || mode == "built-only-unchanged"
+			success := mode == "swap" || mode == "macos-user" || mode == "prune" || mode == "unchanged" || mode == "unchanged-direct" || mode == "built-unchanged" || mode == "built-only-unchanged"
 			if success {
 				if resp.ExitCode != 0 {
 					t.Fatalf("upgrade: %+v", resp)

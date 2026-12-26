@@ -43,6 +43,7 @@ var notLaunchSettings = func() map[string]string {
 	m := map[string]string{
 		"YOLO_DARWIN_CACHE_ALIASES": macosUser, "YOLO_DARWIN_CACHE_RELOCATIONS": macosUser,
 		"YOLO_DARWIN_ENV_FILE": macosUser, "YOLO_DARWIN_HOME_OVERLAY": macosUser,
+		"YOLO_DARWIN_LIVE_PROGRAMS_DIR": macosUser, "YOLO_DARWIN_LIVE_FILES_DIR": macosUser,
 		"YOLO_DARWIN_HOME_SIDECAR": macosUser, "YOLO_DARWIN_LOGIN_PATH": macosUser,
 		"YOLO_DARWIN_MACHINE_HOME": macosUser, "YOLO_DARWIN_REAL_HOME": macosUser,
 		"YOLO_DARWIN_SHARED_HOME": macosUser, "YOLO_DARWIN_WORKSPACE": macosUser,

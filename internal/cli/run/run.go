@@ -938,6 +938,7 @@ func Run(opts Options) (rc int) {
 		o.unifyHome(cfg, o.homeDir(), staged.packs, rt)
 		unifySpan.End()
 		arm, disarm := o.armMacosUser()
+		arm.SetLiveAnchors(o.launchID(), false)
 		defer disarm()
 		// Acquire after arming signals; release after session/keeper teardown and before disarm.
 		pmwReady, pmwActive, pmwRefused := o.podmanWorkloadsForLaunch(rt, cfg)
@@ -1057,6 +1058,9 @@ func Run(opts Options) (rc int) {
 		// the plan a --dry-run prints and the port-key notice below read one answer.
 		portPlan := o.macosUserPortPlan(rt, cfg)
 		if o.DryRun {
+			if m := o.macosUserKey; m != nil && m.joined != nil {
+				arm.SetLiveAnchors(m.joined.LaunchID, true)
+			}
 			// A plan render starts nothing, so the spawn boundary is not crossed: there is
 			// no host EXECUTION to disclose (a line saying otherwise would name daemons this
 			// invocation will not run), and the inert half — the one about what the launch
@@ -1113,6 +1117,7 @@ func Run(opts Options) (rc int) {
 					return status
 				}
 			}
+			arm.SetLiveAnchors(rec.LaunchID, true)
 			setRosterEndpoints(launchEnv, rec)
 			o.rosterEndpoints = rec.Endpoints
 			if o.claudeCredentialView(rt, cfg) {
@@ -1128,6 +1133,15 @@ func Run(opts Options) (rc int) {
 			// workspace ends it with every other session of it (JL-D44); the record never counts.
 			o.releaseArrivalLock()
 			o.recordKeeperlessSession()
+			arm.SetLiveAnchors(o.launchID(), false)
+			if !o.DryRun && o.packTree != "" {
+				if err := writeLivePackTree(cname, o.packTree); err != nil {
+					o.pr(o.Stderr).printf("Cannot record booted pack tree: %v. Run yolo again.", err)
+					return 1
+				}
+				writeLiveLaunchID(cname, o.launchID())
+				defer forgetLivePackTree(cname, o.packTree)
+			}
 			// THE SESSION'S OWN DIR, created by the spawn and removed by this teardown alone
 			// (servicessession.go). Two sessions of one workspace used to share the dir the
 			// workspace's cname selects, and this deferred teardown, which takes no container
@@ -1138,11 +1152,13 @@ func Run(opts Options) (rc int) {
 			// sessions' host services start (keeper.go).
 			sp := o.Perf.Span("launch.start_loopholes")
 			handles, refused := o.startLoopholesDisclosed(cname, rt, cfg, staged.packs, jailDaemons)
+			o.registerClaudeCredentialView(rt, cname, cfg)
 			if refused == nil && !o.Sealed {
 				if launchID := o.launchID(); launchID != "" {
 					liveDir := macosuser.StagedLiveProgramsDir(cname, launchID, "")
-					if macosuser.EnsureLiveProgramsDir(liveDir) == nil {
-						if h, ok := o.startPackUpgradeDoorway(cname, rt, cfg, o.packUpgradeSocketsDir(rt, ""), liveDir, "", ""); ok {
+					liveFilesDir := macosuser.StagedLiveFilesDir(cname, launchID, "")
+					if macosuser.EnsureLiveProgramsDir(liveDir) == nil && macosuser.EnsureLiveFilesDir(liveFilesDir) == nil {
+						if h, ok := o.startPackUpgradeDoorway(cname, rt, cfg, o.packUpgradeSocketsDir(rt, ""), liveDir, liveFilesDir, o.packTree); ok {
 							handles = append(handles, h)
 						}
 					}
@@ -1158,7 +1174,7 @@ func Run(opts Options) (rc int) {
 			// workspace's view registered and written now that the session's own broker is up,
 			// and the resolved switch handed to the bootstrap, which then does not link the
 			// shared file.
-			o.registerClaudeCredentialView(rt, cname, cfg)
+
 			if o.claudeCredentialView(rt, cfg) {
 				launchEnv.Set(claudeview.SwitchEnv, claudeview.ResolvedValue(true))
 				setClaudeSecurityCompatEnv(launchEnv, o.claudeSecurityCompatMode(rt, cfg))
@@ -1467,8 +1483,15 @@ func Run(opts Options) (rc int) {
 			o.pr(o.Stderr).printf("[bold red]%s[/bold red]", richtext.Escape(scopeErr.Error()))
 			return 1
 		}
+		liveFilesDir := ""
+		if launchID, _ := arm.LiveAnchors(); launchID != "" && !o.DryRun {
+			dir := macosuser.StagedLiveFilesDir(cname, launchID, "")
+			if macosuser.EnsureLiveFilesDir(dir) == nil {
+				liveFilesDir = dir
+			}
+		}
 		homeOverlay, err = buildMacosHomeOverlayDelivering(staging, staged.packs, o.patchedTreeDirs(),
-			o.patchedTreeIdentities(), inheritedUserScope, func(line string) {
+			o.patchedTreeIdentities(), inheritedUserScope, liveFilesDir, func(line string) {
 				o.pr(o.Stderr).print("[yellow]" + line + "[/yellow]")
 			}, func(detail string) {
 				o.Perf.Note("launch.build_home_overlay.miss", detail)

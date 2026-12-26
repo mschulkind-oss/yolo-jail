@@ -1566,6 +1566,30 @@ func EnsureLiveProgramsDir(dir string) error {
 	return os.Chmod(dir, 0o755)
 }
 
+// StagedLiveFilesDir names one launch's host-owned companion-files anchor.
+func StagedLiveFilesDir(cname, launchID, sd string) string {
+	if sd == "" {
+		sd = stateDir
+	}
+	return filepath.Join(sd, "live-files", cname, launchID)
+}
+
+// EnsureLiveFilesDir makes the anchor readable, but not writable, by the sandbox account.
+func EnsureLiveFilesDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o755)
+}
+
+// LiveDirsRemoveCommands scopes removal to a single local launch name, never the workspace root.
+func LiveDirsRemoveCommands(cname, launchID, sd string) [][]string {
+	if launchID == "" || !filepath.IsLocal(launchID) || filepath.Base(launchID) != launchID {
+		return nil
+	}
+	return [][]string{{rmBin, "-rf", StagedLiveProgramsDir(cname, launchID, sd), StagedLiveFilesDir(cname, launchID, sd)}}
+}
+
 // SandboxPathForYolo derives the guest-bin PATH entry from the exact staged yolo binary a
 // session's confined argv will execute.
 func SandboxPathForYolo(home string, prefix []string, stagedYolo string) string {

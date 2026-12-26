@@ -1830,8 +1830,10 @@ func macosUserRun(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []s
 	packEnv *jsonx.OrderedMap, blocked []packload.BlockedTool, jailDaemons macosuser.JailDaemons,
 	arm *run.MacosUserArm, log *perf.Log, who macosUserIdentity) int {
 	materialize := macosUserMaterialize(log)
+	launchID, keeperOwnedLiveDirs := arm.LiveAnchors()
 	return runMacosUserBackend(macosUserSessionDeps(arm, log, materialize),
 		macosuser.Options{
+			LaunchID: launchID, KeeperOwnedLiveDirs: keeperOwnedLiveDirs,
 			// Who the sandbox runs as (the setup's run_as), and the invoking user the run-as-you mode
 			// runs with; the account mode reads neither of the last two.
 			Mode:              who.Mode,

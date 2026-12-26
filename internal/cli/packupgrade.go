@@ -1402,8 +1402,7 @@ func upgradePacksOnHost(opts packUpgradeOptions, out, errw io.Writer, color bool
 	packTreeDir := paths.LivePackTreeRecord(cname)
 	if s.Backend() == "macos-user" {
 		liveDir = macosuser.StagedLiveProgramsDir(cname, launchID, "")
-		liveFilesDir = ""
-		packTreeDir = ""
+		liveFilesDir = macosuser.StagedLiveFilesDir(cname, launchID, "")
 	}
 	if info, err := os.Stat(liveDir); err != nil || !info.IsDir() {
 		fmt.Fprintf(errw, "yolo pack upgrade: running jail %s has no live-programs directory at %s — relaunch with `yolo stop && yolo`\n", cname, liveDir)

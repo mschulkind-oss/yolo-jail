@@ -75,7 +75,7 @@ func (o *Options) waitServiceReady(reachable func() bool, exited <-chan struct{}
 }
 
 func buildMacosHomeOverlay(staging string, packs []*packload.Pack, warn func(string)) (macosuser.HomeOverlay, error) {
-	return buildMacosHomeOverlayDelivering(staging, packs, nil, nil, nil, warn, nil)
+	return buildMacosHomeOverlayDelivering(staging, packs, nil, nil, nil, "", warn, nil)
 }
 
 func buildMacosHomeOverlayFor(staging string, skills []jailcontent.SkillTarget,

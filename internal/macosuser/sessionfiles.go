@@ -54,6 +54,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,7 +153,7 @@ type sessionRecord struct {
 // belongs to the open file, so the rename keeps it. Created under its final name, it would exist
 // unlocked between the create and the flock, and a sweep in that gap would read the session as
 // gone and remove the files it is about to write.
-func openSessionRecord(dir, key string) (*sessionRecord, error) {
+func openSessionRecord(dir, key string, launchIDs ...string) (*sessionRecord, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -160,6 +161,13 @@ func openSessionRecord(dir, key string) (*sessionRecord, error) {
 	f, pending, err := createHeldPendingRecord(final)
 	if err != nil {
 		return nil, err
+	}
+	if len(launchIDs) != 0 && LiveDirsRemoveCommands("", launchIDs[0], "") != nil {
+		if _, err := f.WriteString(launchIDs[0] + "\n"); err != nil {
+			_ = f.Close()
+			_ = os.Remove(pending)
+			return nil, err
+		}
 	}
 	if err := os.Rename(pending, final); err != nil {
 		_ = f.Close()
@@ -379,6 +387,13 @@ func sweepGoneSessions(deps Deps, out printer, dir string) {
 			continue
 		}
 		cleanup := SessionCleanupCommands(key, "")
+		// Read the held inode, not the path: another session may already have replaced the name.
+		var launchID string
+		if body, err := io.ReadAll(io.LimitReader(f, 4096)); err == nil {
+			launchID = strings.TrimSpace(string(body))
+		}
+		cname, _, _ := parseSessionKey(key)
+		cleanup = append(cleanup, LiveDirsRemoveCommands(cname, launchID, "")...)
 		failed := ""
 		for _, cmd := range cleanup {
 			if deps.Run(cmd) != 0 {
@@ -402,7 +417,7 @@ func sweepGoneSessions(deps Deps, out printer, dir string) {
 // runs, and its own teardown still removes its files, but a launch killed before that teardown
 // leaves them for nothing to sweep, so the warning names the command that removes them. nil when
 // the Deps wire no record dir, which is a test's launch.
-func openSessionRecordOrWarn(deps Deps, out printer, key string) *sessionRecord {
+func openSessionRecordOrWarn(deps Deps, out printer, key string, launchIDs ...string) *sessionRecord {
 	if deps.SessionRecordDir == nil {
 		return nil
 	}
@@ -410,7 +425,7 @@ func openSessionRecordOrWarn(deps Deps, out printer, key string) *sessionRecord 
 	if dir == "" {
 		return nil
 	}
-	rec, err := openSessionRecord(dir, key)
+	rec, err := openSessionRecord(dir, key, launchIDs...)
 	if err != nil {
 		cmds := SessionCleanupCommands(key, "")
 		var displayed []string

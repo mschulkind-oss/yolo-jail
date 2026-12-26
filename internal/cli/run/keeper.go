@@ -460,6 +460,26 @@ func (k *keeper) run() int {
 	}
 	k.liveness = live
 	defer releaseLock(live)
+	if p.Runtime == "macos-user" {
+		defer func() {
+			for _, cmd := range macosuser.LiveDirsRemoveCommands(p.Cname, p.LaunchID, "") {
+				for _, path := range cmd[2:] {
+					if err := os.RemoveAll(path); err != nil {
+						o.pr(o.Stderr).printf("[yellow]Could not remove %s: %v. Run yolo stop and remove it before relaunching.[/yellow]", path, err)
+					}
+				}
+			}
+			forgetLivePackTree(p.Cname, o.packTree)
+		}()
+		if o.packTree != "" {
+			if err := writeLivePackTree(p.Cname, o.packTree); err != nil {
+				o.pr(o.Stderr).printf("Cannot record the booted pack tree: %v. Run yolo again.", err)
+				return k.unwindUnstarted(1)
+			}
+			writeLiveLaunchID(p.Cname, p.LaunchID)
+		}
+	}
+
 	// THE LOG, only now that this keeper holds the name: opening sets the last one aside, and a
 	// keeper that refused above could have met a live one, whose log its last session may be
 	// streaming.
@@ -484,7 +504,7 @@ func (k *keeper) run() int {
 	sp.End()
 	k.recMu.Lock()
 	k.record = keeperRecord{PID: k.pid, Birth: keeperProcessBirth(k.pid), Started: time.Now(),
-		Workspace: p.Workspace, Runtime: p.Runtime, Home: p.Home, Skeleton: p.Skeleton, PackTree: p.PackTree,
+		Workspace: p.Workspace, Runtime: p.Runtime, LaunchID: p.LaunchID, Home: p.Home, Skeleton: p.Skeleton, PackTree: p.PackTree,
 		ScratchVolumes: p.ScratchVolumes, ForwardDir: p.ForwardDir, SocketsDir: p.SocketsDir,
 		Scope: k.scope, Log: keeperLogPath(k.stateKey()), MCPTeardownKnown: true,
 		MCPTeardownRequired: p.MCPTeardownID != "", MCPTeardownID: p.MCPTeardownID,
@@ -571,9 +591,9 @@ func (k *keeper) run() int {
 			packTreeDir := o.packTree
 			if p.Runtime == "macos-user" {
 				liveDir = macosuser.StagedLiveProgramsDir(p.Cname, p.LaunchID, "")
-				liveFilesDir = ""
-				packTreeDir = ""
+				liveFilesDir = macosuser.StagedLiveFilesDir(p.Cname, p.LaunchID, "")
 				_ = macosuser.EnsureLiveProgramsDir(liveDir)
+				_ = macosuser.EnsureLiveFilesDir(liveFilesDir)
 			}
 			if info, err := os.Stat(liveDir); err == nil && info.IsDir() {
 				if h, ok := o.startPackUpgradeDoorway(p.Cname, p.Runtime, cfg, o.packUpgradeSocketsDir(p.Runtime, p.SocketsDir), liveDir, liveFilesDir, packTreeDir); ok {

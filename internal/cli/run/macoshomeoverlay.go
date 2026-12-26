@@ -63,9 +63,20 @@ type overlayFile struct {
 // for a node_modules tree is most of what an unchanged relaunch would otherwise pay. A key with no
 // identity is hashed by content like every other source.
 func buildMacosHomeOverlayDelivering(staging string, packs []*packload.Pack, trees, treeIDs map[string]string,
-	core []overlayFile, warn, noteMiss func(string)) (macosuser.HomeOverlay, error) {
-	tree, dests, err := buildMacosHomeOverlayTreeIDsWithMiss(staging, packSkillTargets(packs),
-		briefingDestinations(packs), packFilesTargets(packs, trees), core, treeIDs, warn, noteMiss)
+	core []overlayFile, liveFilesDir string, warn, noteMiss func(string)) (macosuser.HomeOverlay, error) {
+	files := packFilesTargets(packs, trees)
+	var routed map[string]string
+	if liveFilesDir != "" {
+		// Live-eligible files are staged into the host-owned anchor (LPU-D4) and linked here; the
+		// rest stay overlay copies. The routes file is written by the staging itself.
+		done, err := stageMacosLiveFiles(liveFilesDir, files, packs)
+		if err != nil {
+			return macosuser.HomeOverlay{}, fmt.Errorf("staging macos-user live files: %w", err)
+		}
+		routed = routedAnchorPaths(liveFilesDir, files, done)
+	}
+	tree, dests, err := buildMacosHomeOverlayRouted(staging, packSkillTargets(packs),
+		briefingDestinations(packs), files, core, treeIDs, routed, warn, noteMiss)
 	if err != nil || tree == "" {
 		return macosuser.HomeOverlay{}, err
 	}
@@ -98,6 +109,9 @@ type overlayItem struct {
 	id string
 	// pack names a files item's pack, for its error.
 	pack string
+	// link, when set, makes a files item a symlink to this absolute path in the live-files
+	// anchor (LPU-D4) rather than a copy of src. It is part of the digest.
+	link string
 }
 
 // buildMacosHomeOverlayTreeIDs is the builder.
@@ -119,8 +133,16 @@ func buildMacosHomeOverlayTreeIDs(staging string, skills []jailcontent.SkillTarg
 func buildMacosHomeOverlayTreeIDsWithMiss(staging string, skills []jailcontent.SkillTarget,
 	briefings []briefingDest, files []packFilesTarget, core []overlayFile, treeIDs map[string]string,
 	warn, noteMiss func(string)) (string, []string, error) {
+	return buildMacosHomeOverlayRouted(staging, skills, briefings, files, core, treeIDs, nil, warn, noteMiss)
+}
+
+// buildMacosHomeOverlayRouted is the builder with the live-files routes applied: routed maps a
+// files destination to its anchor path, and each such item is laid as a link (linkRoutedFiles).
+func buildMacosHomeOverlayRouted(staging string, skills []jailcontent.SkillTarget,
+	briefings []briefingDest, files []packFilesTarget, core []overlayFile, treeIDs map[string]string,
+	routed map[string]string, warn, noteMiss func(string)) (string, []string, error) {
 	overlay := filepath.Join(staging, "home-overlay")
-	items := planHomeOverlay(staging, skills, briefings, files, core, treeIDs, warn)
+	items := linkRoutedFiles(planHomeOverlay(staging, skills, briefings, files, core, treeIDs, warn), routed)
 	if len(items) == 0 {
 		// Nothing to deliver — no packs, or none declaring skills, briefings or files, and no
 		// file of core's.
@@ -179,6 +201,18 @@ func buildMacosHomeOverlayTreeIDsWithMiss(staging string, skills []jailcontent.S
 				return "", nil, fmt.Errorf("staging skills for %s: %w", it.dest, err)
 			}
 		case "files":
+			if it.link != "" {
+				// A routed file: a symlink into the host-owned anchor, which the Seatbelt profile
+				// keeps read-only (LPU-D4). Its parent is laid beneath the overlay like any copy.
+				dst := filepath.FromSlash(it.dest)
+				if err := root.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+					return "", nil, err
+				}
+				if err := root.Symlink(it.link, dst); err != nil {
+					return "", nil, fmt.Errorf("linking pack %s's files for %s: %w", it.pack, it.dest, err)
+				}
+				break
+			}
 			// A directory or a single file, copied at its destination; the Seatbelt profile then
 			// denies the agent writes to it, which is this backend's `:ro`.
 			if err := copyTreeLinksBeneath(it.src, root, filepath.FromSlash(it.dest), it.mode); err != nil {
@@ -269,6 +303,10 @@ func homeOverlayDigestWithItems(items []overlayItem) (string, []entrypoint.HomeO
 		ifield(it.kind)
 		ifield(it.dest)
 		ifield(it.modeName)
+		if it.link != "" {
+			ifield("link")
+			ifield(it.link)
+		}
 		switch {
 		case it.src == "":
 			sum := sha256.Sum256(it.body)

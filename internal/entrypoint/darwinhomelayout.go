@@ -75,6 +75,13 @@ import (
 // launcher sets it; the capture planner does not.
 const DarwinHomeSidecarEnv = "YOLO_DARWIN_HOME_SIDECAR"
 
+// DarwinLiveProgramsDirEnv names the host-owned live-programs directory (LPU-D4) the sandbox's
+// ~/.yolo/bin/live links to. Empty lays no link.
+const DarwinLiveProgramsDirEnv = "YOLO_DARWIN_LIVE_PROGRAMS_DIR"
+
+// DarwinLiveFilesDirEnv names this launch's verified companion-files anchor.
+const DarwinLiveFilesDirEnv = "YOLO_DARWIN_LIVE_FILES_DIR"
+
 // DarwinLoginPathEnv carries the sandbox's real PATH (macosuser.SandboxPath). It is baked
 // onto BOTH argvs the backend emits, by the same call: the bootstrap reads it to decide what
 // the launch already provides (imageProbePath, agentPath), and the login rc files written by
@@ -1477,8 +1484,20 @@ func darwinHomeLayoutFor(e *Env, packs []*packload.Pack) (DarwinHomeLayout, bool
 		l = DeriveDarwinHomeLayout(e.Home, sidecar,
 			packload.WritableDirs(packs), packload.SharedDirs(packs))
 	}
+	l = l.WithLiveProgramsLink(e.Getenv(DarwinLiveProgramsDirEnv))
 	entries, _ := config.UnmarshalHostFiles(e.Getenv("YOLO_HOST_FILES"))
 	return l.WithHostFileRedirects(entries, packs), true
+}
+
+// WithLiveProgramsLink returns the layout with ~/.yolo/bin/live linked to the host-owned
+// live-programs dir (LPU-D4), so a `yolo pack upgrade` binary outranks the staged launchers on
+// PATH. An empty dir adds nothing.
+func (l DarwinHomeLayout) WithLiveProgramsLink(dir string) DarwinHomeLayout {
+	if dir == "" {
+		return l
+	}
+	l.Links = append(l.Links, DarwinHomeLink{Path: filepath.Join(l.Home, ".yolo", "bin", "live"), Target: dir})
+	return l
 }
 
 // WithHostFileRedirects returns the layout with one HostFileRedirect for each entry podman's
