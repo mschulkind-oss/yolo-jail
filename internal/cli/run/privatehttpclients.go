@@ -519,7 +519,7 @@ func runningScopeHTTPIdentity(cname, source, scopePath string, scope brokerscope
 		return false, fmt.Errorf("running sign-in service %q has an invalid launch id", scope.LaunchID)
 	}
 	var in callbrokerinput.Launch
-	if err := json.Unmarshal(inputBytes, &in); err != nil || in.Version != "yolo.call-broker-launch/2" ||
+	if err := json.Unmarshal(inputBytes, &in); err != nil || !callbrokerinput.AcceptsLaunchVersion(in.Version) ||
 		in.ScopeFile != scopePath || in.Source != source || in.Source != scope.Source || in.Loophole == "" ||
 		filepath.Clean(inputPath) != filepath.Clean(filepath.Join(loopholes.StateDirFor(in.Loophole), "replicas", cname+".json")) {
 		return false, fmt.Errorf("running sign-in service %q does not match its private settings file", scope.LaunchID)
@@ -628,7 +628,7 @@ func (o *Options) validateAttachedPrivateHTTP(cname, rt, setupName, tree string,
 			return nil, fmt.Errorf("the running jail's %q service reference is invalid: %w", module.Name, err)
 		}
 		var in callbrokerinput.Launch
-		if err := json.Unmarshal(inputBytes, &in); err != nil || in.Version != "yolo.call-broker-launch/2" ||
+		if err := json.Unmarshal(inputBytes, &in); err != nil || !callbrokerinput.AcceptsLaunchVersion(in.Version) ||
 			in.Loophole != module.Name || in.Pack != module.Pack || in.Source != declared.CallBroker.Source ||
 			in.Front != "http" || in.HTTPBinding == nil || in.HTTPBinding.Pack != module.Pack ||
 			in.HTTPBinding.Source != in.Source || in.DeclarationHash != callbrokerinput.DeclarationHash(declared.CallBroker) ||

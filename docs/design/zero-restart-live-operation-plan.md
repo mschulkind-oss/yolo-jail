@@ -4,7 +4,7 @@ date: 2026-12-25
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Build Task s3 (take its two finished commits and let every reader accept /3), then s12, s13, and s5; s9 can be built beside them"
+next: "Finish Task s3 (c1 to c5 are written; c6 is one line that also turns trunk's gate green), then s12, s13, and s5"
 depends-on:
   - zero-restart-live-operation.md
   - attach-daemon-activation.md
@@ -20,7 +20,7 @@ summary: "Implementation hand-off for the accepted full changetiming key audit, 
 
 ## Current state
 
-The design is accepted. The key audit (s1) and the keeper doorway (s2) are in the tree. The rest was one task, s3, until a build run found it too large for one run. It became s3 and s5–s11, checked against `ec424b5be` on 2026-12-26; line numbers below are from that commit. A second build run then finished two parts of s3 and found the rest still too large, so s3 is split once more, into s3, s12, and s13. None of this work is on trunk yet, but three commits hold usable parts: `d34c030b3` and `3c44c93fc` for s3, and `9d590fd22` for s7.
+The design is accepted. The key audit (s1) and the keeper doorway (s2) are in the tree. The rest was one task, s3, until a build run found it too large for one run. It became s3 and s5–s11, checked against `ec424b5be` on 2026-12-26; line numbers below are from that commit. A second build run then finished two parts of s3 and found the rest still too large, so s3 is split once more, into s3, s12, and s13. s9 landed first, in `05e45d72c`. It left one test failing on trunk, which blocked s3's landing gate, so s3 now fixes that too (its c6); c1–c5 of s3 are already written. For s7, commit `9d590fd22` holds a usable part.
 
 ## Map
 
@@ -28,7 +28,7 @@ The design is accepted. The key audit (s1) and the keeper doorway (s2) are in th
 | :--- | :--- | :--- |
 | `s1` | `internal/changetiming/`, `internal/config/`, `internal/cli/configdrift.go` | `ZRL-D1`, `ZRL-D5`, `ZRL-D9` |
 | `s2` | `internal/paths/`, `internal/svcendpoint/`, `internal/cli/run/keeper*.go`, `hostdaemonsupervise.go`, `assemble_parts.go`, `contracttags.go`, `liveapply*.go`, `internal/cli/check/` | `ZRL-D2`, `ZRL-D3`, `ZRL-D4`, `ZRL-D6`, `ZRL-D10`, `ZRL-D11` |
-| `s3` | `internal/brokerscope/`, `internal/callbrokerinput/`, `internal/brokerhook/`, the broker daemons, `internal/cli/run/privatehttpclients.go` | `ZRL-D13` |
+| `s3` | `internal/brokerscope/`, `internal/callbrokerinput/`, `internal/brokerhook/`, the broker daemons, `internal/cli/run/` (`privatehttpclients.go`, `unknownlaunchenv.go`) | `ZRL-D13` |
 | `s12` | `internal/cli/run/launchinput.go` and the tests that pin the launch input | `ZRL-D13` |
 | `s13` | tests in `internal/cli/run/`, `docs/reference/` | `ZRL-D13` |
 | `s5` | `internal/changetiming/`, `internal/cli/run/` (`liveapplyplan.go`, `contracttags.go`) | `ZRL-D7`, `ZRL-D13` |
@@ -54,6 +54,7 @@ The design is accepted. The key audit (s1) and the keeper doorway (s2) are in th
 - A daemon started from a `/2` launch input refuses a scope file that has a policy snapshot. Never add one to a jail launched without it.
 - Every reader accepts a `/3` launch input (s3) before any launch writes one (s12). In the other order, a launch refuses its own input, or an attach refuses the jail.
 - `realolderbroker_test.go` starts a pinned old `yolo` from whatever the current launch code writes. That old daemon cannot read `/3`, so once s12 lands the test must write its own `/2` input. The test is skipped under `-short`, so a short run does not show the break.
+- A new `YOLO_*` name in the code fails `TestEveryYOLOEnvNameTheModuleSpellsIsClassified` in `internal/cli/run`, whichever package adds it. Classify the name in the commit that adds it, and run that test even when `internal/cli/run` is outside the task's scope. s9 did not, and trunk went red.
 - Reachability is proved on a real rootless host, not by nested Podman; record `podman info --format '{{.Host.Security.Rootless}}'` for that witness.
 
 ## Tasks
@@ -89,21 +90,22 @@ The design is accepted. The key audit (s1) and the keeper doorway (s2) are in th
 
 ### Task s3: Wire live policy, effective briefings, and additive daemons
 
-> This task now covers three things: `on_request`, the function that commits a first policy snapshot, and readers that accept the new launch input. Writing that input moved to s12, its end-to-end proof and the reference pages to s13, and the rest of the earlier scope to s5–s11. The title is kept because it names the task.
+> This task now covers four things: `on_request`, the function that commits a first policy snapshot, readers that accept the new launch input, and one line that repairs a test s9 left failing on trunk. Writing that input moved to s12, its end-to-end proof and the reference pages to s13, and the rest of the earlier scope to s5–s11. The title is kept because it names the task.
 
 A call-broker's **launch input** is the private JSON file its daemon reads at start. Version `yolo.call-broker-launch/2` (`/2` below) freezes the workspace's approved roots and asks in that file. Version `/3` (`callbrokerinput.SnapshotLaunchVersion`) leaves them out, and the daemon reads them from the policy snapshot. After this task launches still write `/2`, so nothing a user sees changes except `on_request`.
 
 - **After:** s2
 - **Seat:** tricky
 - **Waits on questions:** none
-- **Scope:** `internal/brokerscope/`, `internal/callbroker/daemon.go`, `internal/callbrokerinput/`, `internal/brokercore/`, `internal/brokerhook/`, `internal/ghbroker/`, `internal/config/onrequest.go`, `internal/cli/run/privatehttpclients.go`, and tests beside them
-- **Verify:** `go test -short ./internal/brokerscope ./internal/callbroker ./internal/callbrokerinput ./internal/brokercore ./internal/brokerhook ./internal/ghbroker ./internal/gitbroker ./internal/config` and `go test -short -run 'HTTP|Attach' ./internal/cli/run`
+- **Scope:** `internal/brokerscope/`, `internal/callbroker/daemon.go`, `internal/callbrokerinput/`, `internal/brokercore/`, `internal/brokerhook/`, `internal/ghbroker/`, `internal/config/onrequest.go`, `internal/cli/run/` (`privatehttpclients.go`, `unknownlaunchenv.go`), and tests beside them
+- **Verify:** `go test -short ./internal/brokerscope ./internal/callbroker ./internal/callbrokerinput ./internal/brokercore ./internal/brokerhook ./internal/ghbroker ./internal/gitbroker ./internal/config` and `go test -short -run 'HTTP|Attach|YOLOEnv' ./internal/cli/run`
 - **Criteria:**
   - **c1:** The brokers read `on_request` for each new request, as design ["What is left to build"](zero-restart-live-operation.md#live-policy) settles (`ZRL-D13`). This is already written, in commit `d34c030b3`. If `internal/brokerhook/requesthookcommand_test.go` is missing from the checkout, run `git cherry-pick d34c030b3 3c44c93fc`, which also brings c2's code; do not write either again. Both commits are kept at ref `refs/tillr/runs/run-item-zero-restart-live-operation-s3-a14-n1`. Three choices in the first one stand: a strict config parse, no start-up log line about the hook, and `TestNoOnRequestRunsNothing` rewritten to the new behavior.
   - **c2:** Add `brokerscope.CommitFirstPolicy`, a new function in the existing file `internal/brokerscope/snapshotcommit.go`. It is not in the tree yet; commit `3c44c93fc` from c1 adds it. The function commits snapshot sequence 1 to a scope file that has none, and refuses a file that has one. That commit's code needs one change. It accepts only a snapshot that arrives with `Sequence` 0 and sets 1 itself, but s12 builds the content with `proposedSnapshot` (`internal/cli/run/snapshotapply.go`), which adds 1 to the sequence it is given and so returns 1. Make `CommitFirstPolicy` require `Sequence` 1 from its `build` function and drop the assignment. Update its comment and its tests to match, and add a test that 0 and 2 are each refused with the scope file's bytes unchanged. Leave `proposedSnapshot` as it is.
   - **c3:** Three readers accept `/3` as well as `/2`, and still refuse any other version: `callbrokerinput.PublishDelivered` (`delivered.go`, about line 97), and both version checks in `internal/cli/run/privatehttpclients.go` (`runningScopeHTTPIdentity`, about line 522, and the attach check, about line 631). Whether they share a helper is your choice. `olderaskapply.go` (about line 111) stays `/2`-only, because it serves jails launched without a snapshot.
   - **c4:** `ValidatePreparedHTTPClientLaunch` (`internal/callbrokerinput/privateclient.go`) accepts a `/3` input whose scope file has approved roots. Today it requires the scope file's roots to equal the input's, and a `/3` input has none. For `/3`, replace that one comparison with a check that the input's `Roots` is nil; keep it for `/2`. Leave the other comparisons alone, including the prepared record's roots against the input's: for `/3` the record holds an empty list, which `slices.Equal` treats as equal to nil. `prepareHTTPClientGeneration` already writes that empty list, and `PreparedHTTPClientGeneration.Validate` refuses a nil one.
   - **c5:** Tests, written first and seen to fail: `PublishDelivered` publishes for a `/3` input on a scope file whose broker has not started, and refuses an unknown version; `TestPublishDeliveredRefusesStartedLeaseWithoutAnyPublication` runs for both versions; `ValidatePreparedHTTPClientLaunch` accepts `/3` with scope roots `["team:alpha"]`, refuses `/3` with roots in the input, and refuses `/2` when the roots differ; and a session attaches to a running `/3` jail whose HTTP-front broker has the approved root `team:alpha`. For the last one, give the `privatehttpclients_test.go` fixture that returns `attachedPrivateHTTP` (about line 1260) a choice of version and scope roots, with `/2` as the default so its present callers do not change.
+  - **c6:** `TestEveryYOLOEnvNameTheModuleSpellsIsClassified` passes. It fails on trunk since `05e45d72c` (s9), which added `YOLO_JAIL_DAEMON_ADDITIONS` and did not classify it. Fixing it is part of this task, although the failure is inherited. Add `paths.JailDaemonAdditionsEnv` to the fixed list in `knownLaunchYOLOEnvNames` (`internal/cli/run/unknownlaunchenv.go`), beside `YOLO_JAIL_DAEMONS`. Do not list it in `notLaunchSettings`: s10 makes a launch write it into the container's environment, so a launch nested in that jail inherits it and must not warn about it. The existing test is the regression test; it is red before the line and green after. If trunk already has the line when this is built, nothing is left to do here.
 
 ### Task s12: Launch call-brokers from a policy snapshot
 

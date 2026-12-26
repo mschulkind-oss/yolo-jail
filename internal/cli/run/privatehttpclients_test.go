@@ -1174,6 +1174,13 @@ type attachedPrivateHTTP struct {
 
 func attachedPrivateHTTPFixture(t *testing.T, includeClient, writeInput bool) attachedPrivateHTTP {
 	t.Helper()
+	return attachedPrivateHTTPFixtureAt(t, includeClient, writeInput, "yolo.call-broker-launch/2", []string{})
+}
+
+// attachedPrivateHTTPFixtureAt is the fixture at a chosen launch version and approved roots. The
+// scope file always holds the roots; a /2 input repeats them, and a /3 input carries none.
+func attachedPrivateHTTPFixtureAt(t *testing.T, includeClient, writeInput bool, version string, scopeRoots []string) attachedPrivateHTTP {
+	t.Helper()
 	root := t.TempDir()
 	frontDir, clientDir := filepath.Join(root, "front"), filepath.Join(root, "client")
 	_ = os.Mkdir(frontDir, 0700)
@@ -1290,12 +1297,16 @@ prefix = "Bearer "
 		// running call-root scope lives under the HOME the attach scans (runningHTTPPreparedExpected).
 		mountArgv = assembledPrivateFixtureMounts(t, o.Workspace, cname)
 	}
-	scopePath, err := brokerscope.Write(brokerscope.File{Source: "tasks", LaunchID: launchID, PID: os.Getpid(), Container: cname, Workspace: o.Workspace, Form: brokerscope.FormCallRoot, Repos: []string{}})
+	inputRoots := scopeRoots
+	if version == callbrokerinput.SnapshotLaunchVersion {
+		inputRoots = nil
+	}
+	scopePath, err := brokerscope.Write(brokerscope.File{Source: "tasks", LaunchID: launchID, PID: os.Getpid(), Container: cname, Workspace: o.Workspace, Form: brokerscope.FormCallRoot, Repos: scopeRoots})
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := callbrokerinput.Launch{Version: "yolo.call-broker-launch/2", ScopeFile: scopePath, FrontJailID: filepath.Base(hostServiceSocketsDir(cname, false)),
-		Loophole: "tasks", Pack: "front-pack", DeclarationHash: declHash, Source: "tasks", Front: "http", ProgramIdentities: map[string]loopholedecl.CallBrokerProgramIdentity{}, Roots: []string{}}
+	input := callbrokerinput.Launch{Version: version, ScopeFile: scopePath, FrontJailID: filepath.Base(hostServiceSocketsDir(cname, false)),
+		Loophole: "tasks", Pack: "front-pack", DeclarationHash: declHash, Source: "tasks", Front: "http", ProgramIdentities: map[string]loopholedecl.CallBrokerProgramIdentity{}, Roots: inputRoots}
 	input.HTTPBinding = &config.ApprovedCallBrokerHTTP{Pack: input.Pack, Source: input.Source, DeclarationHash: declHash, HTTP: *call.CallBroker.HTTP}
 	plans, err := packload.ResolvePrivateProgramEnv(packs, "tasks", "front-pack", true)
 	if err != nil {
@@ -1304,7 +1315,7 @@ prefix = "Bearer "
 	prepared := callbrokerinput.PreparedHTTPClientGeneration{Version: callbrokerinput.PreparedHTTPClientGenerationVersion, Phase: "prepared", Generation: strings.Repeat("a", 32),
 		Container: cname, FrontJailID: input.FrontJailID, Runtime: "podman", Setup: "podman-self", PackTree: root, LaunchID: launchID,
 		Loophole: input.Loophole, Front: input.Front, Pack: input.Pack, Source: input.Source, DeclarationHash: declHash,
-		Roots: []string{}, ProgramIdentities: input.ProgramIdentities, Clients: make([]callbrokerinput.PreparedHTTPClientPlan, len(plans))}
+		Roots: append([]string{}, inputRoots...), ProgramIdentities: input.ProgramIdentities, Clients: make([]callbrokerinput.PreparedHTTPClientPlan, len(plans))}
 	for i, p := range plans {
 		prepared.Clients[i] = callbrokerinput.PreparedHTTPClientPlan{Bin: p.Bin, Pack: p.Pack, Front: p.Front, RecipePack: p.RecipePack, RecipeIdentity: p.RecipeIdentity, TokenVariable: p.TokenVariable, URLVariable: p.URLVariable, TrustVariable: p.TrustVariable}
 	}
@@ -1569,4 +1580,64 @@ func mustFileMode(t *testing.T, path string) os.FileMode {
 		t.Fatal(err)
 	}
 	return info.Mode().Perm()
+}
+
+// A session attaches to a running /3 jail whose HTTP front holds the approved root team:alpha,
+// and the attach does not restage the input (the same contract as the /2 adoption test).
+func TestAttachAdmitsASnapshotLaunchWithApprovedHTTPRoot(t *testing.T) {
+	f := attachedPrivateHTTPFixtureAt(t, true, true, callbrokerinput.SnapshotLaunchVersion, []string{"team:alpha"})
+	producerCalls := 0
+	f.o.launchInputProducers = map[string]LaunchInputProducer{"call-broker-scope": {
+		StateDir: func(LaunchInputContext) string { return f.stateDir },
+		Produce:  func(LaunchInputContext) ([]byte, error) { producerCalls++; return []byte("no attach producer"), nil },
+	}}
+	rc, restarted, execed := attachToExec(t, f.o, f.cfg, f.packs, f.channel)
+	if rc != 0 || restarted || !execed {
+		t.Fatalf("a running /3 jail with its approved root was refused: rc=%d restarted=%v execed=%v\n%s", rc, restarted, execed, f.stderr.String())
+	}
+	if producerCalls != 0 {
+		t.Fatalf("attach restaged a /3 input through a producer %d times", producerCalls)
+	}
+}
+
+// Both of attach's readers of a running broker's input refuse a launch version they do not know,
+// with everything else about the jail unchanged from the /2 and /3 fixtures they accept.
+func TestAttachReadersRefuseAnUnknownLaunchVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		roots   []string
+		known   bool
+	}{
+		{"yolo.call-broker-launch/2", []string{"team:alpha"}, true},
+		{callbrokerinput.SnapshotLaunchVersion, []string{"team:alpha"}, true},
+		{"yolo.call-broker-launch/9", []string{}, false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			f := attachedPrivateHTTPFixtureAt(t, true, true, tc.version, tc.roots)
+			data, err := os.ReadFile(f.inputPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var in callbrokerinput.Launch
+			if err := json.Unmarshal(data, &in); err != nil {
+				t.Fatal(err)
+			}
+			scope, err := brokerscope.ReadFile(in.ScopeFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepared, err := runningScopeHTTPIdentity(f.prepared.Container, in.Source, in.ScopeFile, scope)
+			if tc.known != (err == nil && prepared) {
+				t.Errorf("running identity: prepared=%v err=%v; known version = %v", prepared, err, tc.known)
+			}
+			_, err = f.o.validateAttachedPrivateHTTP(f.prepared.Container, f.prepared.Runtime, f.prepared.Setup, f.tree, f.packs)
+			if tc.known != (err == nil) {
+				t.Errorf("attach check: %v; known version = %v", err, tc.known)
+			}
+			// The later roots check refuses an unknown version too; this one must come first.
+			if !tc.known && err != nil && !strings.Contains(err.Error(), "settings file no longer matches the pack files") {
+				t.Errorf("attach check refused an unknown version, but not for its version: %v", err)
+			}
+		})
+	}
 }

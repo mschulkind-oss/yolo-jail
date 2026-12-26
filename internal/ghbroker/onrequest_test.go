@@ -2,6 +2,7 @@ package ghbroker
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -65,18 +66,38 @@ func TestTheBrokerRunsTheUsersOnRequest(t *testing.T) {
 	if got, err := s.Status(q.Jail, q.Start, q.ID); err != nil || got.State != "pending" {
 		t.Fatalf("the hook's output decided the request: %+v %v", got, err)
 	}
+
+	// The user changes on_request under the running broker: the next request runs the new command.
+	changed := filepath.Join(dir, "changed")
+	command := "printf '%s' \"$YOLO_REQUEST_ID\" >" + shquote.Quote(changed)
+	if err := os.WriteFile(paths.UserConfigPath(), []byte(`{"on_request": `+strconv.Quote(command)+`}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.File(brokerstore.Request{Jail: q.Jail, Start: q.Start, Workspace: q.Workspace, LaunchID: q.LaunchID,
+		Argv: d.Argv, Repo: "o/r", Set: d.Set, Policy: policy, StdinDigest: "second stdin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the changed hook to run", 20*time.Second, func() bool {
+		b, err := os.ReadFile(changed)
+		return err == nil && string(b) == second.ID
+	})
 }
 
-// With no on_request set, the broker runs nothing for a request.
+// With no on_request set, the runner still starts (a value set later applies to the next
+// request), and the broker logs nothing while it waits.
 func TestNoOnRequestRunsNothing(t *testing.T) {
 	var log bytes.Buffer
 	b := &Broker{store: &brokerstore.Store{Dir: t.TempDir()}, startID: "s", log: &log}
-	done := b.startOnRequest(t.Context(), "")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := b.startOnRequest(ctx, "")
 	select {
 	case <-done:
-	default:
-		t.Fatal("an unset hook started a runner")
+		t.Fatal("an unset hook ended the runner before its broker stopped")
+	case <-time.After(50 * time.Millisecond):
 	}
+	cancel()
+	<-done
 	if log.Len() != 0 {
 		t.Fatalf("%q", log.String())
 	}

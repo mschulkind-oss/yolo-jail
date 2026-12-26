@@ -56,6 +56,13 @@ type Launch struct {
 
 const SnapshotLaunchVersion = "yolo.call-broker-launch/3"
 
+// AcceptsLaunchVersion reports whether a reader takes this call-broker launch version: /2,
+// which freezes the workspace authority, or /3, which takes it from the policy snapshot. Any
+// other version is refused.
+func AcceptsLaunchVersion(version string) bool {
+	return version == "yolo.call-broker-launch/2" || version == SnapshotLaunchVersion
+}
+
 // MarshalJSON preserves /2 bytes while removing frozen workspace authority from /3.
 // The launch producer remains /2 until complete apply/consumer-proof wiring exists.
 func (in Launch) MarshalJSON() ([]byte, error) {

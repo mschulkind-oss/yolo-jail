@@ -19,6 +19,21 @@ import (
 // write. Nothing is written when build or preparation fails; the old snapshot then stays
 // the only authority.
 func ReplacePolicyContext(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error)) error {
+	return commitPolicy(ctx, path, expect, build, true)
+}
+
+// CommitFirstPolicy gives a launch's scope file its first policy snapshot, sequence 1, in the
+// same locked way: build returns the complete snapshot with Sequence 1, and the sidecar and the
+// mirrored roots commit in one scope write. It refuses a scope file that already carries a
+// snapshot, so a jail launched without one (or a snapshot that a replacement owns) is never
+// first-committed over. Nothing is written when build or preparation fails.
+func CommitFirstPolicy(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error)) error {
+	return commitPolicy(ctx, path, expect, build, false)
+}
+
+// commitPolicy is the one locked commit both entry points share. replace is true for a
+// replacement of an existing snapshot, false for the first commit of a file that has none.
+func commitPolicy(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error), replace bool) error {
 	if ctx == nil {
 		return errors.New("policy replacement requires a context")
 	}
@@ -44,12 +59,18 @@ func ReplacePolicyContext(ctx context.Context, path string, expect File, build f
 			f.Workspace != expect.Workspace || f.PID != expect.PID {
 			return errors.New("this scope was approved for a different jail from the one running, so nothing changed. Restart the jail")
 		}
-		if f.PolicySnapshot == nil {
+		if replace && f.PolicySnapshot == nil {
 			return policyFailure("scope file carries no policy snapshot to replace")
+		}
+		if !replace && f.PolicySnapshot != nil {
+			return policyFailure("scope file already carries a policy snapshot; it is replaced, never first-committed")
 		}
 		p, err := build(f)
 		if err != nil {
 			return err
+		}
+		if !replace && p.Sequence != 1 {
+			return policyFailure("first snapshot must arrive with sequence 1")
 		}
 		ref, err := PreparePolicyLocked(f, p)
 		if err != nil {

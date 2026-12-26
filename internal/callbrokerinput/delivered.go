@@ -91,10 +91,10 @@ func CaptureDelivered(source, pack, model string, workspace *jsonx.OrderedMap) (
 }
 
 // PublishDelivered is the normal protected initial producer, not a retrospective
-// approval importer. /2 input bytes are not changed and no consumption is asserted.
+// approval importer. /2 and /3 input bytes are not changed and no consumption is asserted.
 func PublishDelivered(scopePath string, data []byte, asks brokerscope.DeliveredAsks) error {
 	var input Launch
-	if err := json.Unmarshal(data, &input); err != nil || input.Version != "yolo.call-broker-launch/2" || input.ScopeFile != scopePath {
+	if err := json.Unmarshal(data, &input); err != nil || !AcceptsLaunchVersion(input.Version) || input.ScopeFile != scopePath {
 		return errors.New("delivered input binding unavailable")
 	}
 	return brokerlock.WithTransaction(paths.BrokerSourceDir(input.Source), func() error {

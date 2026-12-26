@@ -16,6 +16,13 @@ import (
 )
 
 func TestPublishDeliveredRefusesStartedLeaseWithoutAnyPublication(t *testing.T) {
+	for _, version := range []string{"yolo.call-broker-launch/2", SnapshotLaunchVersion} {
+		t.Run(version, func(t *testing.T) { refusesStartedLeaseWithoutAnyPublication(t, version) })
+	}
+}
+
+func refusesStartedLeaseWithoutAnyPublication(t *testing.T, version string) {
+	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	f := brokerscope.File{Source: "tasks", LaunchID: "1234567890abcdef", Workspace: t.TempDir(), PID: os.Getpid(), Container: "private", Form: brokerscope.FormCallRoot, Repos: []string{"alpha"}}
 	f.CallInput = filepath.Join(t.TempDir(), "input.json")
@@ -32,7 +39,7 @@ func TestPublishDeliveredRefusesStartedLeaseWithoutAnyPublication(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer brokercore.CloseLease(f.Source, lease)
-	input := Launch{Version: "yolo.call-broker-launch/2", Source: f.Source, ScopeFile: path, DeclarationHash: strings.Repeat("b", 64)}
+	input := Launch{Version: version, Source: f.Source, ScopeFile: path, DeclarationHash: strings.Repeat("b", 64)}
 	data, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -58,8 +65,9 @@ func TestPublishDeliveredRefusesStartedLeaseWithoutAnyPublication(t *testing.T) 
 	}); err == nil {
 		t.Error("low-level publisher accepted complete asks for an already-started matching lease")
 	}
-	if err := PublishDelivered(path, data, asks); err == nil {
-		t.Error("started lease accepted retrospective delivered ask provenance")
+	// The refusal must be the started broker's, not the version check's.
+	if err := PublishDelivered(path, data, asks); err == nil || !strings.Contains(err.Error(), "already started") {
+		t.Errorf("publishing to a started lease: %v; want the already-started refusal", err)
 	}
 	if _, err := os.Lstat(brokerscope.DeliveredBaselinePath(bound)); !os.IsNotExist(err) {
 		t.Error("retrospective publication left delivered baseline")

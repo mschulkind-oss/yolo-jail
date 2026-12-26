@@ -151,7 +151,7 @@ func MainWithServiceTokenProvider(args []string, provider func(ctx context.Conte
 	h.shutdown = ctx
 	// The user's on_request hook runs once per request this broker lifetime files, as for the
 	// native brokers (brokercore.StartOnRequest); a join notifies nobody.
-	hookDone := brokercore.StartOnRequest(ctx, daemonName(h.input.Source), store, start, config.OnRequest(), os.Stderr)
+	hookDone := brokercore.StartOnRequest(ctx, daemonName(h.input.Source), store, start, config.OnRequestCommand, os.Stderr)
 	stop := make(chan struct{})
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)

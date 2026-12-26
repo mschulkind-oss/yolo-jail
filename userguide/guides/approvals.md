@@ -167,7 +167,7 @@ request a jail files. It goes at the **top level** of your user config, and only
 on_request = 'notify-send -u critical "yolo: $YOLO_REQUEST_HEADLINE" "$YOLO_REQUEST_DESCRIPTION_MARKUP"'
 ```
 
-Then run `yolo check`. It takes effect at the next fresh launch. The request's fields are in the
+Then run `yolo check`. It applies from the next request a jail files, with no restart. The request's fields are in the
 command's environment, as `YOLO_REQUEST_*` variables in three groups, beside `YOLO_SOURCE`
 (`git` or `github`), `YOLO_EVENT` and `YOLO_REQUEST_WORKSPACE`:
 

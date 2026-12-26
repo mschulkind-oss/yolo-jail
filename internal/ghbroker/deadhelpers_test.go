@@ -20,7 +20,8 @@ func repoValuedFlag(path, long string) bool {
 // startOnRequest runs the user's on_request for each request this broker lifetime files
 // (BB-D75), when one is set (brokercore.StartOnRequest).
 func (b *Broker) startOnRequest(ctx context.Context, command string) <-chan struct{} {
-	return brokercore.StartOnRequest(ctx, "github-broker", b.store, b.startID, command, b.log)
+	return brokercore.StartOnRequest(ctx, "github-broker", b.store, b.startID,
+		func() (string, error) { return command, nil }, b.log)
 }
 
 // notHostFileFlags are file-shaped flags the sweep found that name something other than

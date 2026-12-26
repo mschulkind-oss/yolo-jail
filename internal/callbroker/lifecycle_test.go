@@ -143,9 +143,20 @@ func TestScopedMainLifecycle(t *testing.T) {
 			t.Fatalf("the held call did not continue when answered: %+v effects=%d daemon=%s", r, f.effects(t), m.log(t))
 		}
 
+		// The user changes on_request under the running daemon: the next request runs the new command.
+		changed := filepath.Join(f.home, "changed-hook.sh")
+		if err := os.WriteFile(changed, []byte("#!/bin/sh\nprintf 'changed:%s\\n' \"$YOLO_REQUEST_ID\" >> "+shquote.Quote(marker)+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f.userPath, append([]byte("on_request = "+strconv.Quote(shquote.Quote(changed))+"\n"), user...), 0600); err != nil {
+			t.Fatal(err)
+		}
+
 		// A second asking act holds; the daemon is told to stop; the call returns and the request closes.
 		second := async(call, actFrame("update", "a2"))
-		waitLines(t, marker, 2)
+		if lines := waitLines(t, marker, 2); !strings.HasPrefix(lines[1], "changed:") {
+			t.Fatalf("the second request ran the on_request read at start: %v", lines)
+		}
 		if err := syscall.Kill(m.cmd.Process.Pid, syscall.SIGTERM); err != nil {
 			t.Fatal(err)
 		}

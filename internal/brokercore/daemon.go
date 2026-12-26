@@ -126,7 +126,7 @@ func (d Daemon) Main(argv []string) int {
 		}
 		close(stop)
 	}()
-	hookDone := StartOnRequest(ctx, d.Name, l.Store, l.Start, config.OnRequest(), l.Log)
+	hookDone := StartOnRequest(ctx, d.Name, l.Store, l.Start, config.OnRequestCommand, l.Log)
 	err = hostservice.ServeFrontedUnix(l.Handle, *socket, stop)
 	cancel()
 	// A hook runs in its own process group, which the launcher's stop signal does not reach,
@@ -155,9 +155,9 @@ func SetOnRequestIntervalForTest(d time.Duration) { onRequestInterval = d }
 // StartOnRequest runs the user's on_request command for each request this broker lifetime
 // (start) files in store (BB-D75), when one is set. name is the daemon's name, for its log
 // lines. The returned channel closes once its runner has stopped.
-func StartOnRequest(ctx context.Context, name string, store *brokerstore.Store, start, command string, log io.Writer) <-chan struct{} {
+func StartOnRequest(ctx context.Context, name string, store *brokerstore.Store, start string, command func() (string, error), log io.Writer) <-chan struct{} {
 	done := make(chan struct{})
-	if command == "" || store == nil || start == "" {
+	if store == nil || start == "" {
 		close(done)
 		return done
 	}
@@ -171,9 +171,10 @@ func StartOnRequest(ctx context.Context, name string, store *brokerstore.Store, 
 		fmt.Fprintln(log, name+": on_request gets no YOLO_BIN:", err, "; its `yolo approve` must be on PATH")
 		bin = ""
 	}
-	r := &brokerhook.Runner{Store: store, Start: start, Command: command, Bin: bin, Dir: home, Log: log,
+	// The command is read when each request is filed, so a change in the user config applies
+	// from the next request; the runner runs even while none is set.
+	r := &brokerhook.Runner{Store: store, Start: start, CommandFunc: command, Bin: bin, Dir: home, Log: log,
 		Interval: onRequestInterval}
-	fmt.Fprintln(log, name+": running your on_request for each request this jail files")
 	go func() {
 		defer close(done)
 		r.Run(ctx)

@@ -172,7 +172,16 @@ func ValidatePreparedHTTPClientLaunch(g PreparedHTTPClientGeneration, in Launch,
 	if err := g.Validate(); err != nil {
 		return err
 	}
-	if scopeContainer == "" || scopeLaunchID == "" || scopeSource != in.Source || !slices.Equal(scopeRoots, in.Roots) || in.HTTPFrontGeneration == "" ||
+	// A /2 input freezes the roots, so the scope must still hold them. A /3 input has none: the
+	// approved roots live in the scope's policy snapshot, so the input must carry none.
+	rootsAgree := false
+	switch in.Version {
+	case "yolo.call-broker-launch/2":
+		rootsAgree = slices.Equal(scopeRoots, in.Roots)
+	case SnapshotLaunchVersion:
+		rootsAgree = in.Roots == nil
+	}
+	if scopeContainer == "" || scopeLaunchID == "" || scopeSource != in.Source || !rootsAgree || in.HTTPFrontGeneration == "" ||
 		g.Generation != in.HTTPFrontGeneration || g.Container != scopeContainer || g.LaunchID != scopeLaunchID ||
 		g.Source != in.Source || g.Loophole != in.Loophole || g.Pack != in.Pack || g.Front != in.Front ||
 		g.FrontJailID != in.FrontJailID || g.DeclarationHash != in.DeclarationHash ||

@@ -23,6 +23,20 @@ func OnRequest() string {
 	return onRequestValue(UserScopeConfigOrEmpty())
 }
 
+// OnRequestCommand is OnRequest for a caller that reads it per request: a user config that
+// cannot be read is an error, not an unset hook, so the caller can say why no hook ran.
+func OnRequestCommand() (string, error) {
+	path := paths.UserConfigPath()
+	cfg, err := loadUserScopeConfig(path, path, true, func(string) {})
+	if err != nil {
+		return "", err
+	}
+	if cfg == nil {
+		return "", nil
+	}
+	return onRequestValue(cfg), nil
+}
+
 // onRequestValue is the reading; anything but a non-blank string reads unset, and the
 // validator is what reports it.
 func onRequestValue(cfg *jsonx.OrderedMap) string {

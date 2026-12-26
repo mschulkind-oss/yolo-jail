@@ -62,6 +62,11 @@ type Runner struct {
 	Store   *brokerstore.Store
 	Start   string // the broker lifetime whose requests fire the hook
 	Command string // run as `sh -c Command`
+	// CommandFunc, when set, replaces Command: it is read for each request when that request
+	// is filed, so a change to the user's on_request applies to requests filed after it. An
+	// empty command runs nothing; an error runs nothing and is logged, and the request still
+	// waits for `yolo approve`. A hook already running keeps the command it started with.
+	CommandFunc func() (string, error)
 	// Bin is the absolute path of the yolo the hook calls to decide, handed over as
 	// YOLO_BIN and linked as `yolo` in a private directory leading its PATH; empty hands
 	// over neither.
@@ -370,13 +375,25 @@ func Env(s *brokerstore.Store, q brokerstore.Request, bin string) []string {
 // fire runs the hook for one request. The hook decides nothing itself: a decision is the
 // user's command running `yolo approve`, with the CLI's own checks and audit.
 func (r *Runner) fire(ctx context.Context, q brokerstore.Request) {
+	command := r.Command
+	if r.CommandFunc != nil {
+		c, err := r.CommandFunc()
+		if err != nil {
+			r.logf("%s: the on_request command could not be read, so no hook runs for this request (%v); `yolo approve` still decides it", q.ID, err)
+			return
+		}
+		if strings.TrimSpace(c) == "" {
+			return
+		}
+		command = c
+	}
 	q.State, q.Decided = "pending", time.Time{}
 	body, err := json.Marshal(r.Store.EventView(brokerstore.Event{Kind: brokerstore.EventRequestFiled, Request: &q}, time.Now()))
 	if err != nil {
 		r.logf("%s: %v", q.ID, err)
 		return
 	}
-	cmd := exec.Command("/bin/sh", "-c", r.Command)
+	cmd := exec.Command("/bin/sh", "-c", command)
 	cmd.Stdin = bytes.NewReader(append(body, '\n'))
 	cmd.Env = hookEnv(os.Environ(), r.linkDir(), Env(r.Store, q, r.Bin))
 	cmd.Dir = r.Dir
