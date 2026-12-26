@@ -45,7 +45,7 @@ func TestResolvePackForProcessSharesFilteredContentWithoutTempEntries(t *testing
 		t.Fatalf("hash inventory: %v, %v", dirs, err)
 	}
 	// Other tests may hold other keys in $WORK; our key has exactly one slug and lease.
-	if got, err := os.ReadDir(tmp); err != nil || len(got) != 0 {
+	if got, err := unsharedTempEntries(tmp); err != nil || len(got) != 0 {
 		t.Fatalf("TMPDIR writes: %v, %v", got, err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "data"), []byte("other"), 0644); err != nil {

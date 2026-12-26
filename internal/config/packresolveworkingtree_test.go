@@ -402,7 +402,7 @@ func TestResolvePackForProcessSharesLocalCloneSnapshotsAndKeepsOriginFallbackInP
 			t.Fatalf("duplicate local-clone staging: %+v", got)
 		}
 	}
-	if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+	if entries, err := unsharedTempEntries(tmp); err != nil || len(entries) != 0 {
 		t.Fatalf("local-clone TMPDIR writes: %v, %v", entries, err)
 	}
 	if err := os.WriteFile(filepath.Join(clone, "note.md"), []byte("edited snapshot"), 0644); err != nil {
