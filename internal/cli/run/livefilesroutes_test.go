@@ -65,6 +65,13 @@ func TestLiveFilesSlotDeterministicLocal(t *testing.T) {
 	if !filepath.IsLocal(a) || filepath.Base(a) != a || strings.ContainsAny(a, `/\`) {
 		t.Errorf("slot %q is not one local path element", a)
 	}
+	ts := LiveFilesSlot(".pi/agent/extensions/api-performance.ts")
+	if !strings.HasSuffix(ts, ".ts") || !filepath.IsLocal(ts) || filepath.Base(ts) != ts {
+		t.Errorf("TypeScript slot %q did not preserve .ts suffix as one local path element", ts)
+	}
+	if dotfile := LiveFilesSlot(".bashrc"); strings.Contains(dotfile, ".") {
+		t.Errorf("dotfile slot %q unexpectedly treated leading dot as an extension", dotfile)
+	}
 }
 
 // TestReadLiveFilesRoutesFailsClosed pins c6: every missing, unreadable, malformed, incomplete,

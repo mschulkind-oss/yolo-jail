@@ -1752,10 +1752,18 @@ func unionKeys[V any](a, b map[string]V) map[string]struct{} {
 // LiveFilesRoutesFilename names the immutable, host-owned boot routing record.
 const LiveFilesRoutesFilename = ".routes.json"
 
-// LiveFilesSlot maps a home-relative destination to one deterministic local path element.
+// LiveFilesSlot maps a home-relative destination to one deterministic local path element,
+// preserving a real filename extension (e.g. ".ts", ".mjs", ".json") so loaders that dispatch on
+// symlink realpath extensions (such as Node/jiti for Pi TypeScript extensions) keep working.
 func LiveFilesSlot(dest string) string {
-	sum := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(dest)))))
-	return hex.EncodeToString(sum[:])
+	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(dest)))
+	sum := sha256.Sum256([]byte(clean))
+	slot := hex.EncodeToString(sum[:])
+	base := filepath.Base(filepath.FromSlash(clean))
+	if dot := strings.LastIndexByte(base, '.'); dot > 0 && dot < len(base)-1 {
+		slot += base[dot:]
+	}
+	return slot
 }
 
 // LiveFilesPackDir maps a validated pack name to one deterministic local directory element under
@@ -1765,7 +1773,8 @@ func LiveFilesPackDir(pack string) string {
 	if filepath.Base(pack) == pack {
 		return pack
 	}
-	return "pack-" + LiveFilesSlot(pack)
+	sum := sha256.Sum256([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(pack)))))
+	return "pack-" + hex.EncodeToString(sum[:])
 }
 
 func validLiveFilesPack(pack string) bool {
