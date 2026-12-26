@@ -74,6 +74,14 @@ func TestAFailedPackTreeBuildIsRefusedWithItsLogAndRetry(t *testing.T) {
 		}
 	}
 	for _, said := range []string{reason, out} {
+		// Path tokens are skipped: the scratch dir's name can contain words the check forbids.
+		var words []string
+		for _, w := range strings.Fields(said) {
+			if !strings.Contains(w, "/") {
+				words = append(words, w)
+			}
+		}
+		said = strings.Join(words, " ")
 		if strings.Contains(said, "fork") || strings.Contains(said, "commit") || strings.Contains(said, "continues without") {
 			t.Errorf("a pack-tree program's failure reads as a fork's, or says the launch continues:\n%s", said)
 		}
