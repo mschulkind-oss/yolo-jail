@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -151,16 +152,18 @@ func validatePackUpgradeRef(ref string) error {
 // packUpgradeRunner holds injectable seams for testing host-side pack upgrade without needing
 // a container runtime or network.
 type packUpgradeRunner struct {
-	capturesDir string
-	packsDir    string
-	workspace   string
-	rt          string
-	platform    string
-	liveDir     string
-	force       bool
-	out         io.Writer
-	errw        io.Writer
-	color       bool
+	capturesDir  string
+	packsDir     string
+	workspace    string
+	rt           string
+	platform     string
+	liveDir      string
+	liveFilesDir string
+	packTreeDir  string
+	force        bool
+	out          io.Writer
+	errw         io.Writer
+	color        bool
 
 	// Optional test hooks; nil uses production implementations.
 	resolvePack   func(ref, workspace, destDir string) (*packload.Pack, error)
@@ -405,8 +408,8 @@ func (r *packUpgradeRunner) upgrade(ctx context.Context, req packUpgradeRequest)
 		resp.ExitCode = 1
 		return resp
 	}
-	if err := os.MkdirAll(r.liveDir, 0o755); err != nil {
-		resp.Error = fmt.Sprintf("cannot prepare live-programs directory %s: %v", r.liveDir, err)
+	if info, err := os.Stat(r.liveDir); err != nil || !info.IsDir() {
+		resp.Error = fmt.Sprintf("live-programs directory %s is unavailable — run `yolo stop && yolo`", r.liveDir)
 		resp.ExitCode = 1
 		return resp
 	}
@@ -461,13 +464,16 @@ func (r *packUpgradeRunner) upgrade(ctx context.Context, req packUpgradeRequest)
 			continue
 		}
 
-		if surfaces := nonBinaryPackSurfaces(p); len(surfaces) > 0 {
+		results, failed, filesSwapped := r.upgradeOnePack(ctx, store, p, rt, platform, overrides, prebuiltOptIn, buildFn, captureNativeFn)
+		surfaces := nonBinaryPackSurfaces(p)
+		if filesSwapped {
+			surfaces = slices.DeleteFunc(surfaces, func(kind string) bool { return kind == "files" })
+		}
+		if len(surfaces) > 0 {
 			resp.NonBinaryNotices = append(resp.NonBinaryNotices,
-				fmt.Sprintf("pack %s declares non-binary surfaces (%s) that are not activated live — relaunch the jail (`yolo stop && yolo`) to apply them",
-					p.Name, strings.Join(surfaces, ", ")))
+				fmt.Sprintf("pack %s declares non-binary surfaces (%s) that are not activated live — relaunch the jail (`yolo stop && yolo`) to apply them", p.Name, strings.Join(surfaces, ", ")))
 		}
 
-		results, failed := r.upgradeOnePack(ctx, store, p, rt, platform, overrides, prebuiltOptIn, buildFn, captureNativeFn)
 		resp.Results = append(resp.Results, results...)
 		if failed {
 			resp.ExitCode = 1
@@ -485,7 +491,17 @@ func (r *packUpgradeRunner) upgradeOnePack(
 	prebuiltOptIn map[string]bool,
 	buildFn func(forkBuild, buildMode, io.Writer, io.Writer, bool) (*capture.Entry, error),
 	captureNativeFn func(context.Context, *capture.Store, *packload.Pack, packdecl.Install, string, string, io.Writer, io.Writer, bool) (*capture.Entry, error),
-) ([]packUpgradeProgramResult, bool) {
+) ([]packUpgradeProgramResult, bool, bool) {
+	files, err := r.planCompanionFiles(p)
+	if err != nil {
+		return []packUpgradeProgramResult{{Pack: p.Name, Action: "failed", Detail: err.Error()}}, true, false
+	}
+	type programCapture struct {
+		entry    *capture.Entry
+		bin      string
+		produces []string
+	}
+	var captures []programCapture
 	var results []packUpgradeProgramResult
 	failed := false
 	handledBins := map[string]bool{}
@@ -558,13 +574,8 @@ func (r *packUpgradeRunner) upgradeOnePack(
 			}
 		}
 
-		if err := atomicSwapProgramBinary(entry, f.Bin, f.Produces, r.liveDir); err != nil {
-			results = append(results, packUpgradeProgramResult{
-				Pack: p.Name, Bin: f.Bin, Action: "failed", Detail: err.Error(),
-			})
-			failed = true
-			continue
-		}
+		captures = append(captures, programCapture{entry, f.Bin, f.Produces})
+
 		detail := "built sealed"
 		if hit {
 			detail = "capture cache hit"
@@ -613,13 +624,8 @@ func (r *packUpgradeRunner) upgradeOnePack(
 			}
 		}
 
-		if err := atomicSwapProgramBinary(entry, inst.Bin, nil, r.liveDir); err != nil {
-			results = append(results, packUpgradeProgramResult{
-				Pack: p.Name, Bin: inst.Bin, Action: "failed", Detail: err.Error(),
-			})
-			failed = true
-			continue
-		}
+		captures = append(captures, programCapture{entry, inst.Bin, nil})
+
 		detail := "captured sealed"
 		if hit {
 			detail = "capture cache hit"
@@ -629,14 +635,64 @@ func (r *packUpgradeRunner) upgradeOnePack(
 		})
 	}
 
-	if len(results) == 0 {
-		results = append(results, packUpgradeProgramResult{
-			Pack:   p.Name,
-			Action: "skipped",
-			Detail: "pack declares no installable [[program]] binary",
-		})
+	abort := func(err error) ([]packUpgradeProgramResult, bool, bool) {
+		for i := range results {
+			if results[i].Action == "upgraded" {
+				results[i].Action = "skipped"
+				results[i].Detail = "pack upgrade aborted before activation"
+			}
+		}
+		if err != nil {
+			results = append(results, packUpgradeProgramResult{Pack: p.Name, Action: "failed", Detail: err.Error()})
+		}
+		return results, true, false
 	}
-	return results, failed
+	if failed {
+		return abort(nil)
+	}
+	// All fetches, pins and sealed builds must succeed before staging any live output.
+	var prepared []*preparedLiveProgram
+	defer func() {
+		for _, program := range prepared {
+			program.cleanup()
+		}
+	}()
+	var generation *preparedCompanionFiles
+	if files != nil {
+		generation, err = files.stage(ctx)
+		if err != nil {
+			return abort(err)
+		}
+		defer generation.cleanup()
+	}
+	for _, c := range captures {
+		program, err := prepareLiveProgram(c.entry, c.bin, c.produces, r.liveDir)
+		if err != nil {
+			return abort(err)
+		}
+		prepared = append(prepared, program)
+	}
+	if generation != nil {
+		if err := generation.flip(); err != nil {
+			return abort(err)
+		}
+	}
+	for _, program := range prepared {
+		if err := program.publish(); err != nil {
+			return abort(err)
+		}
+	}
+	if generation != nil {
+		generation.prune()
+	}
+	if len(results) == 0 {
+		action, detail := "skipped", "pack declares no installable [[program]] binary"
+		if generation != nil {
+			action, detail = "upgraded", "companion files activated live"
+		}
+		results = append(results, packUpgradeProgramResult{Pack: p.Name, Action: action, Detail: detail})
+	}
+	return results, false, generation != nil
 }
 
 func lookupCaptureHit(store *capture.Store, bin, platform string) (*capture.Entry, bool) {
@@ -688,29 +744,72 @@ func captureNativeProgramSealed(ctx context.Context, store *capture.Store, p *pa
 	return entry, nil
 }
 
-// atomicSwapProgramBinary finds the built/captured binary inside entry.Tree, copies it into a
-// hidden sibling temp file inside liveDir (same filesystem), chmods 0755, and atomically swaps
-// it into filepath.Join(liveDir, bin) via os.Rename (LPU-D4).
+type liveProgramMove struct{ tmp, dst string }
+
+// preparedLiveProgram owns hidden sibling outputs until publication. A failed pack build or
+// staging pass discards them without replacing any executable a running jail can see.
+type preparedLiveProgram struct {
+	moves                          []liveProgramMove
+	generation, treesDir, previous string
+	published                      bool
+}
+
+func (p *preparedLiveProgram) cleanup() {
+	for _, move := range p.moves {
+		_ = os.Remove(move.tmp)
+	}
+	if !p.published && p.generation != "" {
+		_ = os.RemoveAll(p.generation)
+		_ = os.Remove(p.treesDir)
+		_ = os.Remove(filepath.Dir(p.treesDir))
+	}
+}
+
+func (p *preparedLiveProgram) publish() error {
+	for _, move := range p.moves {
+		if err := os.Rename(move.tmp, move.dst); err != nil {
+			return fmt.Errorf("swapping live executable %s: %w", move.dst, err)
+		}
+		// Once one executable points into the generation it must survive even if a later rename fails.
+		p.published = true
+	}
+	if p.generation != "" {
+		pruneGenerations(p.treesDir, filepath.Base(p.generation), p.previous)
+	}
+	return nil
+}
+
+// atomicSwapProgramBinary prepares hidden sibling outputs, then replaces each executable via
+// os.Rename on the same filesystem, preserving running processes' open inodes (LPU-D4).
 func atomicSwapProgramBinary(entry *capture.Entry, bin string, produces []string, liveDir string) error {
+	prepared, err := prepareLiveProgram(entry, bin, produces, liveDir)
+	if err != nil {
+		return err
+	}
+	defer prepared.cleanup()
+	return prepared.publish()
+}
+
+func prepareLiveProgram(entry *capture.Entry, bin string, produces []string, liveDir string) (*preparedLiveProgram, error) {
 	if entry == nil || entry.Tree == "" {
-		return fmt.Errorf("capture entry for %s has no tree", bin)
+		return nil, fmt.Errorf("capture entry for %s has no tree", bin)
 	}
 	if len(produces) > 0 {
 		if err := validateLiveProduces(bin, produces); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if multiFileProduces(bin, produces) {
-		return publishGeneration(entry, bin, produces, liveDir)
+		return prepareLiveGeneration(entry, bin, produces, liveDir)
 	}
 	src, err := findCapturedBinary(entry.Tree, bin, produces)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	tmp, err := os.CreateTemp(liveDir, ".upgrade-"+bin+"-*")
 	if err != nil {
-		return fmt.Errorf("staging live binary for %s in %s: %w", bin, liveDir, err)
+		return nil, fmt.Errorf("staging live binary for %s in %s: %w", bin, liveDir, err)
 	}
 	tmpPath := tmp.Name()
 	cleanup := true
@@ -723,25 +822,21 @@ func atomicSwapProgramBinary(entry *capture.Entry, bin string, produces []string
 
 	in, err := os.Open(src)
 	if err != nil {
-		return fmt.Errorf("reading captured binary %s: %w", src, err)
+		return nil, fmt.Errorf("reading captured binary %s: %w", src, err)
 	}
 	defer in.Close()
 
 	if _, err := io.Copy(tmp, in); err != nil {
-		return fmt.Errorf("copying captured binary %s: %w", bin, err)
+		return nil, fmt.Errorf("copying captured binary %s: %w", bin, err)
 	}
 	if err := tmp.Chmod(0o755); err != nil {
-		return fmt.Errorf("chmod live binary %s: %w", bin, err)
+		return nil, fmt.Errorf("chmod live binary %s: %w", bin, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("closing staged live binary %s: %w", bin, err)
-	}
-	dst := filepath.Join(liveDir, bin)
-	if err := os.Rename(tmpPath, dst); err != nil {
-		return fmt.Errorf("swapping live binary %s: %w", dst, err)
+		return nil, fmt.Errorf("closing staged live binary %s: %w", bin, err)
 	}
 	cleanup = false
-	return nil
+	return &preparedLiveProgram{moves: []liveProgramMove{{tmpPath, filepath.Join(liveDir, bin)}}}, nil
 }
 
 // liveBinDirs are the tree-relative directories whose direct children a live swap publishes as
@@ -794,14 +889,12 @@ func validateLiveProduces(bin string, produces []string) error {
 	return nil
 }
 
-// publishGeneration publishes a multi-file program live (LPUC-D3). It first refuses when moving the
-// outputs would strand an absolute reference, so liveDir is untouched on every refusal. It then copies
-// the declared outputs into a fresh liveDir/.trees/<bin>/<key>-<nonce>/ generation and swaps each
-// bin-directory executable in as a relative symlink into it. Only the previous and current generations
-// survive the publication.
-func publishGeneration(entry *capture.Entry, bin string, produces []string, liveDir string) error {
+// prepareLiveGeneration refuses unsafe absolute references before touching liveDir (LPUC-D3),
+// then materializes the declared outputs in a fresh generation and prepares hidden sibling links.
+// Publication and pruning wait until the whole pack has staged successfully.
+func prepareLiveGeneration(entry *capture.Entry, bin string, produces []string, liveDir string) (*preparedLiveProgram, error) {
 	if err := checkMovedOutputRefs(entry, bin, produces); err != nil {
-		return err
+		return nil, err
 	}
 	type liveOutput struct{ name, produce string }
 	var outputs []liveOutput
@@ -811,16 +904,16 @@ func publishGeneration(entry *capture.Entry, bin string, produces []string, live
 		}
 	}
 	if !slices.ContainsFunc(outputs, func(o liveOutput) bool { return o.name == bin }) {
-		return fmt.Errorf("captured outputs of %s declare no executable %q — run `yolo stop && yolo` to relaunch", bin, bin)
+		return nil, fmt.Errorf("captured outputs of %s declare no executable %q — run `yolo stop && yolo` to relaunch", bin, bin)
 	}
 
 	treesDir := filepath.Join(liveDir, ".trees", bin)
 	if err := mkdirSharedUnder(liveDir, treesDir); err != nil {
-		return fmt.Errorf("preparing live generations for %s in %s: %w", bin, treesDir, err)
+		return nil, fmt.Errorf("preparing live generations for %s in %s: %w", bin, treesDir, err)
 	}
 	gen, err := os.MkdirTemp(treesDir, entry.Key+"-")
 	if err != nil {
-		return fmt.Errorf("creating live generation for %s in %s: %w", bin, treesDir, err)
+		return nil, fmt.Errorf("creating live generation for %s in %s: %w", bin, treesDir, err)
 	}
 	// MkdirTemp makes a 0700 directory the sandbox account cannot traverse on macos-user (macosuser
 	// keeps the live overlay host-owned 0755), so widen it before anything is linked into it.
@@ -828,14 +921,14 @@ func publishGeneration(entry *capture.Entry, bin string, produces []string, live
 		_ = os.RemoveAll(gen)
 		_ = os.Remove(treesDir)
 		_ = os.Remove(filepath.Dir(treesDir))
-		return fmt.Errorf("making live generation for %s readable: %w", bin, err)
+		return nil, fmt.Errorf("making live generation for %s readable: %w", bin, err)
 	}
 	if err := copyDeclaredOutputs(entry.Tree, gen, produces); err != nil {
 		// Leave liveDir as it was: drop this generation and the directories made only for it.
 		_ = os.RemoveAll(gen)
 		_ = os.Remove(treesDir)
 		_ = os.Remove(filepath.Dir(treesDir))
-		return fmt.Errorf("materializing %s: %w — run `yolo stop && yolo` to relaunch", bin, err)
+		return nil, fmt.Errorf("materializing %s: %w — run `yolo stop && yolo` to relaunch", bin, err)
 	}
 	genName := filepath.Base(gen)
 
@@ -847,19 +940,17 @@ func publishGeneration(entry *capture.Entry, bin string, produces []string, live
 		}
 	}
 
+	prepared := &preparedLiveProgram{generation: gen, treesDir: treesDir, previous: previous}
 	for _, o := range outputs {
 		tmp := filepath.Join(liveDir, ".upgrade-"+o.name+"-"+genName)
 		target := filepath.ToSlash(filepath.Join(".trees", bin, genName, filepath.FromSlash(o.produce)))
 		if err := os.Symlink(target, tmp); err != nil {
-			return fmt.Errorf("staging live link %s: %w", o.name, err)
+			prepared.cleanup()
+			return nil, fmt.Errorf("staging live link %s: %w", o.name, err)
 		}
-		if err := os.Rename(tmp, filepath.Join(liveDir, o.name)); err != nil {
-			_ = os.Remove(tmp)
-			return fmt.Errorf("swapping live executable %s: %w", o.name, err)
-		}
+		prepared.moves = append(prepared.moves, liveProgramMove{tmp, filepath.Join(liveDir, o.name)})
 	}
-	pruneGenerations(treesDir, genName, previous)
-	return nil
+	return prepared, nil
 }
 
 // liveGenerationOf returns the generation directory name that liveDir/<name> currently links into
@@ -1279,8 +1370,12 @@ func upgradePacksOnHost(opts packUpgradeOptions, out, errw io.Writer, color bool
 	}
 
 	liveDir := paths.LiveProgramsDir(cname, launchID)
+	liveFilesDir := paths.LiveFilesDir(cname, launchID)
+	packTreeDir := paths.LivePackTreeRecord(cname)
 	if s.Backend() == "macos-user" {
 		liveDir = macosuser.StagedLiveProgramsDir(cname, launchID, "")
+		liveFilesDir = ""
+		packTreeDir = ""
 	}
 	if info, err := os.Stat(liveDir); err != nil || !info.IsDir() {
 		fmt.Fprintf(errw, "yolo pack upgrade: running jail %s has no live-programs directory at %s — relaunch with `yolo stop && yolo`\n", cname, liveDir)
@@ -1295,13 +1390,15 @@ func upgradePacksOnHost(opts packUpgradeOptions, out, errw io.Writer, color bool
 	defer lock.Release()
 
 	r := &packUpgradeRunner{
-		workspace: ws,
-		rt:        s.Backend(),
-		liveDir:   liveDir,
-		force:     opts.force,
-		out:       out,
-		errw:      errw,
-		color:     color,
+		workspace:    ws,
+		rt:           s.Backend(),
+		liveDir:      liveDir,
+		liveFilesDir: liveFilesDir,
+		packTreeDir:  packTreeDir,
+		force:        opts.force,
+		out:          out,
+		errw:         errw,
+		color:        color,
 	}
 	resp := r.upgrade(context.Background(), packUpgradeRequest{
 		Packs:     opts.packs,
@@ -1361,4 +1458,279 @@ func printPackUpgradeResponse(pr richtext.Printer, errw io.Writer, resp packUpgr
 		pr.Printf("[yellow]relaunch[/yellow]   %s", richtext.Escape(notice))
 	}
 	return resp.ExitCode
+}
+
+// upgradeBootedPacks reads only the host-owned launch snapshot. .live is a record containing
+// a sibling tree name, not a symlink and never a path supplied by the jail's upgrade request.
+func upgradeBootedPacks(tree string) ([]*packload.Pack, error) {
+	info, err := os.Stat(tree)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		body, err := os.ReadFile(tree)
+		if err != nil {
+			return nil, err
+		}
+		name := strings.TrimSpace(string(body))
+		if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+			return nil, fmt.Errorf("invalid booted pack-tree record %q", name)
+		}
+		tree = filepath.Join(filepath.Dir(tree), name)
+	}
+	entries, recorded, err := packload.ReadPackTreeRecord(tree)
+	if err != nil {
+		return nil, err
+	}
+	if !recorded {
+		return nil, errors.New("booted pack tree has no pack record")
+	}
+	var packs []*packload.Pack
+	for _, entry := range entries {
+		var p *packload.Pack
+		if entry.Projection != nil {
+			p, err = entry.LoadRecordedScopedPack(tree)
+		} else {
+			dir := filepath.Join(tree, filepath.FromSlash(entry.Dir))
+			if err = packload.RefuseUnrecordedScopedPack(dir); err != nil {
+				return nil, err
+			}
+			var problems []string
+			p, problems = packload.LoadDirStagedForUse(dir, entry.Name)
+			if p == nil || len(problems) > 0 {
+				return nil, fmt.Errorf("loading booted pack %s: %v", entry.Name, problems)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		entry.ApplyNaming(p)
+		packs = append(packs, p)
+	}
+	return packs, nil
+}
+
+type companionFileSource struct {
+	route     run.LiveFilesRoute
+	src, root string
+}
+type companionFilesPlan struct {
+	dir, pack string
+	sources   []companionFileSource
+}
+
+func packHasCompanionFiles(p *packload.Pack) bool {
+	return p != nil && p.Decl != nil && slices.ContainsFunc(p.Decl.Contributions(), func(c packdecl.Contribution) bool { return c.Kind == packdecl.KindFiles })
+}
+
+func (r *packUpgradeRunner) planCompanionFiles(p *packload.Pack) (*companionFilesPlan, error) {
+	refuse := func(detail string) (*companionFilesPlan, error) {
+		return nil, fmt.Errorf("pack %s companion files: %s — run `yolo stop && yolo` to relaunch", p.Name, detail)
+	}
+	if r.packTreeDir == "" {
+		if packHasCompanionFiles(p) {
+			return refuse("booted pack tree unavailable (legacy launch)")
+		}
+		return nil, nil
+	}
+	booted, err := upgradeBootedPacks(r.packTreeDir)
+	if err != nil {
+		return refuse("cannot read booted pack tree: " + err.Error())
+	}
+	scratch := slices.Clone(booted)
+	found := false
+	for i, b := range booted {
+		if b.Name == p.Name {
+			found = true
+			// Resolving a pack anew must not change its booted landing/namespacing live.
+			next := *p
+			next.Namespace, next.NamespaceOwner, next.Landing = b.Namespace, b.NamespaceOwner, b.Landing
+			scratch[i] = &next
+		}
+	}
+	if !found {
+		// A pack the jail never booted cannot be swapped live when it declares any surface beyond
+		// binaries: its files, built trees, and other contributions would appear without a relaunch.
+		if packHasCompanionFiles(p) || slices.ContainsFunc(p.Decl.Contributions(), func(c packdecl.Contribution) bool { return c.Kind != packdecl.KindProgram }) {
+			return refuse("pack was not present in the booted pack tree")
+		}
+		return nil, nil
+	}
+	// Every booted pack is classified, including packs without ordinary `files`: a changed built
+	// extension tree or non-files surface must refuse activation even when no `files` slot exists.
+	diff := run.ClassifyCompanionFiles(booted, scratch, nil, nil)
+	switch diff.Class {
+	case run.CompanionFilesUnchanged:
+		return nil, nil
+	case run.CompanionFilesTopologyChanged:
+		return refuse(strings.Join(diff.Reasons, "; "))
+	case run.CompanionFilesExistingTargetsChanged:
+	default:
+		return refuse("unknown companion-files classification")
+	}
+	dests := strings.Join(diff.ChangedDests, ", ")
+	if info, err := os.Stat(r.liveFilesDir); r.liveFilesDir == "" || err != nil || !info.IsDir() {
+		return refuse("no live-files anchor for " + dests)
+	}
+	routes, err := run.ReadLiveFilesRoutes(r.liveFilesDir)
+	if err != nil {
+		return refuse("cannot verify live routing for " + dests + ": " + err.Error())
+	}
+	for _, dest := range diff.ChangedDests {
+		if _, ok := routes.RouteFor(p.Name, dest); !ok {
+			return refuse("destination " + dest + " is not live-routed (retained direct bind)")
+		}
+	}
+	resolved, _ := packload.ResolveDestinations(scratch)
+	sources := map[string]companionFileSource{}
+	for _, pack := range resolved {
+		if pack.Name != p.Name {
+			continue
+		}
+		for _, c := range pack.Decl.Contributions() {
+			if c.Kind != packdecl.KindFiles || c.HostOnly || c.Agent != "" || c.Into == "" || c.IsBuiltTree() {
+				continue
+			}
+			route, ok := routes.RouteFor(p.Name, c.Into)
+			if !ok {
+				continue
+			}
+			if _, exists := sources[c.Into]; exists {
+				return refuse("ambiguous live-routed destination " + c.Into)
+			}
+			sources[c.Into] = companionFileSource{route: route, root: pack.Root, src: filepath.Join(pack.Root, filepath.FromSlash(packdecl.StagedSourcePath(c.From)))}
+		}
+	}
+	plan := &companionFilesPlan{dir: r.liveFilesDir, pack: p.Name}
+	for _, route := range routes.Routes {
+		if route.Pack != p.Name {
+			continue
+		}
+		source, ok := sources[route.Dest]
+		if !ok {
+			return refuse("no ordinary files source for live-routed destination " + route.Dest)
+		}
+		plan.sources = append(plan.sources, source)
+	}
+	return plan, nil
+}
+
+type preparedCompanionFiles struct {
+	dir, generation, tmpLink string
+	flipped                  bool
+}
+
+func companionGenerationNumber(name string) (int, bool) {
+	rest, ok := strings.CutPrefix(name, "gen-")
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	return n, err == nil && n >= 0 && strconv.Itoa(n) == rest
+}
+
+func (p *companionFilesPlan) stage(ctx context.Context) (*preparedCompanionFiles, error) {
+	dir := filepath.Join(p.dir, p.pack)
+	current, err := os.Readlink(filepath.Join(dir, "current"))
+	if err != nil {
+		return nil, fmt.Errorf("reading companion current: %w", err)
+	}
+	if _, ok := companionGenerationNumber(current); !ok {
+		return nil, fmt.Errorf("invalid companion current generation %q", current)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	next := 0
+	for _, entry := range entries {
+		if n, ok := companionGenerationNumber(entry.Name()); ok && n >= next {
+			next = n + 1
+			if next <= n {
+				return nil, errors.New("companion generation counter exhausted — run `yolo stop && yolo`")
+			}
+		}
+	}
+	name := fmt.Sprintf("gen-%d", next)
+	gen := filepath.Join(dir, name)
+	if err := os.Mkdir(gen, 0755); err != nil {
+		return nil, err
+	}
+	staged := &preparedCompanionFiles{dir: dir, generation: gen}
+	success := false
+	defer func() {
+		if !success {
+			staged.cleanup()
+		}
+	}()
+	for _, source := range p.sources {
+		info, err := os.Lstat(source.src)
+		if err != nil {
+			return nil, fmt.Errorf("staging companion destination %s: %w", source.route.Dest, err)
+		}
+		if info.IsDir() != source.route.IsDir {
+			return nil, fmt.Errorf("companion destination %s changed kind — run `yolo stop && yolo`", source.route.Dest)
+		}
+		target := filepath.Join(gen, source.route.Slot)
+		if err := copySourceTreeSkipping(ctx, source.src, target, nil, source.root); err != nil {
+			return nil, fmt.Errorf("staging companion destination %s: %w", source.route.Dest, err)
+		}
+		// Match launch-side stagedFileMode: shared directories and normalized executable bits.
+		if err := filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.Type()&fs.ModeSymlink != 0 {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			mode := fs.FileMode(0644)
+			if d.IsDir() || info.Mode()&0111 != 0 {
+				mode = 0755
+			}
+			return os.Chmod(path, mode)
+		}); err != nil {
+			return nil, err
+		}
+	}
+	tmpLink := filepath.Join(dir, ".current-"+name)
+	if err := os.Symlink(name, tmpLink); err != nil {
+		return nil, err
+	}
+	staged.tmpLink = tmpLink
+	success = true
+	return staged, nil
+}
+
+func (p *preparedCompanionFiles) cleanup() {
+	_ = os.Remove(p.tmpLink)
+	if !p.flipped {
+		_ = os.RemoveAll(p.generation)
+	}
+}
+func (p *preparedCompanionFiles) flip() error {
+	if err := os.Rename(p.tmpLink, filepath.Join(p.dir, "current")); err != nil {
+		return fmt.Errorf("activating companion files: %w", err)
+	}
+	p.flipped = true
+	return nil
+}
+func (p *preparedCompanionFiles) prune() {
+	entries, err := os.ReadDir(p.dir)
+	if err != nil {
+		return
+	}
+	var generations []int
+	for _, entry := range entries {
+		if n, ok := companionGenerationNumber(entry.Name()); ok && entry.IsDir() {
+			generations = append(generations, n)
+		}
+	}
+	slices.Sort(generations)
+	for _, n := range generations[:max(0, len(generations)-liveGenerationsKept)] {
+		_ = os.RemoveAll(filepath.Join(p.dir, fmt.Sprintf("gen-%d", n)))
+	}
 }

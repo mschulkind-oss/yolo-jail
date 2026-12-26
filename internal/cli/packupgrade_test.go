@@ -5,18 +5,22 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -773,3 +777,315 @@ func TestPackUpgradeLivesWhenDocumentMentionsHome(t *testing.T) {
 
 // Keep unused import check happy if packdecl is referenced only via types.
 var _ = packdecl.Install{}
+
+// packUpgradeTreeSnapshot includes links and modes, not just regular-file contents.
+func packUpgradeTreeSnapshot(t *testing.T, root string) string {
+	t.Helper()
+	h := sha256.New()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s:%s:", rel, info.Mode())
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			io.WriteString(h, target)
+		} else if info.Mode().IsRegular() {
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			h.Write(body)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+const packUpgradeCompanionManifest = `name = "coherent"
+[[program]]
+bin = "coherent-tool"
+via = "pack"
+from = "src"
+run = "tool"
+[[files]]
+from = "support"
+into = ".local/share/coherent"
+[[files]]
+from = "extra"
+into = ".config/coherent-extra"
+`
+const packUpgradeBuiltCompanion = `
+[[files]]
+source = "npm:example@1.0.0"
+into = ".pi/agent/yolo-ext/example"
+`
+
+func TestPackUpgradeCompanionFiles(t *testing.T) {
+	for _, mode := range []string{"swap", "prune", "unchanged", "unchanged-direct", "second-unrouted", "legacy", "no-tree", "missing-routes", "unreadable-routes", "unrouted", "topology", "removed-files", "built-changed", "built-unchanged", "built-only-unchanged", "program-built-changed", "program-env-changed", "build-failure", "second-build-failure", "staging-failure", "binary-staging-failure", "second-binary-staging-failure", "repin-failure", "fetch-failure"} {
+		t.Run(mode, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("HOME", root)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
+			t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
+			write := func(path, body string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			load := func(dir, manifest, revision string) *packload.Pack {
+				t.Helper()
+				write(filepath.Join(dir, "pack.toml"), manifest)
+				write(filepath.Join(dir, "src/tool"), "source")
+				write(filepath.Join(dir, "support/support-revision"), revision)
+				write(filepath.Join(dir, "extra/unchanged-slot"), "unchanged")
+				p, problems := packload.LoadDir(dir, "coherent")
+				if len(problems) > 0 {
+					t.Fatalf("load: %v", problems)
+				}
+				return p
+			}
+			manifest := packUpgradeCompanionManifest
+			programOnly := strings.Split(packUpgradeCompanionManifest, "[[files]]")[0]
+			if strings.HasPrefix(mode, "built-") {
+				manifest += packUpgradeBuiltCompanion
+			}
+			if mode == "program-built-changed" {
+				// A pack whose only files surface is one built extension tree: no ordinary files.
+				manifest = programOnly + packUpgradeBuiltCompanion
+			}
+			if mode == "program-env-changed" {
+				manifest = programOnly
+			}
+			bootRoot := filepath.Join(root, "pack-trees", "booted")
+			boot := load(filepath.Join(bootRoot, "coherent"), manifest, "r0")
+			if err := packload.WritePackTreeRecord(bootRoot, []*packload.Pack{boot}); err != nil {
+				t.Fatal(err)
+			}
+			record := filepath.Join(root, "pack-trees/.live")
+			write(record, "booted\n")
+			nextManifest := manifest
+			if mode == "topology" {
+				nextManifest = strings.ReplaceAll(manifest, ".local/share/coherent", ".local/share/other")
+			}
+			if mode == "removed-files" {
+				nextManifest = strings.Split(manifest, "[[files]]")[0]
+			}
+			if mode == "built-changed" || mode == "program-built-changed" {
+				nextManifest = strings.ReplaceAll(manifest, "1.0.0", "2.0.0")
+			}
+			if mode == "program-env-changed" {
+				// A non-files, non-program surface change in a pack with no files must still refuse.
+				nextManifest += "\n[[env]]\nvars.COMPANION_TEST = \"changed\"\n"
+			}
+			if mode == "second-build-failure" || mode == "second-binary-staging-failure" {
+				nextManifest += "\n[[program]]\nbin=\"second-tool\"\nvia=\"pack\"\nfrom=\"src\"\nrun=\"tool\"\n"
+			}
+			revision := "r1"
+			if mode == "unchanged" || mode == "unchanged-direct" || mode == "built-only-unchanged" {
+				revision = "r0"
+			}
+			if mode == "repin-failure" {
+				nextManifest += "\n[[program]]\nbin=\"missing-source-tool\"\nvia=\"source\"\nfork_of=\"basepack\"\nproduces=[\".local/bin/missing-source-tool\"]\nsource=\"git+file://" + filepath.Join(root, "missing-repository") + "?ref=main\"\nbuild=\"true\"\n"
+			}
+			next := load(filepath.Join(root, "scratch/coherent"), nextManifest, revision)
+			if mode == "second-unrouted" {
+				write(filepath.Join(next.Root, "extra/unchanged-slot"), "changed")
+			}
+			live := filepath.Join(root, "live")
+			write(filepath.Join(live, "coherent-tool"), "old-binary")
+			files := filepath.Join(root, "files")
+			slot := run.LiveFilesSlot(".local/share/coherent")
+			write(filepath.Join(files, "coherent/gen-0", slot, "support-revision"), "r0")
+			extraSlot := run.LiveFilesSlot(".config/coherent-extra")
+			write(filepath.Join(files, "coherent/gen-0", extraSlot, "unchanged-slot"), "unchanged")
+			write(filepath.Join(files, "other/gen-0/untouched"), "other-pack")
+			if err := os.Symlink("gen-0", filepath.Join(files, "other/current")); err != nil {
+				t.Fatal(err)
+			}
+			beforeOther := packUpgradeTreeSnapshot(t, filepath.Join(files, "other"))
+			if err := os.Symlink("gen-0", filepath.Join(files, "coherent/current")); err != nil {
+				t.Fatal(err)
+			}
+			routes := run.LiveFilesRoutes{Version: 1, Routes: []run.LiveFilesRoute{{Pack: "coherent", Dest: ".local/share/coherent", Slot: slot, IsDir: true}}}
+			if mode != "second-unrouted" {
+				routes.Routes = append(routes.Routes, run.LiveFilesRoute{Pack: "coherent", Dest: ".config/coherent-extra", Slot: extraSlot, IsDir: true})
+			}
+			if mode == "unrouted" || mode == "unchanged-direct" {
+				routes.Routes = []run.LiveFilesRoute{}
+			}
+			body, err := json.Marshal(routes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(filepath.Join(files, run.LiveFilesRoutesFilename), string(body))
+			if mode == "missing-routes" {
+				if err := os.Remove(filepath.Join(files, run.LiveFilesRoutesFilename)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "unreadable-routes" {
+				write(filepath.Join(files, run.LiveFilesRoutesFilename), "{")
+			}
+			beforeTree := packUpgradeTreeSnapshot(t, filepath.Join(root, "pack-trees"))
+			beforeLive := packUpgradeTreeSnapshot(t, live)
+			beforeFiles := packUpgradeTreeSnapshot(t, files)
+			buildCount := 0
+			runner := &packUpgradeRunner{liveDir: live, liveFilesDir: files, packTreeDir: record, capturesDir: filepath.Join(root, "captures"), packsDir: filepath.Join(root, "packs"), rt: "podman", platform: "linux/amd64", force: true, out: io.Discard, errw: io.Discard,
+				resolvePack: func(_, _, _ string) (*packload.Pack, error) {
+					if mode == "fetch-failure" {
+						return nil, errors.New("fetch failed")
+					}
+					return next, nil
+				},
+				buildForkFn: func(b forkBuild, _ buildMode, _, _ io.Writer, _ bool) (*capture.Entry, error) {
+					buildCount++
+					if mode == "build-failure" || mode == "second-build-failure" && buildCount == 2 {
+						return nil, errors.New("sealed build failed")
+					}
+					tree := filepath.Join(root, fmt.Sprintf("capture-%d", buildCount))
+					if err := writeStubProgramOutputs(tree, b.Fork, "new-binary"); err != nil {
+						t.Fatal(err)
+					}
+					captureRoot := filepath.Join(root, fmt.Sprintf("entry-%d", buildCount))
+					if err := os.MkdirAll(captureRoot, 0755); err != nil {
+						t.Fatal(err)
+					}
+					m, err := capture.ManifestForTree(tree, "/home/agent", "linux/amd64")
+					if err != nil {
+						t.Fatal(err)
+					}
+					m.RefScan = capture.RefScanFull
+					if err := capture.WriteManifest(captureRoot, m); err != nil {
+						t.Fatal(err)
+					}
+					if mode == "staging-failure" {
+						if err := os.RemoveAll(filepath.Join(next.Root, "support")); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if mode == "binary-staging-failure" || mode == "second-binary-staging-failure" && buildCount == 2 {
+						if err := os.Remove(filepath.Join(tree, ".local/bin", b.Fork.Bin)); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return &capture.Entry{Key: fmt.Sprintf("key-%d", buildCount), Tree: tree, Root: captureRoot}, nil
+				},
+			}
+			if mode == "legacy" {
+				runner.liveFilesDir = ""
+			}
+			if mode == "no-tree" {
+				runner.packTreeDir = ""
+			}
+			resp := runner.upgrade(context.Background(), packUpgradeRequest{Packs: []string{"coherent"}})
+			success := mode == "swap" || mode == "prune" || mode == "unchanged" || mode == "unchanged-direct" || mode == "built-unchanged" || mode == "built-only-unchanged"
+			if success {
+				if resp.ExitCode != 0 {
+					t.Fatalf("upgrade: %+v", resp)
+				}
+				data, err := os.ReadFile(filepath.Join(live, "coherent-tool"))
+				if err != nil || string(data) != "new-binary" {
+					t.Fatalf("binary %q: %v", data, err)
+				}
+				if mode == "unchanged" || mode == "unchanged-direct" || mode == "built-only-unchanged" {
+					if got := packUpgradeTreeSnapshot(t, files); got != beforeFiles {
+						t.Fatal("unchanged files mutated")
+					}
+				} else {
+					data, err := os.ReadFile(filepath.Join(files, "coherent/current", slot, "support-revision"))
+					if err != nil || string(data) != "r1" {
+						t.Fatalf("support revision %q: %v", data, err)
+					}
+					extra, err := os.ReadFile(filepath.Join(files, "coherent/current", extraSlot, "unchanged-slot"))
+					if err != nil || string(extra) != "unchanged" {
+						t.Fatalf("unchanged routed slot not staged: %q, %v", extra, err)
+					}
+					for _, notice := range resp.NonBinaryNotices {
+						if strings.Contains(notice, "(files)") {
+							t.Fatalf("stale notice: %s", notice)
+						}
+					}
+				}
+				if mode == "prune" {
+					for _, rev := range []string{"r2", "r3"} {
+						write(filepath.Join(next.Root, "support/support-revision"), rev)
+						resp = runner.upgrade(context.Background(), packUpgradeRequest{Packs: []string{"coherent"}})
+						if resp.ExitCode != 0 {
+							t.Fatalf("repeat: %+v", resp)
+						}
+					}
+					gens, err := filepath.Glob(filepath.Join(files, "coherent/gen-*"))
+					if err != nil || len(gens) != 2 || filepath.Base(gens[0]) != "gen-2" || filepath.Base(gens[1]) != "gen-3" {
+						t.Fatalf("generations: %v, %v", gens, err)
+					}
+				}
+			} else {
+				if resp.ExitCode == 0 {
+					t.Fatalf("expected failed exit: %+v", resp)
+				}
+				if !slices.ContainsFunc(resp.Results, func(result packUpgradeProgramResult) bool { return result.Action == "failed" }) {
+					t.Fatalf("missing failed result: %+v", resp)
+				}
+				switch mode {
+				case "legacy", "no-tree", "missing-routes", "unreadable-routes", "unrouted", "second-unrouted", "topology", "removed-files", "built-changed", "program-built-changed", "program-env-changed":
+					if buildCount != 0 {
+						t.Fatalf("refused files upgrade invoked %d builds", buildCount)
+					}
+				}
+				if mode == "second-unrouted" && !strings.Contains(fmt.Sprint(resp), ".config/coherent-extra") {
+					t.Fatalf("missing directly bound second destination: %+v", resp)
+				}
+
+				if packUpgradeTreeSnapshot(t, live) != beforeLive || packUpgradeTreeSnapshot(t, files) != beforeFiles {
+					t.Fatalf("failed upgrade mutated live state: %+v", resp)
+				}
+				if mode != "build-failure" && mode != "second-build-failure" && mode != "staging-failure" && mode != "binary-staging-failure" && mode != "second-binary-staging-failure" && mode != "repin-failure" && mode != "fetch-failure" {
+					text := fmt.Sprint(resp)
+					if !strings.Contains(text, "yolo stop && yolo") {
+						t.Fatalf("missing relaunch remedy: %+v", resp)
+					}
+					if strings.Contains(mode, "routes") || mode == "unrouted" {
+						if !strings.Contains(text, ".local/share/coherent") {
+							t.Fatalf("missing destination: %+v", resp)
+						}
+					}
+				}
+			}
+			if got := packUpgradeTreeSnapshot(t, filepath.Join(files, "other")); got != beforeOther {
+				t.Fatal("another pack's anchor mutated")
+			}
+			if got := packUpgradeTreeSnapshot(t, filepath.Join(root, "pack-trees")); got != beforeTree {
+				t.Fatal("booted pack tree or .live mutated")
+			}
+		})
+	}
+}
+
+func TestPackUpgradeDaemonCompanionFlags(t *testing.T) {
+	cfg, err := parsePackUpgradeDaemonArgs([]string{"--socket", "socket", "--live-dir", "programs", "--live-files-dir", "files", "--pack-tree", "tree"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.liveFilesDir != "files" || cfg.packTreeDir != "tree" {
+		t.Fatalf("config: %+v", cfg)
+	}
+}

@@ -29,15 +29,17 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/pidlock"
 )
 
-const packUpgradeDaemonUsage = "usage: yolo internal daemon pack-upgrade --socket PATH --live-dir DIR [--workspace DIR] [--runtime RT] [--cname NAME] [--end-with-pid PID]"
+const packUpgradeDaemonUsage = "usage: yolo internal daemon pack-upgrade --socket PATH --live-dir DIR [--live-files-dir DIR] [--pack-tree PATH] [--workspace DIR] [--runtime RT] [--cname NAME] [--end-with-pid PID]"
 
 type packUpgradeDaemonConfig struct {
-	socket     string
-	liveDir    string
-	workspace  string
-	rt         string
-	cname      string
-	endWithPID int
+	socket       string
+	liveDir      string
+	liveFilesDir string
+	packTreeDir  string
+	workspace    string
+	rt           string
+	cname        string
+	endWithPID   int
 }
 
 func parsePackUpgradeDaemonArgs(args []string) (packUpgradeDaemonConfig, error) {
@@ -46,6 +48,8 @@ func parsePackUpgradeDaemonArgs(args []string) (packUpgradeDaemonConfig, error) 
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&cfg.socket, "socket", "", "")
 	fs.StringVar(&cfg.liveDir, "live-dir", "", "")
+	fs.StringVar(&cfg.liveFilesDir, "live-files-dir", "", "")
+	fs.StringVar(&cfg.packTreeDir, "pack-tree", "", "")
 	fs.StringVar(&cfg.workspace, "workspace", "", "")
 	fs.StringVar(&cfg.rt, "runtime", "", "")
 	fs.StringVar(&cfg.cname, "cname", "", "")
@@ -180,13 +184,15 @@ func handlePackUpgradeConn(ctx context.Context, conn net.Conn, cfg packUpgradeDa
 
 	progressW := &packUpgradeStreamWriter{conn: conn}
 	r := &packUpgradeRunner{
-		workspace: cfg.workspace,
-		rt:        cfg.rt,
-		platform:  req.Platform,
-		liveDir:   cfg.liveDir,
-		force:     req.Force,
-		out:       progressW,
-		errw:      progressW,
+		workspace:    cfg.workspace,
+		rt:           cfg.rt,
+		platform:     req.Platform,
+		liveDir:      cfg.liveDir,
+		liveFilesDir: cfg.liveFilesDir,
+		packTreeDir:  cfg.packTreeDir,
+		force:        req.Force,
+		out:          progressW,
+		errw:         progressW,
 	}
 	req.Workspace = cfg.workspace
 	req.Runtime = cfg.rt

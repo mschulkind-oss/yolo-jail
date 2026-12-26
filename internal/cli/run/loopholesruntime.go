@@ -2715,7 +2715,7 @@ func (o *Options) packUpgradeSocketsDir(rt, socketsDir string) string {
 // startPackUpgradeDoorway starts `yolo internal daemon pack-upgrade` fronted by
 // svcendpoint.ServeFrontWithOptions at <socketsDir>/pack-upgrade.endpoint (LPU-D5).
 // Supported on podman and macos-user; withheld under the seal and on Apple Container.
-func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMap, socketsDir, liveDir string) (loopholeDaemon, bool) {
+func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMap, socketsDir, liveDir, liveFilesDir, packTreeDir string) (loopholeDaemon, bool) {
 	if o.Sealed || packUpgradeDoorwayOffByDefault || liveDir == "" || (rt != "podman" && rt != "macos-user") { // parity: Dropped — Apple Container does not support the live pack-upgrade doorway (LPU-D5)
 		return loopholeDaemon{}, false
 	}
@@ -2733,6 +2733,8 @@ func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMa
 		"yolo", "internal", "daemon", "pack-upgrade",
 		"--socket", daemonSock,
 		"--live-dir", liveDir,
+		"--live-files-dir", liveFilesDir,
+		"--pack-tree", packTreeDir,
 		"--workspace", o.Workspace,
 		"--runtime", rt,
 		"--cname", cname,

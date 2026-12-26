@@ -567,12 +567,16 @@ func (k *keeper) run() int {
 		o.registerClaudeCredentialView(p.Runtime, p.Cname, cfg)
 		if refused == nil && p.LaunchID != "" && (p.Runtime == "podman" || p.Runtime == "macos-user") {
 			liveDir := paths.LiveProgramsDir(p.Cname, p.LaunchID)
+			liveFilesDir := paths.LiveFilesDir(p.Cname, p.LaunchID)
+			packTreeDir := o.packTree
 			if p.Runtime == "macos-user" {
 				liveDir = macosuser.StagedLiveProgramsDir(p.Cname, p.LaunchID, "")
+				liveFilesDir = ""
+				packTreeDir = ""
 				_ = macosuser.EnsureLiveProgramsDir(liveDir)
 			}
 			if info, err := os.Stat(liveDir); err == nil && info.IsDir() {
-				if h, ok := o.startPackUpgradeDoorway(p.Cname, p.Runtime, cfg, o.packUpgradeSocketsDir(p.Runtime, p.SocketsDir), liveDir); ok {
+				if h, ok := o.startPackUpgradeDoorway(p.Cname, p.Runtime, cfg, o.packUpgradeSocketsDir(p.Runtime, p.SocketsDir), liveDir, liveFilesDir, packTreeDir); ok {
 					k.handles = append(k.handles, h)
 				}
 			}
