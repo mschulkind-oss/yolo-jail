@@ -572,6 +572,9 @@ func TestAttachReceiptMatchOutputEqualsFullPath(t *testing.T) {
 	_, ws, tree, _ := attachStagingFixture(t)
 	laterReceiptClock(t)
 	traceOneAttach(t, ws, nil)
+	if a := traceOneAttach(t, ws, nil).attrs["attach.fast_pack_path"]; a["receipt"] != "hit" {
+		t.Fatalf("the compared match leg was not a receipt hit: %v", a)
+	}
 	match := attachThroughRun(t, ws, nil)
 	if err := os.Remove(attachReceiptPath(tree)); err != nil {
 		t.Fatal(err)
