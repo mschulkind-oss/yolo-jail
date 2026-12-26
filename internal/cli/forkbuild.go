@@ -1613,6 +1613,10 @@ func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *po
 	}
 	release, ok := it.build()
 	if !ok {
+		if it.hostPinned() {
+			return entrypoint.ForkDelivery{Reason: buildOf(b) + " was not started: " + hostPinSkipReason +
+				" — the next launch builds it" + b.Fork.PrebuiltOptInClause(b.Platform)}
+		}
 		if it.refused() {
 			// Not a Ctrl-C: another key's patch series does not apply and this launch refuses for it. The
 			// refusal's ERROR block says so once, so no per-program warning repeats it.
@@ -1646,7 +1650,7 @@ func buildPlainForkForLaunch(b forkBuild, rt string, report *buildReport, it *po
 	r := report.begin(start, it)
 	bound := false
 	entry, err := buildFork(b, buildMode{lock: pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()},
-		run: r, runJail: childJail(ctx, color, &bound), runtime: rt, admitCtx: ctx, sourceCheckoutCtx: ctx}, it.stream(), it.stream(), color)
+		run: r, runJail: childJail(ctx, color, &bound), runtime: rt, admitCtx: ctx, sourceCheckoutCtx: ctx}, it.stream(), it.errStream(), color)
 	switch {
 	case err != nil && ctx.Err() != nil:
 		r.fail("interrupted")

@@ -76,6 +76,11 @@ type buildPool struct {
 	refusing     chan struct{}
 	refusingOnce sync.Once
 
+	// hostPinLost is closed once a build jail of this launch refuses to pin its host yolo (noteHostPin):
+	// the flake-bundle changed under the launch, so no build that has not started starts after it.
+	hostPinLost chan struct{}
+	hostPinOnce sync.Once
+
 	// settling counts the settler keys (addSettlingFork) whose patch-series applicability is not yet
 	// settled; settledCh closes once none is, and every other key waits on it before a build slot
 	// (XB-D66). settledOpen says it has closed. Under mu, except settling, which is set before run.
@@ -132,7 +137,8 @@ func newBuildPool(w io.Writer, cfg progress.Config, color bool, workspace, rt st
 		maxBuilds = buildSlots(rt)
 	}
 	p := &buildPool{w: w, cfg: cfg, color: color, checks: newFIFOSem(maxChecks), builds: newFIFOSem(maxBuilds),
-		act: act, ctx: context.Background(), refusing: make(chan struct{}), settledCh: make(chan struct{})}
+		act: act, ctx: context.Background(), refusing: make(chan struct{}), hostPinLost: make(chan struct{}),
+		settledCh: make(chan struct{})}
 	p.report = newBuildReport(workspace, rt, w, color)
 	return p
 }
@@ -300,6 +306,60 @@ func (p *buildPool) isRefusing() bool {
 		return false
 	}
 }
+
+// hostPinSkipReason says why a build that host-pin loss kept from starting did not start. It is not
+// the patch-series reason: the build was never refused for its patches.
+const hostPinSkipReason = "its build jail could not pin the host yolo, so the flake-bundle changed under this launch " +
+	"and the launch started no further builds"
+
+// noteHostPin records that a build jail of this launch could not pin its host yolo. Every build that
+// has not started is refused the same way, so none starts after it, and the keys waiting for a build
+// slot stop waiting. Safe on a nil pool and any number of calls.
+func (p *buildPool) noteHostPin() {
+	if p == nil {
+		return
+	}
+	p.hostPinOnce.Do(func() { close(p.hostPinLost) })
+}
+
+// isHostPinned reports whether noteHostPin has run.
+func (p *buildPool) isHostPinned() bool {
+	select {
+	case <-p.hostPinLost:
+		return true
+	default:
+		return false
+	}
+}
+
+// hostPinned reports whether this key's build was kept from starting by noteHostPin.
+func (it *poolItem) hostPinned() bool { return it != nil && it.pool.isHostPinned() }
+
+// hostPinWatch is the writer a build jail's stderr goes to: it passes every byte on to the key's
+// stream and calls noteHostPin when the host-pin refusal line comes through, which the child prints
+// on its stderr when it cannot pin its host yolo.
+type hostPinWatch struct {
+	it   *poolItem
+	mu   sync.Mutex
+	tail []byte // the last len(refusal)-1 bytes, so a line split across writes is still found
+}
+
+func (w *hostPinWatch) Write(p []byte) (int, error) {
+	n, err := w.it.stream().Write(p)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.tail = append(w.tail, p...)
+	if bytes.Contains(w.tail, []byte(run.HostPinRefusal)) {
+		w.it.pool.noteHostPin()
+	}
+	if keep := len(run.HostPinRefusal) - 1; len(w.tail) > keep {
+		w.tail = w.tail[len(w.tail)-keep:]
+	}
+	return n, err
+}
+
+// errStream is where this key's build jails' stderr goes: its stream, watched for the host-pin refusal.
+func (it *poolItem) errStream() io.Writer { return &hostPinWatch{it: it} }
 
 // say prints a line on the launch stream above the pool's line, before or while it runs.
 func (p *buildPool) say(markup string) {
@@ -717,7 +777,7 @@ func (it *poolItem) build() (release func(), ok bool) {
 	if it == nil {
 		return func() {}, true
 	}
-	if it.pool.isRefusing() {
+	if it.pool.isRefusing() || it.pool.isHostPinned() {
 		return func() {}, false
 	}
 	if !it.settler && !it.awaitSettled(it.context()) {
@@ -731,13 +791,15 @@ func (it *poolItem) build() (release func(), ok bool) {
 		select {
 		case <-it.pool.refusing:
 			cancel()
+		case <-it.pool.hostPinLost:
+			cancel()
 		case <-ctx.Done():
 		}
 	}()
 	if !it.pool.builds.acquire(ctx, it.index) {
 		return func() {}, false
 	}
-	if it.pool.isRefusing() {
+	if it.pool.isRefusing() || it.pool.isHostPinned() {
 		it.pool.builds.release()
 		return func() {}, false
 	}
@@ -1188,7 +1250,10 @@ func buildGoBatchForLaunch(members []goBatchMember, rt string, store *capture.St
 	release, ok := it.build()
 	if !ok {
 		for i := range members {
-			if it.refused() {
+			if it.hostPinned() {
+				deliveries[i].Delivery = entrypoint.ForkDelivery{Reason: buildOf(members[i].Build) +
+					" was not started: " + hostPinSkipReason + " — the next launch builds it"}
+			} else if it.refused() {
 				deliveries[i].Delivery = entrypoint.ForkDelivery{Reason: buildOf(members[i].Build) +
 					" was not started: another fork's patch series does not apply and the launch started no further builds"}
 			} else {
@@ -1230,7 +1295,7 @@ func buildGoBatchForLaunch(members []goBatchMember, rt string, store *capture.St
 	results := buildGoBatch(members, buildMode{
 		lock: pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()}, run: r,
 		runJail: childJail(ctx, color, &bound), runtime: rt, admitCtx: ctx, sourceCheckoutCtx: ctx,
-	}, store, richtext.Printer{W: it.stream(), Color: color}, it.stream(), it.stream(), color)
+	}, store, richtext.Printer{W: it.stream(), Color: color}, it.stream(), it.errStream(), color)
 	allReused, anyFailure := true, false
 	for i, result := range results {
 		b := result.Member.Build

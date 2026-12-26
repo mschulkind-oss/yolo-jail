@@ -1224,3 +1224,71 @@ func TestBuildGoBatchForLaunchSurfacesCtrlCWithoutStartingAJail(t *testing.T) {
 		t.Errorf("cancelled batch omitted its warning:\n%s", pool.items[0].buf.String())
 	}
 }
+
+// A build jail that cannot pin its host yolo (the flake-bundle changed under the launch) stops the
+// pool: the keys waiting for a build slot start no build jail, and each says the host-pin reason,
+// not the patch-series one. Red with the noteHostPin call in hostPinWatch.Write deleted.
+func TestBuildPoolStopsBuildsAfterAHostPinRefusal(t *testing.T) {
+	t.Setenv("YOLO_ALLOW_PATCH_FAILURES", "")
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 1, &run.ActInterrupt{})
+	holding := make(chan struct{})
+	var runs int32
+	var mu sync.Mutex
+	var reasons []string
+	pool.add("fork a", func(it *poolItem) { // the first build jail, which cannot pin its host yolo
+		release, ok := it.build()
+		if !ok {
+			t.Error("the first build was refused a slot")
+			return
+		}
+		defer release()
+		runs++
+		close(holding)
+		fmt.Fprint(it.errStream(), "[bold red]"+run.HostPinRefusal+"[/bold red]\n")
+	})
+	for _, label := range []string{"fork b", "fork c", "fork d"} {
+		pool.add(label, func(it *poolItem) {
+			<-holding
+			release, ok := it.build()
+			if ok {
+				release()
+				mu.Lock()
+				runs++
+				mu.Unlock()
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if it.hostPinned() {
+				reasons = append(reasons, hostPinSkipReason)
+			}
+		})
+	}
+	pool.run()
+	if runs != 1 {
+		t.Errorf("%d build jails ran, want only the one that met the host-pin refusal", runs)
+	}
+	if len(reasons) != 3 {
+		t.Fatalf("%d keys were skipped for the host pin, want all 3", len(reasons))
+	}
+	for _, reason := range reasons {
+		if !strings.Contains(reason, "pin the host yolo") || strings.Contains(reason, "patch series") {
+			t.Errorf("skip reason %q does not name the host-pin mismatch", reason)
+		}
+	}
+}
+
+// The refusal line can arrive split across the child's writes; the watch still sees it.
+func TestHostPinRefusalSplitAcrossWritesIsSeen(t *testing.T) {
+	pool := newBuildPool(io.Discard, progress.Config{}, false, "", "podman", 0, 1, &run.ActInterrupt{})
+	it := &poolItem{pool: pool}
+	w := it.errStream()
+	fmt.Fprint(w, "Cannot pin this launch's ")
+	if pool.isHostPinned() {
+		t.Fatal("a partial refusal line marked the host pin lost")
+	}
+	fmt.Fprint(w, "host yolo.\n")
+	if !pool.isHostPinned() {
+		t.Error("the refusal line split across writes was not seen")
+	}
+}

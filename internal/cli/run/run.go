@@ -425,7 +425,7 @@ func Run(opts Options) (rc int) {
 		err := o.resolveHelperPin(repoRoot)
 		pinSp.End()
 		if err != nil {
-			o.pr(o.Stderr).print("[bold red]Cannot pin this launch's host yolo.[/bold red]\n" + richtext.Escape(err.Error()))
+			o.pr(o.Stderr).print("[bold red]" + HostPinRefusal + "[/bold red]\n" + richtext.Escape(err.Error()))
 			return 1
 		}
 	} else if repoRootOK && o.MacosUserArm != nil {

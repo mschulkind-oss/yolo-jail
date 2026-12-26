@@ -17,6 +17,11 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
+// HostPinRefusal is the first line of a launch's refusal to pin its host yolo (resolveHelperPin's
+// caller in Run). A build jail's child prints the same line, which the build pool reads to stop
+// starting builds that the same bundle would refuse (buildpool.go noteHostPin).
+const HostPinRefusal = "Cannot pin this launch's host yolo."
+
 // errNoHelperPin is a self-exec asked for by a launch that resolved no pin: a launch that starts a
 // helper resolves one at pre-flight, so reaching this is a path that skipped it.
 var errNoHelperPin = fmt.Errorf("this launch resolved no host yolo to start its helpers from, and does not fall "+
