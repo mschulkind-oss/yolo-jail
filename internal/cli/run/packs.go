@@ -25,7 +25,6 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
-	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
@@ -166,7 +165,7 @@ func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []
 		}
 		touchAgentStagingDir(cname)
 	}
-	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, false)
+	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, false, true)
 	if err == nil && materialize {
 		err = writePackTreeRecord(tree, loaded, o.Workspace)
 		if err == nil {
@@ -191,9 +190,17 @@ func (o *Options) materializePacks(cname string, entries []config.PackEntry) (st
 		return "", nil, nil, nil, err
 	}
 	touchAgentStagingDir(cname)
-	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, true)
+	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, true, false)
 	if err == nil {
-		err = writePackTreeRecord(tree, loaded, o.Workspace)
+		hasSourcedSkills := false
+		for _, p := range loaded {
+			hasSourcedSkills = hasSourcedSkills || len(p.SourcedSkillRows()) > 0
+		}
+		// A fresh sourced-skill launch writes the final record immediately after its
+		// writer-only payload resolution. Do not publish an incomplete first record.
+		if !hasSourcedSkills {
+			err = writePackTreeRecord(tree, loaded, o.Workspace)
+		}
 		if err == nil {
 			writePackTreeDigests(tree, loaded, meta)
 		}
@@ -316,7 +323,7 @@ func packStageMetaFor(entry config.PackEntry, res config.ResolvedPack) packStage
 	}
 }
 
-func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
+func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet, resolveSkillPayloads bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	// The OFFICIAL packs, materialized out of the binary — but only the ones the config
 	// NAMED. A bare `packs: ["claude"]` entry selects one; nothing is on by default.
 	//
@@ -500,7 +507,9 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 		return nil, nil, nil, err
 	}
 	loaded := sel.Packs()
-	packload.ResolveSelectedSkillPayloads(loaded, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath())}, false)
+	if resolveSkillPayloads {
+		o.resolveSelectedSkillPayloads(loaded, false)
+	}
 	var skillDirs []jailcontent.PackSkillSource
 	var briefings []jailcontent.PackBriefing
 	if len(loaded) > 1 {

@@ -8,6 +8,13 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
+func (o *Options) resolveSelectedSkillPayloads(packs []*packload.Pack, write bool) []packsrc.SkillPayloadResult {
+	if o.skillPayloadResolver != nil {
+		return o.skillPayloadResolver(packs, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update}, write)
+	}
+	return packload.ResolveSelectedSkillPayloads(packs, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update}, write)
+}
+
 func skillPayloadReadingRoot(cname, rt, hostRoot string) string {
 	switch rt {
 	case "container":
@@ -32,7 +39,7 @@ func (o *Options) prepareFreshSkillPayloads(cname, rt string, staged stagedPacks
 		return true
 	}
 	resolveSp := o.Perf.Span("launch.prepare_fresh_skills.resolve")
-	results := packload.ResolveSelectedSkillPayloads(staged.packs, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update}, true)
+	results := o.resolveSelectedSkillPayloads(staged.packs, true)
 	resolveSp.End()
 	for _, result := range results {
 		if result.Warning != "" {

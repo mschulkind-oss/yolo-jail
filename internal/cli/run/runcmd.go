@@ -38,6 +38,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
@@ -94,6 +95,8 @@ type Options struct {
 	// the live filesystem). A test seam only: the pass's retention outcome otherwise depends on
 	// the host's headroom.
 	captureFreeSpace func(string) storegc.FreeSpace
+	// skillPayloadResolver is a launch-local test seam for the grouped payload reader/writer.
+	skillPayloadResolver func([]*packload.Pack, *packsrc.Store, packsrc.SkillResolveOptions, bool) []packsrc.SkillPayloadResult
 	// --- CLI surface (typer options + ctx.args) ---
 	//
 	// Network is `--network <mode>` as typed on THIS launch, and it beats the config's

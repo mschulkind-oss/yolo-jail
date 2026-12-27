@@ -807,6 +807,10 @@ func validateSkillRow(entries map[string]*SkillEntry, omitted map[string]string,
 }
 
 func (s *Store) publishSkillPayload(dest string, p *SkillPayloadPlan) error {
+	return s.publishSkillPayloadFrom("", dest, p)
+}
+
+func (s *Store) publishSkillPayloadFrom(src, dest string, p *SkillPayloadPlan) error {
 	if err := os.MkdirAll(s.Dir, 0755); err != nil {
 		return err
 	}
@@ -881,6 +885,10 @@ func (s *Store) publishSkillPayload(dest string, p *SkillPayloadPlan) error {
 			mode := os.FileMode(0444)
 			if e.Mode == "100755" {
 				mode = 0555
+			}
+			if src != "" {
+				err = copySkillPayloadFile(src, scratchPath, rel, mode, e.Data)
+				break
 			}
 			var f *os.File
 			f, err = scratch.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
@@ -1345,7 +1353,7 @@ func CopySkillPayload(src, dst string) error {
 		return fmt.Errorf("payload copy has omitted path %s: %s — restore the validated tree", p.Omissions[0].Path, p.Omissions[0].Reason)
 	}
 	store := &Store{Dir: filepath.Dir(dst)}
-	return store.publishSkillPayload(dst, p)
+	return store.publishSkillPayloadFrom(src, dst, p)
 }
 
 // SkillPayloadIdentity is the opaque name a tree record uses, not a manifest path.

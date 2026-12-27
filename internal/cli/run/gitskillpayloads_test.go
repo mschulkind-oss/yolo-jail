@@ -7,9 +7,32 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/testconfig"
 )
+
+func TestMaterializePacksSkipsReadOnlySkillPayloadResolution(t *testing.T) {
+	user := testconfig.User(t, "packs = []\n")
+	t.Setenv("HOME", user.Root)
+	calls := 0
+	o := &Options{
+		Workspace: t.TempDir(),
+		skillPayloadResolver: func([]*packload.Pack, *packsrc.Store, packsrc.SkillResolveOptions, bool) []packsrc.SkillPayloadResult {
+			calls++
+			return nil
+		},
+	}
+	root, _, _, _, err := o.materializePacks("yolo-test-materialize-skills", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { discardPackTree("yolo-test-materialize-skills", root) })
+	if calls != 0 {
+		t.Fatalf("materialization performed %d read-only skill payload resolutions, want 0", calls)
+	}
+}
 
 func TestPrepareFreshSkillPayloadsRecordsSpans(t *testing.T) {
 	user := testconfig.User(t, `packs = [{ pack = "local/corpus", skills = { only = ["*"] } }]`+"\n")
