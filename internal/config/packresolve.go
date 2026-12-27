@@ -309,10 +309,17 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 					return filepath.Join(tmp, entry.Slug()), nil
 				}
 			}
-			// The repo-relative sources come from the clone's pack directory: the snapshot that
-			// stages them is built from the same working tree, so a manifest's edit counts here too.
-			cloneRepoPaths := packload.PlanRepoSourcesFromRoot(filepath.Join(entry.Local,
-				filepath.FromSlash(wtAddr.Path), filepath.FromSlash(entry.Subdir)))
+			// The repo-relative sources a snapshot stages come from the manifest it runs. A dirty clone runs its
+			// working tree, so the manifest there counts, uncommitted edits included. A clean clone runs the
+			// committed tip, so only that tip's manifest counts (RSM-D5, LPC-D19): an uncommitted edit to
+			// pack.toml never declares a path the snapshot lacks. A tip with no manifest plans none.
+			var cloneRepoPaths []string
+			if entry.LocalDirty {
+				cloneRepoPaths = packload.PlanRepoSourcesFromRoot(filepath.Join(entry.Local,
+					filepath.FromSlash(wtAddr.Path), filepath.FromSlash(entry.Subdir)))
+			} else if manifestName, data, ok, err := store.ReadCommittedManifest(entry.Local, wtAddr, entry.Subdir); err == nil && ok {
+				cloneRepoPaths = packload.PlanRepoSourcesFromBytes(data, manifestName)
+			}
 			wt, out.WorkingTreeFallback = store.ResolveWorkingTree(packsrc.WorkingTreeSpec{
 				Name: entry.Name, Clone: entry.Local, Addr: wtAddr, Subdir: entry.Subdir,
 				LocalDirty: entry.LocalDirty, Dir: wtDir, RepoPaths: cloneRepoPaths,
@@ -376,6 +383,11 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			return fail(err)
 		}
 		root, out.StagedFrom, commit = res.Root, res.StagedFrom, res.Commit
+		if out.StagedFrom != "" {
+			// A delivered tree is a launch's own staged copy: its .yolo-repo-sources/ subtree is kept
+			// verbatim, not refused as reserved and not re-planned from a repository it cannot see (RSM-D3).
+			out.PreStagedRepoSources = true
+		}
 		out.Commit = commit
 		cacheable = wt == nil && !entry.IsLocal() && entry.Local == "" && commit != "" && out.StagedFrom == ""
 		if wt == nil && out.StagedFrom == "" && commit != "" && !addr.IsLocal() {
@@ -392,14 +404,22 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			}
 			if repoPaths := packload.PlanRepoSourcesFromRoot(planRoot); len(repoPaths) > 0 {
 				if spec.ReadOnlyStore {
-					return fail(fmt.Errorf("%w: the pack's repository sources are not materialized; the next host launch resolves them", packsrc.ErrNotFetched))
+					// A read-only store uses the checkout a host launch made (RSM-D5): it resolves offline,
+					// or fails closed with ErrNotFetched and writes nothing.
+					repoRes, err := store.ResolveExistingWithRepoPaths(addr, commit, repoPaths)
+					if err != nil {
+						return fail(err)
+					}
+					root = repoRes.Root
+					out.RepoRoot, out.RepoSources = repoRes.RepoRoot, repoPaths
+				} else {
+					repoRes, err := store.MaterializeWithRepoPaths(addr, commit, repoPaths)
+					if err != nil {
+						return fail(err)
+					}
+					root = repoRes.Root
+					out.RepoRoot, out.RepoSources = repoRes.RepoRoot, repoPaths
 				}
-				repoRes, err := store.MaterializeWithRepoPaths(addr, commit, repoPaths)
-				if err != nil {
-					return fail(err)
-				}
-				root = repoRes.Root
-				out.RepoRoot, out.RepoSources = repoRes.RepoRoot, repoPaths
 			}
 		}
 		if addr.IsLocal() && wt == nil && entry.Subdir != "" && out.StagedFrom == "" {
@@ -418,8 +438,9 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	// inside its repository, rather than leaving the source unstaged.
 	if entry.IsLocal() && entry.Subdir == "" && out.StagedFrom == "" &&
 		len(packload.PlanRepoSourcesFromRoot(root)) > 0 {
-		return fail(fmt.Errorf("pack %s: from \"//...\" names a repository path, but source is a bare file:// directory with no repository above it — "+
-			"set source to the repository's file:// address and subdir to the pack's directory inside it, "+
+		return fail(fmt.Errorf("pack %s: from \"//...\" names a repository path, but this file:// directory has no repository above it — "+
+			"place the pack in its repository with { local = \"<repo>\", subdir = \"<pack-subdir>\" } "+
+			"(or { pack = \"<handle>\", subdir = \"<pack-subdir>\" }), "+
 			"or spell from as a path inside the pack", entry.Name))
 	}
 	// Store provenance distinguishes source roots from launcher-delivered copies,
@@ -491,11 +512,13 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			fmt.Fprintf(tail, "staged %d files\n", len(out.Staged.Staged))
 		}
 		loadFrom = spec.Dest
-	case filtered && !entry.Embedded():
+	case filtered && !entry.Embedded() && !out.PreStagedRepoSources:
 		// Read the selected view directly for a local or fetched pack. Declaration-mode staging used
 		// to remove its filtered temporary tree before callers could inspect nested loophole
 		// metadata; the path-backed reader retains the filtered view without a copy. A fetched
-		// pack's store checkout is read the same way: followsSymlinks is false for it.
+		// pack's store checkout is read the same way: followsSymlinks is false for it. A pre-staged
+		// tree (a nested launch or a local-clone snapshot) holds .yolo-repo-sources/, which only the
+		// packstage copy path accepts (RSM-D3), so it takes the copy arm below.
 		out.Staged, err = packstage.Check(stage)
 		if err == nil {
 			out.Pack, out.Problems, err = packload.ReadSelectedPackPath(root, packName, entry.Only, entry.Exclude, followsSymlinks(entry))
@@ -525,11 +548,15 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 	// A USE READ (packload.LoadDirForUse): every notch and verb acts on what this resolves, so a
 	// contribution this build cannot read is skipped and named in Pack.SkewNotes rather than
 	// failing the pack (docs/reference/patched-forks.md PF-D68). Each caller says so its own way.
+	// A tree a launch staged (loadFrom != root), or a snapshot or delivered tree that already holds
+	// .yolo-repo-sources/ (PreStagedRepoSources), is read by the staged loaders, which accept that
+	// reserved subtree; the unstaged reads refuse it. (RSM-D3)
+	staged := loadFrom != root || out.PreStagedRepoSources
 	load := packload.LoadDirForUse
 	switch {
-	case loadFrom != root && len(out.RepoSources) > 0 && followsSymlinks(entry):
+	case staged && followsSymlinks(entry):
 		load = packload.LoadDirStagedForLocalUse
-	case loadFrom != root && len(out.RepoSources) > 0:
+	case staged:
 		load = packload.LoadDirStagedForUse
 	case followsSymlinks(entry):
 		load = packload.LoadDirForLocalUse

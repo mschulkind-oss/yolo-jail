@@ -385,7 +385,7 @@ func (w *walker) dir(path, prefix string) error {
 			}
 			return w.file(p, rel, resolved.Mode())
 		}
-		if !matches(rel, w.spec.Only, w.spec.Exclude) {
+		if !matches(w.filterPath(rel), w.spec.Only, w.spec.Exclude) {
 			w.res.Excluded = append(w.res.Excluded, rel)
 			return nil
 		}
@@ -479,10 +479,21 @@ func manifestSurvives(rootAbs string, res *Result) bool {
 	return !present
 }
 
+// filterPath is the path the only/exclude globs match for a file at rel. A file under a pre-staged
+// .yolo-repo-sources/ subtree matches by its repository-relative path, the path the launch that staged
+// it matched (RSM-D3): a nested launch's filters then select the same files the first launch did, and
+// a pack-relative glob never has to name the reserved directory.
+func (w *walker) filterPath(rel string) string {
+	if w.spec.AllowPreStagedRepoSources && strings.HasPrefix(rel, repoSourcesDir+"/") {
+		return strings.TrimPrefix(rel, repoSourcesDir+"/")
+	}
+	return rel
+}
+
 // file stages one regular file (a followed link's target included) at rel, or records it
 // excluded.
 func (w *walker) file(path, rel string, mode os.FileMode) error {
-	if !matches(rel, w.spec.Only, w.spec.Exclude) {
+	if !matches(w.filterPath(rel), w.spec.Only, w.spec.Exclude) {
 		w.res.Excluded = append(w.res.Excluded, rel)
 		return nil
 	}
