@@ -853,6 +853,7 @@ func Run(opts Options) (rc int) {
 		var consent reclaimConsent
 		if !o.DryRun {
 			consent = o.maybeOfferReclaim()
+			o.maybeWarnLowHeadroom()
 		}
 		// Same notice as the container paths: a brand-new macos-user user has no packs
 		// either, and the native backend is where a "where is my agent?" is hardest to
@@ -3561,6 +3562,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// LAST launch's slot measured, which is what "measure late, offer early"
 	// means. A non-TTY launch gets one printed line and no prompt.
 	reclaimConsent := o.maybeOfferReclaim()
+	o.maybeWarnLowHeadroom()
 
 	// Fresh-launch line (with resource parts) to stderr for log capture (audit
 	// §B#4. The version and platform came earlier, from the startup banner every

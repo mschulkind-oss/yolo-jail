@@ -307,6 +307,8 @@ func (o *Options) runHousekeeping(rt string, reclaimConsent reclaimConsent, cnam
 func (o *Options) runStorePass(rt string, reclaimConsent reclaimConsent, cname string) {
 	o.maintainStores(func(guard prune.Guard) []storegc.Authority {
 		return []storegc.Authority{
+			// The headroom probe leads: it is cheap, and a long walk below can spend the whole slot.
+			o.headroomAuthority(rt),
 			o.runtimeFamily(rt, storegc.FamilyImages, func() { o.autoReapOldImages(rt, guard) }),
 			// Build-state links BEFORE store outputs: a prefix root or a retired out-link is
 			// what keeps a superseded install prefix out of that class's reach.
@@ -403,6 +405,8 @@ func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
 	run := func() {
 		o.maintainStores(func(guard prune.Guard) []storegc.Authority {
 			return []storegc.Authority{
+				// The headroom probe leads, ahead of the cache measure below (see runStorePass).
+				o.headroomAuthority("macos-user"),
 				passFamily(storegc.FamilyClasses, func(p *storegc.Pass) {
 					step := o.slotStep(p)
 					step(func() { o.measureAndPurgeCache(consent, guard) })

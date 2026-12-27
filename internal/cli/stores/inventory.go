@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mschulkind-oss/yolo-jail/internal/brokeraudit"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -652,9 +651,8 @@ func stateStores(o Options, cacheRows []Store) []Store {
 			Key: "state." + name, Section: SectionState, Name: name + "/",
 			Path: filepath.Join(root, name), Reclaimer: none(), Verdict: VerdictHuman,
 		}
-		if r, ok := stateReclaimers[name]; ok {
-			s.Reclaimer, s.Verdict = r, VerdictYolo
-		}
+		claim := stateLeafClaim(o, rt, name)
+		s.Reclaimer, s.Verdict, s.Note = claim.Reclaimer, claim.Verdict, claim.Note
 		switch {
 		case name == cacheLeaf:
 			// Summed from the cache section's own rows, so the two totals cannot
@@ -702,12 +700,6 @@ func stateStores(o Options, cacheRows []Store) []Store {
 			// broker's run dir go with their owner, or, when a kill skipped that, with the next
 			// start's liveness sweep; so no reclaimer runs here, by design.
 			sizeStore(&s, s.Path, o)
-			s.Reclaimer = Reclaimer{Detail: fmt.Sprintf("self-bounded: the audit log rotates at %d MiB "+
-				"and keeps %d archives; a launch's scope file and a broker's run dir go with their owner, "+
-				"or at the next start once that owner is gone",
-				brokeraudit.RotateBytes>>20, brokeraudit.Archives)}
-			s.Verdict = VerdictYolo
-			s.Note = "the brokers' audit log and each launch's repository scope; `yolo prune` never touches the audit log"
 		case name == paths.SharedArtifactsLeaf:
 			sizeStore(&s, s.Path, o)
 			s.Note = sharedArtifactsStoreNote(&s, s.Path)
@@ -727,14 +719,8 @@ func stateStores(o Options, cacheRows []Store) []Store {
 			}
 		case filepath.Clean(s.Path) == filepath.Clean(o.SamplesDir()):
 			sizeStore(&s, s.Path, o)
-			s.Reclaimer = Reclaimer{Detail: fmt.Sprintf("self-bounded: %d samples per store", MaxSamples)}
-			s.Verdict = VerdictYolo
-			s.Note = "this command's own sample ledger — bounded by the writer, so nothing has to reclaim it"
 		default:
 			sizeStore(&s, s.Path, o)
-		}
-		if c, containerOnly := macosUserContainerOnlyState[name]; containerOnly && rt == macosUserRuntime {
-			onMacosUserContainerPass(&s, c.pass, c.also)
 		}
 		out = append(out, s)
 	}
@@ -815,30 +801,10 @@ func miseRow(s *Store, o Options) { miseRowAt(s, o, false) }
 // miseRowAt is miseRow; runAsYou is true for the user-owned store of a run-as-you launch, which
 // is reachable on a Mac, so the Mac decline does not apply to it.
 func miseRowAt(s *Store, o Options, runAsYou bool) {
-	if o.InJail() {
-		s.Reclaimer, s.Verdict = none(), VerdictHuman
-		s.Note = "this jail's tools, and those of every jail it launches, come from /mise, the " +
-			"host's store, which `yolo stores` on the host reports, not from this copy"
+	s.Reclaimer, s.Verdict, s.Note = miseClaim(o, runAsYou)
+	if s.Verdict == VerdictHuman {
 		return
 	}
-	if o.IsMacOS() && !runAsYou {
-		s.Reclaimer, s.Verdict = none(), VerdictHuman
-		s.Note = "a Mac's jails keep their tools in a volume inside the container VM (or in the " +
-			"sandbox account, on macos-user), not here, and yolo does not reclaim that store yet"
-		return
-	}
-	trigger := "yolo prune --apply; post-launch slot once consented"
-	if runAsYou {
-		// The launch-time offer and post-launch slot skip a Mac and never sweep this store.
-		trigger = "yolo prune --apply"
-	}
-	s.Reclaimer = Reclaimer{
-		Func:    "PruneUnusedMiseVersions",
-		Detail:  fmt.Sprintf("versions no jail used for %d d", int(prune.MiseVersionsWindow.Hours()/24)),
-		Command: pruneApply,
-		Trigger: trigger,
-	}
-	s.Verdict = VerdictYolo
 	// The running jails are every source's (§12.5); with a container source unanswered, the
 	// set is not known, and the judgment declines naming that source, since a jail it runs may be
 	// using a version.
@@ -882,54 +848,7 @@ func miseRowAt(s *Store, o Options, runAsYou bool) {
 func cacheStores(o Options) []Store {
 	rt := o.SelectedRuntime()
 	root := o.GlobalCache()
-	covered := map[string]Reclaimer{}
-	// The post-launch slot purges this class too, but only on a HOST launch and
-	// only once the offered tier has consent (OQ-BF1/BF2) — so the trigger a jail
-	// sees and the trigger a host sees are different sentences, and printing the
-	// host's inside a jail would promise a sweep that never comes.
-	slot := "; post-launch slot once consented"
-	if o.InJail() {
-		slot = ""
-	}
-	for _, sub := range prune.CachePurgeDefaultSubdirs {
-		covered[sub] = Reclaimer{
-			Func:    "PurgeCacheByAge",
-			Detail:  fmt.Sprintf("older than %dd; credentials and locks held", prune.NewDefaultOptions().CacheAge),
-			Command: pruneApply, Trigger: "yolo prune --apply" + slot,
-		}
-	}
-	for _, sub := range prune.CachePurgeHeavySubdirs {
-		covered[sub] = Reclaimer{
-			Func:    "PurgeCacheByAge",
-			Detail:  fmt.Sprintf("older than %dd, OPT-IN; credentials and locks held", prune.NewDefaultOptions().CacheAge),
-			Command: "yolo prune --apply --purge-heavy-caches", Trigger: "yolo prune --apply --purge-heavy-caches",
-		}
-	}
-
-	// copilot/ is forbidden to the age purge (its files carry 1985 timestamps), and its pkg/
-	// self-update store has its own keep-newest reclaimer, automatic on the slot. Its veto reads
-	// podman's running jails, so macos-user's own prune and slot judge macos-user's store instead
-	// (the state dir's macos-user/ row) and this one is podman's.
-	copilotSlot := "; post-launch slot of a podman launch, daily"
-	if o.InJail() {
-		copilotSlot = ""
-	}
-	copilotTrigger := "yolo prune --apply" + copilotSlot
-	copilotCommand := pruneApply
-	if rt == macosUserRuntime {
-		copilotTrigger = "`YOLO_SETUP=podman-self yolo prune --apply`" + copilotSlot
-		copilotCommand = "YOLO_SETUP=podman-self " + pruneApply
-	}
-	// `yolo prune` runs this reaper on demand (prune.PruneCopilotPkgStore over cache/copilot/pkg),
-	// so the row names that prune command: the same pass the post-launch slot runs (SB-D7).
-	covered["copilot"] = Reclaimer{
-		Func: "PruneCopilotPkgStore",
-		Detail: fmt.Sprintf("pkg/ only: keep the newest %d complete versions per platform; older ones once "+
-			"superseded %dd and no running jail predates that (podman; not judged on Apple Container)",
-			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
-		Command: copilotCommand,
-		Trigger: copilotTrigger,
-	}
+	covered := cacheCoverage(o, rt)
 
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -955,32 +874,10 @@ func cacheStores(o Options) []Store {
 		name := e.Name()
 		s := Store{
 			Key: "cache." + name, Section: SectionCache, Name: "cache/" + name,
-			Path: filepath.Join(root, name), Reclaimer: none(), Verdict: VerdictHuman,
+			Path: filepath.Join(root, name),
 		}
-		if r, ok := covered[name]; ok {
-			s.Reclaimer, s.Verdict = r, VerdictYolo
-		}
-		if name == "images" {
-			// The tar cache is its own reclaimer, and its keep is RUNTIME-RESOLVED
-			// since OQ-BF6 — asked here rather than hardcoded, so this row cannot
-			// disagree with the sweep that acts on it.
-			keep := prune.ResolveImageCacheKeep(prune.ImageCacheKeepUnset, rt)
-			s.Reclaimer = Reclaimer{
-				Func:    "PruneImageCache",
-				Detail:  fmt.Sprintf("keep %d", keep),
-				Command: pruneApply, Trigger: "yolo prune --apply",
-			}
-			s.Verdict = VerdictYolo
-			s.Note = "one-shot image load artifacts; a running jail depends on the store closure, never on these"
-			if rt == macosUserRuntime {
-				// macos-user's prune runs no tar sweep, so there is no keep of its own to
-				// resolve: the keeps that apply are the container runtimes' that do run it.
-				s.Reclaimer.Detail = fmt.Sprintf("keep %d under the container runtime, %d under podman",
-					prune.ResolveImageCacheKeep(prune.ImageCacheKeepUnset, "container"),
-					prune.ResolveImageCacheKeep(prune.ImageCacheKeepUnset, "podman"))
-				onMacosUserContainerPass(&s, "", "")
-			}
-		}
+		claim := cacheLeafClaim(o, rt, covered, name)
+		s.Reclaimer, s.Verdict, s.Note = claim.Reclaimer, claim.Verdict, claim.Note
 		sizeStore(&s, s.Path, o)
 		// NO PER-ROW NOTE for an uncovered subdir: the reclaimer column already
 		// says "none" and the "what nothing reclaims" summary names it with its
