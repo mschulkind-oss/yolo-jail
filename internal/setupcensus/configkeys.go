@@ -697,6 +697,8 @@ var configKeys = map[string]Entry{
 	"local_clones": everywhere(honored("the host's pack check resolves a patch branch URL against a "+
 		"registered clone (packsrc localclones.go, gathered by config.LocalClones from the user config); "+
 		"no jail reads it"), "`local_clones`"),
+	"stores": everywhere(honored("advisory store budgets and headroom floor read on this machine by yolo stores "+
+		"and the launch headroom warning (config.LoadStoresConfig); no jail reads it"), "`include_if_found`"),
 	"store_maintenance": everywhere(honored("gates this machine's automatic store maintenance scheduler "+
 		"(config.StoreMaintenanceEnabled); no jail reads it"), "`include_if_found`"),
 	"update_check": everywhere(honored("gates this machine's own update check "+

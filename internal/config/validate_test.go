@@ -1253,3 +1253,69 @@ func TestValidateEphemeralStorageAndSize(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateStoresUserScopeAndByteSizes pins the user-scope-only [stores] table
+// (SB-D2, OQ-SB1): a workspace or workspace-local value is refused in TOML (at parse time,
+// as LoadConfig does for every user-scope-only TOML key) and in legacy JSONC (by
+// ValidateConfig), and a user value must be a positive byte size or an integer byte count.
+func TestValidateStoresUserScopeAndByteSizes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("YOLO_VERSION", "")
+
+	const jsonc = `{"stores":{"headroom_floor":"10 GiB","budgets":{"cache.uv":"5 GiB"}}}`
+	const toml = "[stores]\nheadroom_floor = \"10 GiB\"\n\n[stores.budgets]\n\"cache.uv\" = \"5 GiB\"\n"
+	for _, name := range []string{WorkspaceTOMLConfigName, WorkspaceLocalTOMLConfigName} {
+		ws := t.TempDir()
+		write(t, filepath.Join(ws, name), toml)
+		_, err := LoadConfig(ws, false, nil)
+		if err == nil || !strings.Contains(err.Error(), "config.stores: only your own config can set this") || !strings.Contains(err.Error(), "--user") {
+			t.Errorf("TOML workspace file %s: LoadConfig error = %v, want the user-scope refusal for stores", name, err)
+		}
+	}
+	for _, name := range []string{WorkspaceConfigName, WorkspaceLocalConfigName} {
+		ws := t.TempDir()
+		write(t, filepath.Join(ws, name), jsonc)
+		errs, _ := ValidateConfig(decode(t, jsonc), ws, nil)
+		if joined := strings.Join(errs, "\n"); !strings.Contains(joined, "config.stores: only your own config can set this") || !strings.Contains(joined, "--user") {
+			t.Errorf("JSONC workspace file %s: errors = %v, want the user-scope refusal for stores", name, errs)
+		}
+	}
+
+	// The refusal names the stores key the workspace actually sets, not headroom_floor by default.
+	const budgetsOnly = `{"stores":{"budgets":{"cache.uv":"5 GiB"}}}`
+	wsBudgets := t.TempDir()
+	write(t, filepath.Join(wsBudgets, WorkspaceConfigName), budgetsOnly)
+	if errs, _ := ValidateConfig(decode(t, budgetsOnly), wsBudgets, nil); !strings.Contains(strings.Join(errs, "\n"), "`yolo config set stores.budgets.<store> '\"5 GiB\"' --user`") {
+		t.Errorf("workspace budgets-only refusal = %v, want it to name stores.budgets", errs)
+	}
+	const floorOnly = `{"stores":{"headroom_floor":"10 GiB"}}`
+	wsFloor := t.TempDir()
+	write(t, filepath.Join(wsFloor, WorkspaceConfigName), floorOnly)
+	if errs, _ := ValidateConfig(decode(t, floorOnly), wsFloor, nil); !strings.Contains(strings.Join(errs, "\n"), "`yolo config set stores.headroom_floor '\"10 GiB\"' --user`") {
+		t.Errorf("workspace headroom_floor refusal = %v, want the quoted yolo config set --user command", errs)
+	}
+
+	if !WorkspaceUserScopeOnlyKey("stores") {
+		t.Fatal("stores must be a user-scope-only key")
+	}
+	if errs, _ := ValidateConfig(decode(t, jsonc), t.TempDir(), nil); len(errs) != 0 {
+		t.Errorf("valid user-scope [stores] errors = %v", errs)
+	}
+	for _, bad := range []string{
+		`{"stores":{"headroom_floor":"0"}}`,
+		`{"stores":{"headroom_floor":"bogus"}}`,
+		`{"stores":{"budgets":{"cache.uv":"-1 GiB"}}}`,
+		`{"stores":{"budgets":{"cache.uv":"0"}}}`,
+		`{"stores":"yes"}`,
+	} {
+		errs, _ := ValidateConfig(decode(t, bad), t.TempDir(), nil)
+		if len(errs) == 0 {
+			t.Errorf("ValidateConfig(%s) accepted an invalid [stores] value", bad)
+		}
+	}
+	for _, good := range []string{`{"stores":{"headroom_floor":"500 MB"}}`, `{"stores":{"budgets":{"alias.pants-lmdb-store":1073741824}}}`} {
+		if errs, _ := ValidateConfig(decode(t, good), t.TempDir(), nil); len(errs) != 0 {
+			t.Errorf("ValidateConfig(%s) errors = %v, want none", good, errs)
+		}
+	}
+}

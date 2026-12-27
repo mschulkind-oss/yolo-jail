@@ -964,11 +964,15 @@ number; each is now one of the mechanisms above.
   amended by [`GC-D2`](../design/automatic-store-gc.md#GC-D2) and
   [`BGC-D7`](bounded-pack-and-snapshot-gc/README.md#BGC-D7)). Automatic maintenance runs only from
   the launch housekeeping slot and the single scheduled `yolo internal store-gc` coordinator.
-- **A byte-budget config key** ([OQ-DF4](#why-its-this-way)). A ceiling evicts what the next
-  launch rebuilds; residue with a name gets a reclaimer instead. *(Amended for shared `cache/`
-  by owner ruling [`OQ-GSM2`](../design/good-citizen-storage-management.md#OQ-GSM2), 2026-12-18,
-  not yet built: a built-in `20 GiB` high / `15 GiB` target oldest-mtime-first byte cap applies
-  alongside the 30-day age cutoff, still with no byte-budget config key.)*
+- **A destructive byte-budget config key** ([OQ-DF4](#why-its-this-way)). A ceiling evicts what
+  the next launch rebuilds; residue with a name gets a reclaimer instead. *(Amended for shared
+  `cache/` by owner ruling [`OQ-GSM2`](../design/good-citizen-storage-management.md#OQ-GSM2),
+  2026-12-18, not yet built: a built-in `20 GiB` high / `15 GiB` target oldest-mtime-first byte
+  cap applies alongside the 30-day age cutoff, still with no byte-budget config key.)* *(Amended
+  by owner ruling [`OQ-SB1`](../design/stores-budget-headroom-warning.md#OQ-SB1), 2026-12-24: a
+  user-scope `[stores]` table may carry advisory visibility budgets (`[stores.budgets]`) and a
+  `headroom_floor`. They mark a store `over` in `yolo stores` and warn on low headroom, name the
+  owner's reclaim command, and never delete or evict; non-yolo bytes stay read-only.)*
 - **Reclaiming an agent's worktrees** or anything else under a workspace tree beyond `.yolo/`.
   The one bounded exception is in the jail: clean, idle, unused worktrees on a branch a pack's own
   tool made beneath the durable dir ([tool-managed worktrees](#tool-managed-worktrees)).
@@ -1090,7 +1094,7 @@ record](#the-mise-use-record).
 | OQ-DF1 | **Keep zero tars**, with no opt-in retention knob; the fallback reader stays. | Ledger C is consulted first and is the fallback in every case where it exists; tars beyond it insured a scenario that also needs the runtime store gone. |
 | OQ-DF2 | **Reclamation is placed per ledger**: Ledger B at its writer, Ledger C in the slot, `yolo prune` as recovery. | Ledger C has no write-path moment; the slot pays off the risk of a launch-path sweep (P7) instead of refusing it. |
 | OQ-DF3 | **The image reap is automatic in the slot, debounced daily, opt-out `YOLO_NO_AUTO_IMAGE_REAP=1`, and NARROW: yolo never removes an image it cannot prove is its own.** The count it once kept was later deleted ([`OQ-LS3`](image-retention.md#why-its-this-way)). | A veto answers "in use", never "ours"; the label answers "ours". Rows older than the label stay the user's. |
-| OQ-DF4 | **A policy, not a number: no byte-budget key; the mise store joins the offered tier**, judged from the mise use record. *Amended for shared `cache/` by owner ruling [`OQ-GSM2`](../design/good-citizen-storage-management.md#OQ-GSM2) (2026-12-18, not yet built): built-in `20 GiB` high / `15 GiB` target oldest-mtime-first byte cap alongside the 30-day age cutoff, still with no byte-budget config key.* | The measured residual had a name, and residue with a name wants a reclaimer. |
+| OQ-DF4 | **A policy, not a number: no byte-budget key; the mise store joins the offered tier**, judged from the mise use record. *Amended for shared `cache/` by owner ruling [`OQ-GSM2`](../design/good-citizen-storage-management.md#OQ-GSM2) (2026-12-18, not yet built): built-in `20 GiB` high / `15 GiB` target oldest-mtime-first byte cap alongside the 30-day age cutoff, still with no byte-budget config key.* *Amended by owner ruling [`OQ-SB1`](../design/stores-budget-headroom-warning.md#OQ-SB1), 2026-12-24: destructive eviction byte-budget keys stay forbidden; user-scope advisory visibility budgets (`[stores.budgets]`) and `[stores] headroom_floor` are permitted, because they never delete bytes.* | The measured residual had a name, and residue with a name wants a reclaimer. |
 | OQ-BF1 | **Two tiers, and the offered tier is offered whenever a class is above the threshold, not once.** `never` is the only sticky stop. | Three of the classes recur by normal use; a retired offer would be the missing-trigger defect one level up. |
 | OQ-BF2 | **The cache purge is offered then automatic, its cutoff unchanged, `nce` added, `staticcheck` left out.** | The caches the purge cannot help are exactly the ones that trim themselves. |
 | OQ-BF3 | **yolo's own unrooted store outputs are deleted by name, host-only, never a blanket collect, never `--ignore-liveness` — once every running prefix is rooted.** | Without the prefix roots an automatic pass could delete a running jail's pid1 binary. |

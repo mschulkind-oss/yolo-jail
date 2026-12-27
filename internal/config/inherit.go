@@ -321,6 +321,8 @@ var inheritCensus = map[string]keyDisposition{
 	"update_check": {reason: "gates the host install's update check, which never runs in a jail"},
 	// `store_maintenance`: gates the HOST scheduler that reclaims the host's stores; no in-jail yolo schedules one.
 	"store_maintenance": {reason: "gates the host's automatic store maintenance scheduler, which never runs in a jail"},
+	// `stores`: advisory budgets and the headroom floor describe the HOST stores; an in-jail yolo inventories its own state dir.
+	"stores": {reason: "advisory store budgets and the headroom floor describe the host's stores, which an in-jail yolo does not inventory"},
 	// `host_apply_on_launch`: the same class again, and the sharpest of the three. It gates a
 	// re-render of the invoking user's REAL home at `yolo host -- <bin>`, and in a jail
 	// paths.Home() is /home/agent — so the key's referent rebinds to the container's own

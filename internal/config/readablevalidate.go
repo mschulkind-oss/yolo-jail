@@ -63,7 +63,7 @@ func isUnrecognizedFutureTOMLKey(path []string) bool {
 		return false
 	}
 	switch path[0] {
-	case "allow", "repos", "forbid_host":
+	case "allow", "repos", "forbid_host", "stores":
 		return false
 	}
 	if len(path) == 1 {

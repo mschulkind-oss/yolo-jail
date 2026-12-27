@@ -2163,6 +2163,26 @@
     Example (~/.config/yolo-jail/config.toml):
       store_maintenance = false
 
+  [bold]stores[/bold] (table): Advisory per-store budgets and the low-headroom floor for `yolo stores` and the launch warning.
+    Yolo never deletes or evicts anything because of this table; a budget only marks a store `over` in `yolo stores` output and in `yolo stores --json`.
+    The non-yolo stores (the host's own tool caches and container images) stay read-only for yolo, and the warning names each owner's reclaim command instead of running it.
+    USER SCOPE ONLY. The host reads only your user config, and /workspace is writable by whatever runs in the jail. A workspace or workspace-local value is a `yolo check` error, and inside a jail the table is inert.
+    Example (~/.config/yolo-jail/config.toml):
+      [stores]
+      headroom_floor = "10 GiB"
+
+      [stores.budgets]
+      "alias.pants-lmdb-store" = "10 GiB"
+      "cache.uv" = "5 GiB"
+
+  [bold]stores.headroom_floor[/bold] (size): Free space a filesystem must keep before yolo warns that headroom is low.
+    A size such as "10 GiB", "500 MB", or an integer byte count. Zero and negative sizes are refused. Unset, the floor is max(2 GiB, min(10 GiB, 5% of the filesystem's capacity)).
+    USER SCOPE ONLY (see `stores`). Change it with `yolo config set stores.headroom_floor '"10 GiB"' --user`.
+
+  [bold]stores.budgets[/bold] (table of sizes): Advisory size budget per store, keyed by the store key or its display name.
+    Each value uses the same size forms as `stores.headroom_floor`. A key that names no store on this machine is kept, not refused, so a config carried to another machine still loads.
+    USER SCOPE ONLY (see `stores`). Change one with `yolo config set stores.budgets.<key> '"5 GiB"' --user`.
+
   [bold]auth_services[/bold] (table of tables): Register host-side OAuth services for `yolo auth login` and brokered consumers (`mcp_servers`, `http_proxy`).
     USER SCOPE ONLY. Each entry (`[auth_services.<name>]`) declares OAuth endpoints (`authorization_endpoint`, `token_endpoint`), `client_id`, `scopes`, and optional host-only `client_secret` custody (`client_secret_file` / `client_secret_command`). Refresh tokens and `client_secret` never enter the jail, and per-workspace grants are default-off.
     Example (~/.config/yolo-jail/config.toml):

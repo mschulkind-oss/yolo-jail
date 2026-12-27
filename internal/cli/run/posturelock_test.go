@@ -468,6 +468,7 @@ var lockedFieldSets = map[string]string{
 	"HostFields key:shipped_skill_prefix":       "KeyHonored",
 	"HostFields key:skill_imports":              "KeyNotApplicable",
 	"HostFields key:store_maintenance":          "KeyHonored", // why: user-scope host store GC settings (1c2b14bab); host-side maintenance only, changes no confinement boundary
+	"HostFields key:stores":                     "KeyHonored", // why: user-scope host store budgets and headroom floor (OQ-SB1); advisory, read by the host only, never deletes
 	"HostFields key:update_check":               "KeyHonored",
 	"HostFields key:workspace_packs":            "KeyHonored",
 	"HostFields key:workspace_readonly":         "KeyNotApplicable",
@@ -572,6 +573,7 @@ var lockedFieldSets = map[string]string{
 	"HostYoloAccountFields key:shipped_skill_prefix":    "KeyHonored",
 	"HostYoloAccountFields key:skill_imports":           "KeyHonored",
 	"HostYoloAccountFields key:store_maintenance":       "KeyHonored", // why: user-scope host store GC settings (1c2b14bab); host-side maintenance only, changes no confinement boundary
+	"HostYoloAccountFields key:stores":                  "KeyHonored", // why: user-scope host store budgets and headroom floor (OQ-SB1); advisory, read by the host only, never deletes
 	"HostYoloAccountFields key:update_check":            "KeyHonored",
 	"HostYoloAccountFields key:workspace_packs":         "KeyHonored",
 	"HostYoloAccountFields key:workspace_readonly":      "KeyNotApplicable",
@@ -716,6 +718,7 @@ var lockedCensus = map[string]string{
 	"shipped_skill_prefix":       "Honored Honored Honored Honored",
 	"skill_imports":              "Honored Honored Honored Honored",
 	"store_maintenance":          "Honored Honored Honored Honored", // why: user-scope host store GC settings (1c2b14bab); host-side maintenance only, changes no confinement boundary
+	"stores":                     "Honored Honored Honored Honored",
 	"update_check":               "Honored Honored Honored Honored",
 	"workspace_packs":            "Honored Honored Honored Honored",
 	"workspace_readonly":         "Honored Honored Honored HonoredBy",

@@ -104,6 +104,8 @@ func SchemaKeys() []SchemaKey {
 		"mcp_servers.*.auth_service",
 		// Pack-free HTTP auth proxies (PFHP-D1, user-only).
 		"http_proxy.*",
+		// User-scope advisory store budgets and the headroom floor (OQ-SB1, SB-D2).
+		"stores.headroom_floor", "stores.budgets", "stores.budgets.*",
 	} {
 		add(path)
 	}
@@ -793,6 +795,11 @@ func legacySchemaType(path string) SchemaType {
 		"mcp_servers.*.provides", "mcp_servers.*.headers.*", "mcp_servers.*.oauth.client_id",
 		"mcp_servers.*.oauth.scopes.*":
 		return SchemaTypeString
+	case "stores.headroom_floor", "stores.budgets.*":
+		// Mixed: a size is a string ("10 GiB") or an integer byte count; storesValue checks the value.
+		return SchemaTypeMixed
+	case "stores", "stores.budgets":
+		return SchemaTypeObject
 	case "setups", "setups.*", "envs", "envs.*", "envs.*.env", "workspace_sets", "workspace_sets.*":
 		return SchemaTypeObject
 	case "workspace_sets.*.workspaces.*":

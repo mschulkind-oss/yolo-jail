@@ -18,7 +18,7 @@ func TestAUserScopeOnlyWorkspaceValueSaysItRefusesTheLaunch(t *testing.T) {
 		"host_wrappers": `false`, "host_apply_on_launch": `false`, "host_shared_credentials": `false`, "forbid_host": `false`, "host_management": `"own"`,
 		"agent_updates": `"off"`, "host_floor": `false`, "host_path": `[]`,
 		"promotion_target": `"pack:workspace"`, "share_host_fonts": `false`, "image_paste": `false`,
-		"shipped_skill_prefix": `"x"`,
+		"shipped_skill_prefix": `"x"`, "stores": `{"headroom_floor": "10 GiB"}`,
 	} {
 		body := `{"` + key + `": ` + value + `}`
 		ws := t.TempDir()

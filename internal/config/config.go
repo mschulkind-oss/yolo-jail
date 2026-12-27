@@ -91,7 +91,7 @@ var knownTopLevelConfigKeys = set(
 	"setup", "setups",
 	// Named execution environments ("virtualenvs"): user scope only.
 	"envs",
-	"update_check", "store_maintenance", "promotion_target", "shipped_skill_prefix", "resource_groups",
+	"update_check", "store_maintenance", "stores", "promotion_target", "shipped_skill_prefix", "resource_groups",
 	"providers", "model_facts", "profiles", "profile", "required_capabilities", "adapters",
 	"skill_imports", "workspace_skill_imports", "workspace_packs", "workspace_sets",
 	"auth_services", "aws_ec2_fences", "http_proxy", "artifact_catalogs", "artifacts",
