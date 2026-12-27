@@ -5,7 +5,7 @@ status: draft
 stage: DESIGN
 next: "Rule OQ-CL3 — whether Step 5 (CL-D7 deletion and OQ-CI1's default `yolo host -- claude` cutover, Tasks t1–t4) waits on the remaining runbook measures (Linux Parts A to C and M5, the unmeasured H4 host-session `/logout` half, and Part D's day on a real rootless host in docs/plans/runbooks/claude-credential-view-measures.md), waives that gate, or flips Podman's default first"
 tags: [design, credentials, oauth, claude, broker, interception, notches, network, macos-user]
-summary: "Why yolo can stop intercepting platform.claude.com. The race exists only because each jail's Claude redeems the one single-use refresh token itself. If the host broker is the only holder of that token and writes each workspace a credential view with the current access token and no refresh token, Claude never refreshes, so there is nothing to intercept: no hosts entry, no CA, no listener on port 443, at every notch and on every backend. Claude Code has no supported endpoint override, and the options that keep a network hop (a proxy, the vendor's ssh tunnel mode, the wire bridge) each cost more. Two product questions remain: whether the view replaces interception everywhere, and what /login and /logout in a jail mean."
+summary: "Why yolo can stop intercepting platform.claude.com. The race exists only because each jail's Claude redeems the one single-use refresh token itself. If the host broker is the only holder of that token and writes each workspace a credential view with the current access token and no refresh token, Claude never refreshes, so there is nothing to intercept: no hosts entry, no CA, no listener on port 443, at every notch and on every backend. Claude Code has no supported endpoint override, and the options that keep a network hop (a proxy, the vendor's ssh tunnel mode, the wire bridge) each cost more. Both product questions are ruled: the view replaces interception everywhere, and /login in a jail enrolls the machine while /logout signs out one workspace. The view is built behind an off-by-default switch; OQ-CL3 asks whether the deletion still waits on the remaining measures."
 vantage:
   status-chip: true
 ---
@@ -392,6 +392,13 @@ records today:
   complete through Anthropic's own flow."* The same section says it does not prevent *"an end user
   from signing in to the unmodified Claude Code binary with their own Claude subscription"*. This
   doc makes no judgment on whether or how it applies; that question is for Legal Counsel.
+- **The host cutover turns off MCP sign-in capture for host Claude.** `yolo host -- claude` reads
+  MCP sign-ins from `~/.claude` to share them with every jail, and skips that whenever Claude's
+  store is moved (`hostOnceSignIn`, `internal/cli/hostmcponce.go`). Today only the opt-in moves it.
+  Once [§10](#10-what-i-would-build-in-order)'s step 5 makes the managed view the default, the skip
+  is the default too: sign-ins already shared are still refreshed for a header command, but one made
+  inside host Claude stays in the managed store, and one already in `~/.claude` is not copied in
+  ([CL-D27](#CL-D27), choice 3).
 - **The "login expires in three days" warning moves.** Claude keeps `refreshTokenExpiresAt` in
   the stored credential (offset 200774422), and the warning presumably reads it (INFERRED). A view
   does not carry it. The broker discards that field today

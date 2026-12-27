@@ -2238,7 +2238,7 @@ Assignment: **Later** · proposed rank `r-11030` · census ordinal 226.
 
 Retain the stored criteria and current blocker; completion was not proved by this read-only census. Schedule only the remaining implementation, verification, or source-reconciliation delta, not a rebuild inferred from the title.
 
-[Owning source](../design/claude-login-without-interception-plan.md#task-t1-remove-the-temporary-credential-view-switch-and-jail-bridge-make-jail-credential-views-unconditional-and-cut-over-yolo-host----claude-to-the-managed-view-by-default-t1-does-not-remove-interception-tasks-t2-and-t3-do-that-cl-d2-cl-d10-cl-d22-oq-ci1).
+[Owning source](../design/claude-login-without-interception-plan.md#task-t1-remove-the-temporary-switch-and-the-jail-bridge-and-make-the-managed-host-view-the-default-cl-d2-cl-d10-cl-d22-oq-ci1).
 
 ### item-claude-login-without-interception-t2
 
@@ -4847,7 +4847,7 @@ v0.24.0: JIT launch convergence/readiness/deselection and reference (#92-95). GC
 1. [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../reference/jit-host-launches.md) — `DECIDED` (owner priority pull-up; [OQ-JHL1](../reference/jit-host-launches.md#OQ-JHL1) ruled 2026-12-18; `JHL-D4` core `.lease` `flock`, `PruneHostFloorLeased`/`PruneHostTreesLeased`, and store-GC/housekeeping family wiring landed in `9103fa1fd`, `8e495fb55`, and `859ca43a9`). Under `host_management = "own"`, replace `hostApplyGate`'s all-or-nothing `BlockingDecisions()` skip with per-kind convergence so `yolo host -- <cmd>` refreshes non-blocked host surfaces and patched extensions (including `~/.pi/agent/yolo-patched/...`) inline without `yolo host apply --assert`, retires dropped-pack outputs directly, decouples deselected `host_floor` reconciliation (`Floor.Reconcile`) into `yolo prune`/auto-GC/housekeeping, and narrows `hostReadinessAct` to lazy JIT while keeping all selected commands available on demand for first-use install or update via wrappers/launchers. Ready to execute as the four build items in §7 of the design (graduated) (Tasks `t1`–`t4` in the companion implementation plan (deleted at graduation)).
 ````
 
-Sources: [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../reference/jit-host-launches.md); [OQ-JHL1](../reference/jit-host-launches.md#OQ-JHL1); §7 of the design (graduated); the companion implementation plan (deleted at graduation).
+Sources: [JIT host launches and independent host-build GC (`JHL-D1`–`JHL-D5`)](../reference/jit-host-launches.md); [OQ-JHL1](../reference/jit-host-launches.md#OQ-JHL1); the design's build record (deleted at graduation; the reference's [decision ledger](../reference/jit-host-launches.md#6-decision-ledger) names the commits); the companion implementation plan (deleted at graduation).
 
 ### R002
 
