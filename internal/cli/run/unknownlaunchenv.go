@@ -13,6 +13,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 	"github.com/mschulkind-oss/yolo-jail/internal/oauthbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
@@ -46,6 +47,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_PACK_ROOT", "YOLO_CTX_ROOT", "YOLO_MCP_SERVERS", durable.EnvVar, paths.ScratchDirEnv, paths.AssetCatalogPinsEnv,
 		"YOLO_NIX_HOST_DAEMON", nixHostStoreLinuxEnv, StorePackagesOptInEnv,
 		"YOLO_NO_HOST_LOOPBACK", "YOLO_ALLOW_STALE_IMAGE", AllowSourceSkewEnv,
+		mcpauthdaemon.WakeSocketEnv, mcpauthdaemon.WakeTokenEnv,
 		"YOLO_ALLOW_LIVE_WORKSPACE", paths.AllowUnreachableServicesEnv,
 		paths.AllowMissingProvidersEnv, paths.AllowMissingProgramsEnv, paths.HostStartTokenEnv,
 		config.AllowUnmetCapabilitiesEnv,

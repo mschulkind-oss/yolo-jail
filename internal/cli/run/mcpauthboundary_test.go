@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
@@ -32,18 +33,19 @@ func recordOnceTier(t *testing.T) (func() []onceCall, <-chan struct{}) {
 	served := make(chan struct{}, 1)
 	var mu sync.Mutex
 	var calls []onceCall
-	prevPass, prevServe := onceBoundaryPass, onceServe
-	t.Cleanup(func() { onceBoundaryPass, onceServe = prevPass, prevServe })
+	prevPass, prevServe := onceBoundaryPass, onceServeWake
+	t.Cleanup(func() { onceBoundaryPass, onceServeWake = prevPass, prevServe })
 	onceBoundaryPass = func(_ context.Context, _ string, share mcpauth.Share, _ func(string)) error {
 		mu.Lock()
 		defer mu.Unlock()
 		calls = append(calls, onceCall{"pass", share})
 		return nil
 	}
-	onceServe = func(_ string, share mcpauth.Share, _ func(string), stop <-chan struct{}) error {
+	onceServeWake = func(_ string, share mcpauth.Share, _ func(string), stop <-chan struct{}, ready func(mcpauthdaemon.Renewer)) error {
 		mu.Lock()
 		calls = append(calls, onceCall{"serve", share})
 		mu.Unlock()
+		ready(func(string, time.Duration) error { return nil })
 		served <- struct{}{}
 		<-stop
 		return nil

@@ -254,7 +254,10 @@ func addManagedRecordUsability(facts *mcpsignin.Launch, servers []mcpauth.OnceSe
 				continue
 			}
 			for _, record := range file.Records {
-				if record.Server == server.Name && record.Identity == server.Identity && record.State == "live" && record.AccessToken != "" && record.ExpiresAtMS > now {
+				// OQ-HMA1: a live record with a refresh token is usable even when its access token has
+				// expired, because the pass that runs before the launch or the wake socket renews it.
+				if record.Server == server.Name && record.Identity == server.Identity && record.State == "live" &&
+					(record.RefreshToken != "" || (record.AccessToken != "" && record.ExpiresAtMS > now)) {
 					decision.UsableRecord = true
 				}
 			}

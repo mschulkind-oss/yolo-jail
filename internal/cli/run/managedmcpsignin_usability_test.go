@@ -11,11 +11,12 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpsignin"
 )
 
-// HMA-D2 / OQ-HMA1 Option A: a bare launch's usable record is one whose access token is still
-// unexpired. An expired live record is refreshed by the early pre-launch pass before the host gate
-// (not by this read), and a missing, dead, or other-identity record fails closed. Making
-// addManagedRecordUsability treat expired records as usable would fail these cases.
-func TestAddManagedRecordUsabilityFailsClosedWithoutAnUnexpiredLiveRecord(t *testing.T) {
+// HMA-D2 / OQ-HMA1: a usable record is a live record that has a refresh token (the renewal path
+// can mint a fresh access token from it), or one whose access token is still unexpired. A live
+// record with an expired access token and no refresh token, a dead record, a missing record, and a
+// record of another identity fail closed. Treating an expired live record without a refresh token
+// as usable would fail the "expired live record" case below.
+func TestAddManagedRecordUsabilityFailsClosedWithoutAUsableLiveRecord(t *testing.T) {
 	identity, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	now := time.Now()
 	for _, tc := range []struct {
@@ -25,7 +26,11 @@ func TestAddManagedRecordUsabilityFailsClosedWithoutAnUnexpiredLiveRecord(t *tes
 		usable   bool
 	}{
 		{"unexpired live record", &mcpauth.Record{State: "live", AccessToken: "at", ExpiresAtMS: now.Add(time.Hour).UnixMilli()}, identity, true},
-		{"expired live record", &mcpauth.Record{State: "live", AccessToken: "at", ExpiresAtMS: now.Add(-time.Minute).UnixMilli()}, identity, false},
+		{"expired live record with a refresh token", &mcpauth.Record{State: "live", AccessToken: "at", RefreshToken: "rt", ExpiresAtMS: now.Add(-time.Minute).UnixMilli()}, identity, true},
+		{"live record with a refresh token and no access token", &mcpauth.Record{State: "live", RefreshToken: "rt"}, identity, true},
+		{"expired live record without a refresh token", &mcpauth.Record{State: "live", AccessToken: "at", ExpiresAtMS: now.Add(-time.Minute).UnixMilli()}, identity, false},
+		{"live record without a refresh token or access token", &mcpauth.Record{State: "live", ExpiresAtMS: now.Add(time.Hour).UnixMilli()}, identity, false},
+		{"dead record with a refresh token", &mcpauth.Record{State: "dead", RefreshToken: "rt", ExpiresAtMS: now.Add(time.Hour).UnixMilli()}, identity, false},
 		{"dead record", &mcpauth.Record{State: "dead", ExpiresAtMS: now.Add(time.Hour).UnixMilli()}, identity, false},
 		{"no record", nil, identity, false},
 		{"other identity", &mcpauth.Record{State: "live", AccessToken: "at", ExpiresAtMS: now.Add(time.Hour).UnixMilli()}, other, false},

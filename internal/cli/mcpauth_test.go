@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 )
 
@@ -131,5 +133,144 @@ func TestMCPAuthHeaderThroughMainPrintsOnlyTheHeaderValue(t *testing.T) {
 	rc, _, errs = captureStd(t, func() int { return Main([]string{"yolo", "mcp-auth", "status", "--unknown"}) })
 	if rc != 2 || !strings.Contains(errs, "yolo mcp-auth --help") {
 		t.Fatalf("a usage error: rc=%d stderr=%q", rc, errs)
+	}
+}
+
+// wakeSeams replaces the wake client and the host header with stubs for one test.
+func wakeSeams(t *testing.T, wake func(context.Context, string, string, string) error, header func(context.Context, string, func(string)) (string, error)) *int {
+	t.Helper()
+	calls := new(int)
+	prevWake, prevHeader := mcpAuthWakeRequest, mcpAuthHostHeader
+	mcpAuthWakeRequest = func(ctx context.Context, socket, token, server string) error {
+		*calls++
+		return wake(ctx, socket, token, server)
+	}
+	mcpAuthHostHeader = func(ctx context.Context, server string, warn func(string)) (string, error) {
+		return header(ctx, server, warn)
+	}
+	t.Cleanup(func() { mcpAuthWakeRequest, mcpAuthHostHeader = prevWake, prevHeader })
+	return calls
+}
+
+// Outside `yolo host --` an expired token is refused read-only: no wake, no background spawn, and
+// the refusal names `yolo host --`.
+func TestMCPAuthHostWakeRefusesOutsideYoloHostWithoutWaking(t *testing.T) {
+	calls := wakeSeams(t, func(context.Context, string, string, string) error { return nil },
+		func(context.Context, string, func(string)) (string, error) { return "", nil })
+	none := func(string) string { return "" }
+	_, err := mcpAuthHostWake(context.Background(), none, "slack", nil)
+	if err == nil || !strings.Contains(err.Error(), "yolo host --") {
+		t.Fatalf("error = %v, want a refusal naming yolo host --", err)
+	}
+	if !errors.Is(err, mcpauth.ErrTokenExpired) {
+		t.Fatalf("error does not carry ErrTokenExpired: %v", err)
+	}
+	if *calls != 0 {
+		t.Fatalf("a standalone call reached the wake socket %d time(s)", *calls)
+	}
+}
+
+// Inside `yolo host --` the wake succeeds and the committed token is read back from the store.
+func TestMCPAuthHostWakeReadsTheCommittedTokenAfterAWake(t *testing.T) {
+	calls := wakeSeams(t, func(_ context.Context, socket, token, server string) error {
+		if socket != "/run/w.sock" || token != "caller" || server != "slack" {
+			return errors.New("unexpected wake request")
+		}
+		return nil
+	}, func(context.Context, string, func(string)) (string, error) { return "fresh", nil })
+	env := map[string]string{mcpauthdaemon.WakeSocketEnv: "/run/w.sock", mcpauthdaemon.WakeTokenEnv: "caller"}
+	token, err := mcpAuthHostWake(context.Background(), func(k string) string { return env[k] }, "slack", nil)
+	if err != nil || token != "fresh" || *calls != 1 {
+		t.Fatalf("token = %q, err = %v, wakes = %d; want fresh, nil, 1", token, err, *calls)
+	}
+}
+
+// A failed wake fails closed with a token-free line naming `yolo mcp-auth status`.
+func TestMCPAuthHostWakeFailsClosedWithoutEchoingTheToken(t *testing.T) {
+	wakeSeams(t, func(context.Context, string, string, string) error {
+		return errors.New("the session's wake socket is unreachable")
+	}, func(context.Context, string, func(string)) (string, error) { return "", nil })
+	env := map[string]string{mcpauthdaemon.WakeSocketEnv: "/run/w.sock", mcpauthdaemon.WakeTokenEnv: "secret-caller-token"}
+	_, err := mcpAuthHostWake(context.Background(), func(k string) string { return env[k] }, "slack", nil)
+	if err == nil || !strings.Contains(err.Error(), "yolo mcp-auth status") {
+		t.Fatalf("error = %v, want a refusal naming yolo mcp-auth status", err)
+	}
+	if strings.Contains(err.Error(), "secret-caller-token") {
+		t.Fatalf("the refusal echoes the caller token: %v", err)
+	}
+}
+
+// expiredHeaderRefusal is what HostHeader answers for an expired access token: a HeaderRefusal
+// carrying the sentinel, as the daemon's read path returns it.
+func expiredHeaderRefusal() error {
+	return &mcpauthdaemon.HeaderRefusal{Code: 1, Message: "mcp-auth: expired", Err: mcpauth.ErrTokenExpired}
+}
+
+// runMCPAuthHeaderMain drives the real mcpAuthMain (the call site, not its helpers) for one server.
+func runMCPAuthHeaderMain(getenv func(string) string) (int, string, string) {
+	var out, errw bytes.Buffer
+	rc := mcpAuthMain([]string{"header", "slack"}, getenv, &out, &errw)
+	return rc, out.String(), errw.String()
+}
+
+// The unexpired fast path through mcpAuthMain on the host: the canonical read answers, and the wake
+// socket is never dialled, even with both wake variables set.
+func TestMCPAuthMainAnUnexpiredTokenNeverReachesTheWakeSocket(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	calls := wakeSeams(t, func(context.Context, string, string, string) error { return errors.New("must not wake") },
+		func(context.Context, string, func(string)) (string, error) { return "at-live", nil })
+	env := map[string]string{mcpauthdaemon.WakeSocketEnv: "/run/w.sock", mcpauthdaemon.WakeTokenEnv: "caller"}
+	rc, out, errs := runMCPAuthHeaderMain(func(k string) string { return env[k] })
+	if rc != 0 || out != "Bearer at-live\n" || errs != "" || *calls != 0 {
+		t.Fatalf("rc=%d stdout=%q stderr=%q wakes=%d; want 0, the bearer line, no stderr, no wake", rc, out, errs, *calls)
+	}
+}
+
+// An expired token with both wake variables set wakes the session once and prints the fresh token
+// the canonical store then answers.
+func TestMCPAuthMainAnExpiredTokenWakesTheSessionAndPrintsTheFreshToken(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	reads := 0
+	calls := wakeSeams(t, func(context.Context, string, string, string) error { return nil },
+		func(context.Context, string, func(string)) (string, error) {
+			reads++
+			if reads == 1 {
+				return "", expiredHeaderRefusal()
+			}
+			return "at-fresh", nil
+		})
+	env := map[string]string{mcpauthdaemon.WakeSocketEnv: "/run/w.sock", mcpauthdaemon.WakeTokenEnv: "caller"}
+	rc, out, errs := runMCPAuthHeaderMain(func(k string) string { return env[k] })
+	if rc != 0 || out != "Bearer at-fresh\n" || errs != "" || *calls != 1 {
+		t.Fatalf("rc=%d stdout=%q stderr=%q wakes=%d; want 0, the fresh bearer line, one wake", rc, out, errs, *calls)
+	}
+}
+
+// Outside `yolo host --` (no wake variables) an expired token exits 1 through mcpAuthMain, names
+// `yolo host --` on stderr, prints no token, and never dials a wake socket.
+func TestMCPAuthMainOutsideYoloHostRefusesAnExpiredTokenWithoutWaking(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	calls := wakeSeams(t, func(context.Context, string, string, string) error { return nil },
+		func(context.Context, string, func(string)) (string, error) { return "", expiredHeaderRefusal() })
+	rc, out, errs := runMCPAuthHeaderMain(func(string) string { return "" })
+	if rc != 1 || out != "" || !strings.Contains(errs, "yolo host --") || *calls != 0 {
+		t.Fatalf("rc=%d stdout=%q stderr=%q wakes=%d; want 1, no token, a refusal naming yolo host --, no wake", rc, out, errs, *calls)
+	}
+}
+
+// A failed wake through mcpAuthMain exits 1 with a token-free line naming `yolo mcp-auth status`,
+// and prints no token.
+func TestMCPAuthMainAFailedWakeRefusesWithoutEchoingTheToken(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	calls := wakeSeams(t, func(context.Context, string, string, string) error {
+		return errors.New("the session's wake socket is unreachable")
+	}, func(context.Context, string, func(string)) (string, error) { return "", expiredHeaderRefusal() })
+	env := map[string]string{mcpauthdaemon.WakeSocketEnv: "/run/w.sock", mcpauthdaemon.WakeTokenEnv: "secret-caller-token"}
+	rc, out, errs := runMCPAuthHeaderMain(func(k string) string { return env[k] })
+	if rc != 1 || out != "" || !strings.Contains(errs, "yolo mcp-auth status") || *calls != 1 {
+		t.Fatalf("rc=%d stdout=%q stderr=%q wakes=%d; want 1, no token, a refusal naming yolo mcp-auth status, one wake", rc, out, errs, *calls)
+	}
+	if strings.Contains(errs, "secret-caller-token") {
+		t.Fatalf("the refusal echoes the caller token: %s", errs)
 	}
 }

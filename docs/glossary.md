@@ -138,6 +138,6 @@ subject to the write-only baseline fallback recorded with V5.
 
 ## Usable record
 
-A canonical record that is `live` and unexpired at the moment it is read. Not an expired or dead record.
+A canonical record that is `live` at the moment it is read and either has a refresh token or has an unexpired access token ([`OQ-HMA1`](design/host-mcp-auth-delivery.md#OQ-HMA1)). A `live` record with neither, a `dead` record, and a missing record are not usable.
 
 **Origin:** Defined in [managed MCP sign-in](reference/managed-mcp-sign-in.md#vocabulary), 2026-11-17.

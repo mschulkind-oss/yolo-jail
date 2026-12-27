@@ -1392,6 +1392,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		// The one-sign-in session runs while the agent does; its stop is the last pass.
 		if onceSession != nil {
 			defer hostOnceStart(onceSession)()
+			environ = onceSession.Environ(environ)
 		}
 		// WHAT STARTS, AND FROM WHERE, the last line before the hand-over: a slow agent startup
 		// is then visibly the agent's, not yolo's.
@@ -1409,6 +1410,7 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 	// keeps it runs the program as a child, as the services path above does, and never execs.
 	if onceSession != nil {
 		defer hostOnceStart(onceSession)()
+		environ = onceSession.Environ(environ)
 	}
 	if managed != nil {
 		environ = managed.Environ(environ)

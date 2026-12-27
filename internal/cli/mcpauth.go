@@ -26,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/frameproto"
+	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
@@ -137,7 +138,11 @@ func mcpAuthMain(args []string, getenv func(string) string, stdout, stderr io.Wr
 		_ = conn.SetDeadline(deadline)
 		return mcpAuthExchangeForm(conn, server, form, stdout, stderr)
 	}
-	token, err := mcpAuthHostHeader(ctx, server, func(line string) { fmt.Fprintln(stderr, "yolo mcp-auth:", line) })
+	warn := func(line string) { fmt.Fprintln(stderr, "yolo mcp-auth:", line) }
+	token, err := mcpAuthHostHeader(ctx, server, warn)
+	if errors.Is(err, mcpauth.ErrTokenExpired) {
+		token, err = mcpAuthHostWake(ctx, getenv, server, warn)
+	}
 	if err != nil {
 		code := 1
 		var refusal *mcpauthdaemon.HeaderRefusal
@@ -153,6 +158,27 @@ func mcpAuthMain(args []string, getenv func(string) string, stdout, stderr io.Wr
 	}
 	writeMCPHeader(stdout, token, form)
 	return 0
+}
+
+// mcpAuthWakeRequest is the wake socket client, a seam so a test needs no live session.
+var mcpAuthWakeRequest = mcpauthdaemon.WakeRequest
+
+// mcpAuthHostWake answers an expired access token on the host (OQ-HMA1). Inside `yolo host --` the
+// session's wake socket renews the record through its own poll owner, and the committed token is
+// then read back from the canonical store. Anywhere else the command stays read-only: it spawns
+// nothing and refuses, naming `yolo host -- <agent>`. Its messages never carry a token.
+func mcpAuthHostWake(ctx context.Context, getenv func(string) string, server string, warn func(string)) (string, error) {
+	socket, token := getenv(mcpauthdaemon.WakeSocketEnv), getenv(mcpauthdaemon.WakeTokenEnv)
+	if socket == "" || token == "" {
+		return "", &mcpauthdaemon.HeaderRefusal{Code: 1, Message: fmt.Sprintf("yolo mcp-auth: the access token for %s has expired, and outside `yolo host --` "+
+			"this command only reads the shared sign-in and never renews it; launch your agent with `yolo host -- <agent>` "+
+			"(it renews the sign-in while it runs), then retry", server), Err: mcpauth.ErrTokenExpired}
+	}
+	if err := mcpAuthWakeRequest(ctx, socket, token, server); err != nil {
+		return "", &mcpauthdaemon.HeaderRefusal{Code: 1, Message: fmt.Sprintf("yolo mcp-auth: %s's sign-in renewal did not finish (%v); "+
+			"run yolo mcp-auth status for the next step", server, err), Err: err}
+	}
+	return mcpAuthHostHeader(ctx, server, warn)
 }
 
 // mcpAuthExchange is the framed header request on a dialled connection: the broker's stdout and

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauthdaemon"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 // ID-21: at `yolo host` on Linux the session adopts a sign_in = "once" server's sign-in from the
@@ -477,4 +479,65 @@ func TestHostOnceHeaderSessionRenewsCanonicalWithoutNativeStore(t *testing.T) {
 		t.Fatalf("refresh token = %q, want the header session to renew canonically", rec.RefreshToken)
 	}
 	f.claudeUntouched(t)
+}
+
+// The session binds its wake socket for its run and passes the name and token to the child's
+// environment; stop removes the socket directory (OQ-HMA1, HMA-D5).
+func TestOnceSessionBindsAWakeSocketForItsRunAndRemovesItOnStop(t *testing.T) {
+	base, err := os.MkdirTemp(testtmp.ShortDir(), "yj-once-wake-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	t.Setenv("TMPDIR", base)
+	state := t.TempDir()
+	prevState := loopholes.StateDirFor
+	loopholes.StateDirFor = func(string) string { return state }
+	t.Cleanup(func() { loopholes.StateDirFor = prevState })
+	prevServe, prevBoundary := onceServeWake, onceBoundaryPass
+	t.Cleanup(func() { onceServeWake, onceBoundaryPass = prevServe, prevBoundary })
+	onceServeWake = func(_ string, _ mcpauth.Share, _ func(string), stop <-chan struct{}, ready func(mcpauthdaemon.Renewer)) error {
+		ready(func(string, time.Duration) error { return nil })
+		<-stop
+		return nil
+	}
+	onceBoundaryPass = func(context.Context, string, mcpauth.Share, func(string)) error { return nil }
+	session := &OnceSession{share: mcpauth.Share{Once: []mcpauth.OnceServer{{Name: "slack"}}}}
+	stop := session.Start()
+	environ := session.Environ([]string{"KEEP=1"})
+	socket, token := envValueIn(environ, mcpauthdaemon.WakeSocketEnv), envValueIn(environ, mcpauthdaemon.WakeTokenEnv)
+	if envValueIn(environ, "KEEP") != "1" || socket == "" || len(token) != 64 {
+		t.Fatalf("environ = %v, want the socket and a 64-hex token beside KEEP", environ)
+	}
+	dirInfo, err := os.Stat(filepath.Dir(socket))
+	if err != nil || dirInfo.Mode().Perm() != 0o700 {
+		t.Fatalf("socket directory = %v, %v; want 0700", dirInfo, err)
+	}
+	sockInfo, err := os.Stat(socket)
+	if err != nil || sockInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("socket = %v, %v; want 0600", sockInfo, err)
+	}
+	stop()
+	if _, err := os.Stat(filepath.Dir(socket)); !os.IsNotExist(err) {
+		t.Fatalf("socket directory survived the session's stop: %v", err)
+	}
+}
+
+// Without a started session the child's environment is unchanged.
+func TestOnceSessionEnvironIsUnchangedBeforeItStarts(t *testing.T) {
+	session := &OnceSession{}
+	in := []string{"A=1"}
+	if out := session.Environ(in); len(out) != 1 || out[0] != "A=1" {
+		t.Fatalf("Environ = %v, want the input unchanged", out)
+	}
+}
+
+func envValueIn(environ []string, name string) string {
+	value := ""
+	for _, kv := range environ {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
+			value = v
+		}
+	}
+	return value
 }

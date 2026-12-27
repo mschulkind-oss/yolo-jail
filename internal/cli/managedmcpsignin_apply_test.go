@@ -30,7 +30,8 @@ func TestApplyHostManagedMCPRouteUsesDeliveredBundleAndRecordFreshness(t *testin
 		{name: "namespaced delivered", bundle: true, wantHeader: true},
 		{name: "plain bootstrap"},
 		{name: "live record without bundle", record: "live", wantHeader: true},
-		{name: "expired record without bundle", record: "expired"},
+		// OQ-HMA1: the expired record still holds a refresh token, so it is usable and keeps the header route.
+		{name: "expired record with a refresh token without bundle", record: "expired", wantHeader: true},
 		{name: "dead record without bundle", record: "dead"},
 		{name: "noncapturable view", bundle: true, view: true},
 		{name: "noncapturable with live record", bundle: true, view: true, record: "live", wantHeader: true},

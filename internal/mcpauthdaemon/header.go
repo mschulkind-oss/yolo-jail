@@ -36,9 +36,15 @@ type HeaderRefusal struct {
 	Message string
 	// Code is the exit status: 2 for a server this launch does not serve, 1 otherwise.
 	Code int
+	// Err is the underlying cause, so a caller can match a sentinel (mcpauth.ErrTokenExpired)
+	// with errors.Is instead of parsing Message.
+	Err error
 }
 
 func (r *HeaderRefusal) Error() string { return r.Message }
+
+// Unwrap exposes the underlying cause to errors.Is and errors.As.
+func (r *HeaderRefusal) Unwrap() error { return r.Err }
 
 var serviceHeaderToken = defaultServiceHeaderToken
 
@@ -121,7 +127,7 @@ func (b *broker) header(ctx context.Context, name string) (string, error) {
 				}
 			}
 		}
-		return "", &HeaderRefusal{Code: 1, Message: "mcp-auth: " + next}
+		return "", &HeaderRefusal{Code: 1, Message: "mcp-auth: " + next, Err: err}
 	}
 }
 

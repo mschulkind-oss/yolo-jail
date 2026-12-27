@@ -96,7 +96,7 @@ func onceTierWhen(rt string) string {
 // authorization server; production runs the daemon's own code.
 var (
 	onceBoundaryPass = mcpauthdaemon.BoundaryPass
-	onceServe        = mcpauthdaemon.ServeOnce
+	onceServeWake    = mcpauthdaemon.ServeOnceWake
 )
 
 // onceBoundaryBudget bounds one launcher pass: a failure guard, so an authorization server
@@ -232,6 +232,18 @@ type OnceSession struct {
 	// did not finish.
 	log       func(string)
 	endFailed func(error)
+	// wake is the session's per-launch wake socket (OQ-HMA1, HMA-D5), bound by Start; nil when the
+	// session runs without one (a start failure is logged, and an expired token waits for the poll).
+	wake *mcpauthdaemon.WakeListener
+}
+
+// Environ adds the wake socket's name and caller token to environ, the child agent's environment,
+// once Start has bound them; without a wake socket it returns environ unchanged.
+func (s *OnceSession) Environ(environ []string) []string {
+	if s.wake == nil {
+		return environ
+	}
+	return append(environ, mcpauthdaemon.WakeSocketEnv+"="+s.wake.Socket(), mcpauthdaemon.WakeTokenEnv+"="+s.wake.Token())
 }
 
 // Names is the session's one-sign-in servers, comma-separated, for its launch line.
@@ -259,15 +271,29 @@ func (s *OnceSession) Start() (stop func()) {
 	}
 	state := loopholes.StateDirFor(selectedMCPHostService)
 	quit, done := make(chan struct{}), make(chan struct{})
+	wake, err := mcpauthdaemon.ListenWake(logLine)
+	if err != nil {
+		logLine("the session's wake socket did not start (" + err.Error() + "); an expired token waits for the next poll pass")
+	} else {
+		s.wake = wake
+	}
 	go func() {
 		defer close(done)
-		if err := onceServe(state, s.share, logLine, quit); err != nil {
+		ready := func(renew mcpauthdaemon.Renewer) {
+			if wake != nil {
+				wake.SetRenewer(renew)
+			}
+		}
+		if err := onceServeWake(state, s.share, logLine, quit, ready); err != nil {
 			logLine("the session's one-sign-in poll did not start: " + err.Error())
 		}
 	}()
 	return func() {
 		close(quit)
 		<-done
+		if wake != nil {
+			wake.Close()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), onceBoundaryBudget)
 		defer cancel()
 		if err := onceBoundaryPass(ctx, state, s.share, logLine); err != nil && s.endFailed != nil {
