@@ -451,7 +451,7 @@ func TestTheLiveMountIsReadOnlyAndNeverAdvertisedAlone(t *testing.T) {
 		t.Fatalf("a podman launch does not advertise the doorway: %s", tags)
 	}
 	argv := append([]string{"podman", "run", "-e", tags}, append(mount, "image")...)
-	got := withoutLiveBrokers(argv, "c")
+	got := withoutLiveBrokers(argv)
 	if len(got) != len(argv)-2 || strings.Contains(strings.Join(got, " "), "live-brokers") || jailHasLiveHostBrokers([]string{got[3]}) {
 		t.Errorf("argv without the doorway = %v", got)
 	}
@@ -484,5 +484,74 @@ func TestTheKeeperOpensTheDoorwayBeforeItsContainer(t *testing.T) {
 		if !strings.Contains(sourceFunction(t, "keeper.go", end), "k.closeLiveBrokers()") {
 			t.Errorf("%s leaves live brokers running", end)
 		}
+	}
+}
+
+// symlinkedStorageHome points HOME at a home whose yolo-jail state dir is a symlink to another
+// directory, the shape of a home on a symlinked volume or a macOS /var that resolves to /private/var.
+func symlinkedStorageHome(t *testing.T) string {
+	t.Helper()
+	base, err := os.MkdirTemp(testtmp.ShortDir(), "ykh-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	home := filepath.Join(base, "home")
+	real := filepath.Join(base, "real", "yolo-jail")
+	for _, d := range []string{filepath.Dir(filepath.Join(home, paths.GlobalStorageRel())), real} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(real, filepath.Join(home, paths.GlobalStorageRel())); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	return home
+}
+
+// A SYMLINKED STORAGE HOME: resolveRunCmdBindSources rewrites the live-brokers source to its real
+// path, and the doorway still opens, because the mount is found by its container target and not by
+// the source the launch was planned with.
+func TestTheDoorwayOpensThroughASymlinkedStorageHome(t *testing.T) {
+	symlinkedStorageHome(t)
+	tag := "YOLO_CONTRACT_TAGS=" + launchContractTagsFor("podman", false)
+	plan := &keeperPlan{Workspace: t.TempDir(), Cname: "c", Runtime: "podman", ImageRef: "image",
+		RunCmd: append([]string{"podman", "run", "-e", tag}, append(liveBrokersMountArgs("podman", "c", false), "image")...)}
+	resolveRunCmdBindSources(plan.RunCmd)
+	k := newKeeper(plan, KeeperSeams{}, nil, nil, nil, nil)
+	t.Cleanup(func() {
+		if k.control != nil {
+			k.control.close()
+		}
+	})
+	k.openLiveBrokers()
+	if k.live == nil || k.control == nil {
+		t.Fatalf("the doorway did not open: %v", k.plan.RunCmd)
+	}
+	if st, err := os.Stat(paths.LiveBrokersDir("c")); err != nil || !st.IsDir() {
+		t.Errorf("the live-brokers directory was not created: %v", err)
+	}
+	if _, err := os.Lstat(paths.KeeperControlSocket("c")); err != nil {
+		t.Errorf("the control socket was not started: %v", err)
+	}
+	if len(k.plan.RunCmd) != len(plan.RunCmd) {
+		t.Errorf("the launch lost its doorway: %v", k.plan.RunCmd)
+	}
+}
+
+// THE MOUNT IS TAKEN OUT BY ITS TARGET: a resolved source does not stop withoutLiveBrokers from
+// removing the mount and its tag together.
+func TestWithoutLiveBrokersRemovesAResolvedMount(t *testing.T) {
+	symlinkedStorageHome(t)
+	tag := "YOLO_CONTRACT_TAGS=" + launchContractTagsFor("podman", false)
+	argv := append([]string{"podman", "run", "-e", tag}, append(liveBrokersMountArgs("podman", "c", false), "image")...)
+	resolveRunCmdBindSources(argv)
+	if argv[5] == paths.LiveBrokersDir("c") {
+		t.Fatalf("the fixture did not resolve the mount source: %v", argv)
+	}
+	got := withoutLiveBrokers(argv)
+	if len(got) != 5 || strings.Contains(strings.Join(got, " "), "live-brokers") || jailHasLiveHostBrokers([]string{got[3]}) {
+		t.Errorf("argv without the resolved doorway = %v", got)
 	}
 }

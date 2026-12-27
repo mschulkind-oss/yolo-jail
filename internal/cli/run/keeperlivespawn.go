@@ -42,12 +42,24 @@ func liveBrokersMountArgs(rt, cname string, sealed bool) []string {
 	return []string{"-v", paths.LiveBrokersDir(cname) + ":" + paths.JailLiveBrokersDir + ":ro"}
 }
 
+// hasLiveBrokersMount says whether runCmd binds the live endpoint directory. It matches the mount by
+// its container target, not its source: resolveRunCmdBindSources rewrites a symlinked source to its
+// real path, and the keeper must find the mount whichever spelling the launch carries.
+func hasLiveBrokersMount(runCmd []string) bool {
+	return slices.IndexFunc(runCmd, isLiveBrokersVolume) >= 0
+}
+
+// isLiveBrokersVolume is the `-v` value that binds the live endpoint directory read-only into a jail,
+// whatever its source is. The `-v` flag itself is a separate argument, so it is matched by the pair.
+func isLiveBrokersVolume(arg string) bool {
+	return strings.HasSuffix(arg, ":"+paths.JailLiveBrokersDir+":ro")
+}
+
 // withoutLiveBrokers is runCmd with the mount and the tag taken out together.
-func withoutLiveBrokers(runCmd []string, cname string) []string {
-	mount := liveBrokersMountArgs("podman", cname, false)
+func withoutLiveBrokers(runCmd []string) []string {
 	var out []string
 	for i := 0; i < len(runCmd); i++ {
-		if i+1 < len(runCmd) && slices.Equal(runCmd[i:i+2], mount) {
+		if runCmd[i] == "-v" && i+1 < len(runCmd) && isLiveBrokersVolume(runCmd[i+1]) {
 			i++
 			continue
 		}
@@ -67,8 +79,7 @@ func withoutLiveBrokers(runCmd []string, cname string) []string {
 // and never advertises a doorway nothing answers.
 func (k *keeper) openLiveBrokers() {
 	p := k.plan
-	mount := liveBrokersMountArgs(p.Runtime, p.Cname, p.Sealed)
-	if p.Notch != "" || mount == nil || !slices.Contains(p.RunCmd, mount[1]) {
+	if p.Notch != "" || liveBrokersMountArgs(p.Runtime, p.Cname, p.Sealed) == nil || !hasLiveBrokersMount(p.RunCmd) {
 		return
 	}
 	dir := paths.LiveBrokersDir(p.Cname)
@@ -84,7 +95,7 @@ func (k *keeper) openLiveBrokers() {
 			return
 		}
 	}
-	p.RunCmd = withoutLiveBrokers(p.RunCmd, p.Cname)
+	p.RunCmd = withoutLiveBrokers(p.RunCmd)
 	k.o.launchInputMountArgv = slices.Clone(p.RunCmd)
 	k.sink.logf("Warning: yolo cannot start or stop host services in this jail while it runs (%v). "+
 		"Every loophole change will wait for a restart: run %s, then yolo.", err, stopRemedy(p.Runtime, p.Cname))
