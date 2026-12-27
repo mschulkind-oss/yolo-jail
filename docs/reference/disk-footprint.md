@@ -937,6 +937,16 @@ session listing still makes it exit non-zero, as every other declined section do
 as a table whose first column is the container name (`runtime.ParseContainerLsLive`, the parser
 the running-only listing uses). Nobody has checked that `--all` keeps that layout.
 
+## Scratch on btrfs: `ephemeral_storage`
+
+Volume-backed `/tmp` is disk writes. On a high-RAM workstation whose storage is btrfs, those writes
+and fsyncs share btrfs's log and transaction commits with every other writer on the host, so a
+busy jail's scratch is a steady source of footprint and of stalls. The recommended host-wide
+default there is RAM-backed scratch: `yolo config set ephemeral_storage tmpfs --user`. The cost is
+RAM, bounded per mount by `ephemeral_storage_size`. `yolo check` names this command as an advisory
+line when the mode is `"volume"`, storage is on btrfs, and host RAM is at least 64 GiB on Linux
+Podman; see [`io-priority.md`](io-priority.md#recommended-host-wide-default-ram-backed-scratch-on-high-ram-workstations).
+
 ## The levers
 
 <a id="the-levers"></a>

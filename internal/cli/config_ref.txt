@@ -4087,6 +4087,11 @@
       • "tmpfs" — RAM-backed scratch. Faster reads/writes and avoids host disk
         fsync wear, but counts against host free memory and can OOM the jail
         under pressure.
+    Recommended host-wide default on high-RAM workstations (>= 64 GiB), and
+    especially on Linux hosts whose storage is btrfs, where volume-backed /tmp
+    adds writes and fsyncs to the shared btrfs log: set it once for every
+    jail with [cyan]yolo config set ephemeral_storage tmpfs --user[/cyan]. A
+    pinned "volume" on such a host gets an advisory line from [cyan]yolo check[/cyan].
     /run and /dev/shm always stay on tmpfs in every mode (small + shared
     memory, respectively). Apple Container always uses tmpfs (its volume
     syntax differs and isn't a drop-in replacement). macos-user has no

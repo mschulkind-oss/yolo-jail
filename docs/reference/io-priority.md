@@ -200,6 +200,23 @@ LUKS changes nothing on mq-deadline, which reads each request's own priority. On
 Btrfs `wait_log_commit` under `fdatasync`); do not claim I/O isolation from `io.weight` on Btrfs
 hosts, and point users to `ephemeral_storage = "tmpfs"` or a separate filesystem for jail work.
 
+### Recommended host-wide default: RAM-backed scratch on high-RAM workstations
+
+On a high-RAM workstation (at least 64 GiB), especially a Linux host whose storage is btrfs, the
+recommended host-wide default is RAM-backed scratch: run `yolo config set ephemeral_storage tmpfs
+--user`. A `"volume"` backing puts `/tmp`, `/var/tmp` and `/var/lib/containers` on the host's
+filesystem, where a busy jail's writes and fsyncs go through btrfs's shared log and transaction
+commits; `"tmpfs"` keeps them in RAM, which cuts that traffic. This is a recommendation, not a
+change of default: `"auto"` already selects tmpfs on hosts with 64 GiB or more, and a host that
+pins `"volume"` keeps it until the user changes the setting. The cost is RAM, bounded per mount
+by `ephemeral_storage_size` (see `yolo config-ref`).
+
+`yolo check` gives this as a non-blocking advisory line, not a warning (it does not change the
+exit code), on Linux Podman hosts when `ephemeral_storage` is `"volume"`, the podman graph root or
+global storage is on btrfs, and host RAM is at least 64 GiB. It prints nothing for `"tmpfs"`, a
+non-btrfs filesystem, lower RAM, or any other backend. Implemented in
+[`internal/cli/check/section_tmpfshint.go`](../../internal/cli/check/section_tmpfshint.go).
+
 ---
 
 ## Configuration surface

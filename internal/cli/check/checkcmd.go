@@ -233,6 +233,14 @@ type Options struct {
 	// (internal/ioprio.Resolve, for sectionIOPriority). "" => the real root; tests point it
 	// at a fake tree.
 	ioSysRoot string
+	// tmpfsFSType reads the filesystem type under a path for the ephemeral_storage hint
+	// (section_tmpfshint.go). nil => ioprio.Resolve under ioSysRoot. Tests inject it.
+	tmpfsFSType func(path string) string
+	// tmpfsHostRAM reads host total RAM in bytes for the ephemeral_storage hint. nil =>
+	// /proc/meminfo MemTotal. Tests inject it.
+	tmpfsHostRAM func() uint64
+	// tmpfsHostOS is the host OS the hint grades. "" => runtime.GOOS. Tests inject it.
+	tmpfsHostOS string
 	// nixHostRoot is the root the Nix sections read the host's nix config (/etc/nix) and launchd
 	// plists (/Library/LaunchDaemons) under, to name the file and the restart a hint gives; the
 	// hint still prints the real paths. "" => the real root; tests point it at a fake tree.
