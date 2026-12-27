@@ -72,7 +72,25 @@ type Reclaimer struct {
 	Func    string `json:"func,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 	Trigger string `json:"trigger,omitempty"`
+	// Command is the one command a user runs to reclaim this row, as a structured
+	// field beside Trigger's prose so the two cannot drift (SB-D7). A row gets a
+	// `yolo prune` command only when `yolo prune` actually runs its reclaimer, and
+	// the row's reclaim_command is copied from it (finishOwnership). "" is the
+	// honest none. Not in JSON: Store.ReclaimCommand is the JSON field.
+	Command string `json:"-"`
 }
+
+// pruneApply is the command a default `yolo prune` pass runs: the one a
+// prune-wired reclaimer's Command names unless it needs a flag of its own.
+const pruneApply = "yolo prune --apply"
+
+// setupsPruneCommand and unifiedHomePruneCommand are the opt-in age prunes the
+// two workspace-state rows name. <days> is the user's own cutoff, so the
+// command is a template, not something yolo runs by itself.
+const (
+	setupsPruneCommand      = "yolo prune --workspace-setups-age <days> --apply"
+	unifiedHomePruneCommand = "yolo prune --workspace-unified-home-age <days> --apply"
+)
 
 // none is the reclaimer of every store nothing reclaims — the class §5.5 exists
 // to surface.
@@ -126,6 +144,16 @@ type Store struct {
 	Growth    *Growth   `json:"growth,omitempty"`
 	Reclaimer Reclaimer `json:"reclaimer"`
 	Verdict   Verdict   `json:"verdict"`
+	// Owner is who may reclaim these bytes: "yolo" (a yolo-managed row), "user"
+	// (the user decides), or "host (<tool>)" / "host (<runtime>)" (another
+	// program's bytes). Never empty on an inventoried row (SB-D7).
+	Owner string `json:"owner"`
+	// ReclaimCommand is the one command that reclaims the row, or "" when there is
+	// no single safe one. It never names a command yolo does not run (SB-D7).
+	ReclaimCommand string `json:"reclaim_command,omitempty"`
+	// Aggregate marks a row whose bytes are the sum of other rows (state.cache
+	// sums cache/*). Budget ranking skips it so no bytes count twice (SB-D8).
+	Aggregate bool `json:"-"`
 	// Note is the row's own sentence — why yolo declines, what the number counts,
 	// what a user may run instead. Printed under the table, never truncated.
 	Note string `json:"note,omitempty"`
@@ -220,7 +248,32 @@ func Inventory(o Options) Report {
 	rep.Stores = append(rep.Stores, macosUserStores(o)...)
 	rep.Stores = append(rep.Stores, podmanWorkloadsStores(o)...)
 	rep.Stores = append(rep.Stores, nixStores(o, rt)...)
+	for i := range rep.Stores {
+		finishOwnership(&rep.Stores[i])
+	}
 	return rep
+}
+
+// finishOwnership gives every row its owner and reclaim command where a
+// constructor left them unset: a yolo-verdict row is "yolo", a user-verdict row
+// is "user", and the reclaim command is the row's own Reclaimer.Command. The
+// constructors that name another owner's command (aliasStores, imageStores'
+// images.other) set both first, so this never overwrites them (SB-D7).
+func finishOwnership(s *Store) {
+	if s.ReclaimCommand == "" {
+		s.ReclaimCommand = s.Reclaimer.Command
+	}
+	if s.Owner != "" {
+		return
+	}
+	switch s.Verdict {
+	case VerdictYolo:
+		s.Owner = "yolo"
+	case VerdictHuman:
+		s.Owner = "user"
+	default:
+		s.Owner = "host"
+	}
 }
 
 // aliasStores inventories L9's host-CAS aliases — one row per recognised
@@ -254,6 +307,7 @@ func aliasStores(o Options) []Store {
 			Reclaimer:  Reclaimer{Detail: "the host user's own store; yolo never reclaims it"},
 			Verdict:    VerdictNotOurs,
 			CountLabel: "",
+			Owner:      "host (" + d.Store.Tool + ")",
 		}
 		if d.Source == "" {
 			// No host cache root resolved, so there is no path this row could be
@@ -263,6 +317,9 @@ func aliasStores(o Options) []Store {
 			s.Note = "not aliased: " + d.Reason
 			out = append(out, s)
 			continue
+		}
+		if d.Source != "" {
+			s.ReclaimCommand = strings.ReplaceAll(d.Store.ReclaimCommand, "<path>", d.Source)
 		}
 		sizeStore(&s, d.Source, o)
 		if d.Darwin && d.Aliased {
@@ -405,45 +462,45 @@ func cachePurgeCovers(seg string) bool {
 // as unreclaimed until someone adds it here, where a store whose reclaimer was
 // deleted would otherwise keep claiming one forever.
 var stateReclaimers = map[string]Reclaimer{
-	"captures": {Func: "capture.PruneSupersededCaptures", Detail: "newest per program", Trigger: "yolo prune --apply; post-launch slot, daily"},
-	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated; stale pack-trees/home/tree-copies/.discard entries inside an active <cname>/ go past a 1h floor (PruneStaleAgentSubdirsGuarded)", Trigger: "yolo prune --apply"},
-	"build":    {Func: "PruneOrphanImageRoots", Detail: "+ legacy build roots, dangling out-links", Trigger: "yolo prune --apply"},
-	"home":     {Func: "PruneShadowedHome", Detail: "overlay-masked seeds", Trigger: "yolo prune --apply"},
+	"captures": {Func: "capture.PruneSupersededCaptures", Detail: "newest per program", Command: pruneApply, Trigger: "yolo prune --apply; post-launch slot, daily"},
+	"agents":   {Func: "PruneOrphanAgentStaging", Detail: "liveness-gated; stale pack-trees/home/tree-copies/.discard entries inside an active <cname>/ go past a 1h floor (PruneStaleAgentSubdirsGuarded)", Command: pruneApply, Trigger: "yolo prune --apply"},
+	"build":    {Func: "PruneOrphanImageRoots", Detail: "+ legacy build roots, dangling out-links", Command: pruneApply, Trigger: "yolo prune --apply"},
+	"home":     {Func: "PruneShadowedHome", Detail: "overlay-masked seeds", Command: pruneApply, Trigger: "yolo prune --apply"},
 	// ⚠ "keep 3 generations" is true of the STAMPED buckets — the skills/files/briefing/
 	// retired copies a render replaced, which it can regenerate. The `config` bucket inside
 	// this tree is keyed by SURFACE and holds the one copy of a user's pre-yolo file
 	// (OQ-CO7, render.Target.ArchivePath), so the sweep below cannot parse it as a
 	// generation and leaves it — which is the point, not an oversight. The reclaimer named
 	// here is still the right one; what it reclaims is a subset.
-	"archive":    {Func: "PruneHostArchiveBuckets", Detail: "keep 3 generations (adoption archive exempt)", Trigger: "yolo prune --apply"},
-	"state":      {Func: "PruneRetiredLoopholeState", Detail: "keep 3 generations", Trigger: "yolo prune --apply"},
-	"containers": {Func: "PruneStoppedContainers", Detail: "tracking files", Trigger: "yolo prune --apply"},
+	"archive":    {Func: "PruneHostArchiveBuckets", Detail: "keep 3 generations (adoption archive exempt)", Command: pruneApply, Trigger: "yolo prune --apply"},
+	"state":      {Func: "PruneRetiredLoopholeState", Detail: "keep 3 generations", Command: pruneApply, Trigger: "yolo prune --apply"},
+	"containers": {Func: "PruneStoppedContainers", Detail: "tracking files", Command: pruneApply, Trigger: "yolo prune --apply"},
 	// One immutable copy of the built-in packs per build (paths.EmbeddedPacksDir). Every
 	// process reading a tree holds its lease, so the sweep reaps only trees nothing holds —
 	// and never this build's own, which the next command would only write again.
 	// An archive delivery's per-attempt directories (paths.ImageDeliveryDir). The
 	// Apple Container delivery records beside them are reaped with their image when
 	// next read, not by this sweep.
-	"image-delivery": {Func: "PruneImageDelivery", Detail: "interrupted deliveries past a 1h floor", Trigger: "yolo prune --apply"},
+	"image-delivery": {Func: "PruneImageDelivery", Detail: "interrupted deliveries past a 1h floor", Command: pruneApply, Trigger: "yolo prune --apply"},
 	// One read-only bundle per source snapshot `just dev` ran (scripts/matched-bundle.py). Kept:
 	// the newest few and anything a running jail mounts or a live process executes out of;
 	// collected after each new bundle is published, by the housekeeping slot, and by prune.
-	"dev-bundles":    {Func: "PruneDevBundles", Detail: "newest 3 + in use by a running jail or process kept; liveness-gated", Trigger: "after each `just dev` build, the housekeeping slot, and yolo prune --apply"},
-	"flake-bundles":  {Func: "PruneFlakeBundles", Detail: "keep current + newest 2 + live mounts + running processes + 1h grace", Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
-	"embedded-packs": {Func: "PruneEmbeddedPackTrees", Detail: "other builds' trees, lease-gated; current build kept", Trigger: "yolo prune --apply"},
+	"dev-bundles":    {Func: "PruneDevBundles", Command: pruneApply, Detail: "newest 3 + in use by a running jail or process kept; liveness-gated", Trigger: "after each `just dev` build, the housekeeping slot, and yolo prune --apply"},
+	"flake-bundles":  {Func: "PruneFlakeBundles", Detail: "keep current + newest 2 + live mounts + running processes + 1h grace", Command: pruneApply, Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
+	"embedded-packs": {Func: "PruneEmbeddedPackTrees", Detail: "other builds' trees, lease-gated; current build kept", Command: pruneApply, Trigger: "yolo prune --apply"},
 	// The machine-wide verified patched-extension tree copies (paths.SharedTreeCopyRoot; STC-D1..D5),
 	// which podman and macos-user launches reuse across workspaces. Fail-closed: the newest valid copy
 	// per extension, and any copy a launch leases or a live container mounts, are kept; podman
 	// liveness that cannot be read declines the sweep.
 	"tree-copies": {Func: "PruneSharedTreeCopies",
 		Detail:  "newest valid copy per extension + live mounts and leases kept; fail-closed on container liveness",
-		Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
+		Command: pruneApply, Trigger: "yolo prune --apply; post-launch slot; hourly store-gc"},
 	// The host agent floor (paths.HostFloorDir): yolo's own copies of the selected packs' agents,
 	// which `yolo host` runs. Self-bounded in the two ways that matter — an install keeps its
 	// program's current and previous version, and `yolo host apply --assert` removes an entry no
 	// selected pack delivers (hostfloor.Floor.Reconcile, run by automatic GC and yolo prune) — so
 	// prune's reach is superseded and deselected versions, lease-gated.
-	"host-floor": {Func: "PruneHostFloorLeased", Detail: "a running host session may still read these bytes; automatic lease-gated reclaim: superseded versions beyond the newest 2 (a version a host session holds a lease on is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease and retained versions and interrupted installs (PruneHostFloorRetained, PruneHostFloor) and deselected programs (PruneHostFloorDeselected)", Trigger: "yolo prune --apply"},
+	"host-floor": {Func: "PruneHostFloorLeased", Detail: "a running host session may still read these bytes; automatic lease-gated reclaim: superseded versions beyond the newest 2 (a version a host session holds a lease on is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease and retained versions and interrupted installs (PruneHostFloorRetained, PruneHostFloor) and deselected programs (PruneHostFloorDeselected)", Command: pruneApply, Trigger: "yolo prune --apply"},
 	// The Homebrew tap programs store (paths.TapProgramsDir; docs/reference/private-tap-programs.md PT-D3, PT-D6):
 	// content-addressed binaries fetched host-side via the user's brew. Keeps current + previous per
 	// (formula, platform) plus every digest recorded beside a live jail's `.live` marker.
@@ -455,7 +512,7 @@ var stateReclaimers = map[string]Reclaimer{
 	// The per-launch session homes `yolo host --` makes for a pack that declares `session_homes`
 	// (docs/reference/per-session-profiles.md, Host launches). Lease-gated: a launch holds its directory's lease
 	// across the exec, and the next host launch and prune reap the ones nothing holds.
-	"host-session-homes": {Func: "ReapHostSessionHomes", Detail: "ended launches' homes, lease-gated", Trigger: "the next `yolo host --`, and yolo prune --apply"},
+	"host-session-homes": {Func: "ReapHostSessionHomes", Command: pruneApply, Detail: "ended launches' homes, lease-gated", Trigger: "the next `yolo host --`, and yolo prune --apply"},
 	"model-menus":        {Detail: "self-bounded: a `yolo host --` that writes a new menu removes the program's others once no program holding one runs", Trigger: "the next `yolo host --` that writes a menu"},
 	// The host's copies of each patched extension's good build (paths.HostTreesDir;
 	// docs/reference/pi-extensions.md §8.3), which the links `yolo host apply` owns at `~/<into>`
@@ -465,38 +522,39 @@ var stateReclaimers = map[string]Reclaimer{
 	// macos-user's run-as-you machine tier (paths.MacosUserMachineRoot): its .cache holds that
 	// backend's own Copilot self-update store, judged by the live macos-user sessions. The rest of
 	// the tier (its mise store, Library/Caches) has no reclaimer, which the detail says.
-	paths.MacosUserMachineLeaf: {Func: "PruneCopilotPkgVersions",
+	paths.MacosUserMachineLeaf: {Func: "PruneCopilotPkgStore",
 		Detail: fmt.Sprintf("Library/Caches/copilot/pkg (and .cache/copilot/pkg): keep the newest %d complete versions per platform; older "+
 			"ones once superseded %dd and no live macos-user session predates that; nothing else here is reclaimed",
 			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
+		Command: "YOLO_SETUP=seatbelt-self " + pruneApply,
 		Trigger: "macos-user's `yolo prune --apply`; post-launch slot of a macos-user launch, daily"},
-	"host-trees": {Func: "PruneHostTreesLeased", Detail: "a running host session may still read these bytes; automatic lease-gated reclaim: unlinked versions beyond the newest 2 (a version a host session holds a lease on is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease unlinked versions (PruneHostTrees); a dropped extension's copies are reclaimed the same way, and all versions at `yolo host apply --revert`", Trigger: "yolo prune --apply"},
+	"host-trees": {Func: "PruneHostTreesLeased", Detail: "a running host session may still read these bytes; automatic lease-gated reclaim: unlinked versions beyond the newest 2 (a version a host session holds a lease on is kept; pre-lease directories are kept); `yolo prune --apply` also removes pre-lease unlinked versions (PruneHostTrees); a dropped extension's copies are reclaimed the same way, and all versions at `yolo host apply --revert`", Command: pruneApply, Trigger: "yolo prune --apply"},
 	paths.SealedBuildCacheLeaf: {
 		Func:    "PurgeSealedBuildCache",
 		Detail:  "go-build, go-mod, npm, pnpm-store, uv, and cargo caches older than --cache-age",
-		Trigger: "yolo prune --apply",
+		Command: pruneApply, Trigger: "yolo prune --apply",
 	},
 	"build-cache-keyed": {
 		Func:    "PurgeSealedKeyedCache",
 		Detail:  "keyed build cache snapshots older than --cache-age",
-		Trigger: "yolo prune --apply",
+		Command: pruneApply, Trigger: "yolo prune --apply",
 	},
 	"packs": {
 		Func: "PrunePackTrees",
 		Detail: fmt.Sprintf("trees/: keep newest %d per (repo, subdir) + pinned + 1h grace; evict unused > %dd or > %d per group (mirrors/ retained)",
 			prune.PackTreeKeep, int(prune.PackTreeMaxAge.Hours()/24), prune.PackTreeGroupCeiling),
-		Trigger: "yolo prune --apply; post-launch slot; hourly store-gc",
+		Command: pruneApply, Trigger: "yolo prune --apply; post-launch slot; hourly store-gc",
 	},
 	"skill-imports": {
 		Func: "PruneSkillImports",
 		Detail: fmt.Sprintf("lossless objects.git compaction; orphan partitions removed after %dd when workspace confirmed deleted",
 			int(prune.SkillImportOrphanGrace.Hours()/24)),
-		Trigger: "yolo prune --apply",
+		Command: pruneApply, Trigger: "yolo prune --apply",
 	},
 	paths.SharedArtifactsLeaf: {
 		Func:    "PruneSharedArtifacts",
 		Detail:  "pin-aware 50 GiB LRU; running-jail pins kept",
-		Trigger: "yolo prune --apply",
+		Command: pruneApply, Trigger: "yolo prune --apply",
 	},
 }
 
@@ -621,8 +679,9 @@ func stateStores(o Options, cacheRows []Store) []Store {
 			if o.Age {
 				s.Dead = &dead
 			}
-			s.Reclaimer = Reclaimer{Func: "PurgeCacheByAge", Detail: "per subdir — see the cache section", Trigger: "yolo prune --apply"}
+			s.Reclaimer = Reclaimer{Func: "PurgeCacheByAge", Detail: "per subdir — see the cache section", Command: pruneApply, Trigger: "yolo prune --apply"}
 			s.Verdict = VerdictYolo
+			s.Aggregate = true
 			s.Note = "broken out per subdir below; the subdir rows are where coverage is decided"
 		case name == filepath.Base(paths.BrokerDir()):
 			// The brokers' directory (docs/design/boundary-broker.md §7, §8): the audit log
@@ -763,6 +822,7 @@ func miseRowAt(s *Store, o Options, runAsYou bool) {
 	s.Reclaimer = Reclaimer{
 		Func:    "PruneUnusedMiseVersions",
 		Detail:  fmt.Sprintf("versions no jail used for %d d", int(prune.MiseVersionsWindow.Hours()/24)),
+		Command: pruneApply,
 		Trigger: trigger,
 	}
 	s.Verdict = VerdictYolo
@@ -822,14 +882,14 @@ func cacheStores(o Options) []Store {
 		covered[sub] = Reclaimer{
 			Func:    "PurgeCacheByAge",
 			Detail:  fmt.Sprintf("older than %dd; credentials and locks held", prune.NewDefaultOptions().CacheAge),
-			Trigger: "yolo prune --apply" + slot,
+			Command: pruneApply, Trigger: "yolo prune --apply" + slot,
 		}
 	}
 	for _, sub := range prune.CachePurgeHeavySubdirs {
 		covered[sub] = Reclaimer{
 			Func:    "PurgeCacheByAge",
 			Detail:  fmt.Sprintf("older than %dd, OPT-IN; credentials and locks held", prune.NewDefaultOptions().CacheAge),
-			Trigger: "yolo prune --apply --purge-heavy-caches",
+			Command: "yolo prune --apply --purge-heavy-caches", Trigger: "yolo prune --apply --purge-heavy-caches",
 		}
 	}
 
@@ -842,14 +902,19 @@ func cacheStores(o Options) []Store {
 		copilotSlot = ""
 	}
 	copilotTrigger := "yolo prune --apply" + copilotSlot
+	copilotCommand := pruneApply
 	if rt == macosUserRuntime {
 		copilotTrigger = "`YOLO_SETUP=podman-self yolo prune --apply`" + copilotSlot
+		copilotCommand = "YOLO_SETUP=podman-self " + pruneApply
 	}
+	// `yolo prune` runs this reaper on demand (prune.PruneCopilotPkgStore over cache/copilot/pkg),
+	// so the row names that prune command: the same pass the post-launch slot runs (SB-D7).
 	covered["copilot"] = Reclaimer{
-		Func: "PruneCopilotPkgVersions",
+		Func: "PruneCopilotPkgStore",
 		Detail: fmt.Sprintf("pkg/ only: keep the newest %d complete versions per platform; older ones once "+
 			"superseded %dd and no running jail predates that (podman; not judged on Apple Container)",
 			prune.CopilotPkgKeep, int(prune.CopilotPkgGrace.Hours()/24)),
+		Command: copilotCommand,
 		Trigger: copilotTrigger,
 	}
 
@@ -890,7 +955,7 @@ func cacheStores(o Options) []Store {
 			s.Reclaimer = Reclaimer{
 				Func:    "PruneImageCache",
 				Detail:  fmt.Sprintf("keep %d", keep),
-				Trigger: "yolo prune --apply",
+				Command: pruneApply, Trigger: "yolo prune --apply",
 			}
 			s.Verdict = VerdictYolo
 			s.Note = "one-shot image load artifacts; a running jail depends on the store closure, never on these"
@@ -941,7 +1006,8 @@ func imageStores(o Options, src Source) []Store {
 	}
 	ours := mk("images.yolo", "yolo-jail images")
 	ours.Reclaimer = Reclaimer{
-		Func: "PruneOldImages",
+		Func:    "PruneOldImages",
+		Command: pruneApply,
 		// NOT A COUNT SINCE OQ-LS3: retention is one CURRENT-IMAGE POINTER per
 		// workspace (prune.CurrentImageTags), union'd with the `podman ps` veto.
 		// The pointer count is machine state rather than a constant, so this row
@@ -957,7 +1023,14 @@ func imageStores(o Options, src Source) []Store {
 		"only evidence it was yolo's, and it predates the provenance label. `podman image prune` is yours to run"
 	other := mk("images.other", "other images")
 	other.Verdict = VerdictNotOurs
+	other.Owner = "host (" + rt + ")"
 	other.Note = "images this runtime holds that are not yolo-jail's — yolo never counts them as reclaimable"
+	if rt == "podman" {
+		other.Note += "; remove one you choose with `podman image rm <image>`"
+	}
+	if rt == "podman" {
+		untagged.Reclaimer.Command = "podman image prune"
+	}
 
 	rows := []Store{ours, untagged, other}
 	setAll := func(sizing Sizing, reason string) []Store {
@@ -1042,7 +1115,7 @@ func scratchStores(o Options, src Source) []Store {
 		Trigger: "the launcher's detached remover"}
 	live.Note = "each running jail's /tmp, /var/tmp and nested container store; deleted in the background once its jail exits"
 	gone := mk("volumes.scratch.gone", "gone jails' scratch")
-	gone.Reclaimer = Reclaimer{Func: "PruneScratchVolumes", Detail: "dangling, past a 1m floor",
+	gone.Reclaimer = Reclaimer{Func: "PruneScratchVolumes", Detail: "dangling, past a 1m floor", Command: pruneApply,
 		Trigger: "every launch's housekeeping slot + yolo prune --apply"}
 	gone.Note = "left by a launcher that died before its remover started, or by a removal cut short"
 	rows := []Store{live, gone}
@@ -1150,8 +1223,9 @@ func storeOutputReclaimer(inJail bool, rt string) (Reclaimer, Verdict, string) {
 	}
 	if rt == macosUserRuntime {
 		return Reclaimer{
-				Func:   "SupersededStoreOutputs",
-				Detail: "unrooted only, by name; under a container runtime only",
+				Func:    "SupersededStoreOutputs",
+				Command: "YOLO_SETUP=apple-container-self " + pruneApply,
+				Detail:  "unrooted only, by name; under a container runtime only",
 				Trigger: "a container launch's post-launch slot (24h) + " +
 					"`YOLO_SETUP=apple-container-self yolo prune --apply` (or YOLO_SETUP=podman-self)",
 			}, VerdictYolo,
@@ -1160,6 +1234,7 @@ func storeOutputReclaimer(inJail bool, rt string) (Reclaimer, Verdict, string) {
 	}
 	return Reclaimer{
 		Func:    "SupersededStoreOutputs",
+		Command: pruneApply,
 		Detail:  "unrooted only, by name",
 		Trigger: "post-launch slot (24h) + yolo prune --apply",
 	}, VerdictYolo, ""
@@ -1207,6 +1282,9 @@ func nixStores(o Options, rt string) []Store {
 		// nothing on a normal machine ever runs `nix store gc` — not the daemon
 		// (min-free = 0), and yolo's own is opt-in, host-only and human-typed.
 		reclaimer := Reclaimer{Detail: "nix store gc only, which nothing runs on its own"}
+		if c.key == "nix.stream" {
+			reclaimer.Command = "nix store gc"
+		}
 		verdict, extra := VerdictHuman, ""
 		if c.reaped {
 			reclaimer, verdict, extra = storeOutputReclaimer(o.InJail(), rt)
@@ -1380,7 +1458,7 @@ func workspaceSetupStores(o Options) []Store {
 				Verdict:   VerdictHuman,
 				Sizing:    SizingUnknown,
 				Reason:    durable.Printable(durable.Reason(err, ws)),
-				Reclaimer: Reclaimer{Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
+				Reclaimer: Reclaimer{Func: "PruneWorkspaceSetups", Command: setupsPruneCommand, Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
 			})
 			continue
 		}
@@ -1395,7 +1473,7 @@ func workspaceSetupStores(o Options) []Store {
 			Count:      len(setups),
 			CountLabel: "setups",
 			Verdict:    VerdictHuman,
-			Reclaimer:  Reclaimer{Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
+			Reclaimer:  Reclaimer{Func: "PruneWorkspaceSetups", Command: setupsPruneCommand, Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
 			Note: "workspace " + richtext.Escape(ws) + "; per-setup homes and state. Default `yolo prune` only dedups " +
 				"and sweeps allowlisted agent logs; pass `--workspace-setups-age <days> --apply` to prune old setup files.",
 		}
@@ -1426,7 +1504,7 @@ func workspaceUnifiedHomeStores(o Options) []Store {
 				Verdict:   VerdictHuman,
 				Sizing:    SizingUnknown,
 				Reason:    durable.Printable(durable.Reason(err, ws)),
-				Reclaimer: Reclaimer{Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
+				Reclaimer: Reclaimer{Func: "PruneWorkspaceUnifiedHome", Command: unifiedHomePruneCommand, Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
 			})
 			continue
 		}
@@ -1438,7 +1516,7 @@ func workspaceUnifiedHomeStores(o Options) []Store {
 			Name:      filepath.Base(ws) + "/.yolo/unified-home",
 			Path:      dir,
 			Verdict:   VerdictHuman,
-			Reclaimer: Reclaimer{Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
+			Reclaimer: Reclaimer{Func: "PruneWorkspaceUnifiedHome", Command: unifiedHomePruneCommand, Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
 			Note: "workspace " + richtext.Escape(ws) + "; shared across container setups. Default `yolo prune` only sweeps " +
 				"allowlisted agent logs; pass `--workspace-unified-home-age <days> --apply` to prune old files (Claude transcripts preserved).",
 		}
@@ -1476,6 +1554,9 @@ func onMacosUserContainerPass(s *Store, pass, also string) {
 		pass = "this pass"
 	}
 	s.Reclaimer.Trigger = macosUserContainerTrigger
+	if s.Reclaimer.Command != "" {
+		s.Reclaimer.Command = "YOLO_SETUP=apple-container-self " + pruneApply
+	}
 	note := "macos-user's `yolo prune` does not run " + pass + "; the prune of a container runtime " +
 		"on this Mac does, and with none, nothing does"
 	if also != "" {
@@ -1520,7 +1601,7 @@ func podmanWorkloadsStores(o Options) []Store {
 	machine := macosuser.PodmanWorkloadsMachine
 	s := Store{
 		Key: "podman.yolo-workloads", Section: SectionPodmanWorkloads, Name: machine,
-		Path: st.ImagePath, Reclaimer: none(), Verdict: VerdictHuman,
+		Path: st.ImagePath, Reclaimer: Reclaimer{Command: "podman machine rm " + macosuser.PodmanWorkloadsMachine}, Verdict: VerdictHuman,
 		Note: "the yolo-workloads podman machine (state " + stateLabel(st.State) + "); yolo does not " +
 			"reclaim it, and `yolo prune` never removes it. To remove it by hand, run: " +
 			"podman machine rm " + machine,
@@ -1717,7 +1798,7 @@ func macosUserStateRows(o Options, stateDir string, f macosUserFlavor) (rows []S
 		case perWorkspace:
 			if leaf.remove == nil && !f.legacy {
 				s.Reclaimer = Reclaimer{Func: "macosuser.PrunePackTrees",
-					Detail: "per-launch trees no running launch claims and no sandbox process may read", Trigger: "yolo prune --apply"}
+					Detail: "per-launch trees no running launch claims and no sandbox process may read", Command: pruneApply, Trigger: "yolo prune --apply"}
 				s.Verdict = VerdictYolo
 				s.Note = leaf.what + ", " + f.owned + ". A launch removes its own tree once its guest has exited; " +
 					"`yolo prune --apply` removes one a launch had to keep once no sandbox process may still read it. " +
@@ -1735,7 +1816,7 @@ func macosUserStateRows(o Options, stateDir string, f macosUserFlavor) (rows []S
 				s.Reclaimer = Reclaimer{
 					Func:    "macosuser.PruneStagedHomeOverlays",
 					Detail:  "staged overlays for jails with no running session and no sandbox process that may read them",
-					Trigger: "yolo prune --apply",
+					Command: pruneApply, Trigger: "yolo prune --apply",
 				}
 				s.Verdict = VerdictYolo
 				s.Note = leaf.what + ", " + f.owned + " and replaced in place by that jail's next launch. " +
@@ -1745,7 +1826,7 @@ func macosUserStateRows(o Options, stateDir string, f macosUserFlavor) (rows []S
 				s.Reclaimer = Reclaimer{
 					Func:    "macosuser.PruneStagedCtx",
 					Detail:  "staged context trees for jails with no running session and no sandbox process that may read them",
-					Trigger: "yolo prune --apply",
+					Command: pruneApply, Trigger: "yolo prune --apply",
 				}
 				s.Verdict = VerdictYolo
 				s.Note = leaf.what + ", " + f.owned + " and replaced in place by that jail's next launch. " +

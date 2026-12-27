@@ -658,3 +658,24 @@ func TestTheYoloWorkloadsWorkloadsRowIsDarwinOnly(t *testing.T) {
 		t.Fatal("a yolo-workloads row on a non-darwin host")
 	}
 }
+
+// tagTechnology rewrites the structured reclaim command to the technology's own setup,
+// with no Markdown backticks, and never nests a second setup prefix (SB-D7).
+func TestTagTechnologyRewritesReclaimCommandWithoutBackticks(t *testing.T) {
+	rows := tagTechnology([]Store{{
+		Key:            "build.x",
+		ReclaimCommand: "YOLO_SETUP=apple-container-self yolo prune --apply",
+		Reclaimer: Reclaimer{
+			Command: "YOLO_SETUP=apple-container-self yolo prune --apply",
+			Trigger: "`YOLO_SETUP=apple-container-self yolo prune --apply`",
+		},
+	}}, Source{Setup: "podman-self", Confinement: "podman"})
+	r := rows[0]
+	const want = "YOLO_SETUP=podman-self yolo prune --apply"
+	if r.ReclaimCommand != want || r.Reclaimer.Command != want {
+		t.Errorf("reclaim command = %q (reclaimer %q), want %q", r.ReclaimCommand, r.Reclaimer.Command, want)
+	}
+	if strings.Contains(r.ReclaimCommand, "`") {
+		t.Errorf("reclaim command %q carries Markdown backticks", r.ReclaimCommand)
+	}
+}

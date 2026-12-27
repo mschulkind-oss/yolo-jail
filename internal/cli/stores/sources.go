@@ -185,9 +185,24 @@ func tagTechnology(rows []Store, src Source) []Store {
 		r := &rows[i]
 		r.Confinement = src.Confinement
 		r.Reclaimer.Trigger = withTechPrune(r.Reclaimer.Trigger, src)
+		r.Reclaimer.Command = withTechCommand(r.Reclaimer.Command, src)
+		r.ReclaimCommand = withTechCommand(r.ReclaimCommand, src)
 		r.Note = withTechPrune(r.Note, src)
 	}
 	return rows
+}
+
+// withTechCommand rewrites a structured reclaim command to src's technology:
+// the same `yolo prune --apply` withTechPrune rewrites in prose, but as a bare
+// command (no Markdown backticks), since reclaim_command is read by a program.
+// A command that already names a setup is re-pointed at src, not nested.
+func withTechCommand(cmd string, src Source) string {
+	const plain = "yolo prune --apply"
+	i := strings.Index(cmd, plain)
+	if i < 0 || src.Setup == "" {
+		return cmd
+	}
+	return "YOLO_SETUP=" + src.Setup + " " + cmd[i:]
 }
 
 // withTechPrune rewrites each `yolo prune --apply` in text, quoted or not, to src's own.

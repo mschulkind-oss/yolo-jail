@@ -22,7 +22,8 @@ func aliasDisposition(hostSrc, stranded string, aliased bool) hostcas.Dispositio
 	d := hostcas.Disposition{
 		Store: hostcas.Store{
 			Name: "pants-lmdb-store", Tool: "pants", Root: hostcas.RootCache, JailRel: "pants/lmdb_store",
-			Evidence: "digest-named blobs, verified",
+			ReclaimCommand: "rm -rf <path>",
+			Evidence:       "digest-named blobs, verified",
 		},
 		Aliased:  aliased,
 		Source:   hostSrc,
@@ -557,5 +558,33 @@ func TestDarwinAliasRowLabelUsesDarwinPaths(t *testing.T) {
 		if got := storeByKey(t, Inventory(o), "alias."+store).Name; got != want {
 			t.Errorf("%s: name = %q, want %q", store, got, want)
 		}
+	}
+}
+
+// Every alias row expands <path> to its resolved host path, names its host tool as owner,
+// and never names `yolo prune`: the host tool owns these bytes (SB-D7).
+func TestAliasRowsExpandPathAndNeverNameYoloPrune(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	found := 0
+	for _, s := range rep.Stores {
+		if !strings.HasPrefix(s.Key, "alias.") {
+			continue
+		}
+		found++
+		if strings.Contains(s.ReclaimCommand, "<path>") {
+			t.Errorf("%s: <path> not expanded in %q", s.Key, s.ReclaimCommand)
+		}
+		if strings.Contains(s.ReclaimCommand, "yolo prune") {
+			t.Errorf("%s names yolo prune: %q", s.Key, s.ReclaimCommand)
+		}
+		if s.Owner != "host (pants)" {
+			t.Errorf("%s owner = %q, want host (pants)", s.Key, s.Owner)
+		}
+		if !strings.Contains(s.ReclaimCommand, s.Path) {
+			t.Errorf("%s command %q does not name its path %q", s.Key, s.ReclaimCommand, s.Path)
+		}
+	}
+	if found == 0 {
+		t.Fatal("fixture produced no alias rows")
 	}
 }

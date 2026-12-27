@@ -28,7 +28,7 @@ func toolDiskStores(o Options, src Source) []Store {
 	if rt != "container" {
 		return nil
 	}
-	pruneIt := Reclaimer{Func: "PruneMiseVolumes", Detail: "once its workspace is gone", Trigger: "yolo prune --apply"}
+	pruneIt := Reclaimer{Func: "PruneMiseVolumes", Detail: "once its workspace is gone", Command: pruneApply, Trigger: "yolo prune --apply"}
 	vols, known := prune.ListMiseVolumes(rt, o.Exec)
 	if !known {
 		return []Store{{

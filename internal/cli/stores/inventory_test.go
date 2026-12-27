@@ -11,10 +11,13 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packworktree"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
+	"github.com/mschulkind-oss/yolo-jail/internal/stateguard"
 )
 
 // testOptions builds an Options pointed entirely at temp roots, so no test in
@@ -151,8 +154,8 @@ func TestTheCopilotRowsNameTheirOwnReclaimers(t *testing.T) {
 			rows[r.Key] = r
 		}
 		shared, own := rows["cache.copilot"], rows["state.macos-user"]
-		if shared.Reclaimer.Func != "PruneCopilotPkgVersions" || own.Reclaimer.Func != "PruneCopilotPkgVersions" {
-			t.Fatalf("%s: shared %+v, own %+v: want both reclaimed by PruneCopilotPkgVersions", rt, shared.Reclaimer, own.Reclaimer)
+		if shared.Reclaimer.Func != "PruneCopilotPkgStore" || own.Reclaimer.Func != "PruneCopilotPkgStore" {
+			t.Fatalf("%s: shared %+v, own %+v: want both reclaimed by PruneCopilotPkgStore", rt, shared.Reclaimer, own.Reclaimer)
 		}
 		if podmanTrigger := strings.Contains(shared.Reclaimer.Trigger, "YOLO_SETUP=podman-self"); podmanTrigger != (rt == "macos-user") {
 			t.Errorf("%s: the shared copilot row's trigger is %q", rt, shared.Reclaimer.Trigger)
@@ -691,5 +694,329 @@ func TestPruneSharedTreeCopiesIsCalledInProduction(t *testing.T) {
 	}
 	if !inRun {
 		t.Error("prune.Run (internal/prune/prunecmd.go) does not call PruneSharedTreeCopies")
+	}
+}
+
+// ownershipFixture populates every section Inventory can fill: each state child a
+// reclaimer names, the broker and stores rows that must never name a prune, a
+// heavy and a default cache subdir, and one host-aliased tool cache. A constructor
+// that drops its Owner or reclaim command shows up in the rows it returns.
+func ownershipFixture(t *testing.T) (Options, Report) {
+	t.Helper()
+	o, state := testOptions(t)
+	root := filepath.Dir(state)
+	for name := range stateReclaimers {
+		writeFile(t, filepath.Join(state, name, "f"), 10)
+	}
+	writeFile(t, filepath.Join(state, "broker", "audit.log"), 10)
+	writeFile(t, filepath.Join(state, "stores", "x.samples"), 10)
+	writeFile(t, filepath.Join(state, "model-menus", "m"), 10)
+	writeFile(t, filepath.Join(state, "tap-programs", "f"), 10)
+	writeFile(t, filepath.Join(state, "cache", "copilot", "pkg", "f"), 10)
+	writeFile(t, filepath.Join(state, "mise", "f"), 10)
+	for _, sub := range prune.CachePurgeDefaultSubdirs {
+		writeFile(t, filepath.Join(state, "cache", sub, "f"), 10)
+	}
+	for _, sub := range prune.CachePurgeHeavySubdirs {
+		writeFile(t, filepath.Join(state, "cache", sub, "f"), 10)
+	}
+	hostSrc := filepath.Join(t.TempDir(), "host-cache", "pants", "lmdb_store")
+	writeFile(t, filepath.Join(hostSrc, "data.mdb"), 10)
+	o.HostCAS = func() []hostcas.Disposition {
+		return []hostcas.Disposition{aliasDisposition(hostSrc, filepath.Join(state, "cache", "pants", "lmdb_store"), true)}
+	}
+
+	// The configured mise store and the run-as-you tier (the external-mise and run-as-you rows).
+	miseDir := filepath.Join(root, "mise-store")
+	writeFile(t, filepath.Join(miseDir, "installs", "f"), 10)
+	o.MiseStoreExternal = true
+	o.MiseStore = func() string { return miseDir }
+	runAsYou := filepath.Join(root, "run-as-you-mise")
+	writeFile(t, filepath.Join(runAsYou, "installs", "f"), 10)
+	o.RunAsYouMiseStore = func() string { return runAsYou }
+
+	// One known workspace: its durable dir, setup dirs, unified home, a rescue, a fresh home,
+	// and a pack-declared worktree root.
+	ws := filepath.Join(root, "proj")
+	o.Workspace = ws
+	writeFile(t, filepath.Join(ws, ".yolo", "durable", "f"), 10)
+	writeFile(t, filepath.Join(ws, ".yolo", "setups", "f"), 10)
+	writeFile(t, filepath.Join(ws, ".yolo", "unified-home", "f"), 10)
+	writeFile(t, filepath.Join(paths.SetupStateDir(ws, "podman-self"), paths.FreshHomePrefix+"20260101T000000Z", "f"), 10)
+	writeFile(t, filepath.Join(paths.WorkspaceStateDir(ws), stateguard.RescueDirName, "rescued-a", "f"), 10)
+	writeFile(t, filepath.Join(ws, "wt", "pkg", "f"), 10)
+	o.PackWorktreeRoots = func(string) []packworktree.PackRoots {
+		return []packworktree.PackRoots{{Pack: "fixture-pack", Roots: []packdecl.WorktreeRoot{{Path: "wt", Pattern: "pkg"}}}}
+	}
+
+	// Apple Container and its tool disks, scratch volumes, and image store: the container
+	// sources, whose listing is unanswered here so each section's unknown-state row is what
+	// the constructors return.
+	o.Sources = []Source{podmanListed(), appleContainerListed()}
+
+	// The yolo-workloads podman machine, which exists only on darwin.
+	o.hostPlatform = "darwin/arm64"
+	o.PodmanWorkloads = func() macosuser.PodmanWorkloadsState {
+		return macosuser.PodmanWorkloadsState{Present: true, State: "running"}
+	}
+
+	// The macos-user sandbox account's state dir and home, and its legacy root-owned dir.
+	mo, _, _ := macosUserFixture(t)
+	legacyFixture(t, &mo)
+	o.MacosUser = mo.MacosUser
+
+	return o, Inventory(o)
+}
+
+// SB-D7: every row Inventory returns names its owner, and the owner agrees with the row's verdict:
+// a yolo row is "yolo", a user row is "user", and another program's row is "host (<tool>)" or a
+// bare "host". The fixture populates every section, so a constructor missed here leaves its section
+// without a row and fails the section check below.
+func TestEveryRowHasAnOwner(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	if len(rep.Stores) == 0 {
+		t.Fatal("fixture produced no rows")
+	}
+	sections := map[string]bool{}
+	for _, s := range rep.Stores {
+		sections[s.Section] = true
+		if s.Owner == "" {
+			t.Errorf("row %q has no owner", s.Key)
+			continue
+		}
+		var wantOwner string
+		switch s.Verdict {
+		case VerdictYolo:
+			wantOwner = "yolo"
+		case VerdictHuman:
+			wantOwner = "user"
+		default:
+			if !strings.HasPrefix(s.Owner, "host") {
+				t.Errorf("row %q is another program's (verdict %v) but owner is %q", s.Key, s.Verdict, s.Owner)
+			}
+			continue
+		}
+		if s.Owner != wantOwner {
+			t.Errorf("row %q has verdict %v but owner %q, want %q", s.Key, s.Verdict, s.Owner, wantOwner)
+		}
+	}
+	for _, want := range []string{
+		SectionState, SectionMiseStore, SectionCache, SectionAlias, SectionImages, SectionVolumes,
+		SectionToolDisks, SectionNix, SectionDurable, SectionSetups, SectionUnifiedHome, SectionRescue,
+		SectionFreshHome, SectionPackWorktrees, SectionMacosUser, SectionMacosUserLegacy, SectionPodmanWorkloads,
+	} {
+		if !sections[want] {
+			t.Errorf("the fixture produced no row in %q, so that section's constructor owners are untested", want)
+		}
+	}
+}
+
+// A row whose trigger says `yolo prune` runs its reclaimer must name a reclaim command: a
+// missing command on a prune-wired row fails here, not only a wrong one.
+func TestPruneWiredRowsNameTheirReclaimCommand(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	for _, s := range rep.Stores {
+		if s.Verdict != VerdictYolo || !strings.Contains(s.Reclaimer.Trigger, "yolo prune") {
+			continue
+		}
+		if s.ReclaimCommand == "" {
+			t.Errorf("row %q is wired into yolo prune (trigger %q) but names no reclaim command", s.Key, s.Reclaimer.Trigger)
+		}
+	}
+}
+
+// Every `YOLO_SETUP=<name>` a reclaim command names must be a built-in setup, or `yolo prune`
+// silently falls back to a container runtime (selectedSetupBackend drops the lookup error).
+func TestReclaimCommandsNameOnlyBuiltInSetups(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	for _, s := range rep.Stores {
+		for _, field := range []string{s.ReclaimCommand, s.Reclaimer.Command} {
+			for _, word := range strings.Fields(field) {
+				name, ok := strings.CutPrefix(word, "YOLO_SETUP=")
+				if !ok {
+					continue
+				}
+				if !setup.IsBuiltIn(name) {
+					t.Errorf("row %q names setup %q in %q, which is not a built-in setup", s.Key, name, field)
+				}
+			}
+		}
+	}
+}
+
+// The mise, copilot, and macos-user rows name the exact command the prune path runs for them,
+// including the setup form the same row takes on macos-user.
+func TestMiseCopilotAndMacosUserRowsNameTheirPruneCommand(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	want := map[string]string{
+		"mise_store":            pruneApply,
+		"mise_store.run-as-you": pruneApply,
+		"cache.copilot":         pruneApply,
+		"state.macos-user":      "YOLO_SETUP=seatbelt-self " + pruneApply,
+	}
+	for key, cmd := range want {
+		if got := storeByKey(t, rep, key).ReclaimCommand; got != cmd {
+			t.Errorf("row %q reclaim_command = %q, want %q", key, got, cmd)
+		}
+	}
+}
+
+// With the mise store configured elsewhere (the fixture's external mise), state/mise is inactive
+// legacy data that yolo does not reclaim, so its row names no command.
+func TestInactiveStateMiseRowNamesNoCommand(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	if got := storeByKey(t, rep, "state.mise").ReclaimCommand; got != "" {
+		t.Errorf("state.mise on an external mise store reclaim_command = %q, want none (it is inactive legacy data)", got)
+	}
+}
+
+// With the shared mise store selected, `yolo prune --apply` version-prunes state/mise, so its row
+// names that command (the state dir's mise/ row is filled by miseRow).
+func TestTheSharedMiseRowNamesItsPruneCommand(t *testing.T) {
+	o, state := testOptions(t)
+	writeFile(t, filepath.Join(state, "mise", "installs", "f"), 10)
+	if got := storeByKey(t, Inventory(o), "state.mise").ReclaimCommand; got != pruneApply {
+		t.Errorf("state.mise reclaim_command = %q, want %q", got, pruneApply)
+	}
+}
+
+// On macos-user the shared cache's copilot row is judged by the podman setup, so its command names it.
+func TestCopilotRowOnMacosUserNamesThePodmanSetup(t *testing.T) {
+	o, state := testOptions(t)
+	o.SelectedRuntime = func() string { return macosUserRuntime }
+	writeFile(t, filepath.Join(state, "cache", "copilot", "pkg", "f"), 10)
+	rep := Inventory(o)
+	if got := storeByKey(t, rep, "cache.copilot").ReclaimCommand; got != "YOLO_SETUP=podman-self "+pruneApply {
+		t.Errorf("cache.copilot on macos-user reclaim_command = %q, want the podman-self form", got)
+	}
+}
+
+// callNames is every function and method name the non-test files of dirs reference outside
+// its own declaration, so a reclaimer's Func can be checked against the code that runs
+// `yolo prune`. A reference counts whether it is called or passed as a value: the guest sweeps
+// reach macosuser.PruneStagedCtx through a package variable (commands.go's pruneStagedCtx), not
+// a direct call. A declaration's own name does not count, or a deleted caller would still pass.
+func callNames(t *testing.T, dirs ...string) map[string]bool {
+	t.Helper()
+	names := map[string]bool{}
+	collect := func(n ast.Node) {
+		switch x := n.(type) {
+		case *ast.Ident:
+			names[x.Name] = true
+		case *ast.SelectorExpr:
+			names[x.Sel.Name] = true
+		}
+	}
+	for _, dir := range dirs {
+		for _, f := range parsePackageFiles(t, dir) {
+			for _, decl := range f.Decls {
+				if fn, ok := decl.(*ast.FuncDecl); ok {
+					if fn.Body != nil {
+						ast.Inspect(fn.Body, func(n ast.Node) bool { collect(n); return true })
+					}
+					continue
+				}
+				ast.Inspect(decl, func(n ast.Node) bool { collect(n); return true })
+			}
+		}
+	}
+	return names
+}
+
+// calledOrFamily reports whether fn is called by name, or is one member of a family
+// of reclaimers the prune path calls (see below).
+func calledOrFamily(called map[string]bool, fn string) bool {
+	if called[fn] {
+		return true
+	}
+	// A family entry runs as one of its members (PurgeCacheByAge as PurgeCacheByAgeFrom), and
+	// an automatic lease-gated reclaimer runs as the prune's own member (PruneHostFloorLeased
+	// is run by prune as PruneHostFloor and PruneHostFloorRetained).
+	for name := range called {
+		if len(name) >= 8 && (strings.HasPrefix(name, fn) || strings.HasPrefix(fn, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// A row whose reclaim command is `yolo prune` must have its reclaimer invoked on the
+// `yolo prune` path: internal/prune and the internal/cli front door, not only some
+// other package that never runs for a prune.
+func TestYoloPruneRowsHaveTheirReclaimerInvokedByPrune(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	called := callNames(t, filepath.Join("..", "..", "prune"), filepath.Join("..", "..", "cli"))
+	for _, s := range rep.Stores {
+		if !strings.Contains(s.ReclaimCommand, "yolo prune") {
+			continue
+		}
+		fn := s.Reclaimer.Func
+		if i := strings.LastIndex(fn, "."); i >= 0 {
+			fn = fn[i+1:]
+		}
+		if fn == "" {
+			t.Errorf("row %q emits %q but names no reclaimer", s.Key, s.ReclaimCommand)
+			continue
+		}
+		if !calledOrFamily(called, fn) {
+			t.Errorf("row %q emits %q, but its reclaimer %q is never referenced on the yolo prune path",
+				s.Key, s.ReclaimCommand, s.Reclaimer.Func)
+		}
+	}
+}
+
+// The rows that must never tell the user to run `yolo prune`: each is self-bounded,
+// live-lifecycle, or reclaimed by something other than prune.
+func TestRowsThatPruneDoesNotRunEmitNoPruneCommand(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	for _, key := range []string{"state.tap-programs", "state.broker", "state.stores", "state.model-menus", "volumes.scratch.live"} {
+		// storeByKey fails the test when the key is absent, so a renamed row cannot pass by vanishing.
+		s := storeByKey(t, rep, key)
+		if s.ReclaimCommand != "" {
+			t.Errorf("row %q emits reclaim command %q; yolo prune never runs its reclaimer", key, s.ReclaimCommand)
+		}
+	}
+}
+
+// Rows the user, or no one, decides about never get a yolo prune command. The rescue and fresh-home
+// rows come from the fixture's own workspace, and their commands are checked on the rows Inventory
+// returns, after finishOwnership has copied any reclaim command across.
+func TestImagesOtherAndWorkspaceCopiesHaveNoReclaimCommand(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	seen := map[string]bool{}
+	for _, s := range rep.Stores {
+		if s.Key == "images.other" || strings.HasPrefix(s.Key, "rescue.") || strings.HasPrefix(s.Key, "freshhome.") {
+			seen[strings.SplitN(s.Key, ".", 2)[0]] = true
+			if s.ReclaimCommand != "" {
+				t.Errorf("row %q emits %q; no single safe command exists, and a rescue or fresh home's bytes may be a session's only copy", s.Key, s.ReclaimCommand)
+			}
+		}
+	}
+	for _, prefix := range []string{"rescue", "freshhome"} {
+		if !seen[prefix] {
+			t.Errorf("the fixture produced no %s.* row, so its empty command is untested", prefix)
+		}
+	}
+}
+
+// Every heavy cache subdir is opt-in, so its reclaim command must carry the flag.
+func TestEveryHeavyCacheSubdirEmitsPurgeHeavyCaches(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	for _, sub := range prune.CachePurgeHeavySubdirs {
+		s := storeByKey(t, rep, "cache."+sub)
+		if !strings.Contains(s.ReclaimCommand, "--purge-heavy-caches") {
+			t.Errorf("cache.%s emits %q, want --purge-heavy-caches", sub, s.ReclaimCommand)
+		}
+	}
+}
+
+// state.cache sums cache/*, so it is the one row marked aggregate.
+func TestStateCacheIsMarkedAggregate(t *testing.T) {
+	_, rep := ownershipFixture(t)
+	if !storeByKey(t, rep, "state.cache").Aggregate {
+		t.Error("state.cache is not marked Aggregate; budget ranking would count cache/ twice")
+	}
+	if storeByKey(t, rep, "cache.pants").Aggregate {
+		t.Error("a leaf cache row is marked Aggregate")
 	}
 }

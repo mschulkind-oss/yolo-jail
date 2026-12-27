@@ -257,6 +257,11 @@ type Store struct {
 	Name string
 	// Tool is the program whose cache this is, for a human-readable notice.
 	Tool string
+	// ReclaimCommand is the one command that reclaims this store, for the row's
+	// reclaim_command. <path> expands to the resolved host path. It never names
+	// `yolo prune`: each tool's own command, or `rm -rf <path>` where the tool has
+	// none for this exact directory (SB-D7).
+	ReclaimCommand string
 	// Keying decides whether the ownership gate applies.
 	Keying Keying
 	// Host resolves the host-side source from the host's environment, the way the
@@ -396,12 +401,13 @@ func (s Store) Stranded(rootHost string) string {
 // tool's documented macOS default, cited per row; slice 11 of
 // docs/design/macos-user-model-plan.md confirms each on a Mac.
 var Stores = []Store{{
-	Name:    "pants-lmdb-store",
-	Tool:    "pants",
-	Keying:  KeyContent,
-	Host:    func(e HostEnv) string { return e.underCache("pants/lmdb_store") },
-	Root:    RootCache,
-	JailRel: "pants/lmdb_store",
+	Name:           "pants-lmdb-store",
+	Tool:           "pants",
+	ReclaimCommand: "rm -rf <path>",
+	Keying:         KeyContent,
+	Host:           func(e HostEnv) string { return e.underCache("pants/lmdb_store") },
+	Root:           RootCache,
+	JailRel:        "pants/lmdb_store",
 	// macOS: pants' cache dir is $XDG_CACHE_HOME/pants else ~/.cache/pants on every
 	// OS (pants' get_pants_cachedir; its global option docs name
 	// ~/.cache/pants/lmdb_store), so the Linux resolver is the macOS one.
@@ -414,12 +420,13 @@ var Stores = []Store{{
 }, {
 	// npm's cache dir is ~/.npm (npm does not follow XDG), overridable by
 	// npm_config_cache. It also holds _logs and _npx; only _cacache is the cache.
-	Name:    "npm-cacache",
-	Tool:    "npm",
-	Keying:  KeyPath,
-	Host:    npmCacache,
-	Root:    RootCache,
-	JailRel: "npm/_cacache",
+	Name:           "npm-cacache",
+	Tool:           "npm",
+	ReclaimCommand: "npm cache clean --force",
+	Keying:         KeyPath,
+	Host:           npmCacache,
+	Root:           RootCache,
+	JailRel:        "npm/_cacache",
 	// macOS: npm's `cache` config defaults to ~/.npm on every POSIX system (npm docs,
 	// config "cache"), so the Linux resolver is the macOS one. The macos-user
 	// sandbox does not export NPM_CONFIG_CACHE, so its own copy is under
@@ -431,9 +438,10 @@ var Stores = []Store{{
 	// pnpm's content store: $PNPM_HOME/store, else $XDG_DATA_HOME/pnpm/store, else
 	// ~/.local/share/pnpm/store. ~/.local/share/pnpm itself also holds global
 	// installs, so only store/ is aliased.
-	Name:   "pnpm-store",
-	Tool:   "pnpm",
-	Keying: KeyPath,
+	Name:           "pnpm-store",
+	Tool:           "pnpm",
+	ReclaimCommand: "pnpm store prune",
+	Keying:         KeyPath,
 	Host: func(e HostEnv) string {
 		if v := e.abs("PNPM_HOME"); v != "" {
 			return filepath.Join(v, "store")
@@ -456,12 +464,13 @@ var Stores = []Store{{
 	DarwinRel: "Library/pnpm/store",
 	Evidence:  "pnpm's package store (files/ by integrity hash, index/ by package); the global-install bin dir beside it is not aliased",
 }, {
-	Name:    "pnpm-cache",
-	Tool:    "pnpm",
-	Keying:  KeyPath,
-	Host:    func(e HostEnv) string { return e.underCache("pnpm") },
-	Root:    RootCache,
-	JailRel: "pnpm",
+	Name:           "pnpm-cache",
+	Tool:           "pnpm",
+	ReclaimCommand: "rm -rf <path>",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return e.underCache("pnpm") },
+	Root:           RootCache,
+	JailRel:        "pnpm",
 	// macOS: pnpm's cache-dir is $XDG_CACHE_HOME/pnpm, else ~/Library/Caches/pnpm on
 	// macOS (pnpm docs, settings "cache-dir").
 	DarwinHost: func(e HostEnv) string {
@@ -474,12 +483,13 @@ var Stores = []Store{{
 	Evidence:  "pnpm's registry metadata cache ($XDG_CACHE_HOME/pnpm); pnpm's config is under ~/.config/pnpm",
 }, {
 	// Yarn classic on Linux: YARN_CACHE_FOLDER, else $XDG_CACHE_HOME/yarn.
-	Name:    "yarn-cache",
-	Tool:    "yarn",
-	Keying:  KeyPath,
-	Host:    func(e HostEnv) string { return e.orCache("YARN_CACHE_FOLDER", "yarn") },
-	Root:    RootCache,
-	JailRel: "yarn",
+	Name:           "yarn-cache",
+	Tool:           "yarn",
+	ReclaimCommand: "yarn cache clean",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return e.orCache("YARN_CACHE_FOLDER", "yarn") },
+	Root:           RootCache,
+	JailRel:        "yarn",
 	// macOS: yarn classic takes YARN_CACHE_FOLDER, else $XDG_CACHE_HOME/yarn, else
 	// ~/Library/Caches/Yarn on darwin (yarn 1.x src/constants.js getCacheDir; the
 	// `yarn cache dir` docs name the macOS path). The sandbox sets no
@@ -496,12 +506,13 @@ var Stores = []Store{{
 	DarwinRel: "Library/Caches/Yarn",
 	Evidence:  "yarn classic's package cache (v6/ tarball checkouts); .yarnrc is elsewhere",
 }, {
-	Name:    "pip-cache",
-	Tool:    "pip",
-	Keying:  KeyPath,
-	Host:    func(e HostEnv) string { return e.orCache("PIP_CACHE_DIR", "pip") },
-	Root:    RootCache,
-	JailRel: "pip",
+	Name:           "pip-cache",
+	Tool:           "pip",
+	ReclaimCommand: "pip cache purge",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return e.orCache("PIP_CACHE_DIR", "pip") },
+	Root:           RootCache,
+	JailRel:        "pip",
 	// macOS: PIP_CACHE_DIR, else platformdirs' user_cache_dir, ~/Library/Caches/pip
 	// (pip docs, "Caching": "macOS ~/Library/Caches/pip"); pip ignores
 	// XDG_CACHE_HOME on macOS.
@@ -514,12 +525,13 @@ var Stores = []Store{{
 	DarwinRel: "Library/Caches/pip",
 	Evidence:  "pip's HTTP and wheel cache (http-v2/, wheels/); pip.conf and .pypirc are elsewhere",
 }, {
-	Name:    "uv-cache",
-	Tool:    "uv",
-	Keying:  KeyPath,
-	Host:    func(e HostEnv) string { return e.orCache("UV_CACHE_DIR", "uv") },
-	Root:    RootCache,
-	JailRel: "uv",
+	Name:           "uv-cache",
+	Tool:           "uv",
+	ReclaimCommand: "uv cache clean",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return e.orCache("UV_CACHE_DIR", "uv") },
+	Root:           RootCache,
+	JailRel:        "uv",
 	// macOS: UV_CACHE_DIR, else $XDG_CACHE_HOME/uv, else ~/.cache/uv on macOS as on
 	// Linux (uv docs, "Caching", cache directory), so the Linux resolver is the
 	// macOS one.
@@ -529,12 +541,13 @@ var Stores = []Store{{
 }, {
 	// Go's build cache: GOCACHE (absolute; "off" disables it), else
 	// os.UserCacheDir()/go-build.
-	Name:    "go-build-cache",
-	Tool:    "go",
-	Keying:  KeyPath,
-	Host:    func(e HostEnv) string { return e.orCache("GOCACHE", "go-build") },
-	Root:    RootCache,
-	JailRel: "go-build",
+	Name:           "go-build-cache",
+	Tool:           "go",
+	ReclaimCommand: "go clean -cache",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return e.orCache("GOCACHE", "go-build") },
+	Root:           RootCache,
+	JailRel:        "go-build",
 	// macOS: GOCACHE, else os.UserCacheDir()/go-build, and os.UserCacheDir on darwin
 	// is $HOME/Library/Caches whatever XDG_CACHE_HOME says (`go help cache`; the os
 	// package's UserCacheDir docs).
@@ -549,12 +562,13 @@ var Stores = []Store{{
 }, {
 	// Go's module cache: GOMODCACHE, else the first GOPATH entry's pkg/mod, else
 	// ~/go/pkg/mod. The jail's GOPATH is ~/go, so its copy is ~/go/pkg/mod.
-	Name:    "go-mod-cache",
-	Tool:    "go",
-	Keying:  KeyPath,
-	Host:    goModCache,
-	Root:    RootGoPath,
-	JailRel: "pkg/mod",
+	Name:           "go-mod-cache",
+	Tool:           "go",
+	ReclaimCommand: "go clean -modcache",
+	Keying:         KeyPath,
+	Host:           goModCache,
+	Root:           RootGoPath,
+	JailRel:        "pkg/mod",
 	// macOS: the same rule on every OS (`go help gopath`, `go help modules`), so the
 	// Linux resolver is the macOS one. The sandbox's GOPATH is $HOME/go
 	// (internal/entrypoint/shell.go).
@@ -565,12 +579,13 @@ var Stores = []Store{{
 	// cargo keeps credentials.toml and config.toml in CARGO_HOME itself, so only
 	// the registry/ subdirectory is aliased (OQ-BF11 names the registry; git/
 	// checkouts are not on the list).
-	Name:    "cargo-registry",
-	Tool:    "cargo",
-	Keying:  KeyPath,
-	Host:    func(e HostEnv) string { return joinIf(cargoHome(e), "registry") },
-	Root:    RootMise,
-	JailRel: "cargo/registry",
+	Name:           "cargo-registry",
+	Tool:           "cargo",
+	ReclaimCommand: "rm -rf <path>",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return joinIf(cargoHome(e), "registry") },
+	Root:           RootMise,
+	JailRel:        "cargo/registry",
 	// macOS: CARGO_HOME, else ~/.cargo on every OS (the cargo book, "Cargo Home").
 	// The sandbox sets no CARGO_HOME, so its own copy is ~/.cargo/registry.
 	DarwinHost: func(e HostEnv) string { return joinIf(cargoHome(e), "registry") },
@@ -580,12 +595,13 @@ var Stores = []Store{{
 	// mise's DATA dir: MISE_DATA_DIR, else $XDG_DATA_HOME/mise. Only downloads/ —
 	// installs/ beside it is the installed tools, and mise's config is under
 	// ~/.config/mise.
-	Name:    "mise-downloads",
-	Tool:    "mise",
-	Keying:  KeyPath,
-	Host:    miseDownloads,
-	Root:    RootMise,
-	JailRel: "downloads",
+	Name:           "mise-downloads",
+	Tool:           "mise",
+	ReclaimCommand: "rm -rf <path>",
+	Keying:         KeyPath,
+	Host:           miseDownloads,
+	Root:           RootMise,
+	JailRel:        "downloads",
 	// macOS: mise uses the XDG layout on macOS too — MISE_DATA_DIR, else
 	// $XDG_DATA_HOME/mise, else ~/.local/share/mise (mise docs, "Directory
 	// Structure"), so the Linux resolver is the macOS one. The sandbox's

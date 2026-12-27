@@ -272,6 +272,14 @@ func TestEveryStoreIsCompletelyDeclared(t *testing.T) {
 		if s.Name == "" || s.Tool == "" || s.JailRel == "" || s.Host == nil || s.Root.Dir() == "" {
 			t.Errorf("Stores[%q] is incompletely declared: %+v", s.Name, s)
 		}
+		// SB-D7: every store names the one command that reclaims it, and never
+		// `yolo prune` — that row's owner is the host tool, not yolo.
+		if strings.TrimSpace(s.ReclaimCommand) == "" {
+			t.Errorf("Stores[%q] declares no ReclaimCommand", s.Name)
+		}
+		if strings.Contains(s.ReclaimCommand, "yolo prune") {
+			t.Errorf("Stores[%q].ReclaimCommand = %q names yolo prune; a host tool's cache is not yolo's to prune", s.Name, s.ReclaimCommand)
+		}
 		if seen[s.Name] {
 			t.Errorf("Stores has two entries named %q — the name is the report key", s.Name)
 		}
