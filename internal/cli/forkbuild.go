@@ -35,6 +35,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -46,6 +47,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/buildcache"
+	"github.com/mschulkind-oss/yolo-jail/internal/buildledger"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -337,9 +339,13 @@ func forkBuildWorkspaceOwnershipError(b forkBuild, staging, cname, detail, next 
 
 // forkBuild is one build: the fork, the commit it is pinned to, and the platform it is built for.
 type forkBuild struct {
-	Fork     packload.Fork
-	Commit   string
-	Platform string
+	Fork   packload.Fork
+	Commit string
+	// InputTreeSHA is the tree hash of the fork's declared inputs at Commit (computeInputTreeSHA), set
+	// when the fork declares inputs. It keys the build's cache and lock in place of Commit
+	// (effectiveCacheRevision); Commit stays what the source is checked out at.
+	InputTreeSHA string
+	Platform     string
 	// parentImagePackages is the launch's effective workspace packages, which the sealed build's
 	// image asks for (SealedImagePackages). Nil means the launch did not carry them, so the build
 	// keeps its own config's; an empty non-nil list means the launch has none.
@@ -423,9 +429,85 @@ func (b forkBuild) id() string {
 		return b.batchID
 	}
 	if b.Fork.FollowsUpstream() {
-		return patchedBuildID(b.Fork.Key(), b.buildSource(), b.Commit, b.recipe(), b.Platform)
+		return patchedBuildID(b.Fork.Key(), b.buildSource(), b.effectiveCacheRevision(), b.recipe(), b.Platform)
 	}
-	return buildID(b.buildSource(), b.Commit, b.recipe(), b.Platform)
+	return buildID(b.buildSource(), b.effectiveCacheRevision(), b.recipe(), b.Platform)
+}
+
+// effectiveCacheRevision is the revision a build is keyed on: its input tree hash when the fork
+// declares inputs, else its commit. With no inputs this is Commit, so the key is unchanged.
+func (b forkBuild) effectiveCacheRevision() string {
+	if b.InputTreeSHA != "" {
+		return b.InputTreeSHA
+	}
+	return b.Commit
+}
+
+// computeInputTreeSHA is the tree hash of a source fork's declared inputs at commit, so a commit that
+// changes only undeclared files keeps the build. It reads the paths with git ls-tree over them, sorted,
+// and fails closed: a declared path missing at commit, or an empty listing, is an error.
+func computeInputTreeSHA(repoDir, commit string, inputs []string) (string, error) {
+	if len(inputs) == 0 {
+		return "", errors.New("no inputs declared")
+	}
+	sorted := slices.Clone(inputs)
+	slices.Sort(sorted)
+	args := append([]string{"-C", repoDir, "ls-tree", commit, "--"}, sorted...)
+	out, err := exec.Command("git", args...).Output()
+	if err != nil {
+		return "", fmt.Errorf("reading inputs at %s: %w", shortSHA(commit), err)
+	}
+	listing := strings.TrimRight(string(out), "\n")
+	if listing == "" {
+		return "", fmt.Errorf("none of the inputs exist at %s", shortSHA(commit))
+	}
+	lines := strings.Split(listing, "\n")
+	found := map[string]bool{}
+	for _, l := range lines {
+		// Each line is "<mode> <type> <sha>\t<path>".
+		if _, p, ok := strings.Cut(l, "\t"); ok {
+			found[p] = true
+		}
+	}
+	for _, p := range sorted {
+		if !found[p] {
+			return "", fmt.Errorf("input %s is missing at %s", p, shortSHA(commit))
+		}
+	}
+	sum := sha256.Sum256([]byte(listing))
+	return "tree:" + hex.EncodeToString(sum[:]), nil
+}
+
+// withInputTreeSHA sets b's input tree hash when its fork declares inputs and the source mirror holds
+// the commit. Otherwise b keeps Commit as its cache revision.
+func (b forkBuild) withInputTreeSHA() forkBuild {
+	if len(b.Fork.Inputs) == 0 || b.Commit == "" {
+		return b
+	}
+	a, err := packsrc.Parse(b.Fork.Source)
+	if err != nil || a.IsLocal() {
+		return b
+	}
+	store := &packsrc.Store{Dir: paths.PacksDir()}
+	sha, err := computeInputTreeSHA(store.MirrorDir(a.Repo), b.Commit, b.Fork.Inputs)
+	if err != nil {
+		return b
+	}
+	b.InputTreeSHA = sha
+	return b
+}
+
+// buildLedgerFile is where build attempts are logged (buildledger); a var so a test can point it at its own file.
+var buildLedgerFile = paths.BuildLedgerFile
+
+// recordBuildLedger appends one attempt of b to the build ledger. It is best-effort: a failure is
+// dropped, and never fails the build.
+func recordBuildLedger(b forkBuild, cacheHit bool, started time.Time) {
+	_ = buildledger.Append(buildLedgerFile(), buildledger.Entry{
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano), Bin: b.Fork.Bin, Pack: b.Fork.Pack,
+		Source: b.buildSource(), CommitSHA: b.Commit, InputTreeSHA: b.InputTreeSHA, Recipe: b.recipe(),
+		Platform: b.Platform, CacheHit: cacheHit, DurationMS: time.Since(started).Milliseconds(),
+	})
 }
 
 // buildLine is the command line b's build jail runs: the fork's `build`, or for a built tree the
@@ -472,7 +554,7 @@ func patchedBuildID(fork, source, commit, recipe, platform string) string {
 
 // lockPath is the build's lock, beside the capture locks.
 func (b forkBuild) lockPath() string {
-	return forkBuildLockPath(contentBuildID(b.Fork.Bin, b.buildSource(), b.Commit, b.recipe(), b.Platform))
+	return forkBuildLockPath(contentBuildID(b.Fork.Bin, b.buildSource(), b.effectiveCacheRevision(), b.recipe(), b.Platform))
 }
 
 // contentBuildID names a build by its content alone: bin, source with no ref, revision, recipe and
@@ -971,6 +1053,7 @@ func (e forkLockTimeout) Unwrap() error { return pidlock.ErrTimedOut }
 // existing entry and builds nothing, unless the mode forces a build. It says what it does on out,
 // and every failure is returned, never fatal to the caller's process.
 func buildFork(b forkBuild, mode buildMode, out, errw io.Writer, color bool) (*capture.Entry, error) {
+	b = b.withInputTreeSHA()
 	pr := richtext.Printer{W: out, Color: color}
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	f := b.Fork
@@ -1110,6 +1193,7 @@ func prepareForkBuildWorkspace(admitCtx context.Context, store *capture.Store, b
 func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr richtext.Printer, out, errw io.Writer,
 	color bool) (*capture.Entry, error) {
 	f := b.Fork
+	started := time.Now()
 	// A HIT AFTER THE LOCK: a launch that waited finds the entry the winner just admitted and uses
 	// it, as the host floor re-checks after its wait, rather than building the same bytes twice. A
 	// patched fork's waiter takes the winner's result, a failure included (afterLock, §6.6).
@@ -1117,12 +1201,14 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	case mode.afterLock != nil:
 		if entry, err, done := mode.afterLock(); done {
 			if entry != nil && err == nil {
+				recordBuildLedger(b, true, started)
 				mode.run.markReused()
 			}
 			return entry, err
 		}
 	case !mode.force:
-		if entry, _, err := resolveForkBuild(store, f.Bin, b.Platform, b.selectSource(), b.Commit, b.recipe()); err == nil {
+		if entry, _, err := resolveForkBuild(store, f.Bin, b.Platform, b.selectSource(), b.effectiveCacheRevision(), b.recipe()); err == nil {
+			recordBuildLedger(b, true, started)
 			mode.run.markReused()
 			return entry, nil
 		}
@@ -1480,7 +1566,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	defer advanceSpan(f, "receipt").End()
 	receipt := entrypoint.BuildReceipt{
 		Bin: f.Bin, Source: b.buildSource(), Key: entry.Key, Digest: capture.DigestHash(entry.Digest),
-		Bytes: m.TotalBytes(), Path: entry.Root, Platform: m.Platform, Revision: b.Commit,
+		Bytes: m.TotalBytes(), Path: entry.Root, Platform: m.Platform, Revision: b.effectiveCacheRevision(),
 		Recipe: b.recipe(), Toolchain: strings.TrimSpace(string(toolchain)),
 		Act: entrypoint.ReceiptActRecord, Time: time.Now(),
 	}
@@ -1494,6 +1580,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
 		return nil, fmt.Errorf("saving the build record: %w", err)
 	}
+	recordBuildLedger(b, false, started)
 	if mode.run != nil {
 		// Folded into the build's result line, the move line for a patched build (PF-D8).
 		mode.run.admitted(entry.Key, len(m.Entries), m.TotalBytes())

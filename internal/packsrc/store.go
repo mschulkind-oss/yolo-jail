@@ -675,6 +675,9 @@ func (s *Store) mirrorPath(repo string) string {
 	return filepath.Join(s.Dir, "mirrors", mirrorSlug(repo))
 }
 
+// MirrorDir is the bare mirror of repo in this store, for a reader that needs the repository itself.
+func (s *Store) MirrorDir(repo string) string { return s.mirrorPath(repo) }
+
 // mirrorExists reports whether a mirror has been cloned at all.
 func mirrorExists(mirror string) bool {
 	_, err := os.Stat(filepath.Join(mirror, "HEAD"))
