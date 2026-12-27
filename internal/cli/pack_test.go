@@ -1296,3 +1296,256 @@ func TestPackLsCaptureBuildStatusHumanAndJSON(t *testing.T) {
 		}
 	})
 }
+
+// repoRelativeFixture lays out a repository that holds the files a pack reads as repo-relative
+// sources (`from = "//..."`), and a pack in packs/demo that reads them. The repository carries a
+// .git directory so a test can prove that lint and footprint never walk upward to find one: an
+// explicit --repo-root is the only boundary (OQ-RSM2 Option A).
+func repoRelativeFixture(t *testing.T) (repo, packDir string) {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo = filepath.Join(base, "repo")
+	packDir = filepath.Join(repo, "packs", "demo")
+	write := func(rel, body string, mode os.FileMode) {
+		t.Helper()
+		p := filepath.Join(repo, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".git/HEAD", "ref: refs/heads/main\n", 0o644)
+	write("shared/rules/a.md", "rules\n", 0o644)
+	write("tools/tool", "#!/bin/sh\necho tool\n", 0o755)
+	write("packs/demo/pack.toml", `name = "demo"
+description = "demo"
+
+[[files]]
+from = "//shared/rules"
+to = "pi/rules"
+
+[[program]]
+bin = "tool"
+via = "pack"
+from = "//tools/tool"
+`, 0o644)
+	return repo, packDir
+}
+
+// `yolo pack lint --repo-root <repo> <pack>` passes a pack whose repo-relative sources resolve
+// inside the explicit repository, in both the spaced and the `=` spelling of the flag.
+func TestPackLintRepoRootPassesRepoRelativeSources(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	for _, args := range [][]string{
+		{"lint", "--repo-root", repo, packDir},
+		{"lint", "--repo-root=" + repo, packDir},
+	} {
+		var out, errw bytes.Buffer
+		if rc := packMain(args, &out, &errw, false); rc != 0 {
+			t.Fatalf("%v: rc %d\n%s%s", args, rc, out.String(), errw.String())
+		}
+	}
+}
+
+// Without --repo-root a pack that reads repo-relative sources fails closed, naming the flag, even
+// when the pack sits in a repository that has a .git directory: lint never walks upward for one.
+func TestPackLintWithoutRepoRootNamesTheFlag(t *testing.T) {
+	_, packDir := repoRelativeFixture(t)
+	var out, errw bytes.Buffer
+	if rc := packMain([]string{"lint", packDir}, &out, &errw, false); rc == 0 {
+		t.Fatalf("lint without --repo-root passed:\n%s", out.String())
+	}
+	if report := out.String() + errw.String(); !strings.Contains(report, "--repo-root <repo-dir>") {
+		t.Errorf("lint refusal does not name --repo-root <repo-dir>:\n%s", report)
+	}
+}
+
+// A --repo-root flag with no value, or an unknown flag, is a usage error (exit 2), not a pack directory.
+func TestPackLintRepoRootRejectsMissingValueAndUnknownFlags(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	for _, args := range [][]string{
+		{"lint", "--repo-root"},
+		{"lint", "--repo-root", "--online", packDir},
+		{"lint", "--repo-rot", repo, packDir},
+	} {
+		var out, errw bytes.Buffer
+		if rc := packMain(args, &out, &errw, false); rc != 2 {
+			t.Errorf("%v: rc %d, want 2\n%s%s", args, rc, out.String(), errw.String())
+		}
+	}
+}
+
+// The pack directory must reside inside the --repo-root it is linted against.
+func TestPackLintRepoRootRefusesAPackOutsideIt(t *testing.T) {
+	repo, _ := repoRelativeFixture(t)
+	_, otherPack := repoRelativeFixture(t)
+	var out, errw bytes.Buffer
+	if rc := packMain([]string{"lint", "--repo-root", repo, otherPack}, &out, &errw, false); rc == 0 {
+		t.Fatalf("lint passed a pack outside --repo-root:\n%s", out.String())
+	}
+	if report := out.String() + errw.String(); !strings.Contains(report, "--repo-root") {
+		t.Errorf("refusal does not name --repo-root:\n%s", report)
+	}
+}
+
+// An escaping file symlink, or a directory symlink, inside a repo-relative source is refused and
+// the refusal names the link. This is the symlink refusal, not the missing-flag refusal.
+func TestPackLintRepoRootRefusesSymlinkedSources(t *testing.T) {
+	cases := []struct {
+		name string
+		link func(repo string) (string, error)
+	}{
+		{"escaping file symlink", func(repo string) (string, error) {
+			outside := filepath.Join(t.TempDir(), "secret")
+			if err := os.WriteFile(outside, []byte("k"), 0o600); err != nil {
+				return "", err
+			}
+			link := filepath.Join(repo, "shared", "rules", "escape.md")
+			return "escape.md", os.Symlink(outside, link)
+		}},
+		{"directory symlink", func(repo string) (string, error) {
+			link := filepath.Join(repo, "shared", "rules", "dirlink")
+			return "dirlink", os.Symlink(filepath.Join(repo, "shared"), link)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, packDir := repoRelativeFixture(t)
+			name, err := tc.link(repo)
+			if err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			var out, errw bytes.Buffer
+			if rc := packMain([]string{"lint", "--repo-root", repo, packDir}, &out, &errw, false); rc == 0 {
+				t.Fatalf("lint passed a symlinked source:\n%s", out.String())
+			}
+			report := out.String() + errw.String()
+			if !strings.Contains(report, name) || !strings.Contains(report, "symlink") {
+				t.Errorf("refusal does not name the symlink %s:\n%s", name, report)
+			}
+			if strings.Contains(report, "names no repository") {
+				t.Errorf("symlink refusal reported as a missing --repo-root:\n%s", report)
+			}
+		})
+	}
+}
+
+// A pack that already carries .yolo-repo-sources/ cannot spoof a repository source: lint refuses it.
+func TestPackLintRepoRootRefusesAPreStagedRepoSourcesDir(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	spoof := filepath.Join(packDir, ".yolo-repo-sources", "shared", "rules", "a.md")
+	if err := os.MkdirAll(filepath.Dir(spoof), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spoof, []byte("spoof\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := packMain([]string{"lint", "--repo-root", repo, packDir}, &out, &errw, false); rc == 0 {
+		t.Fatalf("lint passed a pack carrying .yolo-repo-sources:\n%s", out.String())
+	}
+}
+
+// `yolo pack footprint --repo-root <repo> <pack>` succeeds and discloses the canonical //... source
+// path for both a [[files]] and a via = "pack" [[program]] claim.
+func TestPackFootprintRepoRootDisclosesCanonicalPaths(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	for _, args := range [][]string{
+		{"footprint", "--repo-root", repo, packDir},
+		{"footprint", "--repo-root=" + repo, packDir},
+	} {
+		var out, errw bytes.Buffer
+		if rc := packMain(args, &out, &errw, false); rc != 0 {
+			t.Fatalf("%v: rc %d\n%s%s", args, rc, out.String(), errw.String())
+		}
+		for _, want := range []string{"//shared/rules", "//tools/tool", "pi/rules", "tool"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%v: footprint lacks %s:\n%s", args, want, out.String())
+			}
+		}
+	}
+}
+
+// A relative --repo-root names the repository the same as an absolute one: from the repository
+// root, and from the pack directory with ../.. (the repository's own path spelled relatively).
+func TestPackLintAndFootprintRepoRootAcceptRelativeRoot(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	cases := []struct {
+		name string
+		cwd  string
+		args []string
+	}{
+		{"from repo root", repo, []string{"--repo-root", ".", filepath.Join("packs", "demo")}},
+		{"from pack dir", packDir, []string{"--repo-root", filepath.Join("..", ".."), "."}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(tc.cwd)
+			for _, verb := range []string{"lint", "footprint"} {
+				var out, errw bytes.Buffer
+				args := append([]string{verb}, tc.args...)
+				if rc := packMain(args, &out, &errw, false); rc != 0 {
+					t.Errorf("%v: rc %d, want 0\n%s%s", args, rc, out.String(), errw.String())
+				}
+				if report := out.String() + errw.String(); strings.Contains(report, "outside") {
+					t.Errorf("%v: relative root refused as outside:\n%s", args, report)
+				}
+			}
+		})
+	}
+}
+
+// A repo-relative source that does not exist in the repository fails lint, and the refusal names it.
+func TestPackLintRepoRootFailsOnAMissingSource(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	manifest := filepath.Join(packDir, "pack.toml")
+	body, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := strings.Replace(string(body), "//shared/rules", "//shared/missing", 1)
+	if err := os.WriteFile(manifest, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if rc := packMain([]string{"lint", "--repo-root", repo, packDir}, &out, &errw, false); rc == 0 {
+		t.Fatalf("lint passed a missing repo-relative source:\n%s", out.String())
+	}
+	if report := out.String() + errw.String(); !strings.Contains(report, "missing") || !strings.Contains(report, "shared/missing") {
+		t.Errorf("refusal does not name the missing source //shared/missing:\n%s", report)
+	}
+}
+
+// Bare footprint of a pack with repo-relative sources fails closed, naming --repo-root.
+func TestPackFootprintWithoutRepoRootNamesTheFlag(t *testing.T) {
+	_, packDir := repoRelativeFixture(t)
+	var out, errw bytes.Buffer
+	if rc := packMain([]string{"footprint", packDir}, &out, &errw, false); rc == 0 {
+		t.Fatalf("footprint without --repo-root passed:\n%s", out.String())
+	}
+	if report := out.String() + errw.String(); !strings.Contains(report, "--repo-root") {
+		t.Errorf("footprint refusal does not name --repo-root:\n%s", report)
+	}
+}
+
+// footprint takes only --repo-root: an unknown flag is exit 2 with usage, and so is a missing value.
+// --repo-root names a local directory, so it is refused on an embedded pack name.
+func TestPackFootprintRepoRootFlagErrors(t *testing.T) {
+	repo, packDir := repoRelativeFixture(t)
+	cases := [][]string{
+		{"footprint", "--bogus", packDir},
+		{"footprint", "--repo-root"},
+		{"footprint", "--repo-root", repo, "claude"},
+	}
+	for _, args := range cases {
+		var out, errw bytes.Buffer
+		if rc := packMain(args, &out, &errw, false); rc != 2 {
+			t.Errorf("%v: rc %d, want 2\n%s%s", args, rc, out.String(), errw.String())
+		}
+	}
+}

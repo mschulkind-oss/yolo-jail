@@ -2,7 +2,10 @@ package run
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -626,5 +629,80 @@ func TestPackFastPathManifestMissingOrCorruptFallsBackToTheWalk(t *testing.T) {
 				t.Errorf("walk fallback did not hardlink sub/a.txt: %v", err)
 			}
 		})
+	}
+}
+
+// v1SnapshotKey is the launch-snapshot key as it was BEFORE packSnapshotFormat existed: the same
+// parts snapshotKey hashes, without the leading format. A snapshot stored under it predates
+// repo-relative sources, so it never staged a .yolo-repo-sources/ tree.
+func v1SnapshotKey(req config.StageRequest) string {
+	parts := []string{"git", req.Entry.Source, req.Commit, req.Entry.Subdir,
+		"only", strings.Join(req.Entry.Only, "\x01"),
+		"exclude", strings.Join(req.Entry.Exclude, "\x01"), fmt.Sprint(req.Spec.FollowSymlinks)}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// A launch snapshot written before the v2 upgrade is never served for a fetched pack that reads a
+// repo-relative source: the lookup misses it and the staged pack carries .yolo-repo-sources/.
+func TestSnapshotUpgradeMissesAPreUpgradeRepoSourceEntry(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "repo")
+	src := filepath.Join(base, "src")
+	for path, body := range map[string]string{
+		filepath.Join(repo, "shared", "rules", "a.md"): "rules\n",
+		filepath.Join(src, "pack.toml"): `name = "fp"
+description = "fp"
+
+[[files]]
+from = "//shared/rules"
+to = "pi/rules"
+`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sources := packload.PlanRepoSourcesFromRoot(src)
+	o := &Options{snapshotDir: filepath.Join(base, "snaps")}
+	req := gitStageRequest(t, src, filepath.Join(base, "dest", "fp"))
+	req.Spec.RepoRoot = repo
+	req.Spec.RepoSources = sources
+
+	// The pre-upgrade entry: the tree holds the pack's own files and no .yolo-repo-sources/.
+	old := filepath.Join(o.snapshotDir, v1SnapshotKey(req))
+	if err := os.MkdirAll(filepath.Join(old, snapshotTreeDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, snapshotTreeDir, "pack.toml"), []byte("name = \"fp\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	meta, _ := json.Marshal(snapshotMeta{})
+	if err := os.WriteFile(filepath.Join(old, snapshotMetaFile), meta, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { removeReadOnlyTree(o.snapshotDir) })
+
+	if _, err := o.snapshotStage(req); err != nil {
+		t.Fatal(err)
+	}
+	if o.fastPath.hit != 0 || o.fastPath.miss != 1 {
+		t.Fatalf("upgrade: hit=%d miss=%d, want the v1 entry missed", o.fastPath.hit, o.fastPath.miss)
+	}
+	if _, err := os.Stat(filepath.Join(req.Spec.Dest, ".yolo-repo-sources", "shared", "rules", "a.md")); err != nil {
+		t.Errorf("staged pack lacks its repo-relative source after the upgrade: %v", err)
+	}
+	// The fresh stage is stored under the versioned key, which is the entry a later launch reuses.
+	versioned := strings.Join([]string{packSnapshotFormat, "git", req.Entry.Source, req.Commit, req.Entry.Subdir,
+		"only", "", "exclude", "", "false"}, "\x00")
+	sum := sha256.Sum256([]byte(versioned))
+	if _, err := os.Stat(filepath.Join(o.snapshotDir, hex.EncodeToString(sum[:]), snapshotMetaFile)); err != nil {
+		t.Errorf("fresh stage not stored under %s: %v", packSnapshotFormat, err)
 	}
 }

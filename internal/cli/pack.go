@@ -214,8 +214,10 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               rewrite a local pack's pack.json as pack.toml and move its plain
                               files into home/, proving it delivers the same (moves keep their
                               history in a checkout). This release still reads pack.json
-  yolo pack lint [--online] [dir]
+  yolo pack lint [--online] [--repo-root <repo-dir>] [dir]
                               check the pack folder and its manifest (pack.toml or pack.json), then print what it adds.
+                              A pack whose from = "//..." sources read the repository: --repo-root <repo-dir> names
+                              that repository (the pack folder must sit inside it; nothing is searched for a .git)
                               It reads each patched fork's and extension's patch series as a launch
                               does. --online also checks each upstream in a scratch mirror it
                               deletes afterwards: that the ref and the series' base exist, what the
@@ -257,8 +259,10 @@ yolo pack install or yolo pack update re-fetches a tag its author re-pointed.
                               Check's whole-entry readiness staging remains unchanged.
                               Author lint and footprint keep their directory/ref inputs; they
                               do not resolve a configured handle's scope.
-  yolo pack footprint [ref]   what packs claim on the environment + collisions;
-                              [ref] = the name of a pack yolo ships, or a local path or file:// address
+  yolo pack footprint [--repo-root <repo-dir>] [ref]
+                              what packs claim on the environment + collisions;
+                              [ref] = the name of a pack yolo ships, or a local path or file:// address;
+                              --repo-root <repo-dir> names the repository a local pack's "//..." sources read
   yolo pack map <pack>        show a selected pack's directory map and what wiping it loses
   yolo pack install           fetch every configured git pack NOW — tags and commit pins
                               included — write the lockfile and prune entries for packs
@@ -603,14 +607,23 @@ func writeScaffoldFile(root, rel, content string, out, errw io.Writer) int {
 // than accepted-and-ignored: a flag that silently does nothing is how an author concludes
 // the gate is still there and goes looking for the config key to match it.
 func packLint(args []string, out, errw io.Writer, color bool) int {
-	dir, online := ".", false
-	for _, a := range args {
+	dir, online, repoRoot := ".", false, ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case a == "--online":
 			online = true
+		case a == "--repo-root" || strings.HasPrefix(a, "--repo-root="):
+			v, ok := repoRootArg(args, &i)
+			if !ok {
+				fmt.Fprintf(errw, "yolo pack lint: --repo-root needs the repository directory it sits in: "+
+					"`yolo pack lint [--online] [--repo-root <repo-dir>] [dir]` (see `yolo pack --help`)\n")
+				return 2
+			}
+			repoRoot = v
 		case strings.HasPrefix(a, "-"):
-			fmt.Fprintf(errw, "yolo pack lint: unknown flag %s — it takes --online and a pack directory: "+
-				"`yolo pack lint [--online] [dir]` (see `yolo pack --help`)\n", a)
+			fmt.Fprintf(errw, "yolo pack lint: unknown flag %s — it takes --online, --repo-root <repo-dir>, and a pack directory: "+
+				"`yolo pack lint [--online] [--repo-root <repo-dir>] [dir]` (see `yolo pack --help`)\n", a)
 			return 2
 		default:
 			dir = a
@@ -644,9 +657,10 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	// than one per invocation. (The case that forced this was the exec-bit refusal
 	// masking a manifest error; the refusal is gone and the reason to collect is not —
 	// an escaping symlink hides a manifest problem exactly the same way.)
-	res, err := packstage.Stage(packstage.Spec{Root: dir, Dest: staged})
+	res, err := stageAuthoringPack(lintRoot, staged, repoRoot)
 	if err != nil {
-		// The staging rules ARE the lint rules: escaping symlink, missing root.
+		// The staging rules ARE the lint rules: escaping symlink, missing root, and the
+		// --repo-root boundary a repo-relative source needs.
 		// Reporting the executor's own message keeps the two from drifting.
 		problems = append(problems, err.Error())
 		// Nothing staged means the content checks below would all fire spuriously, but
@@ -683,7 +697,7 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	// contribution is validated for SHAPE regardless of origin; lint checks the
 	// declaration, and the origin gate (a fetched pack getting it refused) is a
 	// separate, install-time concern.
-	pack, manifestProblems := packload.LoadDir(staged, packDirName)
+	pack, manifestProblems := packload.LoadDirStaged(staged, packDirName)
 	problems = append(problems, manifestProblems...)
 	if pack == nil {
 		// A manifest that does not decode loads no pack, and every check below reads one: the
@@ -1864,9 +1878,25 @@ func explainWholePack(entry config.PackEntry, out, errw io.Writer, color, groupe
 func packFootprint(args []string, out, errw io.Writer, color bool) int {
 	pr := richtext.Printer{W: out, Color: color}
 
-	arg := ""
-	for _, a := range args {
-		arg = a
+	arg, repoRoot, haveRepoRoot := "", "", false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--repo-root" || strings.HasPrefix(a, "--repo-root="):
+			v, ok := repoRootArg(args, &i)
+			if !ok {
+				fmt.Fprintf(errw, "yolo pack footprint: --repo-root needs the repository directory it sits in: "+
+					"`yolo pack footprint [--repo-root <repo-dir>] [pack|dir]` (see `yolo pack --help`)\n")
+				return 2
+			}
+			repoRoot, haveRepoRoot = v, true
+		case strings.HasPrefix(a, "-"):
+			fmt.Fprintf(errw, "yolo pack footprint: unknown flag %s — it takes --repo-root <repo-dir> and a pack: "+
+				"`yolo pack footprint [--repo-root <repo-dir>] [pack|dir]` (see `yolo pack --help`)\n", a)
+			return 2
+		default:
+			arg = a
+		}
 	}
 
 	if arg != "" {
@@ -1875,9 +1905,15 @@ func packFootprint(args []string, out, errw io.Writer, color bool) int {
 		// that surfaces a same-into skills collision before boot does, so it must accept
 		// a pack that is not yet configured.
 		if isLocalPackArg(arg) {
-			return packFootprintLocal(arg, pr, errw)
+			return packFootprintLocal(arg, repoRoot, pr, errw)
 		}
-		// Otherwise treat it as an embedded pack name.
+		// Otherwise treat it as an embedded pack name, which has no directory a
+		// --repo-root could bound.
+		if haveRepoRoot {
+			fmt.Fprintf(errw, "yolo pack footprint: --repo-root names the repository of a local pack directory, "+
+				"and %q is not one. Pass the pack's directory, or drop --repo-root.\n", arg)
+			return 2
+		}
 		var one []*packload.Pack
 		for _, p := range packload.Embedded() {
 			if p.Name == arg {
@@ -1891,6 +1927,11 @@ func packFootprint(args []string, out, errw io.Writer, color bool) int {
 			return 1
 		}
 		return reportFootprint(one, pr)
+	}
+	if haveRepoRoot {
+		fmt.Fprintf(errw, "yolo pack footprint: --repo-root %s needs a pack directory to read: "+
+			"`yolo pack footprint --repo-root <repo-dir> <pack-dir>`\n", repoRoot)
+		return 2
 	}
 
 	packs := packload.Embedded()
@@ -1921,12 +1962,87 @@ func isLocalPackArg(arg string) bool {
 	return false
 }
 
+// repoRootArg reads the value of --repo-root at args[*i]: `--repo-root <dir>` takes the next
+// argument (advancing *i), `--repo-root=<dir>` takes the text after the `=`. A missing value, or
+// one that is itself a flag, is not a value (ok is false).
+func repoRootArg(args []string, i *int) (string, bool) {
+	if v, found := strings.CutPrefix(args[*i], "--repo-root="); found {
+		return v, v != ""
+	}
+	if *i+1 >= len(args) || strings.HasPrefix(args[*i+1], "-") {
+		return "", false
+	}
+	*i++
+	return args[*i], true
+}
+
+// stageAuthoringPack stages the local pack directory root into staged for an authoring read
+// (`pack lint`, `pack footprint`) with the same staging rules a launch applies. repoRoot is the
+// explicit --repo-root boundary ("" when none was given). A pack whose manifest reads repo-relative
+// sources needs that boundary: it is never searched for upward, so a missing one is refused by
+// name, and a root outside it is refused (OQ-RSM2 Option A). Symlinks are never followed out of
+// the repository (NC-D61).
+func stageAuthoringPack(root, staged, repoRoot string) (*packstage.Result, error) {
+	sources := packload.PlanRepoSourcesFromRoot(root)
+	if repoRoot == "" {
+		if len(sources) > 0 {
+			return nil, fmt.Errorf("the pack reads repo-relative sources (%s) but names no repository: "+
+				"pass --repo-root <repo-dir> (the repository the pack sits in). A pack is never searched upward for a .git directory",
+				strings.Join(sources, ", "))
+		}
+		return packstage.Stage(packstage.Spec{Root: root, Dest: staged})
+	}
+	if err := checkRepoRootBoundary(root, repoRoot); err != nil {
+		return nil, err
+	}
+	if abs, err := filepath.Abs(repoRoot); err == nil {
+		repoRoot = abs
+	}
+	return packstage.Stage(packstage.Spec{
+		Root: root, Dest: staged, RepoRoot: repoRoot, RepoSources: sources, FollowSymlinks: false,
+	})
+}
+
+// checkRepoRootBoundary refuses a --repo-root that is not a directory, or a pack directory that does
+// not resolve (through its symlinks) to a place inside it.
+func checkRepoRootBoundary(root, repoRoot string) error {
+	if !isDir(repoRoot) {
+		return fmt.Errorf("--repo-root %s is not a directory", repoRoot)
+	}
+	// filepath.Rel needs both sides absolute: a relative --repo-root (".", "../..") would
+	// otherwise fail Rel and read as "outside" even when the pack sits inside it.
+	absRepo, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return fmt.Errorf("--repo-root %s: %w", repoRoot, err)
+	}
+	repo, err := filepath.EvalSymlinks(absRepo)
+	if err != nil {
+		return fmt.Errorf("--repo-root %s: %w", repoRoot, err)
+	}
+	absPack, err := filepath.Abs(root)
+	if err != nil {
+		return fmt.Errorf("pack directory %s: %w", root, err)
+	}
+	pack, err := filepath.EvalSymlinks(absPack)
+	if err != nil {
+		return fmt.Errorf("pack directory %s: %w", root, err)
+	}
+	rel, err := filepath.Rel(repo, pack)
+	if err != nil {
+		return fmt.Errorf("cannot compare the pack directory %s with --repo-root %s: %w", root, repoRoot, err)
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("the pack directory %s is outside --repo-root %s: a pack's repo-relative sources resolve only inside the repository it names", root, repoRoot)
+	}
+	return nil
+}
+
 // packFootprintLocal stages a local pack directory and prints its footprint. Uses
 // the same packstage.Stage → packload.LoadDir path as boot, so the claims match
 // what a jail would render. mayAccessHost=true so host-gated claims show up in the
 // footprint (the origin gate is what decides whether they are HONORED, and footprint
 // exists precisely to show what a pack WANTS before you trust it).
-func packFootprintLocal(arg string, pr richtext.Printer, errw io.Writer) int {
+func packFootprintLocal(arg, repoRoot string, pr richtext.Printer, errw io.Writer) int {
 	root := strings.TrimPrefix(arg, "file://")
 	tmp, err := paths.MkdirTemp("yolo-pack-footprint-")
 	if err != nil {
@@ -1943,13 +2059,11 @@ func packFootprintLocal(arg string, pr richtext.Printer, errw io.Writer) int {
 		absRoot = abs
 	}
 	packDirName := filepath.Base(absRoot)
-	if _, err := packstage.Stage(packstage.Spec{
-		Root: root, Dest: filepath.Join(tmp, packDirName),
-	}); err != nil {
+	if _, err := stageAuthoringPack(absRoot, filepath.Join(tmp, packDirName), repoRoot); err != nil {
 		fmt.Fprintf(errw, "yolo pack footprint: %v\n", err)
 		return 1
 	}
-	pack, problems := packload.LoadDir(filepath.Join(tmp, packDirName), packDirName)
+	pack, problems := packload.LoadDirStaged(filepath.Join(tmp, packDirName), packDirName)
 	if len(problems) > 0 {
 		for _, p := range problems {
 			pr.Printf("[red]✗[/red] %s", p)
