@@ -31,6 +31,9 @@
 # 7 approval
 /internal/config/snapshot.go @mschulkind
 /internal/config/gateread.go @mschulkind
+/internal/config/scopeapproval.go @mschulkind
+/internal/config/scopechangeset.go @mschulkind
+/internal/config/scopedbrokergate.go @mschulkind
 /internal/cli/run/approvalpresentation.go @mschulkind
 /internal/approvalqueue/ @mschulkind
 /internal/brokercore/ @mschulkind

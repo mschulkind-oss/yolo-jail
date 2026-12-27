@@ -138,6 +138,9 @@ type ChangedNonInteractiveError struct {
 	// NonRepoScope is true when every changed scope is non-repository resources (a call-broker
 	// root such as S3 buckets), which headings call a broker scope, not a repository scope.
 	NonRepoScope bool
+	// ScopeChanges is the typed change set of the changed brokers (BSP-D2); nil when none changed.
+	// ScopeBlock and ScopeCounts stay its legacy rendering, byte-for-byte.
+	ScopeChanges *ScopeChangeSet
 	// ScopePacks are the packs that ship those loopholes, by index into ScopeLabels.
 	ScopePacks []string
 	// Workspace is the launch's workspace, which that command names, so it works from
@@ -366,6 +369,9 @@ type ChangeReport struct {
 	// NonRepoScope is true when every changed scope is non-repository resources, so headings
 	// call it a broker scope.
 	NonRepoScope bool
+	// ScopeChanges is the typed change set of the changed brokers (BSP-D2); nil when none changed.
+	// ScopeBlock and ScopeCounts stay its legacy rendering, byte-for-byte.
+	ScopeChanges *ScopeChangeSet
 	// ScopePacks are the packs that ship those loopholes, by index into ScopeLabels.
 	ScopePacks []string
 	// Workspace is the launch's workspace, for that step.
@@ -407,12 +413,18 @@ func ScopeNoun(nonRepo bool) string {
 // "Workspace config", "Workspace config and loophole grants", "Workspace config, repository
 // scope and loophole grants".
 func ChangedParts(config, scope, grants bool) string {
+	return ChangedPartsForScope(config, scope, grants, false)
+}
+
+// ChangedPartsForScope is ChangedParts with the scope part named for what it holds: "broker
+// scope" when every changed source is non-repository resources (nonRepo), else "repository scope".
+func ChangedPartsForScope(config, scope, grants, nonRepo bool) string {
 	var parts []string
 	if config {
 		parts = append(parts, "workspace config")
 	}
 	if scope {
-		parts = append(parts, "repository scope")
+		parts = append(parts, ScopeNoun(nonRepo))
 	}
 	if grants {
 		parts = append(parts, "loophole grants")
@@ -688,7 +700,7 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	scopeBlock := append(append([]string(nil), sc.block...), brokeredSkippedGateLines(scope)...)
 	report := ChangeReport{ConfigChanged: configChanged, DiffLines: diffLines,
 		ScopeChanged: sc.changed, ScopeBlock: scopeBlock, ScopeCounts: sc.counts, EntryEdits: sc.entryEdits,
-		ConfigFiles: configFiles, ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, Workspace: workspaceOrCwd(workspace),
+		ConfigFiles: configFiles, ScopeChanges: scopeChangesWithSkipped(sc, scope), ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, Workspace: workspaceOrCwd(workspace),
 		GrantsChanged: grants.out.changed || authGrants.changed || mcpGrants.changed, GrantBlock: append(append(grants.out.shownBlock(), authGrants.shownBlock()...), mcpGrants.shownBlock()...), GrantCounts: append(append(grants.out.counts, authGrants.counts...), mcpGrants.counts...)}
 	report.EntryEdits = append(report.EntryEdits, grants.out.requestEdits...)
 	if configChanged {
@@ -723,6 +735,7 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 				EntryEdits:           sc.entryEdits,
 				ScopeLabels:          sc.labels,
 				NonRepoScope:         sc.nonRepo,
+				ScopeChanges:         report.ScopeChanges,
 				ScopePacks:           sc.packs,
 				Workspace:            workspaceOrCwd(workspace),
 				WritableMounts:       report.WritableMounts,

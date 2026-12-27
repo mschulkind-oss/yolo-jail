@@ -586,6 +586,9 @@ type scopeOutcome struct {
 	next        scopeRecord
 	nextSources sourcesRecord
 	block       []string
+	// changeSet is the typed diff of the same changed brokers block was built from (BSP-D2).
+	// It is additive: block and counts above stay the legacy rendering, unchanged.
+	changeSet *ScopeChangeSet
 	// counts are one line per changed source, for directly above the question.
 	counts []string
 	// gitConfigs are the files the changed sources were read from, for the refusal.
@@ -607,7 +610,7 @@ type scopeOutcome struct {
 }
 
 func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) scopeOutcome {
-	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, approvedDefaultRoots: map[string][]DefaultCallRoot{}, inactiveDeclarations: len(check.Sources) > 0}
+	out := scopeOutcome{next: scopeRecord{}, nextSources: sourcesRecord{}, approved: map[string][]ScopeRepo{}, approvedDefaultRoots: map[string][]DefaultCallRoot{}, inactiveDeclarations: len(check.Sources) > 0, changeSet: &ScopeChangeSet{}}
 	for _, source := range check.Sources {
 		if len(source.Disclosure) == 0 || source.concrete() {
 			out.inactiveDeclarations = false
@@ -744,6 +747,7 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			continue
 		}
 		out.changed = true
+		out.changeSet.Brokers = append(out.changeSet.Brokers, brokerScopeChange(s, cur, prev, had, recorded, prevGrants, declarationChanged, old[declarationKey]))
 		out.labels = append(out.labels, s.Label)
 		out.packs = append(out.packs, s.Pack)
 		if s.ScopeKind == "" {
@@ -1001,7 +1005,7 @@ func ScopeChanges(workspace string, scope *ScopeCheck) (ChangeReport, error) {
 			sc = compareScope(policyApprovalCheck(scope), old, oldSources)
 		}
 		rep = ChangeReport{ScopeChanged: sc.changed, ScopeBlock: sc.block, ScopeCounts: sc.counts,
-			ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, EntryEdits: sc.entryEdits, Workspace: workspaceOrCwd(workspace)}
+			ScopeChanges: sc.changeSetIfChanged(), ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, EntryEdits: sc.entryEdits, Workspace: workspaceOrCwd(workspace)}
 	}
 	if scope.grantsInPlay() {
 		g, err := readLoopholeGrantsGate(workspace, scope)
