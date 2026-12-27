@@ -39,13 +39,13 @@ func readOnlyCause() *entrypoint.BuildCause {
 		YoloBug: true, Packs: []string{"treepack"}, Log: "/ws/.yolo/build-treepack--tree-ext-0123abcd.log"}
 }
 
-// A MISSING PATCHED EXTENSION REFUSES THE LAUNCH BEFORE THE IMAGE, WHATEVER THE COMMAND: the
-// program its owner installs, a shell, no command at all. Red with Run's refuseMissingBuilds call
-// deleted, which boots the jail.
+// A MISSING PATCHED EXTENSION REFUSES THE LAUNCH BEFORE THE CONTAINER, WHATEVER THE COMMAND: the
+// program its owner installs, a shell, no command at all. Region B (concurrent-startup-dag.md)
+// overlaps FORK and IMG and cancels IMG's context on refusal, so the commit barrier is that no
+// container starts. Red with Run's refuseMissingBuilds call deleted, which boots the jail.
 func TestAMissingPatchedExtensionRefusesTheLaunchBeforeTheImage(t *testing.T) {
 	for _, args := range [][]string{{"tool", "-p", "hi"}, {"bash"}, nil} {
 		treeLaunchHome(t, true)
-		imaged := false
 		argv, printed := fakePodmanLaunch(t, func(o *Options) {
 			o.Args = args
 			o.BuildTrees = func(TreeBuildRequest) map[string]TreeDelivery {
@@ -53,12 +53,11 @@ func TestAMissingPatchedExtensionRefusesTheLaunchBeforeTheImage(t *testing.T) {
 					"fresh launch tries again", Cause: readOnlyCause()}}
 			}
 			o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
-				imaged = true
 				return image.LoadResult{OK: true, Ref: goldenImageRef}
 			}
 		})
-		if argv != nil || imaged {
-			t.Errorf("args %q: the launch went on to the image (%v) or the container (%v):\n%s", args, imaged, argv != nil, printed)
+		if argv != nil {
+			t.Errorf("args %q: the launch went on to the container (%v):\n%s", args, argv != nil, printed)
 		}
 		for _, w := range []string{
 			"ERROR: 1 patched extension pack agentpack loads has no build on this machine\n",

@@ -368,13 +368,13 @@ func Run(opts Options) (rc int) {
 			v := o.nodeView(out, coord, "RT", 6, "Checking runtime")
 			v.Setup = setupView.Setup
 			rtView = v
-			if v.earlyGateCouldHit() {
-				sp := v.Perf.Span("launch.probe.running_jail")
-				running := v.earlyRunningJail()
-				sp.End()
-				if running {
-					return nil
-				}
+			// THE EARLY ATTACH (earlyattach.go, A1): a running podman jail of this workspace is
+			// attached to under the workspace launch lock without the readiness loop, and its
+			// runtime is the setup's. On a miss, the lock and reap snapshot carry forward on
+			// rtView and RT proceeds directly to resolveRuntime in parallel with CFG/RG/EXCL.
+			if rt, ok := v.tryEarlyAttach(); ok {
+				rtRuntime, rtResolved = rt, true
+				return nil
 			}
 			// The wait stops on a Ctrl-C or when the node's context ends (a sibling failed).
 			interrupt, stopInterrupt := v.readyInterrupt()
@@ -398,6 +398,11 @@ func Run(opts Options) (rc int) {
 			return nil
 		}},
 	}}
+	// RT may take the project lock (holdHomeLock) and workspace launch lock (holdLaunchLock) via
+	// tryEarlyAttach; register their idempotent releases before runDAG so a sibling failure always
+	// releases them after rtView is merged onto o.
+	defer o.releaseLaunchLock()
+	defer o.releaseHomeLock()
 	dagErr := runDAG(context.Background(), dag, o.Stderr)
 	// The merge: every node's result onto o, on this goroutine. A view that never ran is nil.
 	if cfgView != nil {
@@ -425,6 +430,11 @@ func Run(opts Options) (rc int) {
 		o.orbStackPodman = rtView.orbStackPodman
 		o.acVersion = rtView.acVersion
 		o.machineShares = rtView.machineShares
+		o.earlyAttach = rtView.earlyAttach
+		o.earlyReap = rtView.earlyReap
+		o.launchLock = rtView.launchLock
+		o.launchLockWaited = rtView.launchLockWaited
+		o.homeLock = rtView.homeLock
 	}
 	// The launch line names the jail this launch keys its state by, once the config, the resource
 	// group, the exclusions and the setup are known. A refusal of NET still keys it, as trunk did.
@@ -436,13 +446,15 @@ func Run(opts Options) (rc int) {
 	if dagErr != nil {
 		return startupExitCode(dagErr)
 	}
-	// THE EARLY ATTACH (earlyattach.go, A1): a running podman jail of this workspace is attached to
-	// without the readiness loop, and its runtime is the setup's.
-	rt, ok := o.tryEarlyAttach()
-	if !ok {
-		if rtResolved && !macOSOffer {
-			rt, ok = rtRuntime, true
-		} else {
+	var rt string
+	var ok bool
+	if rtResolved && !macOSOffer {
+		rt, ok = rtRuntime, true
+	} else {
+		// When RT was deferred (macOS default offer could act), run early attach and runtime
+		// resolution serially now.
+		rt, ok = o.tryEarlyAttach()
+		if !ok {
 			rtSp := o.Perf.Span("launch.probe.runtime")
 			rt, ok = o.resolveRuntime(cfg)
 			rtSp.End()

@@ -110,23 +110,3 @@ func (o *Options) attachInspect(rt, cname string) (envLines []string, mountsJSON
 	}
 	return o.inspectContainerEnvAndMounts(rt, cname)
 }
-
-// earlyGateCouldHit reports whether tryEarlyAttach could attach to a running jail for this launch:
-// the same preconditions it checks first, so RT's early look runs only where the gate could hit.
-func (o *Options) earlyGateCouldHit() bool {
-	rt := o.Setup.Backend()
-	return o.Exec != nil && rt == "podman" && o.usesReadinessGate(rt) && // parity: NotApplicable — the early look runs only where podman's readiness gate could hit; container and native backends have no such gate
-		!(o.NeverAttach || o.FreshHome || o.Update || o.DryRun || o.TrialLayer != nil)
-}
-
-// earlyRunningJail reports whether the runtime listing names this workspace's jail. It takes no
-// lock and sweeps nothing: a wrong answer costs time, because tryEarlyAttach decides under the
-// launch lock, and an unknown listing reports false.
-func (o *Options) earlyRunningJail() bool {
-	live, ok := o.liveYoloContainers(o.Setup.Backend())
-	if !ok {
-		return false
-	}
-	_, running := live[o.jailName()]
-	return running
-}

@@ -47,23 +47,22 @@ func servingForkWithFailure(o *Options) {
 	}
 }
 
-// THE REFUSAL, BEFORE THE IMAGE, WHATEVER THE COMMAND: an older build that serves does not turn a
-// patch failure into a warning (PF-D81). Red with Run's refusePatchFailures call deleted, which boots
-// the jail on the older build.
+// THE REFUSAL, BEFORE THE CONTAINER, WHATEVER THE COMMAND: an older build that serves does not
+// turn a patch failure into a warning (PF-D81). Region B (concurrent-startup-dag.md) overlaps FORK
+// and IMG and cancels IMG's context on refusal, so the commit barrier is that no container starts.
+// Red with Run's refusePatchFailures call deleted, which boots the jail on the older build.
 func TestAPatchFailureWithABuildToRunRefusesTheLaunch(t *testing.T) {
 	for _, args := range [][]string{{"tool"}, {"bash"}, nil} {
 		patchedLaunchHome(t)
-		imaged := false
 		argv, printed := fakePodmanLaunch(t, func(o *Options) {
 			o.Args = args
 			servingForkWithFailure(o)
 			o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
-				imaged = true
 				return image.LoadResult{OK: true, Ref: goldenImageRef}
 			}
 		})
-		if argv != nil || imaged {
-			t.Fatalf("args %q: the launch went on to the image (%v) or the container (%v):\n%s", args, imaged, argv != nil, printed)
+		if argv != nil {
+			t.Fatalf("args %q: the launch went on to the container (%v):\n%s", args, argv != nil, printed)
 		}
 		for _, w := range []string{
 			"ERROR: fork forkpack/tool: patch series does not apply to upstream v1.2.0 (c5c0f6bd)\n",
