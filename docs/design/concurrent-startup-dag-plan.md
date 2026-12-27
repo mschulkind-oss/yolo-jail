@@ -4,11 +4,11 @@ date: 2026-12-25
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Execute Task s1, then wire Regions A and B in Task s2 before adding call-site concurrency tests"
+next: "Execute Task s1, then wire Region A (s2), Region B (s5), and perf attribution (s6) before adding call-site concurrency tests"
 depends-on:
   - concurrent-startup-dag.md
 tags: [plan, performance, launch, concurrency, dag]
-summary: "Four-task implementation hand-off for the decided concurrent host startup DAG, preserving landed DAG primitives while wiring Region A/B, retiring ad-hoc overlaps, and pinning concurrency, cancellation, progress, perf, and warm-attach behavior."
+summary: "Six-task implementation hand-off for the decided concurrent host startup DAG, preserving landed DAG primitives while wiring Region A/B, retiring ad-hoc overlaps, and pinning concurrency, cancellation, progress, perf, and warm-attach behavior."
 ---
 
 # Implementation plan: concurrent host startup DAG
@@ -28,19 +28,23 @@ Do not recreate the scheduler. Reuse its validation, bounded execution, panic re
 | Path or group | Task | Change |
 | :--- | :--- | :--- |
 | `internal/cli/run/startupdag.go`, `startupdag_test.go`, `launchprogress.go` | `s1` | Confirm or narrowly harden the landed DAG-D1/DAG-D5 primitive before call-site wiring. |
-| `internal/cli/run/run.go`, `preflight.go`, `buildslot.go`, `imageload.go`, `misestorecutover.go`, `runcmd.go`, `programcapture.go`, `imageprewarm.go` | `s2` | Declare Region A/B nodes, coordinate progress and spans, and retire the ad-hoc overlap code and obsolete `Options` fields. |
-| `internal/cli/run/buildslot_test.go`, `imageprewarm_test.go` | `s2` | Rewrite tests around DAG-owned image work and cancellation, deleting prewarm-only assertions. |
-| `internal/cli/run/startupdag_launch_test.go`, `hostgapspans_test.go`, `packprep_concurrent_test.go`, `sealnarrowing_test.go`, `warmattachfastpath_test.go` | `s3` | Pin call-site overlap, precedence, output, perf, cancellation, sealed, and warm-attach behavior. |
+| `internal/cli/run/run.go`, `preflight.go`, `launchlog.go`, new `startupregions.go` and its test, `earlyattach_test.go` | `s2` | Build the per-node helpers and wire the Region A nodes. |
+| `internal/cli/run/run.go`, `buildslot.go`, `imageload.go`, `misestorecutover.go`, `runcmd.go`, `programcapture.go`, `imageprewarm.go`, new `imageidentity.go` | `s5` | Wire the Region B nodes and retire the ad-hoc overlap code and obsolete `Options` fields. |
+| `internal/cli/run/buildslot_test.go`, `imageprewarm_test.go`, `jailprefix_test.go` | `s5` | Rewrite tests around DAG-owned image work and cancellation, deleting prewarm-only assertions. |
+| `internal/cli/run/startupregions.go` (new file, created by `s2`), `buildslot.go`, `runcmd.go` | `s6` | Give each node's span its lane and an explicit parent. |
+| `internal/cli/run/startupdag_launch_test.go` (new file), `hostgapspans_test.go`, `packprep_concurrent_test.go`, `sealnarrowing_test.go`, `warmattachfastpath_test.go` | `s3` | Pin call-site overlap, precedence, output, perf, cancellation, sealed, and warm-attach behavior. |
 | `internal/cli/run/` | `s4` | Complete retirement, run the combined targeted verification, and audit for leaks, stale symbols, and changed paths. |
 
 ## Traps
 
 - Region A is **not** a place to move `refreshPacks`: `beginEarlyConfigApproval` and `tryFastWarmAttachPacks` still precede it. The accepted Region A is six nodes: the `CFG`/`RG`/`EXCL` branch beside `SETUP`/`NET`/`RT`. `SKEW` runs serially after the region.
 - `tryEarlyAttach` takes the launch locks and sweeps orphans, so it runs on the main goroutine after Region A and before `SKEW`, never in a node. `RT` only takes a lock-free look at the running jails, to skip the readiness wait when this workspace's jail is listed.
-- `runDAG` must receive immutable node inputs. Merge typed results onto `Options` only on the main goroutine after the region returns.
+- `runDAG` must receive immutable node inputs. Give each node its own shallow copy of `Options`, and merge the listed fields onto the real one only on the main goroutine after the region returns. The design's [function-level plan](concurrent-startup-dag.md#route-host-pre-staging-and-fresh-launch-phases-through-the-startup-dag) lists the fields for each node.
+- `resolveSetup` can prompt through the macOS default offer, so `SETUP`, `NET`, and `RT` run serially when that offer could act.
+- A mise-store refusal is stored as a result, not returned as a node error. Returning it would let timing decide whether it or an image failure is printed.
 - `autoLoadImage` remains concurrent and keeps the `LockHousekeeping` call in both its load and confirm paths. Do not simplify the lock model by dropping that bracket.
 - Progress is one shared writer contract, not one buffer per goroutine. Route pack refresh status, image-load status, and the fork-build `progress.Panel` through `progressCoordinator`; use its TTY and non-TTY behavior rather than writing ANSI directly.
-- Retirement is incomplete if `prewarmImage`, `startImagePrewarm`, `stopImagePrewarm`, `identityMemo`, or `miseDone` remains in code or tests. Comments may document why an old mechanism disappeared, but executable references must go.
+- Retirement is incomplete if `prewarmImage`, `prewarmStop`, `startImagePrewarm`, `stopImagePrewarm`, or `miseDone` remains in code or tests. Comments may document why an old mechanism disappeared, but executable references must go. `identityMemo` stays: `programcapture.go` and `imageload.go` use it, so it only moves out of `imageprewarm.go`.
 - The DAG call-site tests must be genuinely event-driven. A channel barrier proves overlap; sleeps, duration thresholds, and goroutine-count timing do not.
 
 ## Tasks
@@ -60,29 +64,55 @@ Do not recreate the scheduler. Reuse its validation, bounded execution, panic re
 
 ### Task s2: Wire Region A and Region B and retire ad-hoc host overlaps
 
+This task now covers Region A only, the design's Slice 1. Region B moved to s5 and perf attribution to s6.
+
 - **After:** s1
-- **Seat:** build
+- **Seat:** tricky
 - **Waits on questions:** none
-- **Scope:** `internal/cli/run/run.go`, `internal/cli/run/preflight.go`, `internal/cli/run/buildslot.go`, `internal/cli/run/imageload.go`, `internal/cli/run/misestorecutover.go`, `internal/cli/run/runcmd.go`, `internal/cli/run/programcapture.go`, `internal/cli/run/imageprewarm.go`, `internal/cli/run/buildslot_test.go`, `internal/cli/run/imageprewarm_test.go`
-- **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestEarlyAttach|TestTheEarlyAttachGateTakesTheProjectLockFirst|TestAnEarlyAttachSkipsTheEarlyConfigApproval|TestWarmAttachFastPath|TestTheSlot|TestTheImageIdentity|TestALaunchs|TestInterrupted|TestRunPhase1AndPreLockSpansWithoutDuplicates|TestRunEarlyConfigApprovalPrecedesSlowLaunchPhases|TestFreshLaunchOverlapsAutoLoadImageAndMiseStore|TestFreshLaunchHostGapSpans|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing|TestRunPreservesPerfSpansWithConcurrentPackPrep|TestMappedLaunchUsesResourceGroupPlanBeforePrewarm|TestARememberedImageIsRecordedUnderTheHousekeepingLock'`
+- **Scope:** `internal/cli/run/run.go`, `internal/cli/run/preflight.go`, `internal/cli/run/launchlog.go`, `internal/cli/run/runcmd.go`, `internal/cli/run/startupregions.go` (new file, created by this task), `internal/cli/run/startupregions_test.go` (new file, created by this task), `internal/cli/run/earlyattach_test.go`
+- **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestEarlyAttach|TestTheEarlyAttachGateTakesTheProjectLockFirst|TestAnEarlyAttachSkipsTheEarlyConfigApproval|TestWarmAttachFastPath|TestRunPhase1AndPreLockSpansWithoutDuplicates|TestRunEarlyConfigApprovalPrecedesSlowLaunchPhases|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing|TestRunPreservesPerfSpansWithConcurrentPackPrep|TestLaunchFetchesANeverInstalledGitPack|TestMappedLaunchUsesResourceGroupPlanBeforePrewarm|TestTheSetupGate|TestANetworkModeTheSetupCannotHoldRefusesTheLaunch|TestResolveRuntime'`
 - **Criteria:**
   - **c1:** Wire Region A with serial migration/config load and the six DAG nodes `CFG -> RG -> EXCL` and `SETUP -> NET -> RT`; keep the launch-record writes, `tryEarlyAttach`, the `SKEW` steps, `beginEarlyConfigApproval`, `tryFastWarmAttachPacks`, `refreshPacks`, staging, and re-check in their settled serial order, including fallback refresh behavior (`DAG-D2`, `DAG-D3`, [`OQ-ECA1`](early-config-approval.md#OQ-ECA1)).
   - **c2:** Preserve early-attach (no readiness probe when this workspace's jail is running), warm-attach, narrowed sealed-build, in-jail, and dry-run fast paths: none starts an unnecessary pack refresh or host probe, and warm attach retains every existing guard, adoption, disclosure, and fallback behavior (`DAG-D2`, `DAG-D6`).
-  - **c3:** Wire Region B after the serial approval/workspace-lock gate with peers for `launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.probe_store_prune -> launch.resolve_mise_store`, and `launch.plan_store_packages -> launch.auto_load_image`; run housekeeping/venv refresh and all commit mutations only after Region B succeeds (`DAG-D2`, `DAG-D7`).
-  - **c4:** Retire `startImagePrewarm`/`stopImagePrewarm`, the inline `miseDone` handoff, and obsolete prewarm identity/callback state across production code and the scoped tests. Region B's DAG context is the sole owner of their work and first-SIGINT cancellation exits `130` after draining children (`DAG-D4`).
-  - **c5:** Preserve the exact eight existing span names `launch.probe.config`, `launch.probe.runtime`, `launch.refresh_configured_packs`, `launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.probe_store_prune`, `launch.resolve_mise_store`, and `launch.auto_load_image`; preserve the additional fresh-launch gap spans, and add explicit parent/lane metadata so concurrent siblings do not mis-nest (`DAG-D6`).
-  - **c6:** Route the "Checking fetched packs for updates" line, image-load updates, fork-build `progress.Panel`, and peer Region B rows through the shared `progressCoordinator`; flush persistent disclosures/refusals in canonical order with TTY redraws and concise non-TTY milestones (`DAG-D5`).
-  - **c7:** Keep the Region B lock partial order: workspace/PF-D17 before the process-local image memo, then image-load lock above independent housekeeping and image-copy leaves, with housekeeping released before image copy; never mutate shared `Options` from workers (`DAG-D7`).
+  - **c3:** Build the shared per-node helpers the design's function-level plan describes: the options view and its merge, exit codes, node output, the launch stream's lock, and progress rows. No worker mutates the shared `Options` (`DAG-D5`).
+
+### Task s5: Wire Region B and retire the ad-hoc overlaps
+
+This is the design's Slice 2.
+
+- **After:** s2
+- **Seat:** tricky
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/run.go`, `internal/cli/run/buildslot.go`, `internal/cli/run/imageload.go`, `internal/cli/run/misestorecutover.go`, `internal/cli/run/runcmd.go`, `internal/cli/run/programcapture.go`, `internal/cli/run/startupregions.go` (new file, created by s2), `internal/cli/run/startupregions_test.go` (new file, created by s2), `internal/cli/run/imageidentity.go` (new file, created by this task), `internal/cli/run/imageprewarm.go`, `internal/cli/run/buildslot_test.go`, `internal/cli/run/imageprewarm_test.go`, `internal/cli/run/jailprefix_test.go`
+- **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestTheSlot|TestTheImageIdentity|TestALaunchs|TestInterrupted|TestFreshLaunchOverlapsAutoLoadImageAndMiseStore|TestFreshLaunchHostGapSpans|TestARememberedImageIsRecordedUnderTheHousekeepingLock'`
+- **Criteria:**
+  - **c1:** Wire Region B after the serial approval/workspace-lock gate with peers for `launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.probe_store_prune -> launch.resolve_mise_store`, and `launch.plan_store_packages -> launch.auto_load_image`; run housekeeping/venv refresh and all commit mutations only after Region B succeeds, and report a mise-store refusal between the two (`DAG-D2`, `DAG-D3`, `DAG-D7`).
+  - **c2:** Retire `startImagePrewarm`/`stopImagePrewarm`, the inline `miseDone` handoff, and the prewarm `Options` fields across production code and the scoped tests, keeping `identityMemo`. A fork refusal cancels the image build through the region's context, and an interrupted build act exits `130` after its children end (`DAG-D4`).
+  - **c3:** Route image-load progress, the fork-build `progress.Panel`, and peer Region B rows through the shared `progressCoordinator`; flush persistent disclosures/refusals in canonical order with TTY redraws and concise non-TTY milestones (`DAG-D5`).
+  - **c4:** Keep the Region B lock partial order: workspace/PF-D17 before the process-local image memo, then image-load lock above independent housekeeping and image-copy leaves, with housekeeping released before image copy; never mutate shared `Options` from workers (`DAG-D7`).
+
+### Task s6: Attribute concurrent spans to their nodes
+
+This is the design's Slice 3.
+
+- **After:** s5
+- **Seat:** build
+- **Waits on questions:** none
+- **Scope:** `internal/cli/run/startupregions.go` (new file, created by s2), `internal/cli/run/startupregions_test.go` (new file, created by s2), `internal/cli/run/buildslot.go`, `internal/cli/run/runcmd.go`
+- **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestTheSlot|TestRunPhase1AndPreLockSpansWithoutDuplicates|TestFreshLaunchHostGapSpans|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing|TestRunPreservesPerfSpansWithConcurrentPackPrep'`
+- **Criteria:**
+  - **c1:** Preserve the exact eight existing span names `launch.probe.config`, `launch.probe.runtime`, `launch.refresh_configured_packs`, `launch.fork_builds`, `launch.resolve_jail_prefix`, `launch.probe_store_prune`, `launch.resolve_mise_store`, and `launch.auto_load_image`, and the additional fresh-launch gap spans (`DAG-D6`).
+  - **c2:** Start each node's span as a child of the launch's root span with a `lane` attribute naming its node, so concurrent siblings do not mis-nest, and add no span for a region (`DAG-D6`).
 
 ### Task s3: Pin live Region A/B concurrency, failure ordering, and cancellation
 
-- **After:** s2
+- **After:** s6
 - **Seat:** test-write
 - **Waits on questions:** none
-- **Scope:** `internal/cli/run/startupdag_launch_test.go`, `internal/cli/run/hostgapspans_test.go`, `internal/cli/run/packprep_concurrent_test.go`, `internal/cli/run/sealnarrowing_test.go`, `internal/cli/run/warmattachfastpath_test.go`
+- **Scope:** `internal/cli/run/startupdag_launch_test.go` (new file, created by this task), `internal/cli/run/hostgapspans_test.go`, `internal/cli/run/packprep_concurrent_test.go`, `internal/cli/run/sealnarrowing_test.go`, `internal/cli/run/warmattachfastpath_test.go`
 - **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestWarmAttachFastPath|TestRunPhase1AndPreLockSpansWithoutDuplicates|TestRunEarlyConfigApprovalPrecedesSlowLaunchPhases|TestFreshLaunchOverlapsAutoLoadImageAndMiseStore|TestFreshLaunchHostGapSpans|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing|TestRunPreservesPerfSpansWithConcurrentPackPrep'`
 - **Criteria:**
-  - **c1:** Add `TestStartupDAG...` call-site tests in `startupdag_launch_test.go` using channel barriers to prove Region A's independent probe chains overlap while `refreshPacks` remains behind early approval and warm attach (`DAG-D2`, [`OQ-ECA1`](early-config-approval.md#OQ-ECA1)).
+  - **c1:** Add `TestStartupDAG...` call-site tests in the new file `startupdag_launch_test.go` using channel barriers to prove Region A's independent probe chains overlap while `refreshPacks` remains behind early approval and warm attach (`DAG-D2`, [`OQ-ECA1`](early-config-approval.md#OQ-ECA1)).
   - **c2:** Add `TestStartupDAG...` channel-barrier tests proving Region B overlaps fork builds, jail-prefix resolution, image load, and mise-store resolution, and that no commit action runs before every node succeeds (`DAG-D2`, `DAG-D3`).
   - **c3:** Pin canonical precedence for concurrent Region A/B failures and buffered disclosure/warning order; include a peer failure while live progress or a fork-build panel is active (`DAG-D3`, `DAG-D5`).
   - **c4:** Add `TestStartupDAG...` SIGINT tests proving immediate sibling cancellation, exit `130`, wait-for-exit cleanup, and no orphan goroutine or child process in either region (`DAG-D4`).
@@ -90,7 +120,7 @@ Do not recreate the scheduler. Reuse its validation, bounded execution, panic re
 
 ### Task s4: Join the slices, remove stale scaffolding, and verify the hand-off
 
-- **After:** s2, s3
+- **After:** s6, s3
 - **Seat:** verify
 - **Waits on questions:** none
 - **Scope:** `internal/cli/run/`, `docs/design/concurrent-startup-dag-plan.md`
@@ -99,11 +129,11 @@ Do not recreate the scheduler. Reuse its validation, bounded execution, panic re
   - **c1:** `rg -n 'prewarmImage|stopImagePrewarm|startImagePrewarm|miseDone' internal/cli/run` returns no matches; `imageprewarm.go` and `imageprewarm_test.go` are either deleted or contain no production/test references to the retired mechanism.
   - **c2:** The combined targeted race command above passes, including all `TestStartupDAG`, `TestWarmAttachFastPath`, prewarm-retirement/build-slot, image-identity, and interrupted-cancellation tests.
   - **c3:** `git diff --check` passes, and `tillr-item sync --check-plan docs/design/concurrent-startup-dag-plan.md --root . --json` reports no plan findings.
-  - **c4:** The final diff contains only files needed for the four tasks, has no generated output or unrelated formatting, and changes no public config keys, CLI flags, or perf-log formats.
+  - **c4:** The final diff contains only files needed for the six tasks, has no generated output or unrelated formatting, and changes no public config keys, CLI flags, or perf-log formats.
 
 ## Dependency and delivery order
 
 1. Complete s1 without redesigning the accepted engine.
-2. Complete s2 in one build run, as the design's three slices in order: Region A, then Region B and ad-hoc retirement, then perf attribution. Keep the package compiling after each slice.
+2. Complete s2, s5, and s6 in that order. They are the design's three slices: Region A, then Region B and ad-hoc retirement, then perf attribution. Test and commit each one before starting the next; one run may finish one or several.
 3. Complete s3 against the real call sites, using channel barriers and the settled serial fast paths as negative controls.
 4. Complete s4 with the combined command before committing. Use the landing gate for any broader suite; do not expand this plan to unrelated trunk failures.
