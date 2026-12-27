@@ -1,6 +1,7 @@
 package capturegc
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -73,3 +74,49 @@ var errUnknownProtection = errString("protection unreadable")
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// TestExecuteProtectedKeysDoNotStarveTheRetirementBudget pins that protected keys do not take
+// retirement starts from unprotected candidates: the 16 oldest superseded entries are protected,
+// and the two unprotected (newest superseded) entries still retire in the same pass.
+func TestExecuteProtectedKeysDoNotStarveTheRetirementBudget(t *testing.T) {
+	s := &capture.Store{Dir: t.TempDir()}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	const superseded = 18 // the 16-start budget plus two
+	var keys []string
+	for i := 0; i < superseded; i++ {
+		// Larger i is older (earlier verified use), so the plan's oldest-first order retires them first.
+		age := now.Add(-time.Duration(30+i) * 24 * time.Hour)
+		k := admitSnapshotEntry(t, s, fmt.Sprintf("old-%02d", i), "tool", fmt.Sprintf("old-payload-%02d", i), age).Key
+		if err := os.Remove(filepath.Join(s.AutoDir(), "gc", "use", k+".json")); err != nil {
+			t.Fatal(err)
+		}
+		marker := filepath.Join(s.AutoEntryDir(k), ".yolo-capture-complete")
+		if err := os.Chtimes(marker, age, age); err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, k)
+	}
+	admitSnapshotEntry(t, s, "new", "tool", "new-payload", now.Add(-time.Hour))
+
+	protectedKeys := map[string]bool{}
+	// keys[i] is older for larger i, so keys[2:] are the 16 oldest superseded entries.
+	for _, k := range keys[2:] {
+		protectedKeys[k] = true
+	}
+	rep, err := ExecuteWithFree(s, storegc.DefaultPolicy(), now, func() (map[string]bool, error) {
+		return protectedKeys, nil
+	}, ampleFreeSpace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired := map[string]bool{}
+	for _, k := range rep.Retired {
+		retired[k] = true
+	}
+	if !retired[keys[0]] || !retired[keys[1]] {
+		t.Fatalf("unprotected superseded entries were starved by protected ones: retired=%v", rep.Retired)
+	}
+	if rep.Skipped != 16 {
+		t.Fatalf("Skipped = %d, want the 16 protected candidates", rep.Skipped)
+	}
+}

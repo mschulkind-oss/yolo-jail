@@ -106,6 +106,14 @@ func plainFamily(fam storegc.Family, fn func()) storegc.Authority {
 	return passFamily(fam, func(*storegc.Pass) { fn() })
 }
 
+// capturesOverKeyPressure reports whether the host capture store holds more complete entries than
+// storegc.DefaultPolicy's high-water key count. An unreadable store is not under pressure: the
+// debounced pass and the resume below still see the error.
+func capturesOverKeyPressure() bool {
+	keys, err := (&capture.Store{Dir: paths.CapturesDir()}).EntryKeys()
+	return err == nil && len(keys) > storegc.DefaultPolicy().HighKeys
+}
+
 // capturesAuthority resumes any interrupted capture retirements and, once per day (debounced
 // via the "captures" stamp and honoring YOLO_NO_AUTO_IMAGE_REAP), reaps superseded capture
 // entries under the GC-D3 policy via capturegc.ExecuteWithFree (storegc.PlanPass with DefaultPolicy),
@@ -120,7 +128,11 @@ func (o *Options) capturesAuthority() storegc.Authority {
 			return storegc.Result{Verdict: storegc.VerdictSkipped, Reason: "pass budget spent"}
 		}
 		if o.Getenv(autoReapOptOutEnv) == "" {
-			if due, done := o.classDebounce("captures"); due {
+			// Key pressure bypasses the 24h debounce: a store over the high-water key count is
+			// reaped now. done is a no-op when the debounce is not due, so a pressure pass never
+			// restamps it.
+			due, done := o.classDebounce("captures")
+			if due || capturesOverKeyPressure() {
 				store := &capture.Store{Dir: paths.CapturesDir()}
 				rep, err := capturegc.ExecuteWithFree(store, storegc.DefaultPolicy(), o.Now(), HandedForkKeys, o.captureFreeSpace)
 				p.Spend(1, false)

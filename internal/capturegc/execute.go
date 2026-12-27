@@ -30,12 +30,7 @@ func PlanWithFree(store *capture.Store, pol storegc.Policy, now time.Time, prote
 	if free == nil {
 		free = ObservedFreeSpace
 	}
-	rep, prot, err := plan(store, pol, now, protected, free)
-	for _, a := range rep.Plan.Actions {
-		if retirable(a) && prot[a.Key] {
-			rep.Skipped++
-		}
-	}
+	rep, _, err := plan(store, pol, now, protected, free)
 	return rep, err
 }
 
@@ -49,14 +44,34 @@ func plan(store *capture.Store, pol storegc.Policy, now time.Time, protected fun
 	if err != nil {
 		return rep, nil, err
 	}
-	rep.Plan = storegc.PlanPass(snap, pol, now)
 	prot := map[string]bool{}
 	if protected != nil {
 		if prot, err = protected(); err != nil {
 			return rep, nil, err
 		}
 	}
+	// Protection is marked before PlanPass: its retirement-start budget caps the plan, so a
+	// protected key left in the plan would use a start that an unprotected candidate needs.
+	rep.Plan = storegc.PlanPass(withProtection(snap, prot), pol, now)
+	// Skipped counts the candidates protection removed: the unprotected plan's retirable keys
+	// that are protected.
+	for _, a := range storegc.PlanPass(snap, pol, now).Actions {
+		if retirable(a) && prot[a.Key] {
+			rep.Skipped++
+		}
+	}
 	return rep, prot, nil
+}
+
+// withProtection returns snap with every entry whose key is in prot marked Protected.
+func withProtection(snap storegc.Snapshot, prot map[string]bool) storegc.Snapshot {
+	entries := make([]storegc.Entry, len(snap.Entries))
+	for i, e := range snap.Entries {
+		e.Protected = e.Protected || prot[e.Key]
+		entries[i] = e
+	}
+	snap.Entries = entries
+	return snap
 }
 
 // Execute plans one bounded GC-D3 pass over store with pol at now (storegc.PlanPass, pure)
@@ -85,8 +100,7 @@ func ExecuteWithFree(store *capture.Store, pol storegc.Policy, now time.Time, pr
 		if !retirable(a) {
 			continue
 		}
-		if prot[a.Key] {
-			rep.Skipped++
+		if prot[a.Key] { // unreachable after withProtection; kept as the guard before a retirement
 			continue
 		}
 		if starts >= pol.Budget.RetirementStarts {
