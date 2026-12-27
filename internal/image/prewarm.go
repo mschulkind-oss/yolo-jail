@@ -10,7 +10,7 @@ import (
 )
 
 // Prewarm is the first half of AutoLoadImage, for a launch that has other work to wait on before its
-// image step (run's imageprewarm.go: the fork-build slot): the identity evaluated and, unless the
+// image step: the identity evaluated and, unless the
 // runtime already holds the stock image it names, the image's derivation built — with nothing
 // printed, and nothing loaded, tagged, recorded or rooted. AutoLoadImage, run as ever at the image
 // step, then finds the build in the store, and what it reports is its own: a line here would claim

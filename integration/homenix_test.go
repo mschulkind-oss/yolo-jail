@@ -6,7 +6,7 @@ package integration
 // # What a launch leaves behind
 //
 // A fresh launch evaluates its image identity (`nix eval --impure --raw .#imageIdentity`) beside
-// its fork-build slot (internal/cli/run/imageprewarm.go). A launch the slot then REFUSES — a patch
+// its fork-build slot (the IMG node of internal/cli/run's startup region). A launch the slot then REFUSES — a patch
 // branch that does not merge, say — returns without waiting for that eval, and its nix carries on
 // with no parent, under the launch's HOME, writing nix's fetcher cache
 // (`$HOME/.cache/nix/fetcher-cache-v4.sqlite`). The internal/nixchildren set stops such a nix when

@@ -2,8 +2,7 @@ package run
 
 // imageidentity.go holds the launch's one image identity (identityMemo): the eval that names the
 // image, shared by the image step and whatever else asks for it during the launch
-// (programcapture.go), moved here from imageprewarm.go when the prewarm was wired into the
-// startup region.
+// (programcapture.go). It lives here apart from the image step so both can reach it.
 
 import (
 	"context"

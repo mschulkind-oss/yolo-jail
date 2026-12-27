@@ -62,12 +62,12 @@ func slotLaunchHome(t *testing.T) {
 // THE SLOT IS ONE ACT: a fresh launch hands its patched fork and its patched extension to BuildSlot
 // in one call, with the pool's bounds, and calls neither half's own act; and the image's own build
 // starts while the slot runs, with the image step's own request. Red with Run's runForkBuildSlot
-// call back to the two halves, or startImagePrewarm's call deleted.
+// call back to the two halves, or the IMG node made to wait for the slot.
 func TestTheSlotIsOneActAndTheImageBuildStartsBesideIt(t *testing.T) {
 	slotLaunchHome(t)
 	var req BuildSlotRequest
 	calls := 0
-	prewarmed := make(chan image.AutoLoadOptions, 1)
+	imageStarted := make(chan image.AutoLoadOptions, 1)
 	_, printed := fakePodmanLaunch(t, func(o *Options) {
 		o.BuildForks = func(ForkBuildRequest) map[string]entrypoint.ForkDelivery {
 			t.Error("the launch called the fork builds' own act, not the slot's")
@@ -77,17 +77,20 @@ func TestTheSlotIsOneActAndTheImageBuildStartsBesideIt(t *testing.T) {
 			t.Error("the launch called the tree arm's own act, not the slot's")
 			return nil
 		}
-		o.prewarmImage = func(opts image.AutoLoadOptions) { prewarmed <- opts }
+		o.autoLoad = func(opts image.AutoLoadOptions) image.LoadResult {
+			imageStarted <- opts
+			return image.LoadResult{OK: true, Ref: goldenImageRef}
+		}
 		o.Timing = true
 		o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
 			req, calls = r, calls+1
 			select {
-			case opts := <-prewarmed:
+			case opts := <-imageStarted:
 				if opts.RepoRoot == "" || opts.Runtime != "podman" {
-					t.Errorf("the image build beside the slot asked for %+v", opts)
+					t.Errorf("the image step beside the slot asked for %+v", opts)
 				}
 			case <-time.After(10 * time.Second):
-				t.Error("the image's own build did not start while the slot ran")
+				t.Error("the image step did not start while the slot ran")
 			}
 			return map[string]entrypoint.ForkDelivery{"tool": {Reason: "test"}},
 				map[string]TreeDelivery{treeKey: {Reason: "test"}}
@@ -132,8 +135,8 @@ func TestTheSlotBuildsAtMostFourAtOnceAndOneOnAppleContainer(t *testing.T) {
 	}
 }
 
-// THE IDENTITY IS EVALUATED ONCE (imageprewarm.go): the image step asks the eval the prewarm runs,
-// waiting for it, and an eval that failed is asked again.
+// THE IDENTITY IS EVALUATED ONCE (imageidentity.go): the image step asks the memo, waiting for an
+// eval already in flight, and an eval that failed is asked again.
 func TestTheImageIdentityIsEvaluatedOnce(t *testing.T) {
 	var mu sync.Mutex
 	evals := 0
@@ -176,11 +179,11 @@ func TestTheImageIdentityIsEvaluatedOnce(t *testing.T) {
 	}
 }
 
-// THE LAUNCH'S PREWARM AND ITS IMAGE STEP SHARE ONE IDENTITY EVAL (XB-D57): a fresh launch with a
-// slot asks the identity from both, and the eval runs once. The memo's own behavior is pinned above;
-// this pins its call sites. Red with imageLoadOptions' EvalIdentity no longer the launch's memo, or
-// startImagePrewarm no longer making one.
-func TestALaunchsPrewarmAndImageStepShareOneIdentityEval(t *testing.T) {
+// THE IMAGE STEP EVALUATES THE IDENTITY ONCE (XB-D57): a fresh launch with a slot asks the identity
+// from the image step and the programs' capture, and the eval runs once. The memo's own behavior is
+// pinned above; this pins its call site. Red with imageLoadOptions' EvalIdentity no longer the
+// launch's memo.
+func TestALaunchsImageStepEvaluatesTheIdentityOnce(t *testing.T) {
 	slotLaunchHome(t)
 	var mu sync.Mutex
 	evals := 0
@@ -192,33 +195,18 @@ func TestALaunchsPrewarmAndImageStepShareOneIdentityEval(t *testing.T) {
 		return "sha256:x", true
 	}
 	t.Cleanup(func() { identityEval = prev })
-	ask := func(who string, opts image.AutoLoadOptions) {
-		if opts.EvalIdentity == nil {
-			t.Errorf("the %s's request carries no identity eval of the launch's", who)
-			return
-		}
-		if id, ok := opts.EvalIdentity(opts.RepoRoot); !ok || id != "sha256:x" {
-			t.Errorf("the %s's identity eval answered %q (ok %v)", who, id, ok)
-		}
-	}
-	prewarmed := make(chan struct{})
 	images := 0
 	_, printed := fakePodmanLaunch(t, func(o *Options) {
 		// The slot hands nothing: the refusal of a missing build (missingbuilds.go) would end the
 		// launch before the image step this test counts.
 		allowMissingPrograms(o)
-		o.prewarmImage = func(opts image.AutoLoadOptions) {
-			defer close(prewarmed)
-			ask("prewarm", opts)
-		}
 		o.autoLoad = func(opts image.AutoLoadOptions) image.LoadResult {
 			images++
-			select {
-			case <-prewarmed:
-			case <-time.After(10 * time.Second):
-				t.Error("the prewarm did not run")
+			if opts.EvalIdentity == nil {
+				t.Error("the image step's request carries no identity eval of the launch's")
+			} else if id, ok := opts.EvalIdentity(opts.RepoRoot); !ok || id != "sha256:x" {
+				t.Errorf("the image step's identity eval answered %q (ok %v)", id, ok)
 			}
-			ask("image step", opts)
 			return image.LoadResult{OK: true, Ref: goldenImageRef}
 		}
 		o.BuildSlot = func(BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
@@ -306,15 +294,13 @@ func podmanLaunchCode(t *testing.T, mutate func(*Options)) (int, string) {
 func TestInterruptedPackTreeProgramCancelsContainerAndMacosUserWithExit130(t *testing.T) {
 	t.Run("podman", func(t *testing.T) {
 		packTreeLaunchHome(t)
-		prewarmStopped := make(chan struct{})
+		// The image load may never start: IMG waits on PREFIX and PLAN, which the interrupted fork
+		// node's failure can cancel first. A load that does start returns only once its context ends,
+		// and the region waits for running nodes, so a return here proves the cancellation.
 		rc, out := podmanLaunchCode(t, func(o *Options) {
-			o.prewarmImage = func(opts image.AutoLoadOptions) {
+			o.autoLoad = func(opts image.AutoLoadOptions) image.LoadResult {
 				<-opts.Context.Done()
-				close(prewarmStopped)
-			}
-			o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
-				t.Error("container image load must not run after build cancellation")
-				return image.LoadResult{OK: true, Ref: goldenImageRef}
+				return image.LoadResult{}
 			}
 			o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
 				r.Forks.Interrupt.Scope(func(ctx context.Context) {
@@ -326,11 +312,6 @@ func TestInterruptedPackTreeProgramCancelsContainerAndMacosUserWithExit130(t *te
 		})
 		if rc != 130 {
 			t.Fatalf("podman Run = %d, want 130\nout:\n%s", rc, out)
-		}
-		select {
-		case <-prewarmStopped:
-		case <-time.After(5 * time.Second):
-			t.Fatal("imageprewarm was not stopped on exit-130 cancellation")
 		}
 		if !strings.Contains(out, "fx/x") || !strings.Contains(out, "yolo") {
 			t.Errorf("cancellation message lacks interrupted build or yolo retry:\n%s", out)
@@ -378,10 +359,9 @@ func TestInterruptedUpdateWithServingGoodBuildCancelsWithExit130(t *testing.T) {
 	treeDir := t.TempDir()
 	rc, out := podmanLaunchCode(t, func(o *Options) {
 		o.Update = true
-		o.prewarmImage = func(image.AutoLoadOptions) {}
-		o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
-			t.Error("container image load must not run when --update build is interrupted")
-			return image.LoadResult{OK: true, Ref: goldenImageRef}
+		o.autoLoad = func(opts image.AutoLoadOptions) image.LoadResult {
+			<-opts.Context.Done()
+			return image.LoadResult{}
 		}
 		o.BuildSlot = func(r BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
 			r.Forks.Interrupt.Scope(func(ctx context.Context) {
@@ -405,7 +385,6 @@ func TestInterruptedServedAdvancePreservesPFD25(t *testing.T) {
 	treeDir := t.TempDir()
 	loaded := false
 	_, printed := fakePodmanLaunch(t, func(o *Options) {
-		o.prewarmImage = func(image.AutoLoadOptions) {}
 		prevLoad := o.autoLoad
 		o.autoLoad = func(opts image.AutoLoadOptions) image.LoadResult {
 			loaded = true

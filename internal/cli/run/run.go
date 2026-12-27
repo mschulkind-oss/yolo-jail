@@ -87,10 +87,6 @@ func Run(opts Options) (rc int) {
 	armStart := time.Now()
 	o.armLaunchRecord()
 	defer func() { o.recordLaunchExit(rc) }()
-	// THE PREWARM ENDS WITH THE LAUNCH (imageprewarm.go): whichever return ends it — a refusal, an
-	// error, the jail's own end — the image prewarm's nix is stopped and waited for first, rather
-	// than left running with no parent. A signal's teardown stops it with the rest (nixchildren).
-	defer o.stopImagePrewarm()
 	o.RecordPreCollector("launch.pre_collector.arm_launch_record", time.Since(armStart))
 
 	guardsStart := time.Now()
@@ -1048,7 +1044,7 @@ func Run(opts Options) (rc int) {
 			o.dryRunTreeDeliveries()
 		} else if o.macosUserPreflight() {
 			o.addPackTreePins(staged.packs, rt)
-			if code := o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot); code != 0 {
+			if code := o.runForkBuildSlotAndRefusals(cfg, rt); code != 0 {
 				return code
 			}
 			o.refreshHostSharedPrograms(staged.packs)
@@ -2829,30 +2825,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// a missing patched build (missingbuilds.go; PPX-D40, PF-D77) refuse the launch here, before the
 	// image step and the boot, whatever the command.
 	o.addPackTreePins(staged.packs, rt)
-	if code := o.runForkBuildSlotAndRefusals(cfg, rt, repoRoot); code != 0 {
-		lock.Close()
-		return code
-	}
-	shSp := o.Perf.Span("launch.refresh_host_shared")
-	o.refreshHostSharedPrograms(staged.packs)
-	shSp.End()
-
-	// Refresh the per-jail skills + AGENTS/CLAUDE staging from this launch's own pack tree. An
-	// attach refreshes from the running jail's tree instead, inside attachExisting, so this
-	// runs only once no attach site has taken the launch.
-	// THE DURABLE DIR, made here because this is a fresh launch and every attach site above
-	// has declined: before the briefing that leads with it and the argv that exports it
-	// (durabledir.go). A failure is one printed line, never a refusal.
-	durSp := o.Perf.Span("launch.ensure_durable_dir")
-	o.ensureDurableDir(rt, cfg)
-	durSp.End()
 
 	var agentsPath string
-
-	// Retire jail-made workspace venvs from the old shared-store model.
-	venvSp := o.Perf.Span("launch.retire_jail_venv")
-	o.retireJailMadeVenv(cfg)
-	venvSp.End()
 
 	// yolo's OWN binaries, and the flake bundle beside them. They are BIND-MOUNTED
 	// into the jail rather than baked into the image (jailprefix.go): that is what
@@ -2870,6 +2844,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// nodeView copy of o; the results are merged here, on this goroutine, below. IMG waits for PREFIX
 	// as well as PLAN, so a checkout that cannot build its binaries refuses before an image build.
 	var (
+		forkView            *Options
 		prefix              jailPrefix
 		storePkgs           storePackagesPlan
 		loadedImage         image.LoadResult
@@ -2881,6 +2856,17 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		miseErr             error
 	)
 	regionDAG := startupDAG{Nodes: []startupNode{
+		{ID: "FORK", Order: 0, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "FORK", 0, "Building forks")
+			v.wrapBuildActs(o, coord)
+			// The slot's refusals are stored, not returned: the main goroutine merges the slot's
+			// results first, then reports them, so a refused launch leaves the same state it does today.
+			forkView = v
+			if code := v.runForkBuildSlotAndRefusals(cfg, rt); code != 0 {
+				return nodeExit{Code: code}
+			}
+			return nil
+		}},
 		{ID: "PREFIX", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "PREFIX", 1, "Resolving jail binaries")
 			sp := v.Perf.Span("launch.resolve_jail_prefix")
@@ -2955,6 +2941,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}},
 	}}
 	regionErr := runDAG(context.Background(), regionDAG, o.Stderr)
+	if forkView != nil {
+		o.mergeForkSlot(forkView)
+	}
 	if regionErr != nil {
 		lock.Close()
 		return startupExitCode(regionErr)
@@ -2964,6 +2953,22 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		lock.Close()
 		return 1
 	}
+
+	shSp := o.Perf.Span("launch.refresh_host_shared")
+	o.refreshHostSharedPrograms(staged.packs)
+	shSp.End()
+
+	// THE DURABLE DIR, made here because this is a fresh launch and every attach site above
+	// has declined: before the briefing that leads with it and the argv that exports it
+	// (durabledir.go). A failure is one printed line, never a refusal.
+	durSp := o.Perf.Span("launch.ensure_durable_dir")
+	o.ensureDurableDir(rt, cfg)
+	durSp.End()
+
+	// Retire jail-made workspace venvs from the old shared-store model.
+	venvSp := o.Perf.Span("launch.retire_jail_venv")
+	o.retireJailMadeVenv(cfg)
+	venvSp.End()
 
 	var sp *perf.Span
 	// THIS WORKSPACE'S CURRENT IMAGE, recorded before anything can reap

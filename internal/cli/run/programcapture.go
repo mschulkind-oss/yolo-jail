@@ -208,7 +208,7 @@ func (r preparationRefusal) Render(color bool) string {
 }
 
 // launchImageIdentity is the ordinary preparation's lazy view of this launch's image identity. It
-// shares the launch's one evaluation (identityMemo, imageprewarm.go): when the prewarm already
+// shares the launch's one evaluation (identityMemo, imageidentity.go): when the image step already
 // started it, this waits for the same answer; when nothing has asked yet, it installs the memo, so
 // the image step that follows reuses this answer instead of evaluating again.
 func (o *Options) launchImageIdentity(repoRoot string) func() (string, bool) {

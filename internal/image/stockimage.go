@@ -339,7 +339,7 @@ func writeImageIdentityCache(key, identity string) {
 
 // EvalImageIdentityContext is EvalImageIdentity ending with ctx: a cancel interrupts the eval as a
 // Ctrl-C would (interruptOnCancel), and it answers ok=false. A launch's prewarm evaluates through
-// it, so the launch's return ends an eval nothing will read (internal/cli/run's imageprewarm.go).
+// it, so the launch's return ends an eval nothing will read (internal/cli/run's image step).
 func EvalImageIdentityContext(ctx context.Context, repoRoot string) (string, bool) {
 	if repoRoot == "" || ctx.Err() != nil {
 		return "", false

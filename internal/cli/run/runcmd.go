@@ -1048,17 +1048,13 @@ type Options struct {
 	// RefreshHostSharedPrograms refreshes host-staged binaries for user-selected pack programs
 	// marked shared-without-shim after a jail launch builds or refreshes them.
 	RefreshHostSharedPrograms func(packs []*packload.Pack, delivered map[string]entrypoint.ForkDelivery, stderr io.Writer)
-	// prewarmImage starts the image's own build beside the slot (imageprewarm.go); nil is
-	// image.Prewarm, and a launch whose image step is a test's fake (autoLoad) warms nothing.
-	prewarmImage func(image.AutoLoadOptions)
-	// imageIdentity is this launch's image identity, evaluated once whether the prewarm or the image
-	// step asks first (imageprewarm.go); nil evaluates it as the image step always did.
+	// imageIdentity is this launch's image identity, evaluated once whichever of the programs'
+	// capture and the image step asks first (imageidentity.go); nil evaluates it as the image step
+	// always did.
 	imageIdentity *identityMemo
 	// imageContext is the context image.AutoLoadOptions.Context is given for this launch's image
 	// load; nil leaves the load uncancellable, as it was before the startup region.
 	imageContext context.Context
-	// prewarmStop ends the prewarm startImagePrewarm started (stopImagePrewarm); nil when none did.
-	prewarmStop func()
 	// Sealed is THE SEAL (docs/reference/forked-programs-as-packs.md FP-D9; seal.go): this launch is
 	// a fork BUILD, whose command is arbitrary code from a repository a pack named, so the jail is
 	// handed no credential and nothing that writes outside its own workspace and home. Every

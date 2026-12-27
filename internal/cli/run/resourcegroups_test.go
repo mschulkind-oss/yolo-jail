@@ -222,7 +222,7 @@ func TestRunResourceGroupsOffInJailDoesNotProbeOrRefuse(t *testing.T) {
 	}
 }
 
-func TestMappedLaunchUsesResourceGroupPlanBeforePrewarm(t *testing.T) {
+func TestMappedLaunchUsesResourceGroupPlanBeforeTheImageLoad(t *testing.T) {
 	workspace := canonicalTempDir(t)
 	t.Setenv("HOME", canonicalTempDir(t))
 	userConfig, _ := config.UserConfigFile()

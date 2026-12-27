@@ -50,8 +50,8 @@ func ambientExtraPackages(configPackages []any) string {
 	return os.Getenv("YOLO_EXTRA_PACKAGES")
 }
 
-// imageLoadOptions is the image step's whole request, which the prewarm beside the fork-build slot
-// asks with as well (imageprewarm.go), so the two build one derivation.
+// imageLoadOptions is the image step's whole request. The programs' capture asks with the same
+// identity memo (imageidentity.go), so the two build one derivation.
 func (o *Options) imageLoadOptions(cfg *jsonx.OrderedMap, rt, repoRoot string, sp storePackagesPlan) image.AutoLoadOptions {
 	// The IMAGE is Linux whatever the host is, so a `platforms` filter here asks about
 	// the image's platform and not the machine's.
@@ -149,7 +149,7 @@ func (o *Options) imageLoadOptions(cfg *jsonx.OrderedMap, rt, repoRoot string, s
 		JailReadsHostStore: o.hostNixMounted(rt),
 	}
 	if o.imageIdentity != nil {
-		// One eval of the identity for the launch, whichever asks first (imageprewarm.go).
+		// One eval of the identity for the launch, whichever asks first (imageidentity.go).
 		opts.EvalIdentity = o.imageIdentity.eval
 	}
 	return opts

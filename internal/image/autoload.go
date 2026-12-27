@@ -107,7 +107,7 @@ type AutoLoadOptions struct {
 	// Context ends the real nix build BuildStorePath runs by default, and Prewarm: a cancel
 	// interrupts that nix as a Ctrl-C would (interruptOnCancel), and Prewarm starts no build after
 	// it. nil => context.Background(). It is how a launch ends its prewarm when it returns
-	// (internal/cli/run's imageprewarm.go).
+	// (internal/cli/run's image step).
 	Context context.Context
 	// BuildStorePath runs the nix build and returns (storePath, stderrTail).
 	// nil => the real nix build. Injected for tests.

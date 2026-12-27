@@ -3,8 +3,8 @@ package run
 // buildslot.go is THE FORK-BUILD SLOT as one act (docs/reference/pi-extension-store-builds.md §5.2,
 // XB-D10): a fresh launch hands every key its slot serves — each plain fork's missing build, each
 // patched fork's advance, each patched extension's advance and copy — to the build act at once
-// (Options.BuildSlot), whose pool runs them together, and starts the image's own build beside it
-// (imageprewarm.go), which nothing the slot does feeds.
+// (Options.BuildSlot), whose pool runs them together. The image's own build runs beside it as the
+// startup region's IMG node (run.go), which nothing the slot does feeds.
 //
 // The slot's two halves stay the triggers they were: forkBuildPlan and treeBuildPlan decide each
 // key's reason, or that the act readies it, and finishForkDeliveries and finishTreeDeliveries merge
@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
@@ -76,7 +77,7 @@ var handedForksMu sync.Mutex
 // docs/reference/pi-extensions.md §11): there a fork and a patched extension are each built for the
 // sandbox's darwin platform (jailPlatform), and a delivered extension's per-launch copy reaches the
 // sandbox home through the home overlay (buildMacosHomeOverlayWith) rather than a mount.
-func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, parent *perf.Span) (plannedForks []packload.ForkPin, plannedTrees []packload.Fork) {
+func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt string, parent *perf.Span) (plannedForks []packload.ForkPin, plannedTrees []packload.Fork) {
 	// Every pack-tree program delivered from a prebuilt artifact is said, once the slot has answered.
 	defer o.notePrebuiltDeliveries()
 	// And every one built, or reused, from the user's checkout (programoverrides.go, OQ-BG3).
@@ -113,9 +114,6 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, p
 	forks, fReq := o.forkBuildPlan(rt)
 	trees, tReq := o.treeBuildPlan(rt)
 	if fReq != nil || tReq != nil {
-		// THE IMAGE'S OWN BUILD, BESIDE THE POOL: nothing the slot does feeds it, so it starts now
-		// rather than once the slowest key has ended.
-		o.startImagePrewarm(cfg, rt, repoRoot)
 		fAns, tAns := o.BuildSlot(BuildSlotRequest{Forks: fReq, Trees: tReq, Perf: o.Perf, Parent: parent, MaxChecks: SlotChecks,
 			MaxBuilds: SlotBuildJails(rt)})
 		if fReq != nil {
@@ -144,13 +142,12 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt, repoRoot string, p
 // patched build (missingbuilds.go; PPX-D40, PF-D77) — with the fallback lines between them. Returns
 // 0 when the launch proceeds, 130 when interrupted without a serving build (or under --update), or
 // 1 when the launch refuses, having said why.
-func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt, repoRoot string) int {
+func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt string) int {
 	forkSpan := o.Perf.Span("launch.fork_builds")
 	o.noteRecoveryHatches(rt, false) // recoveryscope.go: what each set recovery hatch reaches, once
-	plannedForks, plannedTrees := o.runForkBuildSlot(cfg, rt, repoRoot, forkSpan)
+	plannedForks, plannedTrees := o.runForkBuildSlot(cfg, rt, forkSpan)
 	if o.patchedAct.Interrupted() {
 		if missing := o.interruptedBuilds(plannedForks, plannedTrees); o.Update || len(missing) > 0 {
-			o.stopImagePrewarm()
 			if len(missing) == 0 {
 				missing = plannedBuildLabels(plannedForks, plannedTrees)
 			}
@@ -179,6 +176,64 @@ func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt, repoRoo
 		return 1
 	}
 	return 0
+}
+
+// wrapBuildActs makes a FORK node's view of the three build acts print to the launch's own terminal.
+// The view's Stdout and Stderr are buffered and its Progress is the node's line, but a build request
+// embeds the writers it is given for its live lines (forkbuild.go, patchedtrees.go), so each act that
+// is set gets the launch's real writers and progress back, with the coordinator's panel paused while
+// the act runs. The acts take no context, so a failing peer waits for them to end.
+func (o *Options) wrapBuildActs(launch *Options, coord *progressCoordinator) {
+	live := func(f func()) {
+		coord.SetPanelActive(true)
+		defer coord.SetPanelActive(false)
+		f()
+	}
+	if act := o.BuildSlot; act != nil {
+		o.BuildSlot = func(req BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
+			if req.Forks != nil {
+				req.Forks.Stdout, req.Forks.Stderr = launch.Stdout, launch.Stderr
+				req.Forks.Progress = launch.progressConfigCovering(forkSlotSpans...)
+			}
+			if req.Trees != nil {
+				req.Trees.Stdout, req.Trees.Stderr = launch.Stdout, launch.Stderr
+				req.Trees.Progress = launch.progressConfigCovering(forkSlotSpans...)
+			}
+			var f map[string]entrypoint.ForkDelivery
+			var t map[string]TreeDelivery
+			live(func() { f, t = act(req) })
+			return f, t
+		}
+	}
+	if act := o.BuildForks; act != nil {
+		o.BuildForks = func(req ForkBuildRequest) map[string]entrypoint.ForkDelivery {
+			req.Stdout, req.Stderr = launch.Stdout, launch.Stderr
+			req.Progress = launch.progressConfigCovering(forkSlotSpans...)
+			var f map[string]entrypoint.ForkDelivery
+			live(func() { f = act(req) })
+			return f
+		}
+	}
+	if act := o.BuildTrees; act != nil {
+		o.BuildTrees = func(req TreeBuildRequest) map[string]TreeDelivery {
+			req.Stdout, req.Stderr = launch.Stdout, launch.Stderr
+			req.Progress = launch.progressConfigCovering(forkSlotSpans...)
+			var t map[string]TreeDelivery
+			live(func() { t = act(req) })
+			return t
+		}
+	}
+}
+
+// mergeForkSlot copies the slot's results from the FORK node's view onto the launch, on the main
+// goroutine, once the region is over. The launch's Stdout, Stderr and Progress are not copied: the
+// view's were its own.
+func (o *Options) mergeForkSlot(v *Options) {
+	o.launchImagePackages = v.launchImagePackages
+	o.forkDelivered = v.forkDelivered
+	o.treeDelivered = v.treeDelivered
+	o.handedForks = v.handedForks
+	o.patchedAct = v.patchedAct
 }
 
 func (o *Options) interruptedBuilds(forks []packload.ForkPin, trees []packload.Fork) []string {
