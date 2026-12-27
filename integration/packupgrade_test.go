@@ -14,7 +14,7 @@ import (
 )
 
 // packupgrade_test.go is the container-level integration test for `yolo pack upgrade`
-// (docs/design/live-pack-program-upgrade.md LPU-D1..LPU-D6): inside a running jail, `yolo pack
+// (docs/reference/program-delivery/live-pack-program-upgrade.md LPU-D1..LPU-D6): inside a running jail, `yolo pack
 // upgrade <pack>` dials the loopback-TLS host doorway, runs sealed builds, hits capture.Store on
 // unchanged revisions, atomically swaps the binary into ~/.yolo/bin/live, and refuses raw host
 // paths via the host-filesystem read fence.

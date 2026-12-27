@@ -1,7 +1,7 @@
 package cli
 
 // packupgradedaemon.go implements `yolo internal daemon pack-upgrade`
-// (docs/design/live-pack-program-upgrade.md LPU-D5): the per-launch host daemon fronted by
+// (docs/reference/program-delivery/live-pack-program-upgrade.md LPU-D5): the per-launch host daemon fronted by
 // svcendpoint.ServeFrontWithOptions at /run/yolo-services/pack-upgrade.endpoint.
 //
 // It listens on a host-only AF_UNIX socket (--socket), accepts one newline-delimited

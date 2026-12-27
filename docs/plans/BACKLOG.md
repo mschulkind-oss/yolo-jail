@@ -808,7 +808,7 @@ stops it in a later round. Whether the worker should end its capture jail first 
 
 `~/.yolo/bin/live` holds the programs `yolo pack upgrade` replaced while a session runs, and it
 belongs on PATH after `~/.yolo/bin/block` and before `~/.yolo/bin/launch`
-([LPU-D4](../design/live-pack-program-upgrade.md#LPU-D4)). The login files `entrypoint.WriteLoginRC`
+([LPU-D4](../reference/program-delivery/live-pack-program-upgrade.md#LPU-D4)). The login files `entrypoint.WriteLoginRC`
 writes run `mise env` and then move only two directories back to the front: their loop reads
 `for _yolo_d in "$HOME/.yolo/bin/launch" "$HOME/.yolo/bin/block"`. So in a login or interactive
 shell on macos-user the launcher comes before the live program. The agent's own launch

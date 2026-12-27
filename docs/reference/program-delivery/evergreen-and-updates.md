@@ -64,7 +64,7 @@ owned by [`program-readiness.md`](../program-readiness.md); currency stays here.
 
 ## PATH order and the B2 collision check
 
-**B2 ([`OQ-PD12a`](rulings.md#OQ-PD12a)) + live-programs anchor ([`LPU-D4`](../../design/live-pack-program-upgrade.md#LPU-D4)):**
+**B2 ([`OQ-PD12a`](rulings.md#OQ-PD12a)) + live-programs anchor ([`LPU-D4`](live-pack-program-upgrade.md#LPU-D4)):**
 `~/.yolo/bin/block` (blockers) is **first** on PATH, `~/.yolo/bin/live` (the `:ro` live-programs
 anchor for `yolo pack upgrade`, shipped in `6400af3bf`) is **second**, and `~/.yolo/bin/launch`
 (lazy installers/updaters) is **third**, ahead of every install prefix (`$NPM_CONFIG_PREFIX/bin`,

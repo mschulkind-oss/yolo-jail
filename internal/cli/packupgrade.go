@@ -1,6 +1,6 @@
 package cli
 
-// packupgrade.go implements `yolo pack upgrade <pack>...` (docs/design/live-pack-program-upgrade.md,
+// packupgrade.go implements `yolo pack upgrade <pack>...` (docs/reference/program-delivery/live-pack-program-upgrade.md,
 // LPU-D1..LPU-D6): live installation and upgrade of in-jail `[[program]]` binaries into a running
 // jail's `:ro` live-programs PATH anchor without restarting the container or sandbox.
 //

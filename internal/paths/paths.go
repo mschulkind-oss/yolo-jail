@@ -1116,7 +1116,7 @@ const SharedArtifactsDirEnv = "YOLO_SHARED_ARTIFACTS_DIR"
 const SharedArtifactsEndpointEnv = "YOLO_SHARED_ARTIFACTS_ENDPOINT"
 
 // PackUpgradeEndpointEnv carries the host-published loopback-TLS endpoint file path
-// for the live pack program upgrade doorway (docs/design/live-pack-program-upgrade.md LPU-D5).
+// for the live pack program upgrade doorway (docs/reference/program-delivery/live-pack-program-upgrade.md LPU-D5).
 const PackUpgradeEndpointEnv = "YOLO_SERVICE_PACK_UPGRADE_ENDPOINT"
 
 // SharedArtifactsDir returns $HOME/.local/share/yolo-jail/artifacts — the default

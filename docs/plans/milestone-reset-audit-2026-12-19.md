@@ -5277,17 +5277,17 @@ Later, roadmap-only work packet: render-time Git files/docs fetch. Needs a bound
 Close/reconcile already-landed live program upgrade path (6400af3bf/d13205b08/8bdabc178/42bca3a8c/73bd4988c). Later: companion files surfaces and any unproved native acceptance, not another LPU implementation.
 
 ````text
-30. [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../design/live-pack-program-upgrade.md) —
+30. [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../reference/program-delivery/live-pack-program-upgrade.md) —
     `DECIDED`: let a running jail install or upgrade in-jail `[[program]]` binaries live via `yolo pack upgrade`
     with zero opt-in flags, sealed host builds (`runCaptureJail` / `buildFork` / `prepareProgramCapture`),
     a host-path read fence, `internal/capture.Store` cache hits, and atomic `rename(2)` swap into a `:ro`
     live-programs `PATH` anchor via a loopback-TLS host doorway; ready to build Tasks `t1`–`t4` in
-    [the companion plan](../design/live-pack-program-upgrade-plan.md). Companion read-only pack `files`
+    [the graduated reference](../reference/program-delivery/live-pack-program-upgrade.md). Companion read-only pack `files`
     surfaces remain bound to the launch-time staged tree; live-swapping or detecting changed companion
     files is tracked in [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces).
 ````
 
-Sources: [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../design/live-pack-program-upgrade.md); [the companion plan](../design/live-pack-program-upgrade-plan.md); [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces).
+Sources: [Live in-jail pack program upgrades (`yolo pack upgrade`, `LPU-D1`–`LPU-D6`)](../reference/program-delivery/live-pack-program-upgrade.md); [the graduated reference](../reference/program-delivery/live-pack-program-upgrade.md); [live `yolo pack upgrade` for companion `files` surfaces](BACKLOG.md#live-yolo-pack-upgrade-for-companion-files-surfaces).
 
 ### R031
 

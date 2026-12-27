@@ -43,7 +43,7 @@ func LiveLaunchIDRecord(cname string) string {
 }
 
 // LiveProgramsRoot returns AGENTS_DIR/<cname>/live-programs, the directory holding per-launch
-// host-owned directories for `yolo pack upgrade` (docs/design/live-pack-program-upgrade.md).
+// host-owned directories for `yolo pack upgrade` (docs/reference/program-delivery/live-pack-program-upgrade.md).
 func LiveProgramsRoot(cname string) string {
 	return filepath.Join(AgentsDir(), cname, "live-programs")
 }
