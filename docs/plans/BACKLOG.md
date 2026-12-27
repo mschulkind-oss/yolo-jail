@@ -1202,11 +1202,34 @@ Observed 2026-12-08 at `e8c275383` (retired lab report in git history at `7e38be
   (`hd10KeeperRole` in `integration/macosuserspawnlock_test.go`). Still open: the run also
   emitted `AC-PARITY #2 VERDICT: DOES NOT HOLD` (untraced), which still needs investigation.
 - **`macos-user.yml` nightly (hosted `macos-latest`):** red since 2026-11-28 (failing through run
-  `48006007221` at `1fbc1e48e` with 22 failures). `b40ab584f` updated the sampled wording-drift
-  and unified-home merge-count expectations (`TestMacosUserAutopruneRemovesAnOrphan`,
+  `48006007221` at `1fbc1e48e` with 22 failures). Triaged against run `51949056023` (`1d2996db4`,
+  2026-12-26) and trunk: 18 of the 22 failures from `48006007221` now pass — the 4 sampled tests
+  (`b40ab584f` for `TestMacosUserAutopruneRemovesAnOrphan`,
   `TestMacosUserOpensTheAWSDoorwayOutsideTheSandbox`, and
-  `TestMacosUserGuestSessionsReachTheUnifiedHome`). Still open: a missing capture manifest
-  (`TestMacosUserHostFloorBuildsAForkFixtureForTheMac`) and triage of the remaining 18 failures.
+  `TestMacosUserGuestSessionsReachTheUnifiedHome`; `5ef6052ee` for
+  `TestMacosUserHostFloorBuildsAForkFixtureForTheMac`) plus 14 of the 18 remaining failures
+  (`5ef6052ee`, `6d103de87` fixing `/Users/Shared/yolo-staged/captures/auto` staging, `7c23a7a1b`,
+  and `01837ae64`). Still open from `48006007221` (4 tests; current plain-language production
+  behavior is canonical per [`docs/reference/plain-language-principle.md`](../reference/plain-language-principle.md),
+  `7db180058`, and `36afb8fd6`, and hosted `macos-latest` tests are not blanket-skipped per
+  [`docs/reference/macos-user-suite-on-a-developer-mac.md`](../reference/macos-user-suite-on-a-developer-mac.md)
+  ([`OQ-DM2`](../reference/macos-user-suite-on-a-developer-mac.md#decision-ledger))):
+  - `TestMacosUserLaunchesMaterializeACapturedFixture` and
+    `TestMacosUserAutoCapturesAFixtureOnFirstLaunch` (`integration/macosusercapture_test.go`):
+    replace the stale `Unpacked ...` stderr regex with an `entrypoint.CaptureReceipt`
+    (`Act == entrypoint.ReceiptActMaterialize`) check in `<ws>/.yolo/receipts.jsonl` (`7db180058`).
+  - `TestMacosUserHostFloorMaterializesAFixtureInstallerCapture`
+    (`integration/macosuserhostcapture_test.go`): match `Floor.installFromCapture`'s
+    `"installed <bin> from yolo's saved copy "` line (`e2051d557`) and pass
+    `macosUserRunEnv("account")` so the `/private/tmp` fixture runs under
+    `seatbelt-yolo-account` rather than default `seatbelt-self` (whose deny-by-default capture
+    profile closes shared `/tmp`).
+  - `TestMacosUserLaunchRefusesAConflictingSeriesAndNamesTheHatches`
+    (`integration/macosuserpatchedfork_test.go`): allow the hatch label line (`run v1.1.0 (...)`)
+    between `Start anyway:` and the indented `YOLO_ALLOW_PATCH_FAILURES=` command (`36afb8fd6`).
+  (Separately, run `51949056023` also reported a newer failure in
+  `TestMacosUserBootstrapKeepsABootLog` where appended witness output breaks the stale
+  `HasSuffix` check.)
 
 ### Settled, kept for the record
 
