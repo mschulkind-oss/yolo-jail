@@ -223,7 +223,8 @@ var (
 // published by rename, so dir and jailDir differ there on every backend.
 //
 // THE SNAPSHOTS SURVIVE A REWRITE: an entry's channel keeps the SessionSnapshotsSubdir every
-// earlier entry published into, since each is a running session's (SP-D7). A nil channel, the
+// earlier entry published into, since each is a running session's (SP-D7), and the record of the
+// daemons added to the jail (daemonrecord.go). A nil channel, the
 // jail's teardown (clearAgentEnvFiles), keeps nothing and removes them with the rest.
 //
 // The returned error is the first write that failed; the shared files' callers ignore it, as
@@ -246,6 +247,7 @@ func writeAgentEnvFiles(wsState, dir, jailDir, home string, channel *packChannel
 	keep := map[string]bool{}
 	if channel != nil {
 		keep[entrypoint.SessionSnapshotsSubdir] = true
+		keep[daemonRecordFile] = true
 	}
 	keepKeys := map[string]bool{}
 	keysDir := filepath.Join(dir, entrypoint.ProviderKeysSubdir)

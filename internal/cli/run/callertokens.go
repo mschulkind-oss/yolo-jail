@@ -25,6 +25,7 @@ package run
 // read its token once at boot and a new one would lock every new entry's clients out of it.
 
 import (
+	"maps"
 	"sort"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
@@ -168,8 +169,27 @@ func (c *packChannel) callerTokensAgree(settled map[string]string) bool {
 func (o *Options) rekeyChannelForAttach(wsState string, cfgPacks []*packload.Pack,
 	channel *packChannel, compose func([]*packload.Pack) (*packChannel, error)) (*packChannel, error) {
 	running := runningCallerTokens(wsState)
+	served := runningServedAddresses(wsState)
+	// A DAEMON AN ATTACH ADDED is recorded, and the record wins over the shared file, which every
+	// entry rewrites (daemonrecord.go).
+	if len(o.runningAdditions.daemons) > 0 {
+		if running == nil {
+			running = map[string]string{}
+		}
+		maps.Copy(running, o.runningAdditions.tokens())
+	}
 	o.adoptRunningCallerTokens(running)
-	o.adoptRunningServedAddresses(runningServedAddresses(wsState))
+	o.adoptRunningServedAddresses(served)
+	for _, d := range o.runningAdditions.daemons {
+		o.settleAddedAddress(d.Listen, d.Address)
+	}
+	return o.keyedChannel(cfgPacks, channel, running, compose)
+}
+
+// keyedChannel is channel composed with the tokens and addresses this process has settled on,
+// composed again when it was not, and carrying each of running it composes no use for.
+func (o *Options) keyedChannel(cfgPacks []*packload.Pack, channel *packChannel, running map[string]string,
+	compose func([]*packload.Pack) (*packChannel, error)) (*packChannel, error) {
 	if !channel.callerTokensAgree(o.callerTokens) || !channel.servedAddressesAgree(o.served.moved) {
 		var err error
 		if channel, err = compose(cfgPacks); err != nil {

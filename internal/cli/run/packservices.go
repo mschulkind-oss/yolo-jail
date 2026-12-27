@@ -141,6 +141,9 @@ func (o *Options) jailDaemonsFor(cfg *jsonx.OrderedMap, rt string,
 	// SERVES (loopholes.ServedJailDaemons: the ones its jail runs, and on macos-user the doorways
 	// it opens outside): a daemon macos-user declines binds nothing, and a pack service's host
 	// half picks its own ports there (internal/launchservice).
+	//
+	// WHAT AN ATTACH MAY ADD is decided first, over the declared addresses (daemonadditions.go).
+	o.daemonAdditions = o.eligibleAdditions(o.sharesNetnsFor(cfg, rt), rt, set, packs, o.unstartedSpecs, specs)
 	o.settleServedAddresses(cfg, rt, loopholes.ServedJailDaemons(rt, specs), packs)
 	return o.withServedListen(specs)
 }
@@ -259,6 +262,7 @@ func (o *Options) withoutUnselectedProfileDaemons(cfg *jsonx.OrderedMap, packs [
 	unselected := packload.UnselectedProfileServedDaemons(packs, sel)
 	o.unstartedDaemons = nil
 	o.unstartedDaemonProfiles = nil
+	o.unstartedSpecs = nil
 	if len(unselected) == 0 {
 		return specs
 	}
@@ -270,6 +274,7 @@ func (o *Options) withoutUnselectedProfileDaemons(cfg *jsonx.OrderedMap, packs [
 	for _, s := range specs {
 		if d, ok := drop[s.Name]; ok {
 			o.unstartedDaemons = append(o.unstartedDaemons, d)
+			o.unstartedSpecs = append(o.unstartedSpecs, s)
 			// The `-p` names that WOULD start it: its name gates' profiles, and every declared
 			// profile over a provider of one of its platforms that claims its pointer.
 			names := packload.ProfilesServing(resolved, providers, d)

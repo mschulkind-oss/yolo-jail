@@ -126,15 +126,40 @@ func isLaunchConfig(e ast.Expr, fd *ast.FuncDecl) bool {
 			}
 		}
 	}
-	// Run's own cfg is the one local allowed: the config the launch loads and validates.
+	// Run's own cfg is the one local allowed: the config the launch loads and validates. The
+	// startup DAG validates into a temporary c and copies that exact result into its outer cfg;
+	// recognize that provenance too, rather than treating every local named cfg as launch-owned.
+	validated := map[string]bool{}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		as, ok := n.(*ast.AssignStmt)
-		if !ok || len(as.Lhs) == 0 || len(as.Rhs) != 1 {
+		if !ok || len(as.Lhs) == 0 {
 			return true
 		}
-		if call, ok := as.Rhs[0].(*ast.CallExpr); ok && isSelector(call.Fun, "o", "loadAndValidateConfig") {
-			if id, ok := as.Lhs[0].(*ast.Ident); ok {
-				params[id.Name] = true
+		if len(as.Rhs) == 1 {
+			if call, ok := as.Rhs[0].(*ast.CallExpr); ok {
+				if isSelector(call.Fun, "o", "loadAndValidateConfig") {
+					if id, ok := as.Lhs[0].(*ast.Ident); ok {
+						params[id.Name] = true
+					}
+				}
+				if isMethod(call.Fun, "validateLoadedConfig") {
+					if id, ok := as.Lhs[0].(*ast.Ident); ok {
+						validated[id.Name] = true
+					}
+				}
+			}
+		}
+		for i, rhs := range as.Rhs {
+			if i >= len(as.Lhs) {
+				break
+			}
+			from, ok := rhs.(*ast.Ident)
+			if !ok || !validated[from.Name] {
+				continue
+			}
+			if to, ok := as.Lhs[i].(*ast.Ident); ok {
+				validated[to.Name] = true
+				params[to.Name] = true
 			}
 		}
 		return true
@@ -166,4 +191,9 @@ func isSelector(e ast.Expr, pkg, name string) bool {
 func isIdent(e ast.Expr, name string) bool {
 	id, ok := e.(*ast.Ident)
 	return ok && id.Name == name
+}
+
+func isMethod(e ast.Expr, name string) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == name
 }

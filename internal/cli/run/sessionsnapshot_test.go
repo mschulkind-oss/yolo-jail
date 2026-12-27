@@ -283,12 +283,13 @@ func TestSessionHomesTagIsFrozenByEveryLaunch(t *testing.T) {
 }
 
 // The attach's call sites, which no unit test drives end to end: the session id is minted before
-// the delivery that writes its snapshot and is the one handed to deliverChannelOnAttach, and the
+// the delivery that writes its snapshot and is the one the snapshot is written under, on the entry
+// that adds a daemon and on the one that does not (attachadditions_test.go drives both), and the
 // SP-D8 line is printed. Deleting either fails here.
 func TestSnapshotAttachMintsItsIDBeforeDeliveryAndNotesAnOlderJail(t *testing.T) {
 	decl := methodDecl(t, "run.go", "attachExisting")
 	pos := map[string]token.Pos{}
-	var deliverArg ast.Expr
+	under := map[string]int{}
 	ast.Inspect(decl, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
@@ -304,20 +305,22 @@ func TestSnapshotAttachMintsItsIDBeforeDeliveryAndNotesAnOlderJail(t *testing.T)
 		if _, seen := pos[name]; !seen {
 			pos[name] = call.Pos()
 		}
-		if name == "deliverChannelOnAttach" && len(call.Args) > 2 {
-			deliverArg = call.Args[2]
+		if (name == "deliverChannelOnAttach" || name == "writeSessionSnapshot") && len(call.Args) > 2 {
+			if id, ok := call.Args[2].(*ast.Ident); ok && id.Name == "sessionID" {
+				under[name]++
+			}
 		}
 		return true
 	})
-	for _, name := range []string{"attachSessionID", "deliverChannelOnAttach", "noteSessionSnapshotsUnsupported", "sessionEnvArgs"} {
+	for _, name := range []string{"attachSessionID", "writeSessionSnapshot", "deliverChannelOnAttach", "noteSessionSnapshotsUnsupported", "sessionEnvArgs"} {
 		if _, ok := pos[name]; !ok {
 			t.Fatalf("attachExisting no longer calls %s", name)
 		}
 	}
-	if pos["attachSessionID"] > pos["deliverChannelOnAttach"] {
+	if pos["attachSessionID"] > pos["deliverChannelOnAttach"] || pos["attachSessionID"] > pos["writeSessionSnapshot"] {
 		t.Error("the attach mints its session id after the delivery that writes the session's snapshot")
 	}
-	if id, ok := deliverArg.(*ast.Ident); !ok || id.Name != "sessionID" {
-		t.Errorf("deliverChannelOnAttach is handed %v, want the session's own id (sessionID)", deliverArg)
+	if under["deliverChannelOnAttach"] != 1 || under["writeSessionSnapshot"] != 1 {
+		t.Errorf("the session's own id (sessionID) names %v snapshot writes, want one on each path", under)
 	}
 }

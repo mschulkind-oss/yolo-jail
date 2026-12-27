@@ -4,10 +4,10 @@ package run
 // ruled 2026-09-28): a PROFILE-SERVED jail daemon (coined in internal/packload's
 // profileserved.go — one whose only clients are the agents a profile-gated pointer reaches)
 // starts only when a fresh launch's selection delivers that pointer to some agent
-// (withoutUnselectedProfileDaemons). An attach starts no daemon, so an attach whose selection
-// needs one the running jail's launch did not start could only hand an agent a pointer to
-// nothing. That is the attach-skew disposition's case: the jail cannot take what this entry
-// delivers.
+// (withoutUnselectedProfileDaemons). An attach whose selection needs one the running jail's launch
+// did not start adds it, when that launch froze it as addable (attachadditions.go). Otherwise the
+// attach could only hand an agent a pointer to nothing, which is the attach-skew disposition's
+// case: the jail cannot take what this entry delivers.
 
 import (
 	"sort"
@@ -53,7 +53,7 @@ func profileDaemonSkew(missing []string) attachSkew {
 		quoted[i] = strconv.Quote(m)
 	}
 	why := "The jail started without this service, because no profile chosen at launch needed it. " +
-		"An attach cannot start a service, so the agent would have nothing to connect to."
+		"An attach cannot start this service in this jail, so the agent would have nothing to connect to."
 	return attachSkew{
 		jail: "was started without the " + strings.Join(quoted, ", ") + " jail daemon that this " +
 			"entry's profile selection needs",

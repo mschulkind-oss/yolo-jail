@@ -219,8 +219,8 @@ func funcDeclIn(t *testing.T, file, name string) *ast.FuncDecl {
 	return nil
 }
 
-// AN ATTACH STARTS NO DAEMON: one whose selection needs the adapter, into a jail whose launch
-// did not start it, takes the attach-skew disposition instead of handing codex a pointer to
+// AN ATTACH CANNOT START aws-auth, whose host half a launch without its profile leaves out
+// (daemonadditions.go): one whose selection needs the adapter, into a jail whose launch did not start it, takes the attach-skew disposition instead of handing codex a pointer to
 // nothing; the same attach into a jail that runs it proceeds.
 func TestAnAttachNeedingAnUnstartedAdapterTakesTheSkewDisposition(t *testing.T) {
 	packs := []*packload.Pack{officialPack(t, "claude"), officialPack(t, "codex"), officialPack(t, "aws-auth"), officialPack(t, "bedrock")}
@@ -237,7 +237,7 @@ func TestAnAttachNeedingAnUnstartedAdapterTakesTheSkewDisposition(t *testing.T) 
 		t.Fatalf("an attach needing an adapter the jail never started must refuse off a "+
 			"terminal, rc=%d\n%s", rc, stderr.String())
 	}
-	for _, want := range []string{`"aws-auth" jail daemon`, "An attach cannot start a service", AllowAttachSkewEnv} {
+	for _, want := range []string{`"aws-auth" jail daemon`, "An attach cannot start this service", AllowAttachSkewEnv} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("the refusal must name %q:\n%s", want, stderr.String())
 		}

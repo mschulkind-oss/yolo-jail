@@ -807,12 +807,29 @@ func assertLiveChannelFileUnchanged(t *testing.T, envFile string, before []byte)
 			"in it now sources the refused channel:\n%s", after)
 	}
 	dir := filepath.Join(filepath.Dir(envFile), agentEnvStateDir)
-	entries, _ := os.ReadDir(dir)
+	// FILES, not entries: an attach pins its session's snapshot before the pre-flights and a refusal
+	// takes it back, which leaves the empty directory the snapshots go in.
+	entries := filesUnder(t, dir)
 	agentAfter, err := os.ReadFile(filepath.Join(dir, "claude.sh"))
 	if err != nil || !bytes.Equal(agentAfter, previousAgentFile) || len(entries) != 1 {
 		t.Errorf("a refused attach rewrote the RUNNING jail's per-agent env files (%d now, "+
 			"err %v) — claude's launcher now sources the refused channel:\n%s", len(entries), err, agentAfter)
 	}
+}
+
+// filesUnder is every file beneath dir.
+func filesUnder(t *testing.T, dir string) []string {
+	t.Helper()
+	var files []string
+	if err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // --- what the check says about a composed channel (the input assembly) ---

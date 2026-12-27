@@ -125,7 +125,12 @@ func TestMappedLaunchInJailDoesNotProbeHostPolicy(t *testing.T) {
 	o.IsTTYStdin = func() bool { return false }
 	o.Now = func() time.Time { return time.Unix(0, 0) }
 	o.Getpid = func() int { return 1 }
-	o.LookPath = func(string) (string, bool) { return "", false }
+	o.LookPath = func(name string) (string, bool) {
+		if name == "podman" {
+			return "/usr/bin/podman", true
+		}
+		return "", false
+	}
 	assigned := filepath.Join(canonicalTempDir(t), "io.max")
 	if err := os.WriteFile(assigned, []byte("8:0 rbps=101\n"), 0o600); err != nil {
 		t.Fatal(err)

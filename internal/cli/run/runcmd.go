@@ -419,6 +419,16 @@ type Options struct {
 	// unstartedDaemonProfiles is, per daemon in unstartedDaemons, the declared profiles whose
 	// selection would start it, for the disclosure's remedy.
 	unstartedDaemonProfiles map[string][]string
+	// unstartedSpecs is what each of unstartedDaemons would have run, and daemonAdditions the ones a
+	// later attach may add, as this launch freezes them (eligibleAdditions). Both are the last
+	// jail-daemon payload's.
+	unstartedSpecs  []loopholes.JailDaemonSpec
+	daemonAdditions string
+	// runningAdditions is the running jail's record of added daemons (daemonrecord.go), which an
+	// attach adopts tokens and addresses from. Zero outside an attach to a jail that has one.
+	runningAdditions daemonRecord
+	// daemonControl is the seams of adding a daemon at an attach (attachadditions.go).
+	daemonControl daemonControl
 	// shadowedServices are the pack `service` declarations the last jail-daemon payload this
 	// process composed set aside because a later pack declares the same name
 	// (packload.HeldServices, notch-convergence NC-D59). Read by the one disclosure that says so

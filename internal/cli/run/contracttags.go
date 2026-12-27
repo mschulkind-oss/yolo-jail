@@ -131,6 +131,12 @@ const (
 	// scopes change at the next restart (ZRL-D13). Per launch: callBrokersTakeSnapshot. No attach
 	// needs it, and apply still decides a live scope change from its proof, not from this tag.
 	contractLiveBrokerAsks = "live-broker-asks"
+	// contractDaemonAdditions: this launch froze the profile-served daemons an attach may add
+	// (paths.JailDaemonAdditionsEnv, possibly none), and the jail's supervisor answers version 1 of
+	// supervise-control (docs/design/attach-daemon-activation.md §8). An attach needs it only to add
+	// one, and must see it proved (frozenAdditions): without it the attach-skew disposition stands.
+	// Per launch: a sealed one runs no daemon. No legacy inference.
+	contractDaemonAdditions = "daemon-additions-v1"
 )
 
 // launchContractTags is every contract THIS build's jail implements, frozen into every
@@ -152,7 +158,7 @@ func launchContractTagsValue() string { return strings.Join(launchContractTags, 
 
 // launchContractTagsFor is launchContractTagsValue plus the tags only some of this build's launches
 // have: contractLiveHostBrokers, exactly where the launch emits its mount (liveBrokersMountArgs), and
-// contractLiveBrokerAsks when callBrokersTakeSnapshot holds.
+// contractLiveBrokerAsks when callBrokersTakeSnapshot holds, and contractDaemonAdditions unless sealed.
 func launchContractTagsFor(rt string, sealed bool) string {
 	tags := launchContractTagsValue()
 	if liveBrokersMounted(rt, sealed) {
@@ -160,6 +166,9 @@ func launchContractTagsFor(rt string, sealed bool) string {
 	}
 	if callBrokersTakeSnapshot() {
 		tags += "," + contractLiveBrokerAsks
+	}
+	if !sealed {
+		tags += "," + contractDaemonAdditions
 	}
 	return tags
 }

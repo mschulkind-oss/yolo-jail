@@ -48,10 +48,7 @@ func writeSessionSnapshot(wsState, rt, id string, channel *packChannel) error {
 	if !entrypoint.ValidSessionID(id) {
 		return fmt.Errorf("%q is not a session id", id)
 	}
-	base := agentEnvStateDir
-	if rt == "container" { // parity: HonoredBy — Apple Container's agent files are written in the home it binds, at their in-jail path (deliverChannel), and so is the snapshot
-		base = entrypoint.AgentEnvDirRel
-	}
+	base := snapshotBase(rt)
 	sessions := filepath.Join(base, entrypoint.SessionSnapshotsSubdir)
 	final := filepath.Join(sessions, id)
 	tmp := filepath.Join(sessions, "."+id+".tmp")
@@ -95,6 +92,28 @@ func writeSessionSnapshot(wsState, rt, id string, channel *packChannel) error {
 		return fail(err)
 	}
 	return nil
+}
+
+// snapshotBase is the per-agent env directory beneath wsState that rt's snapshots are under.
+func snapshotBase(rt string) string {
+	if rt == "container" { // parity: HonoredBy — Apple Container's agent files are written in the home it binds, at their in-jail path (deliverChannel), and so is the snapshot
+		return entrypoint.AgentEnvDirRel
+	}
+	return agentEnvStateDir
+}
+
+// removeSessionSnapshot takes back the snapshot of an entry refused before its session started. It
+// carries that entry's credentials, and no process was given its id.
+func removeSessionSnapshot(wsState, rt, id string) {
+	if !entrypoint.ValidSessionID(id) {
+		return
+	}
+	r, err := openStateRoot(wsState)
+	if err != nil {
+		return
+	}
+	defer r.Close()
+	_ = r.RemoveAll(filepath.Join(snapshotBase(rt), entrypoint.SessionSnapshotsSubdir, id))
 }
 
 // refuseSnapshotWrite is the refusal of an entry whose snapshot could not be written (SP-D12):

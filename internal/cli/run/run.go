@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +41,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/storage"
+	"github.com/mschulkind-oss/yolo-jail/internal/supervisor"
 	"github.com/mschulkind-oss/yolo-jail/internal/tapprograms"
 	"github.com/mschulkind-oss/yolo-jail/internal/ttyproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/version"
@@ -4572,17 +4574,21 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	}
 	targetCmd = bound
 	// A PROFILE-SERVED DAEMON this entry's selection needs and the running jail never started
-	// (OQ-CN7 (b)): its launch selected no profile it serves, and an attach starts no daemon, so
-	// the pointer this entry would deliver points at nothing. The attach-skew disposition, as
+	// (OQ-CN7 (b)): its launch selected no profile it serves. One that launch froze as addable is
+	// added below, once this session is counted (attachadditions.go). For any other, the pointer
+	// this entry would deliver points at nothing, and it takes the attach-skew disposition, as
 	// for any jail that cannot take what an entry delivers: a restart, a refusal, or the hatch.
 	// entryDaemons is what this entry's selection runs in the jail, kept for the launch check
 	// below: it decides which host services this entry's agents reach.
 	contractSp := o.Perf.Span("attach.check_contract")
 	var entryDaemons []loopholes.JailDaemonSpec
+	var additions []supervisor.Addition
 	if deliver && !view.unreadable {
 		entryDaemons = o.jailDaemonsFor(cfg, rt, view.staged.packs)
-		if missing := missingProfileServedDaemons(envLines,
-			entryDaemons, view.staged.packs); len(missing) > 0 {
+		var missing []string
+		additions, missing = o.splitMissing(envLines,
+			missingProfileServedDaemons(envLines, entryDaemons, view.staged.packs), entryDaemons)
+		if len(missing) > 0 {
 			skew := profileDaemonSkew(missing)
 			disp := o.settleAttachSkew(cname, rt, skew)
 			switch disp {
@@ -4604,6 +4610,11 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// read them once at boot. So the attach delivers those, recomposing when they differ, and a
 	// jail launched before caller tokens keeps delivering none it could check.
 	if deliver && channel != nil {
+		// A daemon an earlier attach added keeps the identity recorded then. A record that cannot be
+		// read is refused where it matters, when this entry has to add to it.
+		if len(frozenAdditions(envLines)) > 0 {
+			o.runningAdditions, _ = readDaemonRecord(o.homeDir(), rt, envLineValue(envLines, paths.LaunchIDEnv))
+		}
 		rekeyed, err := o.rekeyChannelForAttach(o.homeDir(),
 			view.staged.packs, channel, func(packs []*packload.Pack) (*packChannel, error) {
 				return o.composePackChannel(cfg, packs, channel.userEnv)
@@ -4751,6 +4762,70 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		releaseLock()
 		return 1, false
 	}
+	// THIS SESSION'S NAME in the jail, minted before the delivery because the delivery writes the
+	// session's entry snapshot under it (sessionsnapshot.go), and handed to the exec below; ""
+	// for a jail that cannot name a session, which then gets no snapshot.
+	sessionID := attachSessionID(envLines)
+	// What the container's frozen environment already carries is yolo's, not the user's
+	// (inheritedValues, OQ-CN8): the agent files override it rather than defer to it.
+	withBootEnv := func(ch *packChannel) {
+		if ch == nil {
+			return
+		}
+		ch.bootEnv = envLinesMap(envLines)
+		// And the jail's --with-credentials grant, which every session's boot reads into its
+		// environment from the grant file rather than from the frozen environment (ES-D37): its
+		// values are yolo's too, so an agent's file overrides them with its profile's as it
+		// overrode them when they were frozen (ES-D36).
+		for k, v := range grantFileValues(jailGrantHostFile(cname)) {
+			if ch.bootEnv == nil {
+				ch.bootEnv = map[string]string{}
+			}
+			ch.bootEnv[k] = v
+		}
+	}
+	// A DAEMON THIS ENTRY ADDS is started here (attachadditions.go), after the session is counted
+	// and with the launch lock held until it is ready, so no other attach can write the shared files
+	// or the record, or ask the supervisor, in between. The transaction delivers the channel itself,
+	// since the daemon starts from this entry's snapshot.
+	delivered := false
+	if deliver && len(additions) > 0 {
+		sp := o.Perf.Span("attach.add_daemons")
+		outcome := (&attachAddition{o: o, ctl: o.daemonControl, rt: rt, cname: cname, sessionID: sessionID,
+			instance: envLineValue(envLines, paths.LaunchIDEnv), want: additions,
+			recompose: func(ch *packChannel) (*packChannel, error) {
+				running := maps.Clone(ch.carriedTokens)
+				if running == nil {
+					running = map[string]string{}
+				}
+				maps.Copy(running, ch.callerTokens)
+				return o.keyedChannel(view.staged.packs, ch, running, func(packs []*packload.Pack) (*packChannel, error) {
+					return o.composePackChannel(cfg, packs, ch.userEnv)
+				})
+			},
+			deliver: func(ch *packChannel) int {
+				withBootEnv(ch)
+				return o.deliverChannelOnAttach(cname, rt, sessionID, cfg, view.staged, ch)
+			}}).run(channel)
+		sp.End()
+		if outcome.refused {
+			o.releaseSessionLock()
+			releaseLock()
+			return 1, false
+		}
+		channel, delivered = outcome.channel, outcome.delivered
+		o.noteAddedDaemons(outcome.added)
+	}
+	// Every other delivery PINS ITS SNAPSHOT before the lock goes, so the session reads what was
+	// composed over the jail this attach inspected. The shared files keep their place below.
+	if deliver && !delivered {
+		withBootEnv(channel)
+		if err := writeSessionSnapshot(o.homeDir(), rt, sessionID, channel); err != nil {
+			o.refuseSnapshotWrite(err)
+			releaseLock()
+			return 1, false
+		}
+	}
 	releaseLock()
 	if raced {
 		out.printf("[bold cyan]Attaching to jail started by another process [dim](%s)[/dim]...[/bold cyan]", cname)
@@ -4804,28 +4879,13 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// running jail parsed and validated the selection, composed the channel, and
 	// dropped it, silently.
 	//
-	// THIS SESSION'S NAME in the jail, minted before the delivery because the delivery writes the
-	// session's entry snapshot under it (sessionsnapshot.go), and handed to the exec below; ""
-	// for a jail that cannot name a session, which then gets no snapshot.
-	sessionID := attachSessionID(envLines)
+	// Its snapshot is written already, so this names no session; a refusal here takes it back.
 	if deliver {
-		// What the container's frozen environment already carries is yolo's, not the user's
-		// (inheritedValues, OQ-CN8): the agent files override it rather than defer to it.
-		if channel != nil {
-			channel.bootEnv = envLinesMap(envLines)
-			// And the jail's --with-credentials grant, which every session's boot reads into its
-			// environment from the grant file rather than from the frozen environment (ES-D37): its
-			// values are yolo's too, so an agent's file overrides them with its profile's as it
-			// overrode them when they were frozen (ES-D36).
-			for k, v := range grantFileValues(jailGrantHostFile(cname)) {
-				if channel.bootEnv == nil {
-					channel.bootEnv = map[string]string{}
-				}
-				channel.bootEnv[k] = v
+		if !delivered {
+			if rc := o.deliverChannelOnAttach(cname, rt, "", cfg, view.staged, channel); rc != 0 {
+				removeSessionSnapshot(o.homeDir(), rt, sessionID)
+				return rc, false
 			}
-		}
-		if rc := o.deliverChannelOnAttach(cname, rt, sessionID, cfg, view.staged, channel); rc != 0 {
-			return rc, false
 		}
 		// The channel is now written into the running jail. Disclose inheritance from this
 		// effective composition, which may have been recomposed over the jail's own pack tree.
@@ -4995,7 +5055,7 @@ func (o *Options) deliverChannelOnAttach(cname, rt, sessionID string, cfg *jsonx
 	// entry's shape vars and a deselected agent's whole file, which an override-only
 	// channel would have left behind. Both binds are live; no argv changes.
 	// With this session's entry snapshot, under sessionID; a snapshot that cannot be written
-	// refuses the entry (refuseSnapshotWrite).
+	// refuses the entry (refuseSnapshotWrite). "" when attachExisting pinned it already.
 	// THE OUTCOME is on the span: changed when the files were written, noop when the marker
 	// (deliverChannel) showed this entry's channel already on disk, so an attach that changed
 	// nothing says so in the perf trace.

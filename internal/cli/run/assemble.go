@@ -1208,6 +1208,8 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 		// when the launch has decided the daemon will actually serve (§5's
 		// WARNING), so an idle bridge never registers.
 		runCmd = append(runCmd, serviceEndpointEnvArgs(in, o)...)
+		// And the daemons left out that a later attach may add (daemonadditions.go).
+		runCmd = append(runCmd, o.daemonAdditionsEnvArgs()...)
 	}
 	// --- the host's CA trust (hostcatrust.go, PS-D16) ---
 	// CROSSES UNDER THE SEAL, by decision (seal.go's crossing table, PS-D16): a CA certificate is
