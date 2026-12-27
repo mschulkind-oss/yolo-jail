@@ -462,13 +462,14 @@ func (o *Options) waitForConcurrentLaunch(cname string) {
 		return
 	}
 	out := o.pr(o.Stderr)
+	liveOut := o.pr(o.liveStderr())
 	var waitSp *perf.Span
 	lock, err := acquireWorkspaceLock(path, o.Workspace, lockNotices{
 		warn: func(msg string) { out.printf("[dim]Warning: %s[/dim]", msg) },
 		waiting: func(msg string) {
 			o.launchLockWaited = true
 			waitSp = o.Perf.Span("launch.wait_concurrent_launch")
-			out.printf("[bold cyan]%s[/bold cyan]", msg)
+			liveOut.printf("[bold cyan]%s[/bold cyan]", msg)
 		},
 	})
 	if waitSp != nil {
@@ -525,6 +526,7 @@ func (o *Options) holdLaunchLock(cname string) {
 		return
 	}
 	out := o.pr(o.Stderr)
+	liveOut := o.pr(o.liveStderr())
 	sp := o.Perf.Span("launch.acquire_workspace_lock")
 	defer sp.End()
 	path := launchLockPath(cname)
@@ -533,7 +535,7 @@ func (o *Options) holdLaunchLock(cname string) {
 		warn: func(msg string) { out.printf("[dim]Warning: %s[/dim]", msg) },
 		waiting: func(msg string) {
 			o.launchLockWaited = true
-			out.printf("[bold cyan]%s[/bold cyan]", msg)
+			liveOut.printf("[bold cyan]%s[/bold cyan]", msg)
 		},
 	})
 	if err != nil {
@@ -587,6 +589,7 @@ func (o *Options) holdHomeLock() {
 		return
 	}
 	out := o.pr(o.Stderr)
+	liveOut := o.pr(o.liveStderr())
 	path := launchLockPath(legacy)
 	_ = os.MkdirAll(filepath.Dir(path), 0o755)
 	lock, err := acquireWorkspaceLock(path, o.Workspace, lockNotices{
@@ -596,7 +599,7 @@ func (o *Options) holdHomeLock() {
 		// attach (attachExisting), not a plain one.
 		waiting: func(msg string) {
 			o.launchLockWaited = true
-			out.printf("[bold cyan]%s[/bold cyan]", msg)
+			liveOut.printf("[bold cyan]%s[/bold cyan]", msg)
 		},
 	})
 	if err != nil {

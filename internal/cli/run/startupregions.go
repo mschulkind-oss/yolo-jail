@@ -56,6 +56,16 @@ func (o *Options) nodeProgressConfig(coord *progressCoordinator, id string, orde
 	return cfg
 }
 
+// liveStderr returns the launch's unbuffered stderr stream even when o is a DAG nodeView whose
+// Stderr is a buffered nodeStderr. Blocking wait notices (such as waiting on a concurrent launch's
+// workspace lock) write here so the operator sees why the launch is paused immediately.
+func (o *Options) liveStderr() io.Writer {
+	if ns, ok := o.Stderr.(nodeStderr); ok && ns.launch != nil {
+		return ns.launch
+	}
+	return o.Stderr
+}
+
 // nodeStderr is a node's Stderr: its writes go to the node's buffer, and the launch stream answers
 // the questions a writer can be asked about its destination, so colors and the log stay as they are
 // on the launch stream.
