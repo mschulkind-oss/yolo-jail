@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func writePack(t *testing.T, root string, files map[string]os.FileMode) {
@@ -373,8 +375,61 @@ func TestStageRepoSourceWithoutRepoRootFailsClosed(t *testing.T) {
 	pack := t.TempDir()
 	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
 	_, err := Stage(Spec{Root: pack, Dest: t.TempDir(), RepoSources: []string{"tools/demo"}})
-	if err == nil || !strings.Contains(err.Error(), "no repository") {
-		t.Fatalf("err = %v, want a refusal naming the missing repository", err)
+	if err == nil {
+		t.Fatal("err = nil, want a refusal naming the missing repository")
+	}
+	// OQ-RSM2 Option A: the refusal names the TOML forms that carry a repository boundary, and never
+	// the retired "source and subdir" wording (that pair is not a valid TOML key set).
+	for _, want := range []string{"no repository", `{ local = "<repo>", subdir = "<pack-subdir>" }`, `{ pack = "<handle>", subdir = "<pack-subdir>" }`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "source and subdir") {
+		t.Errorf("err = %v still names the retired source-and-subdir wording", err)
+	}
+}
+
+// TestRepoSourceRefusesAReservedSegment pins RSM-D4: a declared path naming .git, .yolo, node_modules,
+// or the staged-tree directory is refused by both Stage and Check under either symlink setting, at
+// the first segment and nested. Each reserved directory exists in the repository, so the refusal can
+// only come from the reserved-name rule, and nothing is staged.
+func TestRepoSourceRefusesAReservedSegment(t *testing.T) {
+	cases := []struct{ path, seg string }{
+		{".git", ".git"},
+		{"tools/.git", ".git"},
+		{".yolo/state", ".yolo"},
+		{"sub/.yolo", ".yolo"},
+		{"node_modules/x", "node_modules"},
+		{"tools/node_modules", "node_modules"},
+		{".yolo-repo-sources/a", ".yolo-repo-sources"},
+		{"tools/.yolo-repo-sources", ".yolo-repo-sources"},
+	}
+	ops := []struct {
+		name string
+		run  func(Spec) (*Result, error)
+	}{{"Stage", Stage}, {"Check", Check}}
+	for _, follow := range []bool{false, true} {
+		for _, c := range cases {
+			for _, op := range ops {
+				t.Run(fmt.Sprintf("%s/%s/follow=%v", op.name, c.path, follow), func(t *testing.T) {
+					pack, repo, dest := t.TempDir(), t.TempDir(), t.TempDir()
+					writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+					writePack(t, repo, map[string]os.FileMode{c.path + "/f.txt": 0o644})
+					spec := Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{c.path}, FollowSymlinks: follow}
+					_, err := op.run(spec)
+					if err == nil {
+						t.Fatalf("%s(%s) err = nil, want a refusal naming the reserved %s segment", op.name, c.path, c.seg)
+					}
+					if !strings.Contains(err.Error(), c.seg) || !strings.Contains(err.Error(), c.path) {
+						t.Errorf("err = %v, want it to name %s and the %s segment", err, c.path, c.seg)
+					}
+					if _, statErr := os.Stat(filepath.Join(dest, repoSourcesDir)); statErr == nil {
+						t.Errorf("%s staged %s despite refusing it", op.name, repoSourcesDir)
+					}
+				})
+			}
+		}
 	}
 }
 
@@ -425,5 +480,271 @@ func TestStageAcceptsAPreStagedRepoSourcesDirOnlyWhenAllowed(t *testing.T) {
 	}
 	if !contains(res.Staged, ".yolo-repo-sources/tools/x.go") {
 		t.Errorf("staged = %v; want the pre-staged repo source carried through", res.Staged)
+	}
+}
+
+// evalTempDir is t.TempDir with its symlinks resolved (macOS's /var is one), so a test that
+// compares resolved paths against its own tree does not fail on the temp root's spelling.
+func evalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// mkfifo creates a named pipe at path, making its parent directory first.
+func mkfifo(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mkfifo(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A repo-relative directory symlink is a hard refusal under FollowSymlinks == false (RSM-D4), whether
+// it sits inside a declared source or IS the declared source. It is never traversed or silently skipped.
+func TestStageRepoSourceRefusesANestedDirectorySymlink(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644, "tools/other/x.go": 0o644})
+	if err := os.Symlink(filepath.Join(repo, "tools", "other"), filepath.Join(repo, "tools", "demo", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/demo"}}
+	if _, err := Stage(spec); err == nil || !strings.Contains(err.Error(), "directory symlink") {
+		t.Fatalf("Stage err = %v, want a refusal of the nested directory symlink", err)
+	}
+	if _, err := Check(spec); err == nil || !strings.Contains(err.Error(), "directory symlink") {
+		t.Fatalf("Check err = %v, want a refusal of the nested directory symlink", err)
+	}
+}
+
+func TestStageRepoSourceRefusesADirectorySymlinkAsTheSource(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/other/x.go": 0o644})
+	if err := os.Symlink(filepath.Join(repo, "tools", "other"), filepath.Join(repo, "tools", "alias")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Stage(Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/alias"}})
+	if err == nil || !strings.Contains(err.Error(), "directory symlink") {
+		t.Fatalf("err = %v, want a refusal of the directory symlink named as the source", err)
+	}
+}
+
+// An in-repository file symlink materializes as a plain file, read through the repository's os.Root.
+func TestStageRepoSourceMaterializesAnInRepoFileSymlink(t *testing.T) {
+	pack, repo, dest := evalTempDir(t), evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644})
+	if err := os.Symlink(filepath.Join(repo, "tools", "demo", "main.go"), filepath.Join(repo, "tools", "demo", "alias.go")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Stage(Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{"tools/demo"}}); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(dest, ".yolo-repo-sources", "tools", "demo", "alias.go")
+	fi, err := os.Lstat(staged)
+	if err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("alias.go = %v, %v; want a plain regular file", fi, err)
+	}
+	if data, _ := os.ReadFile(staged); string(data) != "content of tools/demo/main.go" {
+		t.Errorf("alias.go content = %q, want the target's bytes", data)
+	}
+}
+
+// A dangling in-repo link names nothing and fails closed under FollowSymlinks == false.
+func TestStageRepoSourceRefusesADanglingSymlink(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/ok.go": 0o644})
+	if err := os.Symlink(filepath.Join(repo, "tools", "demo", "gone"), filepath.Join(repo, "tools", "demo", "ghost.go")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Stage(Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/demo"}})
+	if err == nil || !strings.Contains(err.Error(), "resolves to nothing") {
+		t.Fatalf("err = %v, want a refusal of the dangling symlink", err)
+	}
+}
+
+// A special file is refused in the pack walk and in a repo-relative source walk, under both settings
+// of FollowSymlinks, so it can never reach the jail as an opaque entry.
+func TestStageRefusesASpecialFileInAPackAndARepoSource(t *testing.T) {
+	pack := evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	mkfifo(t, filepath.Join(pack, "skills", "pipe"))
+	if _, err := Stage(Spec{Root: pack, Dest: evalTempDir(t)}); err == nil || !strings.Contains(err.Error(), "special file") {
+		t.Errorf("pack FIFO: Stage err = %v, want a special-file refusal", err)
+	}
+
+	for _, follow := range []bool{false, true} {
+		pack, repo := evalTempDir(t), evalTempDir(t)
+		writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+		writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644})
+		mkfifo(t, filepath.Join(repo, "tools", "demo", "pipe"))
+		_, err := Stage(Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/demo"}, FollowSymlinks: follow})
+		if err == nil || !strings.Contains(err.Error(), "special file") {
+			t.Errorf("repo FIFO (FollowSymlinks=%v): err = %v, want a special-file refusal", follow, err)
+		}
+	}
+}
+
+// A symlink in the pack that names a FIFO is refused too: the link resolves to a special file.
+func TestStageRefusesASymlinkThatNamesAFIFO(t *testing.T) {
+	root := evalTempDir(t)
+	writePack(t, root, map[string]os.FileMode{"AGENTS.md": 0o644})
+	mkfifo(t, filepath.Join(root, "skills", "pipe"))
+	if err := os.Symlink(filepath.Join(root, "skills", "pipe"), filepath.Join(root, "skills", "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Stage(Spec{Root: root, Dest: evalTempDir(t)}); err == nil || !strings.Contains(err.Error(), "special file") {
+		t.Fatalf("err = %v, want a special-file refusal of the link to the FIFO", err)
+	}
+}
+
+// A .git SYMLINK is skipped like a .git directory: it is never content and is never followed, so an
+// escaping .git link does not refuse the pack.
+func TestStageSkipsAGitSymlink(t *testing.T) {
+	root, outside := evalTempDir(t), evalTempDir(t)
+	writePack(t, root, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, outside, map[string]os.FileMode{"config": 0o644})
+	if err := os.Symlink(outside, filepath.Join(root, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Stage(Spec{Root: root, Dest: evalTempDir(t)})
+	if err != nil {
+		t.Fatalf("err = %v, want a .git symlink skipped", err)
+	}
+	if strings.Join(res.Staged, ",") != "AGENTS.md" {
+		t.Errorf("staged = %v, want only AGENTS.md", res.Staged)
+	}
+}
+
+// A declared repo-relative directory with no files is still staged as a directory (c4).
+func TestStageKeepsAnEmptyDeclaredRepoSourceDirectory(t *testing.T) {
+	pack, repo, dest := evalTempDir(t), evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	if err := os.MkdirAll(filepath.Join(repo, "tools", "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{"tools/empty"}}
+	if _, err := Stage(spec); err != nil {
+		t.Fatalf("Stage err = %v", err)
+	}
+	if fi, err := os.Stat(filepath.Join(dest, ".yolo-repo-sources", "tools", "empty")); err != nil || !fi.IsDir() {
+		t.Fatalf("empty source directory = %v, %v; want a staged directory", fi, err)
+	}
+	if _, err := Check(Spec{Root: pack, RepoRoot: repo, RepoSources: []string{"tools/empty"}}); err != nil {
+		t.Errorf("Check err = %v, want success for an empty declared directory", err)
+	}
+}
+
+// An empty declared directory that an exclude filter drops is not created.
+func TestStageDropsAnExcludedEmptyRepoSourceDirectory(t *testing.T) {
+	pack, repo, dest := evalTempDir(t), evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	if err := os.MkdirAll(filepath.Join(repo, "tools", "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{"tools/empty"}, Exclude: []string{"tools/empty"}}
+	if _, err := Stage(spec); err != nil {
+		t.Fatalf("Stage err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".yolo-repo-sources", "tools", "empty")); !os.IsNotExist(err) {
+		t.Errorf("excluded empty directory exists (%v); want it absent", err)
+	}
+}
+
+// RSM-D2 manifest survival: when the filters drop every manifest in the pack root, no repo-relative
+// source stages. Keeping the manifest through the same filters stages the source (the control).
+func TestStageSkipsRepoSourcesWhenFiltersDropTheManifest(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"pack.toml": 0o644, "skills/a/SKILL.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644})
+
+	dropped := Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/demo"}, Only: []string{"skills", "tools"}}
+	res, err := Stage(dropped)
+	if err != nil {
+		t.Fatalf("Stage err = %v", err)
+	}
+	for _, s := range res.Staged {
+		if strings.HasPrefix(s, ".yolo-repo-sources") {
+			t.Errorf("staged %s though the filters dropped the manifest", s)
+		}
+	}
+
+	kept := Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/demo"}, Only: []string{"pack.toml", "skills", "tools"}}
+	res, err = Stage(kept)
+	if err != nil {
+		t.Fatalf("control Stage err = %v", err)
+	}
+	if !contains(res.Staged, ".yolo-repo-sources/tools/demo/main.go") {
+		t.Errorf("control staged = %v; want the repo source when the manifest survives", res.Staged)
+	}
+}
+
+// FollowSymlinks == true (OQ-NC9 / NC-D60) dereferences a file and a directory symlink inside a
+// repo-relative source into plain files under .yolo-repo-sources/<p>.
+func TestStageFollowSymlinksDereferencesALinkedRepoSource(t *testing.T) {
+	pack, repo, dest := evalTempDir(t), evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644, "tools/other/x.go": 0o644})
+	if err := os.Symlink(filepath.Join(repo, "tools", "other"), filepath.Join(repo, "tools", "demo", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(repo, "tools", "demo", "main.go"), filepath.Join(repo, "tools", "demo", "alias.go")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Stage(Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{"tools/demo"}, FollowSymlinks: true})
+	if err != nil {
+		t.Fatalf("Stage err = %v", err)
+	}
+	for _, want := range []string{".yolo-repo-sources/tools/demo/linked/x.go", ".yolo-repo-sources/tools/demo/alias.go"} {
+		if !contains(res.Staged, want) {
+			t.Errorf("staged = %v, want %s", res.Staged, want)
+		}
+	}
+	if fi, err := os.Lstat(filepath.Join(dest, ".yolo-repo-sources", "tools", "demo", "alias.go")); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf("alias.go = %v, %v; want a plain regular file", fi, err)
+	}
+}
+
+// FollowSymlinks == true still fails closed on a dangling link, a symlink loop, and a special file in
+// a repo-relative source: following never turns a broken tree into a silently short one.
+func TestStageFollowSymlinksRefusesBrokenRepoSourceEntries(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, repo string)
+		want  string
+	}{
+		{"dangling", func(t *testing.T, repo string) {
+			if err := os.Symlink(filepath.Join(repo, "tools", "demo", "gone"), filepath.Join(repo, "tools", "demo", "ghost.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, "resolves to nothing"},
+		{"loop", func(t *testing.T, repo string) {
+			if err := os.Symlink(filepath.Join(repo, "tools", "demo"), filepath.Join(repo, "tools", "demo", "loop")); err != nil {
+				t.Fatal(err)
+			}
+		}, "loop"},
+		{"special", func(t *testing.T, repo string) {
+			mkfifo(t, filepath.Join(repo, "tools", "demo", "pipe"))
+		}, "special file"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pack, repo := evalTempDir(t), evalTempDir(t)
+			writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+			writePack(t, repo, map[string]os.FileMode{"tools/demo/ok.go": 0o644})
+			tc.setup(t, repo)
+			_, err := Stage(Spec{Root: pack, Dest: evalTempDir(t), RepoRoot: repo, RepoSources: []string{"tools/demo"}, FollowSymlinks: true})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want a refusal containing %q", err, tc.want)
+			}
+		})
 	}
 }

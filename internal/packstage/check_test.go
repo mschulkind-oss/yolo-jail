@@ -104,3 +104,69 @@ func TestFollowSymlinksRefusesALoopAndADanglingLink(t *testing.T) {
 		t.Errorf("a dangling link = %v, want a refusal", err)
 	}
 }
+
+// CHECK REFUSES WHAT STAGE REFUSES, AND A SPECIAL FILE IS ONE OF THOSE: a FIFO in the pack is a
+// refusal from Check as well as Stage, and Check copies nothing.
+func TestCheckRefusesAFIFOAndCopiesNothing(t *testing.T) {
+	root := evalTempDir(t)
+	writePack(t, root, map[string]os.FileMode{"AGENTS.md": 0o644})
+	mkfifo(t, filepath.Join(root, "skills", "pipe"))
+	dest := filepath.Join(evalTempDir(t), "never")
+	if _, err := Check(Spec{Root: root, Dest: dest}); err == nil || !strings.Contains(err.Error(), "special file") {
+		t.Fatalf("Check over a FIFO = %v, want a special-file refusal", err)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Errorf("Check created its Dest (%v): it must copy nothing", err)
+	}
+}
+
+// Check's verdict on an empty declared repo-relative directory is success, and it copies nothing.
+func TestCheckAcceptsAnEmptyRepoSourceDirectory(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	if err := os.MkdirAll(filepath.Join(repo, "tools", "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(evalTempDir(t), "never")
+	res, err := Check(Spec{Root: pack, Dest: dest, RepoRoot: repo, RepoSources: []string{"tools/empty"}})
+	if err != nil {
+		t.Fatalf("Check err = %v, want success", err)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Errorf("Check created its Dest (%v): it must copy nothing", err)
+	}
+	for _, s := range res.Staged {
+		if strings.HasPrefix(s, ".yolo-repo-sources") {
+			t.Errorf("Check reported %s staged for an empty directory", s)
+		}
+	}
+}
+
+// Check applies the manifest-survival gate exactly as Stage does (RSM-D2).
+func TestCheckSkipsRepoSourcesWhenFiltersDropTheManifest(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"pack.toml": 0o644, "skills/a/SKILL.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644})
+	res, err := Check(Spec{Root: pack, RepoRoot: repo, RepoSources: []string{"tools/demo"}, Only: []string{"skills", "tools"}})
+	if err != nil {
+		t.Fatalf("Check err = %v", err)
+	}
+	for _, s := range res.Staged {
+		if strings.HasPrefix(s, ".yolo-repo-sources") {
+			t.Errorf("Check reported %s though the filters dropped the manifest", s)
+		}
+	}
+}
+
+// Check refuses a directory symlink inside a repo-relative source under FollowSymlinks == false.
+func TestCheckRefusesARepoSourceDirectorySymlink(t *testing.T) {
+	pack, repo := evalTempDir(t), evalTempDir(t)
+	writePack(t, pack, map[string]os.FileMode{"AGENTS.md": 0o644})
+	writePack(t, repo, map[string]os.FileMode{"tools/demo/main.go": 0o644, "tools/other/x.go": 0o644})
+	if err := os.Symlink(filepath.Join(repo, "tools", "other"), filepath.Join(repo, "tools", "demo", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Check(Spec{Root: pack, RepoRoot: repo, RepoSources: []string{"tools/demo"}}); err == nil || !strings.Contains(err.Error(), "directory symlink") {
+		t.Fatalf("Check = %v, want a directory-symlink refusal", err)
+	}
+}
