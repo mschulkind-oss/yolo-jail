@@ -1088,3 +1088,27 @@ func TestAttachReceiptStampCoversRepoRelativeSources(t *testing.T) {
 		})
 	}
 }
+
+// TestAttachReceiptInContainerEligibleAndStamped: a nested launch inside a container may use and
+// store an attach receipt because its config cache key already carries inContainer, and the
+// running-jail stamp row carries inContainer so a host receipt and a nested receipt never match.
+func TestAttachReceiptInContainerEligibleAndStamped(t *testing.T) {
+	skillGlobalsRestored(t)
+	_, ws, tree, _ := attachStagingFixture(t)
+	hostOpts, cname := receiptOptions(t, ws)
+	hostOpts.PathExists = func(string) bool { return false }
+	nestedOpts, _ := receiptOptions(t, ws)
+	nestedOpts.PathExists = func(p string) bool { return p == "/run/.containerenv" }
+
+	if !nestedOpts.inContainer() {
+		t.Fatal("nestedOpts.inContainer() = false, want true")
+	}
+	if !nestedOpts.receiptEligibleConfig() {
+		t.Fatal("nestedOpts.receiptEligibleConfig() = false, want true")
+	}
+	hostStamp := stampNow(t, hostOpts, cname, tree)
+	nestedStamp := stampNow(t, nestedOpts, cname, tree)
+	if diff := firstStampDifference(hostStamp, nestedStamp); diff != "running-jail" {
+		t.Fatalf("firstStampDifference(host, nested) = %q, want running-jail", diff)
+	}
+}

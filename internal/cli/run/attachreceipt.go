@@ -482,7 +482,7 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 		s.tree(dir, "", map[string]bool{}, &n)
 	}
 	row("running-jail", func(s stampHash) {
-		s.text(in.CName, in.Setup, filepath.Base(in.Tree), readLiveLaunchID(in.CName))
+		s.text(in.CName, in.Setup, filepath.Base(in.Tree), readLiveLaunchID(in.CName), fmt.Sprint(o.inContainer()))
 	})
 	row("booted-tree", func(s stampHash) {
 		s.contents(filepath.Join(in.Tree, packload.PackTreeRecordName))
@@ -739,10 +739,11 @@ func receiptSpanAttrs(use receiptUse) []perf.Attr {
 }
 
 // receiptEligibleConfig reports whether this launch's config check may use or store a receipt: the
-// cache mode must be the plain one the stamp describes. A dry run, a container, a sealed build, a
-// trial layer or a narrowed selection each change what the check reads or what its key means.
+// cache mode must be one the stamp describes. A dry run, a sealed build, a trial layer or a
+// narrowed selection each change what the check reads or what its key means; inContainer is carried
+// in both the config cache key and the running-jail stamp row.
 func (o *Options) receiptEligibleConfig() bool {
-	return !o.DryRun && !o.inContainer() && !o.Sealed && o.TrialLayer == nil && o.OnlyPacks == nil
+	return !o.DryRun && !o.Sealed && o.TrialLayer == nil && o.OnlyPacks == nil
 }
 
 // stampInputsFor is the stamp inputs of a pack check: this launch's setup and the config dump the
