@@ -238,18 +238,18 @@ func TestRTSkipsTheReadinessProbeWhenTheJailIsListed(t *testing.T) {
 	}
 }
 
-// TestRTFallsBackToTheRuntimeWhenTheJailStopsBeforeTheDecision pins the deferred case through Run:
-// the early look lists the jail, the jail stops before the locked decision, so the early attach
-// misses and the runtime is resolved serially, which runs the readiness probe.
+// TestRTFallsBackToTheRuntimeWhenTheJailStopsBeforeTheDecision pins the miss fallback through Run:
+// RT runs tryEarlyAttach once under the workspace launch lock; when that locked listing finds no
+// running jail for this workspace, the early attach misses and RT resolves the runtime, running
+// the readiness probe.
 func TestRTFallsBackToTheRuntimeWhenTheJailStopsBeforeTheDecision(t *testing.T) {
 	_, ws, _, _ := attachStagingFixture(t)
 	var probes, listings atomic.Int32
 	attachThroughRunOr(t, ws, func(o *Options) {
 		answering := o.Exec
 		o.Exec = func(argv []string, dir string, env []string, d time.Duration) ExecResult {
-			// The first listing is RT's early look; the second is the orphan sweep under the lock,
-			// which finds the jail stopped.
-			if len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "--format") && listings.Add(1) == 2 {
+			// The single locked listing in RT's tryEarlyAttach finds the jail stopped.
+			if len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "--format") && listings.Add(1) == 1 {
 				return ExecResult{Ran: true, RC: 0}
 			}
 			return answering(argv, dir, env, d)
@@ -260,6 +260,6 @@ func TestRTFallsBackToTheRuntimeWhenTheJailStopsBeforeTheDecision(t *testing.T) 
 		}, Sleep: func(time.Duration, <-chan struct{}) bool { return true }}
 	}, true)
 	if n := probes.Load(); n == 0 {
-		t.Fatal("the runtime was never resolved after the early look deferred and the jail stopped")
+		t.Fatal("the runtime was never resolved after RT's locked early-attach listing found the jail stopped")
 	}
 }
