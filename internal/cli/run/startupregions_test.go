@@ -8,8 +8,11 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 )
 
@@ -165,5 +168,81 @@ func TestStartupSetupRefusalForUnknownSetupExitsTwo(t *testing.T) {
 	}
 	if got := startupExitCode(nodeExit{Code: rc}); got != 2 {
 		t.Errorf("startupExitCode(nodeExit{%d}) = %d, want 2", rc, got)
+	}
+}
+
+// TestStartupDAGSpanAttribution reads the launch trace after a DAG run and checks that each node's
+// span carries the node's lane and has the launch's root span as its parent. A launch with no lane
+// opens a flat span with no lane and no parent.
+func TestStartupDAGSpanAttribution(t *testing.T) {
+	var mu sync.Mutex
+	var events []perf.Event
+	log := perf.NewTraced(time.Now, perf.MintTrace(), func(e perf.Event) {
+		mu.Lock()
+		events = append(events, e)
+		mu.Unlock()
+	})
+	root := log.Span("launch.root")
+	o := &Options{Perf: log, Stderr: io.Discard, InvocationScope: &InvocationScope{root: root}}
+	coord := newProgressCoordinator(io.Discard, progress.Config{})
+	ids := []string{"CFG", "RG", "EXCL"}
+	var dag startupDAG
+	for i, id := range ids {
+		order, span := i, "launch.trace."+strings.ToLower(id)
+		dag.Nodes = append(dag.Nodes, startupNode{ID: id, Order: order, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
+			o.nodeView(out, coord, id, order, id).nodeSpan(span).End()
+			return nil
+		}})
+	}
+	if err := runDAG(context.Background(), dag, io.Discard); err != nil {
+		t.Fatalf("runDAG: %v", err)
+	}
+	(&Options{Perf: log, dagLane: "LONE"}).nodeSpan("launch.trace.no_root").End()
+	(&Options{Perf: log}).nodeSpan("launch.trace.flat").End()
+	root.End()
+
+	mu.Lock()
+	defer mu.Unlock()
+	var rootID perf.SpanID
+	for _, e := range events {
+		if e.Kind == perf.KindStart && e.Name == "launch.root" {
+			rootID = e.Span
+		}
+	}
+	if rootID.IsZero() {
+		t.Fatal("trace has no launch.root start")
+	}
+	laneOf := func(e perf.Event) string {
+		for _, a := range e.Attrs {
+			if a.Key == "lane" {
+				return a.Value
+			}
+		}
+		return ""
+	}
+	starts := map[string]perf.Event{}
+	for _, e := range events {
+		if e.Kind == perf.KindStart {
+			starts[e.Name] = e
+		}
+	}
+	for _, id := range ids {
+		e, ok := starts["launch.trace."+strings.ToLower(id)]
+		if !ok {
+			t.Errorf("node %s has no span in the trace", id)
+			continue
+		}
+		if got := laneOf(e); got != id {
+			t.Errorf("node %s span lane = %q, want %q", id, got, id)
+		}
+		if e.Parent != rootID {
+			t.Errorf("node %s span parent = %v, want the launch root %v", id, e.Parent, rootID)
+		}
+	}
+	if e := starts["launch.trace.no_root"]; laneOf(e) != "LONE" || !e.Parent.IsZero() {
+		t.Errorf("span with no root: lane = %q, parent = %v; want lane LONE and no parent", laneOf(e), e.Parent)
+	}
+	if e := starts["launch.trace.flat"]; laneOf(e) != "" || !e.Parent.IsZero() {
+		t.Errorf("span with no lane: lane = %q, parent = %v; want a flat span", laneOf(e), e.Parent)
 	}
 }

@@ -300,7 +300,7 @@ func Run(opts Options) (rc int) {
 		{ID: "CFG", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "CFG", 1, "Checking config")
 			cfgView = v
-			sp := v.Perf.Span("launch.probe.config")
+			sp := v.nodeSpan("launch.probe.config")
 			c, ok := v.validateLoadedConfig(loaded, loadedSrc, loadWarnings, loadErr)
 			sp.EndWith(append([]perf.Attr{fastpathAttr(v.configFastPathOutcome())}, receiptSpanAttrs(v.configReceiptUse)...)...)
 			if !ok {
@@ -312,7 +312,7 @@ func Run(opts Options) (rc int) {
 		{ID: "RG", Order: 2, Enabled: true, Deps: []string{"CFG"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "RG", 2, "Placing resource group")
 			rgView = v
-			sp := v.Perf.Span("launch.probe.resource_group")
+			sp := v.nodeSpan("launch.probe.resource_group")
 			refused := v.placeOrRefuseResourceGroup(cfg)
 			sp.End()
 			if refused {
@@ -323,7 +323,7 @@ func Run(opts Options) (rc int) {
 		}},
 		{ID: "EXCL", Order: 3, Enabled: true, Deps: []string{"RG"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "EXCL", 3, "Loading host import exclusions")
-			sp := v.Perf.Span("launch.probe.host_import_exclusions")
+			sp := v.nodeSpan("launch.probe.host_import_exclusions")
 			excl, err := config.LoadHostImportExclusions()
 			sp.End()
 			if err != nil {
@@ -340,7 +340,7 @@ func Run(opts Options) (rc int) {
 			v := o.nodeView(out, coord, "SETUP", 4, "Resolving setup")
 			// resolveSetup writes the launch's SetupRef through its pointer, so the view keeps it.
 			setupView = v
-			sp := v.Perf.Span("launch.probe.setup")
+			sp := v.nodeSpan("launch.probe.setup")
 			rc, refused := v.resolveSetup(nil)
 			sp.End()
 			if refused {
@@ -356,7 +356,7 @@ func Run(opts Options) (rc int) {
 			v := o.nodeView(out, coord, "NET", 5, "Checking network mode")
 			v.Setup = setupView.Setup
 			v.configSources = loadedSrc
-			sp := v.Perf.Span("launch.probe.network_refusal")
+			sp := v.nodeSpan("launch.probe.network_refusal")
 			refused := v.refuseNetworkMode(cfg)
 			sp.End()
 			if refused {
@@ -382,7 +382,7 @@ func Run(opts Options) (rc int) {
 			merged, stopMerge := interruptOrDone(ctx, interrupt)
 			defer stopMerge()
 			v.PodmanReadiness.Interrupt = merged
-			sp := v.Perf.Span("launch.probe.runtime")
+			sp := v.nodeSpan("launch.probe.runtime")
 			rt, ok := v.resolveRuntime(cfg)
 			sp.End()
 			if err := ctx.Err(); err != nil {
@@ -2869,7 +2869,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}},
 		{ID: "PREFIX", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "PREFIX", 1, "Resolving jail binaries")
-			sp := v.Perf.Span("launch.resolve_jail_prefix")
+			sp := v.nodeSpan("launch.resolve_jail_prefix")
 			p, ok := v.resolveJailPrefix(repoRoot, rt)
 			sp.End()
 			if !ok {
@@ -2883,7 +2883,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			v := o.nodeView(out, coord, "PLAN", 2, "Planning store packages")
 			// C4/C5: settle where this launch's packages come from BEFORE the image build, since the
 			// answer changes what is built. The store-mounted term is the assembler's own predicate.
-			sp := v.Perf.Span("launch.plan_store_packages")
+			sp := v.nodeSpan("launch.plan_store_packages")
 			plan, ok := v.planStorePackages(cfg, rt, repoRoot, v.hostNixMounted(rt))
 			sp.End()
 			if ok {
@@ -2897,7 +2897,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			storePkgs = plan
 			return nil
 		}},
-		{ID: "IMG", Order: 3, Enabled: true, Deps: []string{"PREFIX", "PLAN"}, Run: func(ctx context.Context, out *nodeBuffer) error {
+		{ID: "IMG", Order: 3, Enabled: true, Deps: []string{"PLAN"}, Run: func(ctx context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "IMG", 3, "Loading image")
 			// The launch's image context ends a nix build in flight when a sibling fails. The identity
 			// memo the prewarm installed stays; a launch without one gets the region's memo, which
@@ -2906,7 +2906,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			if v.imageIdentity == nil {
 				v.imageIdentity = &identityMemo{ctx: ctx}
 			}
-			sp := v.Perf.Span("launch.auto_load_image")
+			sp := v.nodeSpan("launch.auto_load_image")
 			img := v.autoLoadImage(cfg, rt, repoRoot, storePkgs)
 			sp.End()
 			if !img.OK {
@@ -2920,7 +2920,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}},
 		{ID: "PRUNE", Order: 4, Enabled: !o.inJail() && !o.Sealed, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "PRUNE", 4, "Checking running jails")
-			sp := v.Perf.Span("launch.probe_store_prune")
+			sp := v.nodeSpan("launch.probe_store_prune")
 			liveContainers, liveContainersKnown = v.liveYoloContainers(rt)
 			sp.End()
 			pruneRan = true
@@ -2928,7 +2928,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}},
 		{ID: "MISE", Order: 5, Enabled: !o.inJail() && !o.Sealed, Deps: []string{"PRUNE"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "MISE", 5, "Resolving mise store")
-			sp := v.Perf.Span("launch.resolve_mise_store")
+			sp := v.nodeSpan("launch.resolve_mise_store")
 			// A refusal is stored, not returned: the main goroutine reports it once the region has
 			// succeeded, so an image failure always wins over it.
 			miseRes, miseErr = v.resolveLaunchMiseStoreWithLive(rt, v.pr(v.Stderr), runtime.LiveSet{

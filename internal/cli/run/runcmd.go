@@ -1055,6 +1055,9 @@ type Options struct {
 	// imageContext is the context image.AutoLoadOptions.Context is given for this launch's image
 	// load; nil leaves the load uncancellable, as it was before the startup region.
 	imageContext context.Context
+	// dagLane is the startup DAG node this view belongs to ("CFG", "IMG", ...); empty outside a node.
+	// nodeSpan gives a node's spans this lane as an attribute.
+	dagLane string
 	// Sealed is THE SEAL (docs/reference/forked-programs-as-packs.md FP-D9; seal.go): this launch is
 	// a fork BUILD, whose command is arbitrary code from a repository a pack named, so the jail is
 	// handed no credential and nothing that writes outside its own workspace and home. Every

@@ -26,6 +26,7 @@ import (
 func (o *Options) nodeView(out *nodeBuffer, coord *progressCoordinator, id string, order int, label string) *Options {
 	v := *o
 	v.Stderr = nodeStderr{out: out, launch: o.Stderr}
+	v.dagLane = id
 	cfg := o.nodeProgressConfig(coord, id, order, label)
 	v.Progress = &cfg
 	v.progressStderr = nil
@@ -101,8 +102,33 @@ func startupExitCode(err error) int {
 	return 1
 }
 
-// nodeSpan opens a span for a node's work. Spans open on the launch's collector as they do today.
-func (o *Options) nodeSpan(name string) *perf.Span { return o.Perf.Span(name) }
+// nodeSpan opens a span for a node's work. A node's span is a Child of the launch's root span, with
+// its lane attribute. A launch with no lane (the macos-user arm) opens a flat span, as before.
+func (o *Options) nodeSpan(name string) *perf.Span {
+	if o.dagLane == "" {
+		return o.Perf.Span(name)
+	}
+	lane := perf.Attr{Key: "lane", Value: o.dagLane}
+	if sp := o.launchRootSpan().Child(name, lane); sp != nil {
+		return sp
+	}
+	return o.Perf.SpanWith(name, lane)
+}
+
+// launchRootSpan is the span a node's span is a child of: the ParentSpan of a launch inside another
+// launch's collector, else the invocation root. Nil when the launch has neither.
+func (o *Options) launchRootSpan() *perf.Span {
+	if o.ParentSpan != nil {
+		return o.ParentSpan
+	}
+	s := o.InvocationScope
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.root
+}
 
 // macOSOfferCouldAct is whether offerMacOSDefaultSetup could prompt or record for this launch. It is
 // read-only: it makes the setup selection resolveSetup makes, before offerMacOSDefaultSetup runs,

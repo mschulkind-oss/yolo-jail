@@ -143,7 +143,7 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt string, parent *per
 // 0 when the launch proceeds, 130 when interrupted without a serving build (or under --update), or
 // 1 when the launch refuses, having said why.
 func (o *Options) runForkBuildSlotAndRefusals(cfg *jsonx.OrderedMap, rt string) int {
-	forkSpan := o.Perf.Span("launch.fork_builds")
+	forkSpan := o.nodeSpan("launch.fork_builds")
 	o.noteRecoveryHatches(rt, false) // recoveryscope.go: what each set recovery hatch reaches, once
 	plannedForks, plannedTrees := o.runForkBuildSlot(cfg, rt, forkSpan)
 	if o.patchedAct.Interrupted() {
