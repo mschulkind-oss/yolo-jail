@@ -483,6 +483,7 @@ type Install struct {
 	Source      string       `json:"source,omitempty"`
 	Build       string       `json:"build,omitempty"`
 	Produces    []string     `json:"produces,omitempty"`
+	Inputs      []string     `json:"inputs,omitempty"`
 	BuildCaches []BuildCache `json:"build_caches,omitempty"`
 	// Patches and Follow are a PATCHED FORK's (docs/reference/patched-forks.md): the pack-relative
 	// series directory, relative to the FORK pack's root (ForkedBy's), and the follow rule as

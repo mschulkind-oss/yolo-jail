@@ -379,9 +379,9 @@ func (b forkBuild) recipe() string {
 		if b.Series == nil {
 			return ""
 		}
-		return packdecl.ForkSourcePatchedRecipe(b.Fork.Source, b.Fork.Build, b.Fork.Produces, b.Series.Digest)
+		return packdecl.ForkSourcePatchedRecipe(b.Fork.Source, b.Fork.Build, b.Fork.Produces, b.Series.Digest, b.Fork.Inputs)
 	}
-	return packdecl.ForkSourceRecipe(b.Fork.Source, b.Fork.Build, b.Fork.Produces)
+	return packdecl.ForkSourceRecipe(b.Fork.Source, b.Fork.Build, b.Fork.Produces, b.Fork.Inputs)
 }
 
 // buildSource is the source the build's receipt, lock and staging name: the source as written for

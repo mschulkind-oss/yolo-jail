@@ -105,6 +105,9 @@ type Contribution struct {
 	// (`.local/bin/<bin>`, `.npm-global/bin/<bin>` or `go/bin/<bin>`). A build whose result
 	// misses one stores nothing: an exit status of 0 with no program is a failed build (§9).
 	Produces []string `json:"produces,omitempty"`
+	// Inputs lists the source paths a fork's build reads, relative to the source root (`inputs`,
+	// fork.go inputPathProblems). A fork's recipe folds them in, so editing one rebuilds the fork.
+	Inputs []string `json:"inputs,omitempty"`
 	// BuildCaches declares host-side CircleCI-style keyed directory snapshots for buildable
 	// `program` and `files` contributions (`CBC-D2`). Excluded from SourceRecipe and PackTreeRecipe.
 	BuildCaches []BuildCache `json:"build_caches,omitempty"`
@@ -1762,6 +1765,7 @@ func (m *Manifest) InstallContributions() []Install {
 			in.ForkPatchBranchDir = c.ForkPatchBranchDir
 			in.ForkPatchBranchRepoIdentity = c.ForkPatchBranchRepoIdentity
 			in.Produces = append([]string(nil), c.Produces...)
+			in.Inputs = append([]string(nil), c.Inputs...)
 			in.BuildCaches = CloneBuildCaches(c.BuildCaches)
 			// A patched fork's series directory and follow rule ride along, so every reader of
 			// the program can tell a patched fork from a plain one (Install.IsPatchedFork).

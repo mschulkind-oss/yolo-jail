@@ -107,11 +107,11 @@ func TestPatchedForkFieldsOffAForkAreRefused(t *testing.T) {
 // tree at 283f25c13, before this mode's code.
 func TestAPlainForkRecipeIsByteForByteWhatItWas(t *testing.T) {
 	for _, tc := range []struct{ got, want string }{
-		{ForkRecipe(`npm ci && npm run build`, []string{".npm-global/lib/node_modules/pi-fork", ".npm-global/bin/pi"}, ""),
+		{ForkRecipe(`npm ci && npm run build`, []string{".npm-global/lib/node_modules/pi-fork", ".npm-global/bin/pi"}, "", nil),
 			"10a9afc9052ee9553d3931c39cd0741626707cc4543ec4e8387c7d0179f5956a"},
-		{ForkRecipe("sh build.sh", []string{".local/bin/tool"}, "packages/coding-agent"),
+		{ForkRecipe("sh build.sh", []string{".local/bin/tool"}, "packages/coding-agent", nil),
 			"cf26ad1756e65a24d8adef47a6bb6ab711c954ab91ceb85f10ccdd06aca61c86"},
-		{ForkSourceRecipe("git+https://github.com/you/pi-fork//packages/agent?ref=main", "make", []string{".local/bin/pi"}),
+		{ForkSourceRecipe("git+https://github.com/you/pi-fork//packages/agent?ref=main", "make", []string{".local/bin/pi"}, nil),
 			"80ed025ac1d9c970f798d6f0d7e9de161f20e7739b00097345bc5a5e9f4632d4"},
 		{Install{Kind: InstallKindSource, Source: "git+https://github.com/you/pi-fork//packages/agent?ref=main",
 			Build: "make", Produces: []string{".local/bin/pi"}}.SourceRecipe(),
@@ -127,9 +127,9 @@ func TestAPlainForkRecipeIsByteForByteWhatItWas(t *testing.T) {
 // the plain recipe of the same build. Its Install names no plain recipe at all, so a reader that
 // missed the patched arm finds nothing to serve.
 func TestAPatchedForkRecipeCarriesTheSeriesDigest(t *testing.T) {
-	plain := ForkRecipe("make", []string{".local/bin/pi"}, "")
-	a := PatchedForkRecipe("make", []string{".local/bin/pi"}, "", strings.Repeat("a", 64))
-	b := PatchedForkRecipe("make", []string{".local/bin/pi"}, "", strings.Repeat("b", 64))
+	plain := ForkRecipe("make", []string{".local/bin/pi"}, "", nil)
+	a := PatchedForkRecipe("make", []string{".local/bin/pi"}, "", strings.Repeat("a", 64), nil)
+	b := PatchedForkRecipe("make", []string{".local/bin/pi"}, "", strings.Repeat("b", 64), nil)
 	if a == plain || b == plain || a == b {
 		t.Errorf("patched recipes %s / %s against plain %s: the series digest is not in them", a, b, plain)
 	}
@@ -138,7 +138,7 @@ func TestAPatchedForkRecipeCarriesTheSeriesDigest(t *testing.T) {
 	if !in.IsPatchedFork() || in.SourceRecipe() != "" {
 		t.Errorf("a patched fork's Install: patched %v, plain recipe %q (want \"\")", in.IsPatchedFork(), in.SourceRecipe())
 	}
-	if got, want := in.PatchedSourceRecipe("d"), PatchedForkRecipe("make", []string{".local/bin/pi"}, "sub", "d"); got != want {
+	if got, want := in.PatchedSourceRecipe("d"), PatchedForkRecipe("make", []string{".local/bin/pi"}, "sub", "d", nil); got != want {
 		t.Errorf("PatchedSourceRecipe = %s, want the subdirectory read off the source: %s", got, want)
 	}
 }

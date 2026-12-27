@@ -472,7 +472,7 @@ func inspectCaptureBuild(f packload.Fork, forkLock *packsrc.ForkLock, workspace 
 				}
 				platform := captureJailPlatform()
 				store := &capture.Store{Dir: paths.CapturesDir()}
-				recipe := packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces)
+				recipe := packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces, f.Inputs)
 				if _, _, err := resolvePatchedBuild(store, f.Key(), f.Bin, platform, patchedBuildSource(f.Source), e.Commit, recipe); err == nil {
 					st.ActiveSHA = e.Commit
 					st.ActiveLabel = shortSHA(e.Commit)

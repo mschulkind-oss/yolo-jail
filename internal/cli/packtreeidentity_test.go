@@ -66,7 +66,7 @@ func TestAPackTreeBuildIsKeyedOnItsTreeRecipeAndPlatform(t *testing.T) {
 	fork := packload.Fork{Pack: "pi-matt", Base: "pi", Bin: "pi", Source: "git+https://example.com/pi?ref=main",
 		Build: "make install", Produces: []string{".local/bin/pi"}}
 	fb := forkBuild{Fork: fork, Commit: strings.Repeat("a", 40), Platform: "linux/amd64"}
-	if fb.id() != buildID(fork.Source, fb.Commit, packdecl.ForkSourceRecipe(fork.Source, fork.Build, fork.Produces), "linux/amd64") {
+	if fb.id() != buildID(fork.Source, fb.Commit, packdecl.ForkSourceRecipe(fork.Source, fork.Build, fork.Produces, fork.Inputs), "linux/amd64") {
 		t.Error("a plain fork's build id moved")
 	}
 }

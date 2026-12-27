@@ -143,9 +143,9 @@ func TestPackTreeProgramDecodesStrictlyAndTolerantly(t *testing.T) {
 func TestPackTreeRecipeIsTaggedAndKeyedOnEveryInput(t *testing.T) {
 	base := PackTreeRecipe("tools/x", "make", "x")
 	for name, other := range map[string]string{
-		"fork recipe, same strings":  ForkRecipe("make", []string{"x"}, "tools/x"),
-		"fork recipe, the produces":  ForkRecipe("make", PackTreeProduces("x"), "tools/x"),
-		"fork source recipe":         ForkSourceRecipe("", "make", PackTreeProduces("x")),
+		"fork recipe, same strings":  ForkRecipe("make", []string{"x"}, "tools/x", nil),
+		"fork recipe, the produces":  ForkRecipe("make", PackTreeProduces("x"), "tools/x", nil),
+		"fork source recipe":         ForkSourceRecipe("", "make", PackTreeProduces("x"), nil),
 		"another from":               PackTreeRecipe("tools/y", "make", "x"),
 		"another build":              PackTreeRecipe("tools/x", "make all", "x"),
 		"another run":                PackTreeRecipe("tools/x", "make", "bin/x"),

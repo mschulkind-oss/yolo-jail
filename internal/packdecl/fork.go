@@ -57,6 +57,7 @@ func forkFields(c Contribution) []struct {
 		{"source", c.Source != ""},
 		{"build", c.Build != ""},
 		{"produces", c.Produces != nil},
+		{"inputs", c.Inputs != nil},
 	}
 }
 
@@ -231,7 +232,52 @@ func forkProblems(label string, c Contribution) []string {
 			"a script, which belongs in the fork's repository where the command can call it")
 	}
 	problems = append(problems, producesProblems(label, c.Bin, c.Produces)...)
+	problems = append(problems, inputPathProblems(label+".inputs", c.Inputs)...)
 	problems = append(problems, patchedForkProblems(label, c)...)
+	return problems
+}
+
+// maxForkInputs caps a fork's `inputs`: they are the paths a build reads, and a list this long is a
+// whole tree named one entry at a time.
+const maxForkInputs = 64
+
+// inputPathProblems validates each entry of a fork's inputs: a clean path relative to the source
+// root, not the root itself, with no repeats, and at most maxForkInputs entries.
+func inputPathProblems(field string, inputs []string) []string {
+	if len(inputs) > maxForkInputs {
+		return []string{fmt.Sprintf("%s: at most %d paths, got %d", field, maxForkInputs, len(inputs))}
+	}
+	var problems []string
+	seen := map[string]int{}
+	for i, p := range inputs {
+		entry := fmt.Sprintf("%s[%d]", field, i)
+		hasDotDot := false
+		for _, seg := range strings.Split(p, "/") {
+			if seg == ".." {
+				hasDotDot = true
+			}
+		}
+		switch {
+		case p == "":
+			problems = append(problems, entry+": is empty — name a path relative to the source root")
+		case p == ".":
+			problems = append(problems, entry+`: "." names the source root; list the paths the build reads`)
+		case strings.HasPrefix(p, "/"):
+			problems = append(problems, fmt.Sprintf("%s: must be relative to the source root, not absolute (%s)", entry, p))
+		case strings.Contains(p, `\`):
+			problems = append(problems, fmt.Sprintf(`%s: must use "/" as the separator (%s)`, entry, p))
+		case hasDotDot:
+			problems = append(problems, fmt.Sprintf(`%s: must not contain ".." (%s)`, entry, p))
+		case path.Clean(p) != p:
+			problems = append(problems, fmt.Sprintf("%s: %q must be a clean path (no ./, //, or trailing /)", entry, p))
+		default:
+			if first, dup := seen[p]; dup {
+				problems = append(problems, fmt.Sprintf("%s: %q is already listed at [%d]", entry, p, first))
+				continue
+			}
+			seen[p] = i
+		}
+	}
 	return problems
 }
 
@@ -472,10 +518,25 @@ func (in Install) ProgramPath() string {
 // THE CANONICAL FORM is the JSON array [build, sorted produces, subdir]: JSON so no separator can
 // be spelled inside a value, and produces sorted because their order changes nothing the build does.
 // The toolchain is deliberately not in it (OQ-FP2): it is recorded on the receipt instead.
-func ForkRecipe(build string, produces []string, subdir string) string {
+//
+// THE INPUTS are the source paths the build reads (`inputs`, inputsProblems). They are a field of
+// the recipe only when there are some: the canonical array gains one trailing element, the sorted
+// inputs, so a fork that declares none keeps the recipe it had before the field existed.
+func ForkRecipe(build string, produces []string, subdir string, inputs []string) string {
 	sorted := append([]string(nil), produces...)
 	sort.Strings(sorted)
-	canonical, _ := json.Marshal([]any{build, sorted, subdir})
+	return recipeHash(inputs, []any{build, sorted, subdir})
+}
+
+// recipeHash is the sha256, in hex, of the canonical JSON array fixed, followed by the sorted inputs
+// when there are any.
+func recipeHash(inputs []string, fixed []any) string {
+	if len(inputs) > 0 {
+		sorted := append([]string(nil), inputs...)
+		sort.Strings(sorted)
+		fixed = append(fixed, sorted)
+	}
+	canonical, _ := json.Marshal(fixed)
 	sum := sha256.Sum256(canonical)
 	return hex.EncodeToString(sum[:])
 }
@@ -487,24 +548,22 @@ func ForkRecipe(build string, produces []string, subdir string) string {
 // besides the commit that says which. A plain fork's recipe is ForkRecipe's, byte for byte as it
 // was before this mode existed, so no entry a plain fork built stops hitting
 // (TestAPlainForkRecipeIsByteForByteWhatItWas).
-func PatchedForkRecipe(build string, produces []string, subdir, series string) string {
+func PatchedForkRecipe(build string, produces []string, subdir, series string, inputs []string) string {
 	sorted := append([]string(nil), produces...)
 	sort.Strings(sorted)
-	canonical, _ := json.Marshal([]any{build, sorted, subdir, series})
-	sum := sha256.Sum256(canonical)
-	return hex.EncodeToString(sum[:])
+	return recipeHash(inputs, []any{build, sorted, subdir, series})
 }
 
 // ForkSourceRecipe is ForkRecipe for a fork's declaration as the manifest spells it: the source
 // subdirectory is read off the source address (the `//sub` of a pack address), so every reader —
 // the build act that records a build, the jail launch and the host floor that ask for one — keys a
 // build on one spelling of the same three facts.
-func ForkSourceRecipe(source, build string, produces []string) string {
+func ForkSourceRecipe(source, build string, produces, inputs []string) string {
 	sub := ""
 	if a, err := packsrc.Parse(source); err == nil {
 		sub = a.Path
 	}
-	return ForkRecipe(build, produces, sub)
+	return ForkRecipe(build, produces, sub, inputs)
 }
 
 // SourceRecipe is ForkSourceRecipe for this Install's fork delivery, "" for a program that is not
@@ -519,7 +578,7 @@ func (in Install) SourceRecipe() string {
 	if in.Kind != InstallKindSource || in.IsPackTree() || in.Patches != "" || in.PatchBranch != "" {
 		return ""
 	}
-	return ForkSourceRecipe(in.Source, in.Build, in.Produces)
+	return ForkSourceRecipe(in.Source, in.Build, in.Produces, in.Inputs)
 }
 
 // PatchedSourceRecipe is PatchedForkRecipe for this Install's patched-fork delivery and the given
@@ -528,17 +587,17 @@ func (in Install) PatchedSourceRecipe(series string) string {
 	if !in.IsPatchedFork() {
 		return ""
 	}
-	return ForkSourcePatchedRecipe(in.Source, in.Build, in.Produces, series)
+	return ForkSourcePatchedRecipe(in.Source, in.Build, in.Produces, series, in.Inputs)
 }
 
 // ForkSourcePatchedRecipe is PatchedForkRecipe for a patched fork's declaration as the manifest
 // spells it, the subdirectory read off the source address as ForkSourceRecipe reads it.
-func ForkSourcePatchedRecipe(source, build string, produces []string, series string) string {
+func ForkSourcePatchedRecipe(source, build string, produces []string, series string, inputs []string) string {
 	sub := ""
 	if a, err := packsrc.Parse(source); err == nil {
 		sub = a.Path
 	}
-	return PatchedForkRecipe(build, produces, sub, series)
+	return PatchedForkRecipe(build, produces, sub, series, inputs)
 }
 
 // forkProgramExample renders the accepted program paths for a message.

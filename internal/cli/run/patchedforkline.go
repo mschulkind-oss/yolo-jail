@@ -128,7 +128,7 @@ func patchedForkLineOf(f packload.Fork, floor *FloorCopy, rebuilds string) (stri
 		return head + " — no build of it on this machine yet", true
 	}
 	line := head + ", at " + GoodBuildLabel(g)
-	recipe := packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series.Digest)
+	recipe := packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series.Digest, f.Inputs)
 	if g.Recipe != recipe {
 		return line + " with another series or build recipe — " + rebuilds + " builds the edited one", true
 	}

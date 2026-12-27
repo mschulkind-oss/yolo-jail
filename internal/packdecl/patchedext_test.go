@@ -157,7 +157,7 @@ func TestTheExtensionKeyIsUniqueAcrossAPacksPatchedDeclarations(t *testing.T) {
 func TestATreeRecipeIsTaggedAndCarriesItsInputs(t *testing.T) {
 	series := strings.Repeat("a", 64)
 	tree := TreeRecipe("npm ci", []string{"b", "a"}, "", series)
-	if tree == PatchedForkRecipe("npm ci", []string{"a", "b"}, "", series) {
+	if tree == PatchedForkRecipe("npm ci", []string{"a", "b"}, "", series, nil) {
 		t.Error("a tree's recipe equals a patched program's of the same inputs")
 	}
 	if tree != TreeRecipe("npm ci", []string{"a", "b"}, "", series) {

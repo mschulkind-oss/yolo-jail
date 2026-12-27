@@ -82,9 +82,9 @@ func (o *Options) launchCaptureBuildStatuses() []jailcontent.CaptureBuildStatus 
 		var recipe string
 		if serr == nil {
 			in, _, _, _ = f.CheckWant(series).Inputs()
-			recipe = packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces)
+			recipe = packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces, f.Inputs)
 			if series.Replays() {
-				recipe = packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series.Digest)
+				recipe = packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series.Digest, f.Inputs)
 			}
 		}
 		st.RequestedSHA, st.RequestedLabel = requestedFromRecord(f, rec, in, series, serr, d.PatchFailure)

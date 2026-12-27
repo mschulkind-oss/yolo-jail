@@ -60,10 +60,10 @@ func preparationForkIdentity(f packload.Fork, commit, runtime, platform string) 
 		Key, Pack, Base, Source, Follow, Build, Recipe, Series, Commit, Runtime, Platform string
 		Produces, Platforms                                                               []string
 	}{f.Key(), f.Pack, f.Base, f.Source, f.Follow, f.Build,
-		packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces), series, commit, runtime, platform,
+		packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces, f.Inputs), series, commit, runtime, platform,
 		f.Produces, f.Platforms}
 	if f.Patched() {
-		identity.Recipe = packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series)
+		identity.Recipe = packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series, f.Inputs)
 	}
 	b, err := json.Marshal(identity)
 	if err != nil {

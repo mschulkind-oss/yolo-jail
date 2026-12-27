@@ -253,7 +253,7 @@ func TestTheHostsPatchedForkLineNamesTheBuildTheFloorRuns(t *testing.T) {
 
 // forkPatchedRecipe is a patched fork's recipe under its series, as the advance computes it.
 func forkPatchedRecipe(f packload.Fork, s *packsrc.Series) string {
-	return packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, s.Digest)
+	return packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, s.Digest, f.Inputs)
 }
 
 // AN ATTACH SAYS WHAT ITS JAIL RUNS (§7), from what the jail was handed, and that the next fresh

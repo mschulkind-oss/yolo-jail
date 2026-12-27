@@ -90,6 +90,8 @@ type Fork struct {
 	// Source, Build and Produces are the fork's delivery, verbatim from its manifest.
 	Source, Build string
 	Produces      []string
+	// Inputs are the source paths the fork's build reads (`inputs`), folded into its recipe.
+	Inputs []string
 	// BuildCaches declares host-side CircleCI-style keyed directory snapshots (CBC-D2).
 	BuildCaches []packdecl.BuildCache
 	// Platforms is where the fork builds (`platforms`), nil for everywhere.
@@ -377,6 +379,7 @@ func Forks(packs []*Pack) []Fork {
 			out = append(out, Fork{
 				Pack: p.Name, Base: base, Bin: c.Bin, Source: c.Source, Build: c.Build,
 				Produces:    append([]string(nil), c.Produces...),
+				Inputs:      append([]string(nil), c.Inputs...),
 				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
 				Platforms:   append([]string(nil), c.Platforms...),
 				Root:        p.Root, Patches: c.Patches, Follow: c.Follow, PatchBranch: c.PatchBranch,
@@ -692,6 +695,7 @@ func forkedProgram(base, fork packdecl.Contribution, forkPack string) packdecl.C
 	// it replaces did not.
 	out.ReadsSharedModels = fork.ReadsSharedModels
 	out.Produces = append([]string(nil), fork.Produces...)
+	out.Inputs = append([]string(nil), fork.Inputs...)
 	out.BuildCaches = packdecl.CloneBuildCaches(fork.BuildCaches)
 	// A patched fork's series directory and follow rule, so the rewritten program says it is one
 	// (Install.IsPatchedFork). The directory stays relative to the FORK pack's root, which

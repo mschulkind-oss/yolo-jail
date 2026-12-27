@@ -36,7 +36,7 @@ func PatchedRecipe(f packload.Fork, series string) string {
 	if f.IsTree() {
 		return packdecl.TreeSourceRecipe(f.Source, f.Build, f.Produces, series)
 	}
-	return packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series)
+	return packdecl.ForkSourcePatchedRecipe(f.Source, f.Build, f.Produces, series, f.Inputs)
 }
 
 // LoadPatchedRecord is f's check record as a reader holding its series s reads it: the record, its
