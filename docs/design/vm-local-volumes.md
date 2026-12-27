@@ -3,21 +3,23 @@ title: "Where a VM jail keeps the folders only it uses, and why they should stop
 date: 2026-10-08
 status: accepted
 stage: DECIDED
-next: "Run the Mac probe (.github/workflows/ac-volume-probe.yml on container 1.5.0) to verify premise P3 (a named volume mounted after the workspace share, at a path inside it), what a fresh volume's root holds (lost+found), and how many volumes one Apple Container VM takes; then complete vm-local-volumes-plan.md against the tree and build VL-D1 through VL-D12"
+next: "Complete vm-local-volumes-plan.md against the tree and build VL-D1 through VL-D13 (the Mac probe ran on Apple Container 1.8.0 on 2026-12-22 and confirmed P3, lost+found in fresh volume roots, and 20 named volumes attached on one VM with VZErrorDomain Code=1 at 24; counts 21-23 untested)"
 tags: [design, macos, apple-container, podman-machine, virtiofs, performance, per-side, volumes]
-summary: "On a Mac, an Apple Container or Podman Machine jail keeps its own copy of .venv, node_modules and every other per_side_paths entry in a Mac folder shared into the VM over virtiofs, where each small-file operation the guest cannot serve from its cache is a round trip to the Mac. The host never reads those copies; they exist because the two sides need different binaries. Audited against the 2026-12-02 tree and settled as four designer decisions (VL-D9 to VL-D12, reversible by the owner): each per-side path is backed by a labelled named volume per workspace+setup by default on both Apple Container and Podman Machine (no new opt-in key), ~/.cache stays host-managed rather than moving to a VM-local volume, database data folders opt in through per_side_paths, and each newly created side disk starts empty while naming any non-empty old venv-shadows folder once for removal."
+summary: "On a Mac, an Apple Container or Podman Machine jail keeps its own copy of .venv, node_modules and every other per_side_paths entry in a Mac folder shared into the VM over virtiofs, where each small-file operation the guest cannot serve from its cache is a round trip to the Mac. The host never reads those copies; they exist because the two sides need different binaries. Audited against the 2026-12-02 tree and updated with the 2026-12-22 Mac volume probe (Apple Container 1.8.0, run 50986068079), settled as designer decisions (VL-D8 through VL-D13, reversible by the owner): each per-side path is backed by a labelled named volume per workspace+setup by default on both Apple Container and Podman Machine (no new opt-in key), ~/.cache stays host-managed rather than moving to a VM-local volume, database data folders opt in through per_side_paths, each newly created side disk starts empty while naming any non-empty old venv-shadows folder once for removal, fresh-container boot removes an empty ext4 lost+found root directory, and VZErrorDomain Code=1/Code=2 refusals fall back once to host-folder binds."
 vantage:
   status-chip: true
 ---
 
 # Where a VM jail keeps the folders only it uses, and why they should stop crossing to the Mac
 
-**Status:** 2026-12-02. Audited against `8b6d68bd7`; nothing built yet. Every timing is from the
-Mac runs in [the file-cost research](../research/apple-container-file-cost.md) and
+**Status:** 2026-12-22. Audited against `8b6d68bd7` (nothing built yet); Mac volume probe recorded
+2026-12-22 from [`docs/lab-reports/2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md)
+(Apple Container `1.8.0`, run `50986068079`). Every timing is from those bare-runtime Mac runs,
+[the file-cost research](../research/apple-container-file-cost.md), and
 [the runtime comparison](../research/macos-vm-runtime-comparison.md), none of them through yolo
-with this design. All four open questions ([OQ-VL1](#OQ-VL1)–[OQ-VL4](#OQ-VL4)) are settled as
-**designer decisions (reversible by the owner)** ([VL-D9](#VL-D9)–[VL-D12](#VL-D12)) in the
-[Decision ledger](#decision-ledger).
+with this design. All open questions ([OQ-VL1](#OQ-VL1)–[OQ-VL4](#OQ-VL4)) and the post-probe
+fresh-volume cleanup and refusal-retry rules are settled as **designer decisions (reversible by the
+owner)** ([VL-D8](#VL-D8)–[VL-D13](#VL-D13)) in the [Decision ledger](#decision-ledger).
 
 > **In short.** The per-side set is already the list of folders a VM jail owns alone, so on a
 > VM backend each should live on a disk the VM serves itself, not on a Mac folder the jail
@@ -41,17 +43,23 @@ the first launch after the change starts each side disk empty so each path is re
 **Start at [§3](#3-the-design)** — the mechanism; [§4](#4-behavior-in-every-case) says what each
 case does.
 
-**Needs your ruling:** None. All four questions are settled as designer decisions (reversible by
-the owner) in the [Decision ledger](#decision-ledger).
+**Needs your ruling:** None. All four filed questions ([OQ-VL1](#OQ-VL1)–[OQ-VL4](#OQ-VL4)) and
+the post-probe refusal-retry and `lost+found` cleanup rules ([VL-D8](#VL-D8), [VL-D13](#VL-D13))
+are settled as designer decisions (reversible by the owner) in the
+[Decision ledger](#decision-ledger).
 
 **Reads with:** [apple-container-file-cost.md](../research/apple-container-file-cost.md) (why file
 work is slow, the sketch this replaces, and [the Mac-runner probe](../research/apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner)),
+[`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md) (the measured
+Apple Container `1.8.0` probe artifact that verified P3, `lost+found`, per-VM volume count
+behavior — 20 attached, `Code=1` at 24, counts 21–23 untested — and the mixed-layout timings),
 [the state-separation reference](../reference/jail-state-separation-design.md) (what the per-side
 set is, and [SS-3](../reference/jail-state-separation-design.md#ss-3), the ruling this partly
 supersedes), [the backend benchmark's ledger](../research/macos-backend-performance.md#10-decision-ledger)
 (the tool disk), [cache-isolation.md](cache-isolation.md) (why `~/.cache` stays host-managed here
 under [VL-D10](#VL-D10)), [vm-local-volumes-plan.md](vm-local-volumes-plan.md) (the companion
-implementation-plan seed, ready to complete once the Mac probe confirms P3).
+implementation-plan seed, unblocked by the 2026-12-22 Mac probe and ready to complete against the
+tree).
 
 ---
 
@@ -152,8 +160,11 @@ READ at `8b6d68bd7`:
 - **P2. One side disk per workspace per path.** Never shared between workspaces, so two
   workspaces' jails run at once, as the tool disk made possible for `/mise`.
 - **P3. The mount nests.** A side disk is mounted at `/workspace/<rel>` after the workspace share,
-  so inside it. That works for binds today; for a named volume on Apple Container it is
-  **unverified**, and the build waits on one Mac run that shows it ([§7](#7-risks)).
+  so inside it. Verified on Apple Container `1.8.0` on 2026-12-22
+  ([`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md),
+  [§7](#7-risks)): mounting `/workspace` (`virtiofs`) followed by `/workspace/.venv` (`ext4` on
+  `/dev/vdc`), and the reverse order, both exit 0 with identical `/proc/mounts` results, and the
+  Mac does not see files written to the nested volume.
 - **P4. A side disk never refuses a launch.** A failure to create or attach one falls back to
   today's host-folder bind for that path, said with the command that clears it.
 - **P5. yolo never deletes a side disk a workspace may still use.** A workspace it cannot prove
@@ -200,6 +211,12 @@ Implementation decisions, recorded in the [ledger](#decision-ledger):
   by the owner): side disks are the default on both VM backends (Apple Container and Podman
   Machine on macOS) with no new opt-in boolean; `~/.cache` stays host-managed rather than moving
   to a VM-local disk; and database data folders join by being listed in `per_side_paths`.
+- **Fresh-volume `lost+found` cleanup** ([VL-D13](#VL-D13), designer decision, reversible by the
+  owner): because Apple Container's ext4 formatter creates `lost+found` at a fresh volume's root,
+  fresh-container boot inside the jail (before provisioning and before user/agent commands run)
+  removes `lost+found` from each mounted side disk's root when `lost+found` is the root's sole
+  entry and is an empty non-symlink directory (`rmdir` semantics: never recursive, never follows
+  symlinks, ignores `ENOENT` and `ENOTEMPTY`).
 
 ### 3.3 Where each backend lands
 
@@ -237,10 +254,10 @@ Podman has none of the tool disk's machinery, so it is specified here rather tha
 | **Duplicate entries** | The set is normalized and deduplicated before this runs; one side disk |
 | **Nested entries** (`a` and `a/b` both per-side) | Each gets a disk. Apple Container mounts in argv order, unverified; podman sorts mounts by destination depth. The argv puts a parent before its child either way |
 | **First launch after the change** | Each new side disk starts empty ([VL-D12](#VL-D12)). The jail's venv precreate makes a `.venv` only where a mise config declares one and mise resolves `uv` and `python`; elsewhere `.venv` is an empty directory until the user installs. The [VL-D7](#VL-D7) message names any non-empty old `venv-shadows/<rel>` folder once |
-| **A fresh disk's root is not empty** (ext4's `lost+found`, if the formatter makes one) | Unverified; the Mac run checks it. If it is there, a tool that refuses a non-empty target (`uv` without `pyvenv.cfg`, `npm`) is the risk, and the design reopens on how to hide it |
+| **A fresh disk's root is not empty** (ext4's `lost+found`) | MEASURED on Apple Container `1.8.0` (2026-12-22): a fresh ext4 volume's root contains `lost+found`. Per [VL-D13](#VL-D13) (designer decision, reversible by the owner), fresh-container boot inside the jail removes `lost+found` from a mounted side disk's root when it is the sole entry and an empty non-symlink directory, before `~/.yolo-venv-precreate.sh` and user tools (`uv`, `npm`, Postgres `initdb`) run. Non-empty `lost+found` or populated trees are left untouched |
 | **Old host copy in `venv-shadows`** | Left in place, untouched; still visible at `~/venv-shadows/` on Apple Container |
 | **Create fails** (runtime error, disk full) | Warned with the runtime's error and the `volume rm` that removes a half-made disk; that path falls back to the host-folder bind (P4); the launch goes on |
-| **The runtime refuses an attachment at `run`** | Only an Apple Container failure carrying `VZErrorDomain` with "The storage device attachment is invalid" counts. yolo removes the half-created container, retries once with every side disk replaced by its host-folder bind, and says that the side disks were refused, that the jail now sees the old host copies, and what the user can send upstream. Nothing is remembered: the next fresh launch tries the disks again. Any other `run` failure is reported as today, with no retry |
+| **The runtime refuses an attachment at `run`** | An Apple Container failure carrying `VZErrorDomain` with either `Code=2` ("The storage device attachment is invalid", measured when one volume attaches to two containers) or `Code=1` ("The virtual machine failed to start", measured at 24 volumes on `1.8.0`, the next count probed after 20 succeeded; counts 21–23 were not tested) triggers the fallback when side disks were attached ([VL-D8](#VL-D8)). yolo removes the half-created container, retries once with every side disk replaced by its host-folder bind, and if the retry succeeds says that the side disks were refused, that the jail now sees the old host copies, and what the user can send upstream; if the retry also fails, that error surfaces normally. Nothing is remembered: the next fresh launch tries the disks again. Any other `run` failure is reported as today, with no retry |
 | **Attach to a running jail** | No disks are created or checked; the running jail already has its mounts |
 | **Two workspaces at once** | Each has its own disks (P2); no conflict |
 | **Two jails of one workspace** | Cannot arise: the second launch attaches. Capture jails take no side disks (P6) |
@@ -306,24 +323,25 @@ different disks.
 
 | Risk | Mitigation |
 | :--- | :--- |
-| **P3 is false on Apple Container**: a named volume cannot mount inside a virtiofs mount | Checked on one Mac before the build, on `container` 1.5.0, via [`.github/workflows/ac-volume-probe.yml`](../../.github/workflows/ac-volume-probe.yml) (written 2026-11-12, not yet run) or by hand, in yolo's order: `container run -v <dir>:/workspace -v <vol>:/workspace/.venv …`, then `/proc/mounts`; the reverse order recorded beside it. If yolo's order fails, this design reopens, since no path in the workspace could take a side disk |
-| **The VM refuses past some number of block devices** | Not measured; the default set adds two or three to the tool disk. The same Mac run counts how many volumes one VM takes. The attachment-refused row in [§4](#4-behavior-in-every-case) keeps the launch alive |
-| **A fresh disk's root holds `lost+found`** | The same Mac run lists a fresh disk's root and runs `uv sync` into it |
-| **A refusal names no device** | `VZErrorDomain Code=2` did not say which attachment it refused in [the two-jail check](../research/macos-backend-performance.md#7-found-on-the-way-two-apple-container-jails-may-mount-one-ext4-disk), hence the all-or-nothing retry |
+| **P3 is false on Apple Container**: a named volume cannot mount inside a virtiofs mount | **MEASURED — resolved, no reopen** on Apple Container `1.8.0` (2026-12-22, [run `50986068079`](https://github.com/mschulkind-oss/yolo-jail/actions/runs/50986068079), [`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md)): `container run -v <dir>:/workspace -v <vol>:/workspace/.venv` and the reverse order both exit 0 (`nest_rc=0`, `nest_rev_rc=0`) with `/workspace` on `virtiofs` and `/workspace/.venv` on `/dev/vdc` (`ext4`), and the Mac does not see files written to the nested volume (`nest_mac_sees_volume_file=no`). The mixed `wl.sh` run (only venv and Postgres on volumes) also confirmed nearly all of the all-volume speedup (`pip install` 2.02 s vs. 7.25 s shared; `pgbench` read-write 10,500 vs. 4,277 TPS). P3 holds in yolo's order |
+| **The VM refuses past some number of block devices** | **MEASURED** on Apple Container `1.8.0` (2026-12-22, [`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md)): one VM started **20** named volumes (`volumes_one_vm_max_tried_ok=20`); the next count probed (24) failed with `VZErrorDomain Code=1 "The virtual machine failed to start."` (counts 21–23 were not tested; treat 20 as the measured floor on this runtime/version, not a fixed API constant or exact ceiling). The default set adds two or three side disks to the `/mise` tool disk, well under 20; for workspaces with many `per_side_paths`, the `VZErrorDomain` `Code=1`/`Code=2` fallback retry in [§4](#4-behavior-in-every-case) ([VL-D8](#VL-D8)) keeps the launch alive |
+| **A fresh disk's root holds `lost+found`** | **MEASURED — mitigated by [VL-D13](#VL-D13)** on Apple Container `1.8.0` (2026-12-22, [`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md)): `ls -A /workspace/.venv` on a fresh volume returned `lost+found` (`wl.sh` placed its venv and Postgres in subdirectories of the volumes rather than the volume root, so tool behavior directly on a `lost+found` root was not tested). Fresh-container boot removes an empty `lost+found` directory when it is a mounted side disk's sole root entry ([VL-D13](#VL-D13)) before `~/.yolo-venv-precreate.sh` (which also uses `uv venv --clear`) and user tools (`initdb`, `uv`, `npm`) run |
+| **A refusal names no device** | **MEASURED** on Apple Container `1.8.0` (2026-12-22, [`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md)): one volume in two running containers still fails with `VZErrorDomain Code=2 "The storage device attachment is invalid."`, and attaching 24 volumes (the next count probed after 20 succeeded; counts 21–23 untested) fails with `VZErrorDomain Code=1 "The virtual machine failed to start."` — neither names the offending device, hence the all-or-nothing retry in [§4](#4-behavior-in-every-case) ([VL-D8](#VL-D8)) |
 | **A user's per-side path holds data they care about** (a database folder listed in `per_side_paths`, [VL-D11](#VL-D11)) | P5 and [VL-D5](#VL-D5): a disk is removed only when its workspace is provably gone. A moved workspace still strands it |
 | **A test harness collects disks** | The integration harness removes a test workspace's side disks by its workspace label, since their names are hashes it cannot derive without the config |
 
 ## Open Questions
 
-None. All four filed questions ([OQ-VL1](#OQ-VL1)–[OQ-VL4](#OQ-VL4)) are settled as designer
-decisions (reversible by the owner) in the [Decision ledger](#decision-ledger).
+None. All four filed questions ([OQ-VL1](#OQ-VL1)–[OQ-VL4](#OQ-VL4)) and the post-probe
+refusal-retry and `lost+found` cleanup rules ([VL-D8](#VL-D8), [VL-D13](#VL-D13)) are settled as
+designer decisions (reversible by the owner) in the [Decision ledger](#decision-ledger).
 
 ## Decision ledger
 
-Implementation decisions `VL-D1`–`VL-D8` sit under the per-side rule and the tool disk's precedent.
-Decisions `VL-D9`–`VL-D12` were settled on 2026-12-02 as **designer decisions (reversible by the
-owner)** — none is an owner ruling, and the owner may overturn any of them before or after
-implementation.
+Implementation decisions `VL-D1`–`VL-D7` sit under the per-side rule and the tool disk's precedent.
+Decisions `VL-D8` (amended 2026-12-22), `VL-D9`–`VL-D12` (2026-12-02), and `VL-D13` (2026-12-22)
+are **designer decisions (reversible by the owner)** — none is an owner ruling, and the owner may
+overturn any of them before or after implementation.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -334,8 +352,9 @@ implementation.
 | <a id="VL-D5"></a>VL-D5 | *Implementation decision.* Prune removes a side disk only when its workspace is missing and that workspace's parent exists, the label matches (`runtime.IsJailOfResolved`), and no container names it; never forced. A missing parent reads as unknown | 2026-10-08 | [§3.2](#32-mechanism) | — |
 | <a id="VL-D6"></a>VL-D6 | *Implementation decision.* `yolo stores` lists side disks with workspace, path and prune's verdict; sized by allocated blocks on Apple Container, unknown on Podman Machine | 2026-10-08 | [§3.2](#32-mechanism), [§3.4](#34-podman-machines-lifecycle) | — |
 | <a id="VL-D7"></a>VL-D7 | *Implementation decision.* The old-folder message fires when a launch created a disk and the old folder is non-empty | 2026-10-08 | [§3.2](#32-mechanism) | — |
-| <a id="VL-D8"></a>VL-D8 | *Implementation decision.* Only an Apple Container storage-attachment refusal triggers the one retry with host-folder binds, after removing the half-created container; nothing is remembered between launches | 2026-10-08 | [§4](#4-behavior-in-every-case) | — |
+| <a id="VL-D8"></a>VL-D8 | *Designer decision (reversible by the owner); amended 2026-12-22 from the Mac probe.* An Apple Container `run` failure carrying `VZErrorDomain` `Code=2` ("The storage device attachment is invalid") or `Code=1` ("The virtual machine failed to start", observed at 24 volumes on `1.8.0`, the next count tested after 20 succeeded; counts 21–23 were not tested) triggers one retry with host-folder binds when side disks were attached, after removing the half-created container; if the retry also fails, the error surfaces normally. Nothing is remembered between launches | 2026-12-22 | [§4](#4-behavior-in-every-case), [§7](#7-risks) | — (unbuilt) |
 | <a id="VL-D9"></a><a id="OQ-VL1"></a>VL-D9 ([OQ-VL1](#OQ-VL1)) | *Designer decision (reversible by the owner).* **Option A: side disks are the default on both VM backends (Apple Container and Podman Machine on macOS) for every per-side path, with no new opt-in boolean.** The host never reads these copies, Podman Machine on libkrun gains the most (~4× faster than its virtiofs shared folders), and having one path per matrix cell honors the [fill-the-matrix principle](../reference/fill-the-matrix-principle.md). Partly supersedes [SS-3](../reference/jail-state-separation-design.md#ss-3) on VM backends. Rejected alternatives: **B (opt-in boolean)** (creates two co-equal paths per VM backend); **C (Apple Container only)** (leaves the slowest VM backend, Podman Machine on libkrun, unaddressed). | 2026-12-02 | [§3.2](#32-mechanism), [§3.3](#33-where-each-backend-lands) | — (unbuilt) |
 | <a id="VL-D10"></a><a id="OQ-VL2"></a>VL-D10 ([OQ-VL2](#OQ-VL2)) | *Designer decision (reversible by the owner).* **Option B: keep `~/.cache` as a host-managed bind rather than moving it to a VM-local disk.** Preserves P1 (no third volume kind beside tool disks and side disks), keeps `~/.cache` reachable by host-side inventory/reclamation (`yolo stores`, and [cache-isolation.md](cache-isolation.md)'s host-owned allowlist and bounded traversal), and avoids spending another Apple Container block-device attachment before `~/.cache` read cost is measured separately from `.venv`/`node_modules` writes. Rejected alternative: **A (a disk per workspace, like `/mise`)** (breaks P1, puts the jail's cache out of reach of host-side cache management, and is unmeasured). | 2026-12-02 | [§1](#1-goal-and-non-goals), [§3.2](#32-mechanism) | — (unbuilt) |
 | <a id="VL-D11"></a><a id="OQ-VL3"></a>VL-D11 ([OQ-VL3](#OQ-VL3)) | *Designer decision (reversible by the owner).* **Option A: database data folders opt into a side disk by being listed in `per_side_paths`, with no new config key.** A database data folder written inside the jail is already per-side on every container backend that shadows it (host-folder shadow on Linux podman, side disk on Mac VM backends, shared on `macos-user`), and P5 + [VL-D5](#VL-D5) protect it from reaping when a parent mount is missing. Rejected alternatives: **B (a second key for VM-local-only paths)** (adds a second list that drifts from `per_side_paths`); **C (nothing)** (leaves in-jail database workloads ~9× slower on Mac VM backends when `per_side_paths` already covers them). | 2026-12-02 | [§3.2](#32-mechanism), [§4](#4-behavior-in-every-case), [§7](#7-risks) | — (unbuilt) |
 | <a id="VL-D12"></a><a id="OQ-VL4"></a>VL-D12 ([OQ-VL4](#OQ-VL4)) | *Designer decision (reversible by the owner).* **Option A: each newly created side disk starts empty; nothing is copied from `venv-shadows/<rel>`.** Reinstalling from a lockfile (`uv sync`, `npm ci`, etc.) is the per-side rule's normal recovery, and [VL-D7](#VL-D7) names any non-empty old `venv-shadows/<rel>` folder once with its size and `rm -rf` command. Rejected alternative: **B (one-time copy of `venv-shadows/<rel>`)** (pays a slow first-launch copy over virtiofs and adds a one-shot migration code path and extra Podman Machine mount for a single transition). | 2026-12-02 | [§3.2](#32-mechanism), [§3.4](#34-podman-machines-lifecycle), [§4](#4-behavior-in-every-case), [§6](#6-cost) | — (unbuilt) |
+| <a id="VL-D13"></a>VL-D13 | *Designer decision (reversible by the owner).* **Remove an empty `lost+found` root directory from mounted side disks during fresh-container boot inside the jail.** The 2026-12-22 Mac probe measured `lost+found` at the root of a fresh Apple Container `1.8.0` ext4 volume (`nest_init_ls=lost+found`), which breaks tools requiring an empty target directory (notably PostgreSQL `initdb -D /workspace/<path>` under [VL-D11](#VL-D11) and non-interactive `uv venv` without `--clear`). Before provisioning (`~/.yolo-venv-precreate.sh`) and before user/agent commands run, check each mounted side disk's root: if `lost+found` is its sole entry and is an empty non-symlink directory, remove it (`rmdir` semantics, ignoring `ENOENT`/`ENOTEMPTY`) so non-empty recovered files and populated trees are never touched. Rejected alternatives: **leaving `lost+found` in place** (breaks `initdb` on `per_side_paths` database folders); **mounting a volume subdirectory** (not a `container run` option, as in [§5](#5-alternatives-considered)). | 2026-12-22 | [§3.2](#32-mechanism), [§4](#4-behavior-in-every-case), [§7](#7-risks) | — (unbuilt) |

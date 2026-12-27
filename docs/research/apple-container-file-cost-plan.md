@@ -4,16 +4,17 @@ date: 2026-12-08
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "The maintainer dispatches the completed probe on container 1.5.0 or later and supplies its artifact; Task t3 then records the measured results in §5 and hands the settled P3, lost+found, and volume-limit answers to vm-local-volumes.md"
+next: "The design-seat handoff into docs/design/vm-local-volumes.md and docs/design/vm-local-volumes-plan.md is complete; Task t3 (docs seat) is scoped solely to docs/research/apple-container-file-cost.md (verifying the six §5 probe answers, frontmatter next:, and status prose against docs/lab-reports/2026-12-21-mac-ac-volume-probe.md, container 1.8.0, run 50986068079)."
 depends-on:
   - apple-container-file-cost.md
 tags: [plan, research, macos, apple-container, virtiofs, performance, volumes]
-summary: "Execution record for the follow-ups to apple-container-file-cost.md. The VZ virtio-fs Feedback Assistant and apple/container discussion drafts (t1) and the fresh-volume/reverse-mount probe work (t2) are complete. Only the externally supplied Mac runner artifact and its documentation handoff (t3) remain."
+summary: "Execution record for the follow-ups to apple-container-file-cost.md. The VZ virtio-fs Feedback Assistant and apple/container discussion drafts (t1), the fresh-volume/reverse-mount probe work (t2), the Mac runner probe artifact (docs/lab-reports/2026-12-21-mac-ac-volume-probe.md), and the design-seat handoff into vm-local-volumes.md and vm-local-volumes-plan.md are complete; Task t3 (docs seat) owns only the apple-container-file-cost.md record and verification."
 ---
 
 # Plan: Apple Container file-cost follow-ups — upstream drafts and the Mac volume probe
 
-**Status:** 2026-12-17 (`DECIDED`; repository-owned preparation complete).
+**Status:** 2026-12-22 (`DECIDED`; Mac probe artifact landed and design-doc handoff complete; Task
+`t3` scoped to [`apple-container-file-cost.md`](apple-container-file-cost.md) on the `docs` seat).
 [`apple-container-file-cost.md`](apple-container-file-cost.md) is the authority on the measurements,
 workload analysis, and follow-up scope; the current tree wins on facts; this plan is execution
 advice.
@@ -42,18 +43,26 @@ advice.
      [`.github/workflows/ac-volume-probe.yml`](../../.github/workflows/ac-volume-probe.yml)
      records a fresh volume's initial root listing, yolo's and the reverse mount orders, filesystem
      types, and `/proc/mounts` lines.
-- **External prerequisite:** the maintainer dispatches the workflow on a self-hosted arm64 Mac
-  runner with `container` 1.5.0 or later and supplies the `ac-volume-probe` artifact. Recording
-  its measured output in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner)
-  remains Task `t3`; without the artifact, local or extrapolated results would be fabrication.
+- **Mac probe artifact landed and design handoff complete (2026-12-22):** the maintainer ran
+  [`.github/workflows/ac-volume-probe.yml`](../../.github/workflows/ac-volume-probe.yml) on Apple
+  Container `1.8.0` (run `50986068079`) and checked the artifact into
+  [`docs/lab-reports/2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md)
+  and [`docs/lab-reports/2026-12-21-mac-ac-volume-probe/`](../lab-reports/2026-12-21-mac-ac-volume-probe/)
+  (`5b39d501c`). The design seat has recorded the P3, `lost+found` (`VL-D13`), and per-VM
+  volume-count (20 attached, `Code=1` at 24; counts 21–23 untested; `VL-D8`) answers in
+  [`docs/design/vm-local-volumes.md`](../design/vm-local-volumes.md) and
+  [`docs/design/vm-local-volumes-plan.md`](../design/vm-local-volumes-plan.md). Task `t3` (`docs`
+  seat) is scoped strictly to [`docs/research/apple-container-file-cost.md`](apple-container-file-cost.md)
+  ([§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) verification, frontmatter
+  `next:`, and status prose), with no `docs/design/` edits remaining.
 
 ## Map
 
 | Path | Task | Change |
 | :--- | :--- | :--- |
-| `docs/research/apple-container-file-cost.md` | `t1` complete, `t3` pending artifact | The two upstream drafts are written; `t3` records the six `MEASURED` probe results in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) and updates frontmatter `next:` |
+| `docs/research/apple-container-file-cost.md` | `t1` complete, `t3` (`docs` seat) | The two upstream drafts are written; `t3` owns the six `MEASURED` probe results from [`2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md) in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) plus frontmatter `next:` and status prose |
 | `.github/workflows/ac-volume-probe.yml` | `t2` complete | Step 1 records fresh-volume root contents (`ls -A` before `touch`, including `lost+found`), `/proc/mounts`, and the reverse `-v` mount order beside yolo's order |
-| `docs/design/vm-local-volumes.md`, `docs/design/vm-local-volumes-plan.md` | `t3` (handoff only) | Note the probe's P3, `lost+found`, and per-VM volume count ceiling answers once `t3` records them (do not implement side disks here) |
+| `docs/design/vm-local-volumes.md`, `docs/design/vm-local-volumes-plan.md` | design-seat handoff complete | Recorded the measured P3, `lost+found` (`VL-D13`), and per-VM volume-count (20 attached, `Code=1` at 24; 21–23 untested; `VL-D8`) answers on the design seat; do not edit under `t3`'s `docs` seat |
 
 ## Reuse and traps
 
@@ -72,7 +81,7 @@ advice.
   [`integration/selfhostedtriggers_test.go`](../../integration/selfhostedtriggers_test.go) enforce
   both under `go test -short ./integration`.
 - **No fabricated measurements:** Linux or nested-jail runs cannot execute Apple Container or
-  produce [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner)'s answers. Task `t3` stays blocked on the maintainer's dispatch artifact; never fill in
+  produce [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner)'s answers. Task `t3` must copy only the measured figures from [`docs/lab-reports/2026-12-21-mac-ac-volume-probe/`](../lab-reports/2026-12-21-mac-ac-volume-probe/) (`5b39d501c`); never fill in
   estimated or extrapolated numbers.
 - **Do not file upstream reports automatically:** both drafts in `t1` are for the maintainer to
   review and submit manually.
@@ -117,23 +126,23 @@ advice.
 
 ### Task t3: Record the Mac runner's `ac-volume-probe` results in [§5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) and hand off to `vm-local-volumes`
 
-- **State:** Waiting on the external probe artifact
+- **State:** In progress on the `docs` seat (artifact landed in [`docs/lab-reports/2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md); design-doc handoff in `vm-local-volumes.md` and `vm-local-volumes-plan.md` completed by the design seat)
 - **After:** t2
 - **Seat:** docs
 - **Waits on questions:** none
-- **Scope:** `docs/research/apple-container-file-cost.md`, `docs/design/vm-local-volumes.md`, `docs/design/vm-local-volumes-plan.md`
-- **Verify:** Confirm every recorded figure in [`apple-container-file-cost.md` §5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) matches the downloaded `ac-volume-probe` workflow artifact (`answers.tsv`, `fsjs.tsv`, `wl-share.tsv`, `wl-vol.tsv`, `wl-mixed.tsv`), includes the runner's `container --version` (`>= 1.5.0`) and run date, preserves the appendix headings, and passes `scripts/vantage-check.sh check --strict docs/research/apple-container-file-cost.md docs/design/vm-local-volumes.md docs/design/vm-local-volumes-plan.md`.
+- **Scope:** `docs/research/apple-container-file-cost.md`
+- **Verify:** Confirm every recorded figure in [`apple-container-file-cost.md` §5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) matches the checked-in `ac-volume-probe` artifact in [`docs/lab-reports/2026-12-21-mac-ac-volume-probe/`](../lab-reports/2026-12-21-mac-ac-volume-probe/) (`answers.tsv`, `fsjs.tsv`, `wl-share.tsv`, `wl-vol.tsv`, `wl-mixed.tsv`), includes the runner's `container --version` (`1.8.0`, `>= 1.5.0`) and run date (`2026-12-22`), preserves both appendix headings and code blocks (`## Appendix: fs.js`, `## Appendix: imp.py`), and passes `scripts/vantage-check.sh check --strict docs/research/apple-container-file-cost.md`.
 - **Criteria:**
-  - **c1:** **External prerequisite (maintainer):** the maintainer upgrades `container` to `1.5.0` or later on the self-hosted arm64 Mac runner, dispatches `.github/workflows/ac-volume-probe.yml`, and supplies the `ac-volume-probe` artifact (if this prerequisite has not been run yet, stop with `OBSTACLE: access` naming the missing dispatch artifact rather than fabricating results).
-  - **c2:** [`apple-container-file-cost.md` §5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) records all six `MEASURED` probe answers with `container` version and date:
+  - **c1:** Confirm the prerequisite `ac-volume-probe` artifact is present on trunk at [`docs/lab-reports/2026-12-21-mac-ac-volume-probe.md`](../lab-reports/2026-12-21-mac-ac-volume-probe.md) and [`docs/lab-reports/2026-12-21-mac-ac-volume-probe/`](../lab-reports/2026-12-21-mac-ac-volume-probe/) (workflow run `50986068079`, Apple Container `1.8.0`, 2026-12-22; landed at `5b39d501c`).
+  - **c2:** [`apple-container-file-cost.md` §5](apple-container-file-cost.md#5-a-planned-probe-on-the-mac-runner) records all six `MEASURED` probe answers with `container` version (`1.8.0`) and date (`2026-12-22`):
     - nested mount in both orders, `/proc/mounts`, and fresh-volume root (`lost+found`);
-    - maximum volumes per VM up to 32 and first error;
+    - maximum volumes per VM up to 32 (20 attached, first refusal at 24; counts 21–23 untested) and first error;
     - one volume in two running containers;
     - `fs.js` on nested volume vs. shared folder;
     - Mac ↔ container `git status` timings;
     - `wl.sh` all-shared vs. all-volume vs. mixed.
-  - **c3:** `docs/research/apple-container-file-cost.md` frontmatter `next:` is updated to remove the completed probe item, and [`docs/design/vm-local-volumes.md` §7](../design/vm-local-volumes.md#7-risks) and [`docs/design/vm-local-volumes-plan.md`](../design/vm-local-volumes-plan.md) record the measured P3, `lost+found`, and per-VM volume-ceiling answers (flagging P3 for re-opening if yolo's mount order failed).
+  - **c3:** `docs/research/apple-container-file-cost.md` frontmatter `next:` and status prose are updated to remove the completed probe item and point to the design-seat handoff already recorded in [`docs/design/vm-local-volumes.md` §7](../design/vm-local-volumes.md#7-risks) and [`docs/design/vm-local-volumes-plan.md`](../design/vm-local-volumes-plan.md) (do not edit `docs/design/` in this `docs`-seat task).
 
-- **Settled, do not re-open:** Report only what the workflow artifact measured; do not edit Go code or start implementing `vm-local-volumes.md` in this task.
-- **Fence:** Edit only `docs/research/apple-container-file-cost.md`, `docs/design/vm-local-volumes.md`, and `docs/design/vm-local-volumes-plan.md`.
-- **Commit:** `docs(research): record Apple Container 1.5.0 volume probe results in section 5`
+- **Settled, do not re-open:** Report only what the workflow artifact measured; do not edit Go code, `docs/design/vm-local-volumes.md`, or `docs/design/vm-local-volumes-plan.md` in this task.
+- **Fence:** Edit only `docs/research/apple-container-file-cost.md`.
+- **Commit:** `docs(research): record Apple Container 1.8.0 volume probe results in section 5`
