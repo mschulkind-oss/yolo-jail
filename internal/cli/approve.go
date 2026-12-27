@@ -949,7 +949,7 @@ func printTimedOffers(out io.Writer, store *brokerstore.Store, snap brokerstore.
 		return
 	}
 	for _, q := range snap.Requests {
-		if q.State != "pending" || store.NativeTimedPolicy && !q.HasScopedRoles() {
+		if q.State != "pending" || q.IsElicitation() || store.NativeTimedPolicy && !q.HasScopedRoles() {
 			continue
 		}
 		bound, err := store.TimedMaximum(q)

@@ -154,14 +154,16 @@ func TestValidateFormContent(t *testing.T) {
 var vendorNames = []string{"github", "gitlab", "slack", "jira", "atlassian", "linear", "notion", "google", "openai", "anthropic", "claude", "stripe", "salesforce", "figma", "sentry"}
 
 func TestElicitSchemaNamesNoVendor(t *testing.T) {
-	b, err := os.ReadFile("elicitschema.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	low := strings.ToLower(withoutImports(string(b)))
-	for _, v := range vendorNames {
-		if strings.Contains(low, v) {
-			t.Errorf("elicitschema.go names %q", v)
+	for _, file := range []string{"elicitschema.go", "elicit.go"} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		low := strings.ToLower(withoutImports(string(b)))
+		for _, v := range vendorNames {
+			if strings.Contains(low, v) {
+				t.Errorf("%s names %q", file, v)
+			}
 		}
 	}
 }
@@ -200,5 +202,67 @@ func TestValidateElicitMessage(t *testing.T) {
 		if err := ValidateElicitMessage(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestValidateFormSchemaAcceptsMultiSelectAnyOf(t *testing.T) {
+	schema := `{"type":"object","properties":{"f":{"type":"array","items":{"type":"string","anyOf":[{"const":"a","title":"Alpha"},{"const":"b","title":"Beta"}]},"minItems":1,"maxItems":2}}}`
+	if _, err := ValidateFormSchema([]byte(schema)); err != nil {
+		t.Fatalf("items.anyOf multi-select refused: %v", err)
+	}
+	if err := ValidateFormContent([]byte(schema), map[string]any{"f": []any{"a", "b"}}); err != nil {
+		t.Errorf("valid multi-select answer refused: %v", err)
+	}
+	if err := ValidateFormContent([]byte(schema), map[string]any{"f": []any{"c"}}); err == nil {
+		t.Error("answer outside anyOf accepted")
+	}
+}
+
+func TestValidateFormContentAcceptsStringFormats(t *testing.T) {
+	schema := `{"type":"object","required":["e","u","t"],"properties":{
+ "e":{"type":"string","format":"email"},
+ "u":{"type":"string","format":"uri"},
+ "t":{"type":"string","format":"date-time"}}}`
+	if _, err := ValidateFormSchema([]byte(schema)); err != nil {
+		t.Fatalf("formats refused: %v", err)
+	}
+	ok := map[string]any{"e": "bob@example.com", "u": "https://example.com/a", "t": "2026-12-31T09:00:00Z"}
+	if err := ValidateFormContent([]byte(schema), ok); err != nil {
+		t.Fatalf("valid formats refused: %v", err)
+	}
+	for k, bad := range map[string]string{"e": "not-an-email", "u": "no-scheme", "t": "tomorrow"} {
+		m := map[string]any{"e": ok["e"], "u": ok["u"], "t": ok["t"]}
+		m[k] = bad
+		if err := ValidateFormContent([]byte(schema), m); err == nil {
+			t.Errorf("%s=%q accepted", k, bad)
+		}
+	}
+}
+
+func TestValidateFormContentAggregateOverflow(t *testing.T) {
+	var props, keys []string
+	for i := 0; i < 32; i++ {
+		k := "f" + string(rune('a'+i%26)) + string(rune('a'+i/26))
+		keys = append(keys, k)
+		props = append(props, `"`+k+`":{"type":"string","maxLength":4096}`)
+	}
+	schema := []byte(`{"type":"object","properties":{` + strings.Join(props, ",") + `}}`)
+	if _, err := ValidateFormSchema(schema); err != nil {
+		t.Fatalf("schema refused: %v", err)
+	}
+	big := strings.Repeat("x", 4000)
+	fill := func(n int) map[string]any {
+		m := map[string]any{}
+		for _, k := range keys[:n] {
+			m[k] = big
+		}
+		return m
+	}
+	// 15 fields of 4000 bytes is under 64 KiB; 17 is over it. Each field alone is in bounds.
+	if err := ValidateFormContent(schema, fill(15)); err != nil {
+		t.Fatalf("content under the aggregate bound refused: %v", err)
+	}
+	if err := ValidateFormContent(schema, fill(17)); err == nil {
+		t.Error("content over MaxFormContentBytes accepted")
 	}
 }

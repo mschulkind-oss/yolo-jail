@@ -1,6 +1,7 @@
 package brokerstore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -213,8 +214,19 @@ func TestElicitationConcurrentDecisionsHaveOneWinner(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+	close(losses)
 	if len(wins) != 1 {
 		t.Fatalf("%d winners", len(wins))
+	}
+	n := 0
+	for err := range losses {
+		n++
+		if !errors.Is(err, ErrAlreadyDecided) {
+			t.Fatalf("losing decision returned %v, want ErrAlreadyDecided", err)
+		}
+	}
+	if n != 7 {
+		t.Fatalf("%d losses, want 7", n)
 	}
 }
 
@@ -271,6 +283,48 @@ func TestElicitationSourcesNameNoVendor(t *testing.T) {
 			if strings.Contains(low, v) {
 				t.Errorf("%s names %q", file, v)
 			}
+		}
+	}
+}
+
+func TestElicitResultEmptyContentRoundTrip(t *testing.T) {
+	s, _ := elicitFixture(t)
+	f := ElicitationFiling{Kind: KindElicitationForm, Provenance: ProvenanceMCPProxy, OriginLabel: "docs-server", Jail: "j", Start: "s",
+		Workspace: "/project", Message: "Optional only?", FormSchema: []byte(`{"type":"object","properties":{"a":{"type":"string"}}}`)}
+	q, err := s.FileElicitation(context.Background(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DecideElicitation(q.ID, ElicitDecision{Action: ActionAccept, Content: map[string]any{}, Via: ViaHost}); err != nil {
+		t.Fatal(err)
+	}
+	got, done, err := s.ElicitationOutcome(q.ID)
+	if err != nil || !done || got.Content == nil || len(got.Content) != 0 {
+		t.Fatalf("outcome %+v done=%v err=%v", got, done, err)
+	}
+	b, err := json.Marshal(got)
+	if err != nil || string(b) != `{"action":"accept","content":{}}` {
+		t.Fatalf("marshal %s %v", b, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(s.Dir, "requests", q.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, raw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(compact.String(), `"elicit_result":{"action":"accept","content":{}}`) {
+		t.Fatalf("persisted record lacks empty accepted content: %s", compact.String())
+	}
+	stored, _ := s.Status(q.Jail, q.Start, q.ID)
+	if v := s.RequestView(stored); v.ElicitResult == nil || v.ElicitResult.Content == nil || len(v.ElicitResult.Content) != 0 {
+		t.Fatalf("view lost empty accepted content: %+v", v.ElicitResult)
+	}
+	for _, r := range []ElicitResult{{Action: ActionDecline}, {Action: ActionCancel}, {Action: ActionAccept}} {
+		b, _ := json.Marshal(r)
+		if strings.Contains(string(b), "content") {
+			t.Errorf("nil content emitted: %s", b)
 		}
 	}
 }

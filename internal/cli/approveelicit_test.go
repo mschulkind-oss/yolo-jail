@@ -268,7 +268,7 @@ func TestApproveElicitationSourceNamesNoVendor(t *testing.T) {
 		t.Fatal(err)
 	}
 	low := strings.ToLower(withoutImports(string(b)))
-	for _, v := range []string{"github", "gitlab", "slack", "jira", "atlassian", "linear", "notion", "google", "openai", "anthropic", "claude"} {
+	for _, v := range vendorNames {
 		if strings.Contains(low, v) {
 			t.Errorf("approveelicit.go names %q", v)
 		}
@@ -337,3 +337,47 @@ func TestApprovePickIgnoresHostGrantKeysOnAnElicitation(t *testing.T) {
 		t.Errorf("prompt answered by pick: %+v", res)
 	}
 }
+
+func TestApproveListOffersNoTimedLineForElicitation(t *testing.T) {
+	s, q := elicitStore(t, formPrompt())
+	s.TimedLimit = func(brokerstore.Request) (brokerstore.TimedBound, error) {
+		return brokerstore.TimedBound{Maximum: 10 * time.Minute, Cell: "cell", Role: "role"}, nil
+	}
+	h, err := s.File(brokerstore.Request{Jail: "j", Start: "s", Workspace: "/w", Argv: []string{"pr", "merge", "1"}, Repo: "o/r", StdinDigest: "stdin", Set: "read-write", Policy: brokerstore.Policy{Window: 15 * time.Minute, MaxWindow: time.Hour, Uses: 25}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ := runApproveWith(t, s, "")
+	var hostLine bool
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "timed maximum") {
+			continue
+		}
+		if strings.Contains(line, q.ID) {
+			t.Errorf("timed-offer line for an elicitation: %s", line)
+		}
+		if strings.Contains(line, h.ID) {
+			hostLine = true
+		}
+	}
+	if !hostLine {
+		t.Errorf("host grant lost its timed offer:\n%s", out)
+	}
+}
+
+func TestApproveAcceptedEmptyFormJSONCarriesEmptyContent(t *testing.T) {
+	f := formPrompt()
+	f.FormSchema = []byte(`{"type":"object","properties":{"a":{"type":"string"}}}`)
+	f.ElicitID = "caller-correlation-1"
+	s, q := elicitStore(t, f)
+	if rc, out, errs := runApproveWith(t, s, "", q.ID, "--accept-json", "{}"); rc != 0 {
+		t.Fatalf("rc %d out %q err %q", rc, out, errs)
+	}
+	rc, out, _ := runApproveWith(t, s, "", "--json", "--ended")
+	if rc != 0 || !strings.Contains(out, `"elicit_id":"caller-correlation-1"`) || !strings.Contains(out, `"elicit_result"`) || !strings.Contains(out, `"content":{}`) {
+		t.Fatalf("json --ended rc %d: %s", rc, out)
+	}
+}
+
+// vendorNames is the zero-vendor rule's shared 15-name list (see brokerstore's elicitschema_test.go).
+var vendorNames = []string{"github", "gitlab", "slack", "jira", "atlassian", "linear", "notion", "google", "openai", "anthropic", "claude", "stripe", "salesforce", "figma", "sentry"}

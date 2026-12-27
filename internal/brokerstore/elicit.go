@@ -2,6 +2,7 @@ package brokerstore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -57,6 +58,21 @@ const (
 type ElicitResult struct {
 	Action  string         `json:"action"`
 	Content map[string]any `json:"content,omitempty"`
+}
+
+// MarshalJSON keeps the distinction omitempty erases: a non-nil Content (an accepted form with
+// every field optional, answered with {}) is written as "content":{}, while a nil Content (a
+// URL prompt, a decline, or a cancel) omits the key.
+func (r ElicitResult) MarshalJSON() ([]byte, error) {
+	type wire struct {
+		Action  string          `json:"action"`
+		Content *map[string]any `json:"content,omitempty"`
+	}
+	w := wire{Action: r.Action}
+	if r.Content != nil {
+		w.Content = &r.Content
+	}
+	return json.Marshal(w)
 }
 
 // EffectiveKind is the request's kind, reading "" as a host grant.
