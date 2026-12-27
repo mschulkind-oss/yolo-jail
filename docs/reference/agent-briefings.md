@@ -1161,7 +1161,20 @@ The refresh runs on **every** `yolo` invocation, fresh launch *and* attach-to-ru
 editing a host briefing file, a skill, or `agents_md_extra` propagates into an already-running
 jail the next time any `yolo` command is run against it.
 
-This works only because the refresh **preserves inodes**: the write truncates the existing
+**An attach renders what the running jail has, not every edit on disk.** On Podman and Apple
+Container, a launch writes a host-private record of its merged config, and a live apply updates it.
+The attach renders from that record (`run.briefingConfigForAttach`), with two exceptions:
+
+- `agents_md_extra`, `briefing_provenance`, `skill_imports` and `workspace_skill_imports` come from
+  today's user config combined with the workspace config the jail has. A user edit shows at the next
+  session; a workspace edit shows once it is approved.
+- `security`, `lsp_servers` and `repo_instructions` follow what this attach delivers to its session.
+
+A jail with no trusted record renders from the config on disk where its launch snapshot does not
+already decide. When workspace changes are pending, the attach says that the briefing may describe
+changes the jail does not have.
+
+The refresh reaches a running jail only because it **preserves inodes**: the write truncates the existing
 file in place, and the skills refresh clears *inside* the staged directories rather than
 recreating them. A file→file bind mount is pinned to the inode it captured at container start,
 so if either write path switches to unlink-and-recreate, running jails silently stop seeing

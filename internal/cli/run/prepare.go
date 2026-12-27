@@ -59,7 +59,9 @@ func (o *Options) refreshJailBriefings(cname string, cfg *jsonx.OrderedMap, rt s
 }
 
 // refreshLegacyJailBriefings refreshes the old attach briefing and compatible skills without
-// rendering mechanics from unauthenticated defaults or selecting new workspace-provided inputs.
+// rendering mechanics from unauthenticated defaults. The agents_md_extra text, the workspace skills
+// and the skill imports are rendered only from a trusted effective-config record (ZRL-D12); without
+// one they are left out, since the config on disk may hold edits nobody approved.
 func (o *Options) refreshLegacyJailBriefings(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
 	io ioprio.Priority) (string, error) {
 	return o.refreshJailBriefingsMode(cname, cfg, rt, staged, io, true)
@@ -295,10 +297,13 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// The replacement text of repo_instructions joins the user block as one titled section, the way
 	// agents_md_extra does, so it lands in every destination a selected pack declares. Resolved once
 	// above the dispatch (applyRepoInstructions); nothing under the seal, which carries no user text.
-	if !o.Sealed {
+	if o.attachEffective != nil {
+		extra = o.attachEffective.briefingExtra()
+	} else if !o.Sealed {
 		extra = o.repoInstr.WithExtra(extra)
 	}
-	if preserveLegacyMechanics {
+	withholdWorkspaceInputs := preserveLegacyMechanics && o.attachEffective == nil
+	if withholdWorkspaceInputs {
 		extra = ""
 	}
 	if o.Sealed {
@@ -311,10 +316,10 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// attach is what delivers it. Its report (wsSkills.ToolSkills) is said below (noteToolSkills).
 	toolSkills := o.toolSkillsLayerInput()
 	workspaceSkills := (*jailcontent.WorkspaceSkills)(nil)
-	if !preserveLegacyMechanics {
+	if !withholdWorkspaceInputs {
 		workspaceSkills = o.workspaceSkillsFor(cfg, rt, loadedPacks)
 	}
-	extra, workspaceSkills = appliedWorkspaceMechanics(facts, extra, workspaceSkills)
+	extra, workspaceSkills = appliedWorkspaceMechanics(facts, extra, workspaceSkills, o.attachEffective != nil)
 	if facts != nil && !hadAppliedFacts {
 		facts.AppliedAgentsMDExtra = extra
 		facts.AppliedWorkspaceSkills = workspaceSkills
@@ -330,6 +335,15 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		applied.AttachSkew = in.AttachSkew
 		applied.IOPriority = in.IOPriority
 		applied.ProvisioningFailed = in.ProvisioningFailed
+		if o.attachEffective != nil {
+			// cfg is the effective config, so the fields a live apply can change come from it
+			// (ZRL-D12); the context mounts are the live-mount record's already, and every other
+			// field is the launch's.
+			applied.BlockedTools = in.BlockedTools
+			applied.Resources = in.Resources
+			applied.Loopholes = in.Loopholes
+			_, applied.ForwardHostPorts = briefingReadablePortsFor(applied.AppliedNetMode, cfg, cfgMap(cfg, "providers"))
+		}
 		in = applied
 	} else if !o.Sealed {
 		in.CaptureBuilds = o.launchCaptureBuildStatuses()
@@ -450,7 +464,10 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		var err error
 		skillsSp := o.Perf.Span("launch.refresh_jail_briefings.prepare_skills")
 		if preserveLegacyMechanics {
-			staging, wsSkills, err = jailcontent.PrepareSkillsWithLegacyMechanicsAndToolSkills(cname, toolSkills)
+			if withholdWorkspaceInputs {
+				workspaceSkills = nil
+			}
+			staging, wsSkills, err = jailcontent.PrepareSkillsWithLegacyMechanicsAndToolSkills(cname, workspaceSkills, toolSkills)
 		} else {
 			staging, wsSkills, err = jailcontent.PrepareSkillsWithToolSkills(cname, workspaceSkills, nil, toolSkills)
 		}

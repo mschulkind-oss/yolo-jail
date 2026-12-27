@@ -124,6 +124,16 @@ func (o *Options) updateMechanicsAfterApply(run *applyRun, changes []applyChange
 		o.mechanicsRefreshWarning("the authenticated live-mount record is unavailable", "restart the jail, then run `yolo` again")
 		return
 	}
+	// With a trusted effective-config record the saved text is the one the next attach renders
+	// (ZRL-D12), so removing the workspace's text restores the user's. The folded value alone is
+	// the workspace's, and is all a jail without a record has.
+	effective := o.readAttachEffective(run.cname, run.envLines, run.cfg)
+	if effective != nil {
+		if effective.repoErr == nil {
+			facts.AppliedAgentsMDExtra = effective.briefingExtra()
+		}
+		folded = nil
+	}
 	for _, key := range folded {
 		if key.key != "agents_md_extra" {
 			continue

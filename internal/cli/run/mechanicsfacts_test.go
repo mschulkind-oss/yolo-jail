@@ -310,12 +310,12 @@ func TestAppliedMechanicsSnapshotDoesNotAdoptCurrentWorkspaceTextOrSkills(t *tes
 		AppliedAgentsMDExtra:   "applied guidance",
 		AppliedWorkspaceSkills: oldSkills,
 	}
-	extra, skills := appliedWorkspaceMechanics(sheet, "edited but unapplied", currentSkills)
+	extra, skills := appliedWorkspaceMechanics(sheet, "edited but unapplied", currentSkills, false)
 	if extra != "applied guidance" || skills != oldSkills {
 		t.Fatalf("attach facts adopted current workspace edits: extra=%q skills=%#v", extra, skills)
 	}
 	fresh := &jailcontent.FactSheet{}
-	extra, skills = appliedWorkspaceMechanics(fresh, "fresh guidance", currentSkills)
+	extra, skills = appliedWorkspaceMechanics(fresh, "fresh guidance", currentSkills, false)
 	if extra != "fresh guidance" || skills != currentSkills || fresh.AppliedWorkspaceSkills != currentSkills {
 		t.Fatalf("fresh sheet did not capture applied workspace inputs: extra=%q skills=%#v", extra, skills)
 	}

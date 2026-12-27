@@ -110,7 +110,7 @@ func assertRunImportCallerOrder(t *testing.T) {
 		t.Fatalf("macos-user import resolution must follow its gate and precede staging; gate=%d resolve=%d refresh=%d", gate, resolve, refresh)
 	}
 	attach := afterFunc(string(source), "func (o *Options) attachExisting(")
-	attachRefresh := strings.Index(attach, "o.refreshJailBriefings(cname, cfg, rt, view.staged,")
+	attachRefresh := strings.Index(attach, "o.refreshJailBriefings(cname, briefingCfg, rt, view.staged,")
 	if attachRefresh < 0 || strings.Contains(attach[:attachRefresh], "o.resolveFreshSkillImports(cfg)") {
 		t.Fatal("attach must project existing records through refreshJailBriefings without calling the fresh resolver")
 	}

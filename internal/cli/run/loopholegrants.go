@@ -38,15 +38,22 @@ type grantStandings = map[string]map[string]config.LoopholeGrantStanding
 // is written from (loopholeGrantBlock). nil when no grant-declaring loophole is selected, or when
 // the config cannot be read, which grants nothing.
 func (o *Options) loopholeGrantStandings(rt string, cfg *jsonx.OrderedMap) grantStandings {
-	if o.approvedLoopholeGrants != nil {
+	if o.approvedLoopholeGrants != nil && o.attachEffective == nil {
 		return o.approvedLoopholeGrants
 	}
 	if len(grantDeclaring(loopholes.NewHostSet(loopholes.LaunchBlock(cfg)))) == 0 {
 		return nil
 	}
-	read, err := config.ReadWorkspaceForGate(o.Workspace)
-	if err != nil {
-		return nil
+	var read *config.WorkspaceRead
+	if o.attachEffective != nil {
+		// An attach's briefing states what the running jail's config asks for, not an edit on
+		// disk it does not have (ZRL-D12).
+		read = &config.WorkspaceRead{Config: o.attachEffective.workspace}
+	} else {
+		var err error
+		if read, err = config.ReadWorkspaceForGate(o.Workspace); err != nil {
+			return nil
+		}
 	}
 	check := CollectScopeCheck(PrepareScopeInput(ScopeInput{Workspace: o.Workspace, Merged: cfg, Runtime: rt,
 		Allow: o.loopholeAllow(rt, cfg), Read: read}))

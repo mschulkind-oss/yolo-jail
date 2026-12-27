@@ -138,7 +138,10 @@ Recipes stay out of context until the agent selects one.
 For container jails, the host accepts a stored sheet only when its token matches the inspected
 running jail. The sheet records the launch's effective facts; attach does not substitute current
 config for those facts. Authenticated live mount changes are folded in from the running record,
-and the active pack view is the one the jail started with. The attach then refreshes its host-side
+and the active pack view is the one the jail started with. Blocked tools, forwarded host ports,
+resource limits and loopholes come from the jail's host-private record of its merged config, which
+a live apply updates ([agent briefings](agent-briefings.md#refresh--a-live-jail-sees-host-edits));
+without a trusted record they keep the sheet's values. The attach then refreshes its host-side
 staging while preserving the running tree it reads.
 
 If the authenticated snapshot is absent or does not match, the host does not fabricate facts from

@@ -4563,7 +4563,11 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		// The briefing's I/O priority is the one this jail's processes hold, from its frozen
 		// environment, never the current config's (refreshJailBriefings says why). So is its
 		// durable dir: the one its launch exported, which this attach inherits.
-		o.durable = o.attachDurableDir(envLines, cfg)
+		//
+		// THE CONFIG IT RENDERS is the one the running jail has, read after the apply step above
+		// folded what it applied (attacheffective.go, ZRL-D12), never the config on disk.
+		briefingCfg := o.briefingConfigForAttach(cname, cfg, envLines, deliver && channel != nil)
+		o.durable = o.attachDurableDir(envLines, briefingCfg)
 		// An acknowledged skew is named in the briefing too (SK-D15): the session this attach
 		// starts reads it, where the stderr account above has scrolled away.
 		o.attachSkewNotice = o.attachSkewBriefing(acked, baked, rt, cname)
@@ -4575,7 +4579,7 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			// An attach runs no gate, so the briefing lists the writable requests the approval
 			// record holds (RC-D24), the ones this jail's launch bound.
 			o.workspaceMounts = config.ApprovedWorkspaceMounts(o.Workspace)
-			agentsPath, refreshErr = o.refreshJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines), facts)
+			agentsPath, refreshErr = o.refreshJailBriefings(cname, briefingCfg, rt, view.staged, o.launchedIOPriority(rt, envLines), facts)
 		} else {
 			mechSp.End()
 			if factsOK {
@@ -4585,9 +4589,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 			}
 			// The legacy briefing still describes the inspected running jail. Mechanics guidance
 			// stays byte-for-byte at its prior staging and no compatibility-default sheet is made.
-			agentsPath, refreshErr = o.refreshLegacyJailBriefings(cname, cfg, rt, view.staged, o.launchedIOPriority(rt, envLines))
+			agentsPath, refreshErr = o.refreshLegacyJailBriefings(cname, briefingCfg, rt, view.staged, o.launchedIOPriority(rt, envLines))
 		}
-		o.attachSkewNotice = nil
+		o.attachSkewNotice, o.attachEffective = nil, nil
 		sp.End()
 	}
 	discardPackTree(cname, o.packTree)

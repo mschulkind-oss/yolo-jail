@@ -784,6 +784,10 @@ type Options struct {
 	// (attachskewbriefing.go, SK-D15): set by attachExisting just before refreshJailBriefings
 	// and cleared after it, so no other briefing, a fresh launch's included, can carry it.
 	attachSkewNotice *jailcontent.AttachSkew
+	// attachEffective is the running jail's effective config (attacheffective.go, ZRL-D12), set by
+	// attachExisting just before the briefing refresh and cleared after it. Nil on a fresh launch
+	// and for a jail with no trusted record.
+	attachEffective *attachEffective
 
 	// acVersion memoizes the `container --version` probe for this launch. Unexported
 	// and nil-by-default so every hand-built Options in a test starts unprobed; see

@@ -283,11 +283,14 @@ func hostNixMountedFromArgv(argv []string) bool {
 	return socket && store
 }
 
-func appliedWorkspaceMechanics(facts *jailcontent.FactSheet, extra string, skills *jailcontent.WorkspaceSkills) (string, *jailcontent.WorkspaceSkills) {
+// appliedWorkspaceMechanics is the user text and workspace skills a refresh renders. An attach's
+// saved sheet answers with the launch's, unless extra and skills came from the jail's effective
+// config (effective, ZRL-D12), which already holds every applied change.
+func appliedWorkspaceMechanics(facts *jailcontent.FactSheet, extra string, skills *jailcontent.WorkspaceSkills, effective bool) (string, *jailcontent.WorkspaceSkills) {
 	if facts == nil {
 		return extra, skills
 	}
-	if facts.Briefing.Mechanism != "" {
+	if facts.Briefing.Mechanism != "" && !effective {
 		return facts.AppliedAgentsMDExtra, facts.AppliedWorkspaceSkills
 	}
 	facts.AppliedAgentsMDExtra = extra

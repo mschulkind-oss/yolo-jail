@@ -333,18 +333,18 @@ func PrepareSkillsWithToolSkills(cname string, ws *WorkspaceSkills, facts *FactS
 // mechanics guidance already present in each running target. It never renders mechanics from
 // compatibility defaults when an attach lacks an authenticated applied snapshot.
 func PrepareSkillsWithLegacyMechanics(cname string) (string, *WorkspaceSkillsReport, error) {
-	return PrepareSkillsWithLegacyMechanicsAndToolSkills(cname, nil)
+	return PrepareSkillsWithLegacyMechanicsAndToolSkills(cname, nil, nil)
 }
 
-// PrepareSkillsWithLegacyMechanicsAndToolSkills is PrepareSkillsWithLegacyMechanics with the
-// tool-skills layer: the layer is read fresh on every composition, never from an attach's frozen
+// PrepareSkillsWithLegacyMechanicsAndToolSkills is PrepareSkillsWithLegacyMechanics with ws, the
+// workspace skills (nil for none), and the tool-skills layer: that layer is read fresh on every composition, never from an attach's frozen
 // snapshot, so an attach picks up a snapshot the jail wrote after the launch.
-func PrepareSkillsWithLegacyMechanicsAndToolSkills(cname string, tools *ToolSkillsInput) (string, *WorkspaceSkillsReport, error) {
+func PrepareSkillsWithLegacyMechanicsAndToolSkills(cname string, ws *WorkspaceSkills, tools *ToolSkillsInput) (string, *WorkspaceSkillsReport, error) {
 	if err := SkillCollisionError(packSkillDirs, packSkillTargets); err != nil {
 		return "", nil, err
 	}
 	plan := SkillPlan(packSkillDirs, packSkillTargets)
-	return prepareSkillsWithPlan(cname, nil, nil, tools, plan, true)
+	return prepareSkillsWithPlan(cname, ws, nil, tools, plan, true)
 }
 
 func prepareSkillsWithPlan(cname string, ws *WorkspaceSkills, facts *FactSheet, tools *ToolSkillsInput,
