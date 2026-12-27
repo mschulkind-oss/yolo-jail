@@ -121,6 +121,30 @@ func (f *macosUserPatchFixture) live(t *testing.T) []string {
 }
 
 // patchedRuns is the marker the fixture's build prints at version ver with the series applied.
+// startAnywayPaired reports whether the Start anyway: block of out (the indented lines directly under
+// "\nStart anyway:\n", ending at the first blank or non-indented line) holds a line starting with label
+// directly followed by a line starting with command. Both must sit inside that block, in that order.
+func startAnywayPaired(out, label, command string) bool {
+	const heading = "\nStart anyway:\n"
+	h := strings.Index(out, heading)
+	if h < 0 {
+		return false
+	}
+	var block []string
+	for _, line := range strings.Split(out[h+len(heading):], "\n") {
+		if !strings.HasPrefix(line, "  ") {
+			break
+		}
+		block = append(block, line)
+	}
+	for i := 0; i+1 < len(block); i++ {
+		if strings.HasPrefix(block[i], label) && strings.HasPrefix(block[i+1], command) {
+			return true
+		}
+	}
+	return false
+}
+
 func patchedRuns(ver string) string { return patchFixtureMarker + "_" + ver + "_patched" }
 
 // moveToConflict releases v1.2.0 with line ten changed under the series, and has `yolo pack update`
@@ -242,11 +266,14 @@ func TestMacosUserLaunchRefusesAConflictingSeriesAndNamesTheHatches(t *testing.T
 	}
 	for _, w := range []string{"ERROR: fork " + f.owner + ": patch series does not apply to upstream v1.2.0 (" + v12[:8] + ")",
 		"\nRepair:\n", "    git rebase " + v12 + "\n",
-		"\nStart anyway:\n", "\n  run v1.1.0 (",
-		"\n  YOLO_ALLOW_PATCH_FAILURES=" + f.owner + " yolo "} {
+		"\nStart anyway:\n"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the refused launch lacks %q:\n%s", w, out)
 		}
+	}
+	if !startAnywayPaired(out, "  run v1.1.0 (", "  YOLO_ALLOW_PATCH_FAILURES="+f.owner+" yolo ") {
+		t.Errorf("the refused launch's Start anyway: block lacks the run v1.1.0 hatch with its override command "+
+			"directly under its label:\n%s", out)
 	}
 	bypassed := f.launch(t, withEnv("YOLO_ALLOW_PATCH_FAILURES=1"))
 	out = bypassed.combined()
