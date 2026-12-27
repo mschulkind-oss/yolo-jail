@@ -235,13 +235,12 @@ func Run(opts Options) (rc int) {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return 1
 	}
-	// THE PACK REFRESH, before anything resolves a pack (maintainer ruling, 2026-09-25):
-	// a never-fetched git pack is fetched here and a branch-following one re-fetched at
-	// most hourly (packrefresh.go). Above config validation, not merely above staging,
-	// because validation already resolves the selected packs (writable_home_dirs
-	// reservation, profile keys) and would otherwise judge a pack this launch is
-	// about to deliver as absent. A no-op in a jail. Pinned by
-	// TestLaunchFetchesANeverInstalledGitPack.
+	// THE PACK REFRESH runs at its trunk call site, after beginEarlyConfigApproval and
+	// tryFastWarmAttachPacks and before launch.stage_packs (OQ-ECA1, early-config-approval.md): a
+	// never-fetched git pack is fetched there and a branch-following one re-fetched at most hourly
+	// (packrefresh.go). It is not a pre-staging probe, so the probe region never runs it. A no-op in
+	// a jail. Pinned by TestLaunchFetchesANeverInstalledGitPack and
+	// TestRunEarlyConfigApprovalPrecedesSlowLaunchPhases.
 	//
 	// THE MIGRATION OFFER goes first (migrateoffer.go): an old-format config file is offered
 	// for conversion before anything reads the config, so a `y` launches on the new files, and
@@ -262,53 +261,128 @@ func Run(opts Options) (rc int) {
 			o.takeBackUnapprovedCeiling()
 		}
 	}()
-	cfgSp := o.Perf.Span("launch.probe.config")
-	cfg, ok := o.loadAndValidateConfig()
-	cfgSp.EndWith(append([]perf.Attr{fastpathAttr(o.configFastPathOutcome())}, receiptSpanAttrs(o.configReceiptUse)...)...)
-	if !ok {
-		return 1
+	// THE CONFIG LOAD is serial: the file stage reads what every region node takes its config from.
+	// Validating it is the CFG node.
+	loaded, loadedSrc, loadWarnings, loadErr := o.loadConfigFileStage()
+	if o.materializeLockedPackTree(loadErr) {
+		loaded, loadedSrc, loadWarnings, loadErr = o.loadConfigFileStage()
 	}
-	rgSp := o.Perf.Span("launch.probe.resource_group")
-	refusedRG := o.placeOrRefuseResourceGroup(cfg)
-	rgSp.End()
-	if refusedRG {
-		return 1
+	// THE PRE-STAGING REGION (startupdag.go, startupregions.go): five nodes run on nodeView copies of
+	// o, so no node writes o. Each node's result is merged onto o below, on this goroutine. SETUP
+	// and NET run after CFG, RG and EXCL when the macOS default offer could act, because that offer
+	// may prompt (DAG-D3).
+	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
+	setupDeps := []string{}
+	if o.macOSOfferCouldAct() {
+		setupDeps = []string{"EXCL"}
 	}
-	// Load the exclusion policy directly from user scope before either backend stages or
-	// reads host configuration bytes. The merged launch config is not an authority for it.
-	exclSp := o.Perf.Span("launch.probe.host_import_exclusions")
-	hostImportExclusions, err := config.LoadHostImportExclusions()
-	exclSp.End()
-	if err != nil {
-		o.pr(o.Stderr).printf("[bold red]Refusing host import exclusions: %s[/bold red]", err)
-		userFile, _ := config.UserConfigFile()
-		o.pr(o.Stderr).print("Fix the user-scope `host_import_exclusions` setting in " +
-			richtext.Escape(userFile) + ", or remove it.")
-		return 1
+	var (
+		cfg                  *jsonx.OrderedMap
+		cfgView, rgView      *Options
+		setupView            *Options
+		hostImportExclusions map[string][]string
+		cfgOK, rgOK, exclOK  bool
+		setupOK              bool
+	)
+	dag := startupDAG{Nodes: []startupNode{
+		{ID: "CFG", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "CFG", 1, "Checking config")
+			cfgView = v
+			sp := v.Perf.Span("launch.probe.config")
+			c, ok := v.validateLoadedConfig(loaded, loadedSrc, loadWarnings, loadErr)
+			sp.EndWith(append([]perf.Attr{fastpathAttr(v.configFastPathOutcome())}, receiptSpanAttrs(v.configReceiptUse)...)...)
+			if !ok {
+				return nodeExit{Code: 1}
+			}
+			cfg, cfgOK = c, true
+			return nil
+		}},
+		{ID: "RG", Order: 2, Enabled: true, Deps: []string{"CFG"}, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "RG", 2, "Placing resource group")
+			rgView = v
+			sp := v.Perf.Span("launch.probe.resource_group")
+			refused := v.placeOrRefuseResourceGroup(cfg)
+			sp.End()
+			if refused {
+				return nodeExit{Code: 1}
+			}
+			rgOK = true
+			return nil
+		}},
+		{ID: "EXCL", Order: 3, Enabled: true, Deps: []string{"RG"}, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "EXCL", 3, "Loading host import exclusions")
+			sp := v.Perf.Span("launch.probe.host_import_exclusions")
+			excl, err := config.LoadHostImportExclusions()
+			sp.End()
+			if err != nil {
+				v.pr(v.Stderr).printf("[bold red]Refusing host import exclusions: %s[/bold red]", err)
+				userFile, _ := config.UserConfigFile()
+				v.pr(v.Stderr).print("Fix the user-scope `host_import_exclusions` setting in " +
+					richtext.Escape(userFile) + ", or remove it.")
+				return nodeExit{Code: 1}
+			}
+			hostImportExclusions, exclOK = excl, true
+			return nil
+		}},
+		{ID: "SETUP", Order: 4, Enabled: true, Deps: setupDeps, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "SETUP", 4, "Resolving setup")
+			// resolveSetup writes the launch's SetupRef through its pointer, so the view keeps it.
+			setupView = v
+			sp := v.Perf.Span("launch.probe.setup")
+			rc, refused := v.resolveSetup(nil)
+			sp.End()
+			if refused {
+				return nodeExit{Code: rc}
+			}
+			if v.refuseImportedSeatbeltSetup() {
+				return nodeExit{Code: 1}
+			}
+			setupOK = true
+			return nil
+		}},
+		{ID: "NET", Order: 5, Enabled: true, Deps: []string{"SETUP", "CFG"}, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "NET", 5, "Checking network mode")
+			v.Setup = setupView.Setup
+			v.configSources = loadedSrc
+			sp := v.Perf.Span("launch.probe.network_refusal")
+			refused := v.refuseNetworkMode(cfg)
+			sp.End()
+			if refused {
+				return nodeExit{Code: 1}
+			}
+			return nil
+		}},
+	}}
+	dagErr := runDAG(context.Background(), dag, o.Stderr)
+	// The merge: every node's result onto o, on this goroutine. A view that never ran is nil.
+	if cfgView != nil {
+		o.configSources = cfgView.configSources
+		o.configFastPath = cfgView.configFastPath
+		o.configReceiptKey = cfgView.configReceiptKey
+		o.configFullRan = cfgView.configFullRan
+		o.configReceiptUse = cfgView.configReceiptUse
+		o.attachCfgDump = cfgView.attachCfgDump
+		o.cloneTreeMemo = cfgView.cloneTreeMemo
 	}
-	// THE SETUP GATE (setupgate.go), above the backend dispatch and above the repo-root gate,
-	// because which setup this is decides whether there is a launch at all — before which
-	// mechanism would run it, and before anything is built for it. The backend is the setup's.
-	setupSp := o.Perf.Span("launch.probe.setup")
-	rc, refused := o.resolveSetup(cfg)
-	setupSp.End()
-	if refused {
-		return rc
+	if rgView != nil {
+		o.resourceGroupPlaced = rgView.resourceGroupPlaced
 	}
-	if o.refuseImportedSeatbeltSetup() {
-		return 1
+	if setupView != nil {
+		o.Setup = setupView.Setup
+		o.setupChoice = setupView.setupChoice
+		o.atNotch = setupView.atNotch
+		o.MacosUserMode = setupView.MacosUserMode
+		o.acVersion = setupView.acVersion
 	}
-	// The launch line names the jail this launch keys its state by, now that the setup is known.
-	o.keyLaunchRecord(o.jailName())
-	o.InvocationScope.recordResolvedJail(o.jailName())
-	o.InvocationScope.recordSetup(o.Setup.Name, o.Setup.Kind().String())
-	// THE NETWORK REFUSAL (networkrefusal.go): a network mode this setup's technology cannot
-	// hold, from the setup alone, before its runtime is asked anything.
-	netSp := o.Perf.Span("launch.probe.network_refusal")
-	refusedNet := o.refuseNetworkMode(cfg)
-	netSp.End()
-	if refusedNet {
-		return 1
+	// The launch line names the jail this launch keys its state by, once the config, the resource
+	// group, the exclusions and the setup are known. A refusal of NET still keys it, as trunk did.
+	if cfgOK && rgOK && exclOK && setupOK {
+		o.keyLaunchRecord(o.jailName())
+		o.InvocationScope.recordResolvedJail(o.jailName())
+		o.InvocationScope.recordSetup(o.Setup.Name, o.Setup.Kind().String())
+	}
+	if dagErr != nil {
+		return startupExitCode(dagErr)
 	}
 	// THE EARLY ATTACH (earlyattach.go, A1): a running podman jail of this workspace is attached to
 	// without the readiness loop, and its runtime is the setup's.

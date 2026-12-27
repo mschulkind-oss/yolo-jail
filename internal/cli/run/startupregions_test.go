@@ -149,3 +149,21 @@ func TestStartupDAGMacOSOfferCouldAct(t *testing.T) {
 		t.Error("linux launch offers, want false")
 	}
 }
+
+// TestStartupSetupRefusalForUnknownSetupExitsTwo pins the SETUP node's refusal code: a `--setup`
+// name this launch cannot run is misuse, so resolveSetup refuses with rc 2, and the node carries
+// that code out through nodeExit for startupExitCode.
+func TestStartupSetupRefusalForUnknownSetupExitsTwo(t *testing.T) {
+	var stderr bytes.Buffer
+	o := &Options{Stderr: &stderr, Workspace: t.TempDir(), SetupName: "no-such-setup-for-test"}
+	rc, refused := o.resolveSetup(nil)
+	if !refused {
+		t.Fatalf("resolveSetup accepted an unknown --setup name; stderr=%q", stderr.String())
+	}
+	if rc != 2 {
+		t.Errorf("resolveSetup rc = %d, want 2 for a bad --setup name", rc)
+	}
+	if got := startupExitCode(nodeExit{Code: rc}); got != 2 {
+		t.Errorf("startupExitCode(nodeExit{%d}) = %d, want 2", rc, got)
+	}
+}
