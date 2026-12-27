@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -217,5 +218,48 @@ func TestAFreshLaunchIgnoresAStoppedJailsLiveTree(t *testing.T) {
 	}
 	if outcome != "fallthrough" {
 		t.Errorf("attach.fast_pack_path outcome = %q, want fallthrough: no jail is running\n%s", outcome, errOut.String())
+	}
+}
+
+// TestRTSkipsTheReadinessProbeWhenTheJailIsListed pins the early look through Run: RT lists this
+// workspace's jail as running, so it does not resolve the runtime, and the early attach takes the
+// hit with no readiness probe.
+func TestRTSkipsTheReadinessProbeWhenTheJailIsListed(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	var probes atomic.Int32
+	attachThroughRun(t, ws, func(o *Options) {
+		o.PodmanReadiness = yoloruntime.ReadySeams{Attempt: func([]string, time.Time, <-chan struct{}) yoloruntime.Attempt {
+			probes.Add(1)
+			return yoloruntime.Attempt{Exited: true, RC: 125}
+		}}
+	})
+	if n := probes.Load(); n != 0 {
+		t.Fatalf("the readiness probe ran %d times on an attach to a listed jail", n)
+	}
+}
+
+// TestRTFallsBackToTheRuntimeWhenTheJailStopsBeforeTheDecision pins the deferred case through Run:
+// the early look lists the jail, the jail stops before the locked decision, so the early attach
+// misses and the runtime is resolved serially, which runs the readiness probe.
+func TestRTFallsBackToTheRuntimeWhenTheJailStopsBeforeTheDecision(t *testing.T) {
+	_, ws, _, _ := attachStagingFixture(t)
+	var probes, listings atomic.Int32
+	attachThroughRunOr(t, ws, func(o *Options) {
+		answering := o.Exec
+		o.Exec = func(argv []string, dir string, env []string, d time.Duration) ExecResult {
+			// The first listing is RT's early look; the second is the orphan sweep under the lock,
+			// which finds the jail stopped.
+			if len(argv) >= 2 && argv[1] == "ps" && strings.Contains(strings.Join(argv, " "), "--format") && listings.Add(1) == 2 {
+				return ExecResult{Ran: true, RC: 0}
+			}
+			return answering(argv, dir, env, d)
+		}
+		o.PodmanReadiness = yoloruntime.ReadySeams{Attempt: func([]string, time.Time, <-chan struct{}) yoloruntime.Attempt {
+			probes.Add(1)
+			return yoloruntime.Attempt{Exited: true, RC: 125}
+		}, Sleep: func(time.Duration, <-chan struct{}) bool { return true }}
+	}, true)
+	if n := probes.Load(); n == 0 {
+		t.Fatal("the runtime was never resolved after the early look deferred and the jail stopped")
 	}
 }

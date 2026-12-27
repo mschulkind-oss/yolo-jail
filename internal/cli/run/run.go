@@ -267,22 +267,36 @@ func Run(opts Options) (rc int) {
 	if o.materializeLockedPackTree(loadErr) {
 		loaded, loadedSrc, loadWarnings, loadErr = o.loadConfigFileStage()
 	}
-	// THE PRE-STAGING REGION (startupdag.go, startupregions.go): five nodes run on nodeView copies of
+	// THE PRE-STAGING REGION (startupdag.go, startupregions.go): six nodes run on nodeView copies of
 	// o, so no node writes o. Each node's result is merged onto o below, on this goroutine. SETUP
 	// and NET run after CFG, RG and EXCL when the macOS default offer could act, because that offer
-	// may prompt (DAG-D3).
+	// may prompt (DAG-D3), and so does RT, which then runs serially after them.
 	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
 	setupDeps := []string{}
-	if o.macOSOfferCouldAct() {
+	macOSOffer := o.macOSOfferCouldAct()
+	if macOSOffer {
 		setupDeps = []string{"EXCL"}
+	}
+	// SelectResourceGroup runs on the serial load, so RT waits for RG only when a group is
+	// selected: an unmapped launch overlaps RT with CFG. A selection that errs takes the wait, so
+	// RG refuses in its order.
+	rtDeps := []string{"NET"}
+	if loadErr == nil && loaded != nil {
+		if sel, selErr := config.SelectResourceGroup(loaded, o.Workspace); selErr != nil || sel.Unit != "" {
+			rtDeps = append(rtDeps, "RG")
+		}
 	}
 	var (
 		cfg                  *jsonx.OrderedMap
 		cfgView, rgView      *Options
 		setupView            *Options
+		rtView               *Options
 		hostImportExclusions map[string][]string
 		cfgOK, rgOK, exclOK  bool
 		setupOK              bool
+		// rtResolved: RT resolved the runtime, rtRuntime is it. A deferred RT leaves rtResolved false.
+		rtResolved bool
+		rtRuntime  string
 	)
 	dag := startupDAG{Nodes: []startupNode{
 		{ID: "CFG", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
@@ -352,6 +366,39 @@ func Run(opts Options) (rc int) {
 			}
 			return nil
 		}},
+		{ID: "RT", Order: 6, Enabled: !macOSOffer, Deps: rtDeps, Run: func(ctx context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "RT", 6, "Checking runtime")
+			v.Setup = setupView.Setup
+			rtView = v
+			if v.earlyGateCouldHit() {
+				sp := v.Perf.Span("launch.probe.running_jail")
+				running := v.earlyRunningJail()
+				sp.End()
+				if running {
+					return nil
+				}
+			}
+			// The wait stops on a Ctrl-C or when the node's context ends (a sibling failed).
+			interrupt, stopInterrupt := v.readyInterrupt()
+			defer stopInterrupt()
+			merged, stopMerge := interruptOrDone(ctx, interrupt)
+			defer stopMerge()
+			v.PodmanReadiness.Interrupt = merged
+			sp := v.Perf.Span("launch.probe.runtime")
+			rt, ok := v.resolveRuntime(cfg)
+			sp.End()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if !ok {
+				if v.readinessInterrupted() {
+					return nodeExit{Code: 130} // a Ctrl-C during the podman readiness wait (podmanready.go)
+				}
+				return nodeExit{Code: 1}
+			}
+			rtRuntime, rtResolved = rt, true
+			return nil
+		}},
 	}}
 	dagErr := runDAG(context.Background(), dag, o.Stderr)
 	// The merge: every node's result onto o, on this goroutine. A view that never ran is nil.
@@ -374,6 +421,13 @@ func Run(opts Options) (rc int) {
 		o.MacosUserMode = setupView.MacosUserMode
 		o.acVersion = setupView.acVersion
 	}
+	if rtView != nil {
+		o.readiness = rtView.readiness
+		o.podmanFacts = rtView.podmanFacts
+		o.orbStackPodman = rtView.orbStackPodman
+		o.acVersion = rtView.acVersion
+		o.machineShares = rtView.machineShares
+	}
 	// The launch line names the jail this launch keys its state by, once the config, the resource
 	// group, the exclusions and the setup are known. A refusal of NET still keys it, as trunk did.
 	if cfgOK && rgOK && exclOK && setupOK {
@@ -388,9 +442,13 @@ func Run(opts Options) (rc int) {
 	// without the readiness loop, and its runtime is the setup's.
 	rt, ok := o.tryEarlyAttach()
 	if !ok {
-		rtSp := o.Perf.Span("launch.probe.runtime")
-		rt, ok = o.resolveRuntime(cfg)
-		rtSp.End()
+		if rtResolved && !macOSOffer {
+			rt, ok = rtRuntime, true
+		} else {
+			rtSp := o.Perf.Span("launch.probe.runtime")
+			rt, ok = o.resolveRuntime(cfg)
+			rtSp.End()
+		}
 	}
 	if !ok {
 		if o.readinessInterrupted() {

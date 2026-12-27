@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -122,4 +123,20 @@ func (o *Options) macOSOfferCouldAct() bool {
 		return false
 	}
 	return choice.Setup.Name == "seatbelt-self" && !macOSDefaultSeatbeltSelfAcked()
+}
+
+// interruptOrDone returns a channel that closes when interrupt closes or ctx ends, so a node's
+// readiness wait stops on a Ctrl-C or a sibling's failure. The returned func releases the watcher.
+func interruptOrDone(ctx context.Context, interrupt <-chan struct{}) (<-chan struct{}, func()) {
+	out, stop := make(chan struct{}), make(chan struct{})
+	go func() {
+		select {
+		case <-interrupt:
+		case <-ctx.Done():
+		case <-stop:
+			return
+		}
+		close(out)
+	}()
+	return out, func() { close(stop) }
 }
