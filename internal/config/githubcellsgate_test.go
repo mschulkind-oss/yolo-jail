@@ -58,10 +58,10 @@ func TestProduceReadableGateInputRendersCellGateLines(t *testing.T) {
 	if got := gate.GrantNotes[askKey]; got != "comment on PRs anywhere in the repository asks each time" {
 		t.Errorf("producer note for %s = %q", askKey, got)
 	}
-	lines, _, _ := grantBlock(check.Sources[0], nil)
+	lines := sourceCardLines(check.Sources[0])
 	joined := strings.Join(lines, "\n")
 	for _, want := range []string{
-		"cell github.com/acme/app working_set.approve_prs=true",
+		"set working_set.approve_prs to true on github.com/acme/app",
 		"may approve PRs among the items the agent created unasked; an approval can complete an auto-merge a human armed",
 		"may edit PRs anywhere in the repository unasked; readying a draft can complete an auto-merge a human armed",
 		"comment on PRs anywhere in the repository asks each time",

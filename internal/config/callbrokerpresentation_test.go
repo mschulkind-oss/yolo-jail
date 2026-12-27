@@ -72,7 +72,8 @@ aws = [
 	for _, want := range []string{
 		"s3://bucket-one/",
 		"s3://bucket-five/",
-		"What the aws broker will be allowed to do (shipped pack aws):",
+		"aws-broker (pack: aws — resources)",
+		"Broker policy:",
 		"Host program: aws",
 		"reads run on the approved resources above",
 		"writes ask first (put_objects, delete_objects, ec2_mutate, ssm_send_command, ssm_start_session)",

@@ -117,16 +117,16 @@ func TestWildcardGrantLineSaysWhatItAdmits(t *testing.T) {
 	}
 	block := strings.Join(r.ScopeBlock, "\n")
 	for grant, want := range map[string]string{
-		"branch * main":                 "added (may create, update, force-push and delete `main` on every remote in scope now and any approved later)",
-		"branch github.com/o/r patch/*": "added (may create, update, force-push and delete branches matching `patch/*` on github.com/o/r)",
-		"tag * v*":                      "added (may create, update, force-push and delete tags matching `v*` on every remote in scope now and any approved later)",
-		"branch github.com/o/r dev":     "added",
+		"push branch main on any approved repository": " (may create, update, force-push and delete `main` on every remote in scope now and any approved later)",
+		"push branch patch/* on github.com/o/r":       " (may create, update, force-push and delete branches matching `patch/*` on github.com/o/r)",
+		"push tag v* on any approved repository":      " (may create, update, force-push and delete tags matching `v*` on every remote in scope now and any approved later)",
+		"push branch dev on github.com/o/r":           "",
 	} {
 		found := false
 		for _, l := range r.ScopeBlock {
-			if strings.HasPrefix(l, "  + grant "+grant+" ") {
+			if strings.HasPrefix(l, "    + "+grant) {
 				found = true
-				if !strings.HasSuffix(l, " "+want) {
+				if l != "    + "+grant+want {
 					t.Errorf("the line %q does not end %q", l, want)
 				}
 			}
@@ -161,8 +161,8 @@ func TestNewRemoteNamesTheWildcardGrantsCoveringIt(t *testing.T) {
 			line = l
 		}
 	}
-	want := "added (now covered by the grants branch * main, tag * v*)"
-	if !strings.HasPrefix(line, "  + ") || !strings.HasSuffix(line, want) {
+	want := "(now covered by the grant branch * main, tag * v*)"
+	if !strings.HasPrefix(line, "    + ") || !strings.HasSuffix(line, want) {
 		t.Fatalf("the new remote's line %q does not end %q:\n%s", line, want, strings.Join(r.ScopeBlock, "\n"))
 	}
 	for _, l := range r.ScopeBlock {

@@ -34,24 +34,24 @@ func TestAWorkspaceRequestedGrantIsNotLabeledAsUserConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	var dispatch, readLine string
-	for _, line := range report.ScopeBlock {
+	for i, line := range report.ScopeBlock {
 		switch {
-		case strings.Contains(line, "grant runs"):
-			dispatch = line
-		case strings.Contains(line, "grant read "):
-			readLine = line
+		case strings.Contains(line, "+ trigger workflow release-request.yml on github.com/acme/repo"):
+			dispatch = strings.Join(report.ScopeBlock[i:i+2], "\n")
+		case strings.Contains(line, "+ read github.com/acme/repo"):
+			readLine = strings.Join(report.ScopeBlock[i:i+2], "\n")
 		}
 	}
 	if dispatch == "" || readLine == "" {
 		t.Fatalf("the block lacks the dispatch or read grant line:\n%s", strings.Join(report.ScopeBlock, "\n"))
 	}
-	if strings.Contains(dispatch, "user config") || strings.Contains(dispatch, "for every workspace") {
+	if strings.Contains(dispatch, "user config") || strings.Contains(dispatch, "every workspace") {
 		t.Errorf("a workspace-requested grant is labeled as the user config's: %q", dispatch)
 	}
-	if want := "(" + WorkspaceTOMLConfigName + ": requests.github.runs)"; !strings.HasSuffix(dispatch, want) {
+	if want := "from workspace " + WorkspaceTOMLConfigName + " (requests.github.runs)"; !strings.HasSuffix(dispatch, want) {
 		t.Errorf("the workspace-requested grant line %q does not end with %q", dispatch, want)
 	}
-	if want := "(~/.config/yolo-jail/config.toml: allow.github.always, for every workspace)"; !strings.HasSuffix(readLine, want) {
+	if want := "from user config ~/.config/yolo-jail/config.toml (allow.github.always, every workspace)"; !strings.HasSuffix(readLine, want) {
 		t.Errorf("the user-config read grant line %q does not end with %q", readLine, want)
 	}
 }

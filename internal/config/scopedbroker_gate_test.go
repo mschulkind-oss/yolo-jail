@@ -66,7 +66,7 @@ func TestScopedBrokerGateDeclaredFirstRootAndDeclarationOnly(t *testing.T) {
 	check := scopedBrokerGateCheck(workspace, read, declaration)
 	report, err := ScopeChanges(workspace, check)
 	block := strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || !strings.Contains(block, "team:alpha") || !strings.Contains(block, "yolo-jail.toml") || strings.Contains(block, ".git/config") || !strings.Contains(block, "What the local-tasks broker will be allowed to do") {
+	if err != nil || !report.ScopeChanged || !strings.Contains(block, "team:alpha") || !strings.Contains(block, "yolo-jail.toml") || strings.Contains(block, ".git/config") || !strings.Contains(block, "Broker policy:") {
 		t.Fatalf("first declared root disclosure: %+v %v", report, err)
 	}
 	if err := RecordApproval(workspace, read.Config, check); err != nil {
@@ -81,7 +81,7 @@ func TestScopedBrokerGateDeclaredFirstRootAndDeclarationOnly(t *testing.T) {
 	changed := scopedBrokerGateCheck(workspace, read, declaration)
 	report, err = ScopeChanges(workspace, changed)
 	block = strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || !strings.Contains(block, "removed") || !strings.Contains(block, "added") {
+	if err != nil || !report.ScopeChanged || strings.Join(report.ScopeCounts, "\n") != "tasks-loop: broker policy changed" || strings.Contains(block, "from workspace") || strings.Contains(block, "from git remote") || !strings.Contains(block, "    - ") || !strings.Contains(block, "    + ") {
 		t.Fatalf("declaration-only showed scope/origin/count or hid diff: %+v %v", report, err)
 	}
 	ok, err := CheckConfigAndScopeChanges(workspace, read.Config, changed, false, false, nil)
@@ -156,7 +156,7 @@ func TestScopedBrokerGateLegacyAbsentReadRequiresExplicitWriteUpgrade(t *testing
 	ok, err = CheckConfigAndScopeChanges(h.ws, read.Config, check, true, false, prompt)
 	block := strings.Join(prompt.report.ScopeBlock, "\n")
 	after, _ := os.ReadFile(ApprovalScopePath(h.ws))
-	if ok || err != nil || !bytes.Equal(before, after) || !strings.Contains(block, "+ grant branch") || !strings.Contains(block, "+ write request requests.git.push") || !strings.Contains(block, "added") {
+	if ok || err != nil || !bytes.Equal(before, after) || !strings.Contains(block, "+ push branch main on github.com/o/r") || !strings.Contains(block, "+ write request requests.git.push") || !strings.Contains(block, "Added:") {
 		t.Fatalf("pending upgrade omitted added writes or recorded cancellation: %+v %v %v", prompt.report, ok, err)
 	}
 	prompt.accept = true
@@ -348,7 +348,7 @@ func TestScopedBrokerGateMatchingAndRouteHashMutations(t *testing.T) {
 			}
 			report, err := ScopeChanges(workspace, scopedBrokerGateCheck(workspace, read, declaration))
 			block := strings.Join(report.ScopeBlock, "\n")
-			if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "removed") || !strings.Contains(block, "added") {
+			if err != nil || !report.ScopeChanged || strings.Join(report.ScopeCounts, "\n") != "tasks-loop: broker policy changed" || strings.Contains(block, "from workspace") || strings.Contains(block, "from git remote") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "    - ") || !strings.Contains(block, "    + ") {
 				t.Fatalf("selected %s hash mutation escaped declaration gate or leaked raw hash: %+v %v", field, report, err)
 			}
 		})
@@ -368,7 +368,7 @@ func TestScopedBrokerGateCombinedAndRootWithdrawal(t *testing.T) {
 	declaration.Cells[0].MaxFor = "1h"
 	report, err := ScopeChanges(workspace, scopedBrokerGateCheck(workspace, read, declaration))
 	block := strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 1 || !strings.Contains(block, "read from yolo-jail.toml") || !strings.Contains(block, "team:beta") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "max_for=1h") {
+	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 1 || !strings.Contains(block, "from workspace yolo-jail.toml") || !strings.Contains(block, "team:beta") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "max_for=1h") {
 		t.Fatalf("combined gate lost scope/declaration or leaked raw hash: %+v %v", report, err)
 	}
 	write(t, filepath.Join(workspace, "yolo-jail.toml"), "")
@@ -427,7 +427,7 @@ func TestScopedBrokerGateNativeReadCapChangesDeclaration(t *testing.T) {
 	broker.Brokered.ReadMaxFor = "1h"
 	report, err := ScopeChanges(h.ws, NewScopeCheck(h.ws, []ScopeBroker{broker}, read))
 	block := strings.Join(report.ScopeBlock, "\n")
-	if err != nil || !report.ScopeChanged || len(report.ScopeCounts) != 0 || strings.Contains(block, "read from") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "read_max_for=1h") {
+	if err != nil || !report.ScopeChanged || strings.Join(report.ScopeCounts, "\n") != "git-broker: broker policy changed" || strings.Contains(block, "from workspace") || strings.Contains(block, "from git remote") || strings.Contains(block, "declaration_sha256=") || !strings.Contains(block, "read_max_for=1h") {
 		t.Fatalf("selected native declaration change did not show readable diff without raw hash: %+v %v", report, err)
 	}
 }
@@ -486,7 +486,7 @@ func TestNativeBrokerDeclarationDiffIsHumanReadableAndHidesRawSHA256(t *testing.
 	if strings.Contains(block, "declaration_sha256=") {
 		t.Fatalf("raw sha256 leaked into user prompt:\n%s", block)
 	}
-	if !strings.Contains(block, "+ grant: labels  added") || !strings.Contains(block, "+ grant: releases  added") {
+	if !strings.Contains(block, "+ grant: labels") || !strings.Contains(block, "+ grant: releases") {
 		t.Fatalf("expected human-readable grant additions in prompt:\n%s", block)
 	}
 }

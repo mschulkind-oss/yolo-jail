@@ -966,7 +966,7 @@ func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 			"Accept these "+noun+" changes? [y/N] "
 	}
 	if r.GrantsChanged {
-		what := config.ChangedPartsForScope(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope)
+		what := config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope)
 		header = what + " changed since last run:"
 		question = "Accept these " + strings.ToLower(what) + " changes? [y/N] "
 	}
@@ -1031,7 +1031,7 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 		what = "Workspace config with " + mounts + " changed since last run"
 	}
 	if r.GrantsChanged {
-		what = config.ChangedPartsForScope(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope) + " changed since last run"
+		what = config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope) + " changed since last run"
 	} else if !r.ScopeChanged {
 		if r.ConfigChanged && len(r.WritableMounts)+len(r.MountSources) == 0 {
 			what = "Workspace config changed since last run"
@@ -1072,7 +1072,7 @@ func declineLines(r config.ChangeReport, attach bool) []string {
 		head = capitalized(noun) + " changes rejected; nothing was recorded."
 	}
 	if r.GrantsChanged {
-		head = config.ChangedPartsForScope(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope) + " changes rejected; nothing was recorded."
+		head = config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope) + " changes rejected; nothing was recorded."
 	}
 	if attach {
 		return []string{head + " This session starts in the jail as it is.",

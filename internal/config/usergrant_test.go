@@ -45,7 +45,7 @@ func TestTheUserReadGrantIsShownAtTheGate(t *testing.T) {
 		t.Fatalf("the user's read grant is no change at the gate: %+v, %v", r, err)
 	}
 	block := strings.Join(r.ScopeBlock, "\n")
-	if !strings.Contains(block, "+ grant read *  added (from your user config, for every workspace)") {
+	if !strings.Contains(block, "+ read any approved repository\n        from user config ~/.config/yolo-jail/config.toml (allow.git.always, every workspace)") {
 		t.Fatalf("the block has no line for the user's read grant:\n%s", block)
 	}
 	if got := ApprovedGrants(h.ws, "git"); len(got) != 0 {

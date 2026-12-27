@@ -31,7 +31,7 @@ func TestAFirstGrantOverALegacyRecordIsShownAsAdded(t *testing.T) {
 	}
 	block := strings.Join(r.ScopeBlock, "\n")
 	t.Logf("%s", block)
-	if !r.ScopeChanged || strings.Contains(block, "unchanged") || !strings.Contains(block, "+ grant read") {
+	if !r.ScopeChanged || strings.Contains(block, "Unchanged:") || !strings.Contains(block, "+ read any approved repository") {
 		t.Fatalf("a first grant is not shown as added:\n%s", block)
 	}
 }
@@ -58,10 +58,10 @@ func TestAFirstGrantOverARecordOfAGrantWithNoScopeIsShownAsAdded(t *testing.T) {
 	}
 	block := strings.Join(r.ScopeBlock, "\n")
 	t.Logf("%s", block)
-	if !r.ScopeChanged || !strings.Contains(block, "+ grant read") || strings.Contains(block, "grant read *  unchanged") {
+	if !r.ScopeChanged || !strings.Contains(block, "+ read any approved repository") || strings.Contains(block, "Unchanged:") {
 		t.Fatalf("a first grant is not shown as added:\n%s", block)
 	}
-	if !strings.Contains(strings.Join(r.ScopeCounts, ""), "grants: 1 added") {
+	if !strings.Contains(strings.Join(r.ScopeCounts, ""), "1 grant added") {
 		t.Fatalf("counts %q do not count the grant as added", r.ScopeCounts)
 	}
 }

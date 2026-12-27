@@ -468,7 +468,7 @@ func TestTheRemoteURLScopeAtTheGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := strings.Join(r.ScopeBlock, "\n")
-	for _, w := range append(want, `remote "origin"`, `remote "lab"`, `"leak"`, "git-broker: 3 added") {
+	for _, w := range append(want, `remote "origin"`, `remote "lab"`, `"leak"`, "git-broker: 3 repositories added") {
 		if !strings.Contains(block+"\n"+strings.Join(r.ScopeCounts, "\n"), w) {
 			t.Errorf("the gate does not show %q:\n%s", w, block)
 		}
@@ -487,7 +487,7 @@ func TestTheRemoteURLScopeAtTheGate(t *testing.T) {
 	write(t, filepath.Join(h.ws, ".git", "config"), "[remote \"origin\"]\n\turl = git@GitHub.com:o/r.git\n")
 	read, _ = ReadWorkspaceForGate(h.ws)
 	r, err = ScopeChanges(h.ws, NewScopeCheck(h.ws, []ScopeBroker{{Source: "git", Label: "git-broker", RemoteHost: "*"}}, read))
-	if err != nil || !r.ScopeChanged || !strings.Contains(strings.Join(r.ScopeCounts, ""), "1 added, 3 removed") {
+	if err != nil || !r.ScopeChanged || !strings.Contains(strings.Join(r.ScopeCounts, ""), "1 repository added, 3 repositories removed") {
 		t.Fatalf("a case-only URL change: %+v, %v", r, err)
 	}
 }

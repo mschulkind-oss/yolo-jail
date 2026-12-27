@@ -59,9 +59,9 @@ func vacuousScopeBlock(lines []string, label string) string {
 	var out []string
 	in := false
 	for _, line := range lines {
-		if strings.HasPrefix(line, label+" repositories the agent may use") {
+		if strings.HasPrefix(line, label+" (") {
 			in = true
-		} else if !strings.HasPrefix(line, " ") && strings.Contains(line, " the agent may ") {
+		} else if line != "" && !strings.HasPrefix(line, " ") {
 			in = false
 		}
 		if in {
@@ -188,7 +188,7 @@ func TestAVacuousBrokerScopeAsksNothingAndRecordsNothing(t *testing.T) {
 							t.Fatalf("a concrete %s scope did not ask: %#v", source, p.got)
 						}
 						block := vacuousScopeBlock(p.got.ScopeBlock, label)
-						if !strings.Contains(block, wc.added(source)) || !strings.Contains(block, "added") {
+						if !strings.Contains(block, wc.added(source)) || !strings.Contains(block, "Added:") {
 							t.Fatalf("the %s scope block does not show %q added:\n%s", source, wc.added(source), block)
 						}
 						if len(rec[source]) == 0 || !recordHeldRead(rec, source) {
@@ -227,7 +227,7 @@ func TestRemovingTheLastRemoteOfALegacyGrantScopePromptsOnce(t *testing.T) {
 				t.Fatalf("removing the last remote did not ask: %#v", p.got)
 			}
 			for _, label := range []string{"git-broker", "github-broker"} {
-				if block := vacuousScopeBlock(p.got.ScopeBlock, label); !strings.Contains(block, "removed") {
+				if block := vacuousScopeBlock(p.got.ScopeBlock, label); !strings.Contains(block, "Removed:") {
 					t.Fatalf("the %s removal is not shown:\n%s", label, strings.Join(p.got.ScopeBlock, "\n"))
 				}
 			}
@@ -284,7 +284,7 @@ func TestAPhantomReadRecordAsksNothingAndAFirstRemoteShowsTheGrant(t *testing.T)
 			}
 			for _, label := range []string{"git-broker", "github-broker"} {
 				block := vacuousScopeBlock(p.got.ScopeBlock, label)
-				if !strings.Contains(block, "acme/repo") || !strings.Contains(block, "added") {
+				if !strings.Contains(block, "acme/repo") || !strings.Contains(block, "Added:") {
 					t.Fatalf("the %s first remote is not shown added:\n%s", label, strings.Join(p.got.ScopeBlock, "\n"))
 				}
 			}

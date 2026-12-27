@@ -404,7 +404,7 @@ func TestReadableScopeVacuousStateHasNoPhantomRecordAndRealRemovalPromptsOnce(t 
 	writeReadableScopeRemote(t, workspace, "")
 	prompter = &reportPrompter{accept: true}
 	ok, err = CheckConfigAndScopeChanges(workspace, decode(t, `{}`), readGate(), true, false, prompter)
-	if err != nil || !ok || prompter.got == nil || !prompter.got.ScopeChanged || !strings.Contains(strings.Join(prompter.got.ScopeBlock, "\n"), "removed") {
+	if err != nil || !ok || prompter.got == nil || !prompter.got.ScopeChanged || !strings.Contains(strings.Join(prompter.got.ScopeBlock, "\n"), "Removed:") {
 		t.Fatalf("removing prior real scope did not prompt once: ok=%v err=%v report=%#v", ok, err, prompter.got)
 	}
 	prompter = &reportPrompter{accept: true}

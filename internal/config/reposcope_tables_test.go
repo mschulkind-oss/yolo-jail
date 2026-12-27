@@ -101,8 +101,8 @@ func TestARetargetedNameIsANewIdentityAtTheGate(t *testing.T) {
 	if !report.ScopeChanged {
 		t.Fatalf("a retargeted name did not ask again:\n%s", block)
 	}
-	for _, want := range []string{"  - example/tools ", "  + example/tools-fork ",
-		"  - grant runs github.com/example/tools lint.yml", "  + grant runs github.com/example/tools-fork lint.yml"} {
+	for _, want := range []string{"    - example/tools\n", "    + example/tools-fork\n",
+		"    - trigger workflow lint.yml on github.com/example/tools", "    + trigger workflow lint.yml on github.com/example/tools-fork"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("the gate does not show %q:\n%s", want, block)
 		}
@@ -177,11 +177,11 @@ func TestAWildcardTableLowersOnePatternGrantPerLine(t *testing.T) {
 	}
 	block := strings.Join(report.ScopeBlock, "\n")
 	for _, line := range strings.Split(block, "\n") {
-		if strings.Contains(line, "grant runs pattern:github.com/acme/* lint.yml") && !strings.Contains(line, "every repository under acme") {
+		if strings.Contains(line, "trigger workflow lint.yml on github.com/acme/*") && !strings.Contains(line, "every repository under acme") {
 			t.Errorf("the pattern grant's line does not say what it admits: %s", line)
 		}
 	}
-	if !strings.Contains(block, "grant runs pattern:github.com/acme/* lint.yml") {
+	if !strings.Contains(block, "trigger workflow lint.yml on github.com/acme/*") {
 		t.Fatalf("the gate shows no pattern grant:\n%s", block)
 	}
 }
@@ -250,8 +250,8 @@ func TestANamedPatternTableIsAskedForOverARecordedLegacyPatternGrant(t *testing.
 	}
 	added := false
 	for _, line := range rep.ScopeBlock {
-		if strings.Contains(line, "grant runs pattern:github.com/acme/* ci.yml") {
-			added = strings.Contains(line, "added") && strings.Contains(line, "every repository under acme")
+		if strings.HasPrefix(line, "    + trigger workflow ci.yml on github.com/acme/*") {
+			added = strings.Contains(line, "every repository under acme")
 		}
 	}
 	if !added {

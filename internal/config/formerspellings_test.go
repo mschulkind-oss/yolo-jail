@@ -41,10 +41,10 @@ func TestFormerDispatchWorkflowsSpellingGrantsRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			block := strings.Join(report.ScopeBlock, "\n")
-			if !strings.Contains(block, "grant runs github.com/acme/repo release-request.yml") {
+			if !strings.Contains(block, "trigger workflow release-request.yml on github.com/acme/repo") {
 				t.Fatalf("the gate carries no runs grant for release-request.yml:\n%s", block)
 			}
-			if strings.Contains(c.project, "nightly.yml") && !strings.Contains(block, "grant runs github.com/acme/repo nightly.yml") {
+			if strings.Contains(c.project, "nightly.yml") && !strings.Contains(block, "trigger workflow nightly.yml on github.com/acme/repo") {
 				t.Fatalf("the former key's list was not merged into runs:\n%s", block)
 			}
 			if strings.Contains(block, "dispatch") {

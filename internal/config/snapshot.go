@@ -189,7 +189,7 @@ func (e *ChangedNonInteractiveError) Headline() string {
 
 func (e *ChangedNonInteractiveError) launchHeadline() string {
 	if e.GrantsChanged {
-		return ChangedParts(e.ConfigChanged, e.ScopeChanged, true) + " changed since the last approved " +
+		return ChangedParts(e.ConfigChanged, e.ScopeChanged, true, e.NonRepoScope) + " changed since the last approved " +
 			"launch, and this launch has no terminal to approve them on."
 	}
 	switch {
@@ -237,7 +237,7 @@ func (e *ChangedNonInteractiveError) Advice() string {
 	}
 	if e.GrantsChanged {
 		what = "workspace config, repository scope or loophole grant"
-		recorded = "the new " + strings.ToLower(ChangedParts(e.ConfigChanged, e.ScopeChanged, true))
+		recorded = "the new " + strings.ToLower(ChangedParts(e.ConfigChanged, e.ScopeChanged, true, e.NonRepoScope))
 	}
 	return "yolo needs a person to approve a changed " + what + ", and there is no terminal to ask on.\n\n" +
 		files +
@@ -289,6 +289,16 @@ func ScopePackAt(packs []string, i int) string {
 	return ""
 }
 
+// scopeLines is the broker-scope part of the refusal: the typed change set's card, then its
+// non-zero count lines (BSP-D2, BSP-D4). Empty when no broker changed.
+func (e *ChangedNonInteractiveError) scopeLines() []string {
+	var out []string
+	for _, l := range FormatScopeChangeSet(e.ScopeChanges, ScopeFormatOptions{}) {
+		out = append(out, l.Text)
+	}
+	return append(out, FormatScopeSummaryCounts(e.ScopeChanges)...)
+}
+
 func (e *ChangedNonInteractiveError) Error() string {
 	var b strings.Builder
 	b.WriteString(e.Headline())
@@ -297,11 +307,7 @@ func (e *ChangedNonInteractiveError) Error() string {
 		b.WriteString(line)
 		b.WriteString("\n")
 	}
-	for _, line := range e.ScopeBlock {
-		b.WriteString(line)
-		b.WriteString("\n")
-	}
-	for _, line := range e.ScopeCounts {
+	for _, line := range e.scopeLines() {
 		b.WriteString(line)
 		b.WriteString("\n")
 	}
@@ -411,14 +417,9 @@ func ScopeNoun(nonRepo bool) string {
 
 // ChangedParts names the parts of the approval record a gate is asking about, for a heading:
 // "Workspace config", "Workspace config and loophole grants", "Workspace config, repository
-// scope and loophole grants".
-func ChangedParts(config, scope, grants bool) string {
-	return ChangedPartsForScope(config, scope, grants, false)
-}
-
-// ChangedPartsForScope is ChangedParts with the scope part named for what it holds: "broker
-// scope" when every changed source is non-repository resources (nonRepo), else "repository scope".
-func ChangedPartsForScope(config, scope, grants, nonRepo bool) string {
+// scope and loophole grants". The scope part is named for what it holds: "broker scope" when
+// nonRepo (every changed source is non-repository resources), else "repository scope".
+func ChangedParts(config, scope, grants, nonRepo bool) string {
 	var parts []string
 	if config {
 		parts = append(parts, "workspace config")
@@ -640,7 +641,7 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		// Nothing to ask. Record whatever part had no record yet — silently, and together,
 		// which is the only branch that writes without a human: an empty config's part, an
 		// empty scope's, and the sources of a scope whose repositories are unchanged and come
-		// from remotes alone (scopeBlock's upgrade rule).
+		// from remotes alone (the scope comparison's upgrade rule).
 		recordSilent := func() error {
 			if configSilent {
 				if err := writeSnapshot(snapshotPath, currentJSON); err != nil {
@@ -697,9 +698,8 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	}
 	// A request the user's ceiling skips is shown whenever the gate asks, as a skipped loophole
 	// request is (shownBlock): a y to its line in the diff approves nothing, and says so.
-	scopeBlock := append(append([]string(nil), sc.block...), brokeredSkippedGateLines(scope)...)
 	report := ChangeReport{ConfigChanged: configChanged, DiffLines: diffLines,
-		ScopeChanged: sc.changed, ScopeBlock: scopeBlock, ScopeCounts: sc.counts, EntryEdits: sc.entryEdits,
+		ScopeChanged: sc.changed, ScopeBlock: append(append([]string(nil), sc.block...), brokeredSkippedGateLines(scope)...), ScopeCounts: sc.counts, EntryEdits: sc.entryEdits,
 		ConfigFiles: configFiles, ScopeChanges: scopeChangesWithSkipped(sc, scope), ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, Workspace: workspaceOrCwd(workspace),
 		GrantsChanged: grants.out.changed || authGrants.changed || mcpGrants.changed, GrantBlock: append(append(grants.out.shownBlock(), authGrants.shownBlock()...), mcpGrants.shownBlock()...), GrantCounts: append(append(grants.out.counts, authGrants.counts...), mcpGrants.counts...)}
 	report.EntryEdits = append(report.EntryEdits, grants.out.requestEdits...)
@@ -775,6 +775,7 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		accepted = rp.PromptReport(report)
 	} else {
 		lines := append([]string(nil), report.ScopeBlock...)
+		lines = append(lines, report.ScopeCounts...)
 		lines = append(lines, report.GrantBlock...)
 		lines = append(lines, report.WorkspacePacksBlock...)
 		lines = append(lines, diffLines...)

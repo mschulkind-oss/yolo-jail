@@ -50,8 +50,8 @@ func TestScopeFirstLaunchAsksOnceAndNLeavesNoRecord(t *testing.T) {
 		t.Fatalf("report %+v", p.got)
 	}
 	block := strings.Join(p.got.ScopeBlock, "\n")
-	if !strings.Contains(block, "github-broker repositories the agent may use, read from /w/.git/config:") ||
-		!strings.Contains(block, `+ o/r  remote "origin"  added`) {
+	if !strings.Contains(block, "github-broker (repositories)") ||
+		!strings.Contains(block, "+ o/r\n        from git remote \"origin\" (/w/.git/config)") {
 		t.Fatalf("block:\n%s", block)
 	}
 	if exists(ApprovalSnapshotPath(ws)) || exists(ApprovalScopePath(ws)) {
@@ -88,7 +88,7 @@ func TestAWildcardEntryIsARowThatSaysWhatItAdmits(t *testing.T) {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
 	block := strings.Join(p.got.ScopeBlock, "\n")
-	if !strings.Contains(block, "*/*") || !strings.Contains(block, "added (every repository on github.com)") {
+	if !strings.Contains(block, "*/*") || !strings.Contains(block, "+ */*every repository on github.com") {
 		t.Fatalf("block:\n%s", block)
 	}
 	if got := ApprovedScope(ws, "github"); len(got) != 1 || got[0] != "*/*" {
@@ -104,7 +104,7 @@ func TestAWildcardEntryIsARowThatSaysWhatItAdmits(t *testing.T) {
 	if ok, err := CheckConfigAndScopeChanges(ws, decode(t, `{}`), scope, true, false, p); err != nil || !ok {
 		t.Fatalf("a removal gate refused: ok=%v err=%v", ok, err)
 	}
-	if got := strings.Join(p.got.ScopeBlock, "\n"); !strings.Contains(got, "removed (every repository on github.com)") {
+	if got := strings.Join(p.got.ScopeBlock, "\n"); !strings.Contains(got, "- */*every repository on github.com") {
 		t.Fatalf("removal block:\n%s", got)
 	}
 }
@@ -140,7 +140,7 @@ func TestScopeChangeWithNoTerminalRefusesNamingTheScope(t *testing.T) {
 		strings.Contains(e.Headline(), "remotes") || strings.Contains(e.Headline(), "Workspace config changed") {
 		t.Fatalf("headline %q", e.Headline())
 	}
-	if !strings.Contains(e.Error(), "github-broker: 2 added, 0 removed, 0 now read from a different place") {
+	if !strings.Contains(e.Error(), "github-broker: 2 repositories added") {
 		t.Fatalf("the refusal does not print the count line:\n%s", e.Error())
 	}
 	for _, want := range []string{"/w/.git/config", ApprovalScopePath(ws), "--accept-config-changes",
@@ -149,7 +149,7 @@ func TestScopeChangeWithNoTerminalRefusesNamingTheScope(t *testing.T) {
 			t.Errorf("advice does not name %q:\n%s", want, e.Advice())
 		}
 	}
-	if !strings.Contains(e.Error(), `+ x/y  remote "upstream"  added`) {
+	if !strings.Contains(e.Error(), "+ x/y\n        from git remote \"upstream\" (/w/.git/config)") {
 		t.Fatalf("the refusal does not print the block:\n%s", e.Error())
 	}
 	if exists(ApprovalScopePath(ws)) {
@@ -181,7 +181,7 @@ func TestARemovedRepositoryAndAnUnreadableConfigAreChanges(t *testing.T) {
 	p := &reportPrompter{accept: false}
 	CheckConfigAndScopeChanges(ws, decode(t, `{}`), githubScope(origin), true, false, p)
 	if block := strings.Join(p.got.ScopeBlock, "\n"); !strings.Contains(block, "- o/old") ||
-		!strings.Contains(block, "removed") || !strings.Contains(block, "  o/r") {
+		!strings.Contains(block, "Removed:") || !strings.Contains(block, "Unchanged: 1 repository already approved") {
 		t.Fatalf("block:\n%s", block)
 	}
 	broken := &ScopeCheck{Sources: []ScopeSource{{Source: "github", Label: "github-broker",
@@ -233,7 +233,7 @@ func TestAPlainPrompterSeesTheBlockFirst(t *testing.T) {
 	approve(t, ws, decode(t, `{}`))
 	p := &recordingPrompter{accept: true}
 	CheckConfigAndScopeChanges(ws, decode(t, `{"packages": ["jq"]}`), githubScope(origin), true, false, p)
-	if len(p.diff) == 0 || !strings.HasPrefix(p.diff[0], "github-broker repositories the agent may use") {
+	if len(p.diff) == 0 || !strings.HasPrefix(p.diff[0], "github-broker (repositories)") {
 		t.Fatalf("shown %q", p.diff)
 	}
 }
@@ -285,7 +285,7 @@ func TestGrantJoinsOnlyAtTheGate(t *testing.T) {
 		t.Fatalf("a new grant asked nothing: %+v", p.got)
 	}
 	block := strings.Join(p.got.ScopeBlock, "\n")
-	if !strings.Contains(block, "+ grant create-branch github.com/o/r  added") {
+	if !strings.Contains(block, "+ create-branch github.com/o/r") {
 		t.Fatalf("the block has no line for the grant:\n%s", block)
 	}
 	if got := ApprovedGrants(ws, "git"); len(got) != 0 {
@@ -309,7 +309,7 @@ func TestGrantJoinsOnlyAtTheGate(t *testing.T) {
 		t.Fatalf("an approved grant re-asked: ok=%v err=%v", ok, err)
 	}
 	r, err := ScopeChanges(ws, gitScope())
-	if err != nil || !r.ScopeChanged || !strings.Contains(strings.Join(r.ScopeBlock, "\n"), "- grant create-branch github.com/o/r") {
+	if err != nil || !r.ScopeChanged || !strings.Contains(strings.Join(r.ScopeBlock, "\n"), "- create-branch github.com/o/r") {
 		t.Fatalf("a removed grant is not a change (%v): %+v", err, r)
 	}
 }
@@ -365,7 +365,7 @@ func TestBranchGrantJoinsAtTheGateWithItsBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := ScopeChanges(ws, gitScope(grant))
-	if err != nil || !r.ScopeChanged || !strings.Contains(strings.Join(r.ScopeBlock, "\n"), "+ grant branch github.com/o/r main  added") {
+	if err != nil || !r.ScopeChanged || !strings.Contains(strings.Join(r.ScopeBlock, "\n"), "+ push branch main on github.com/o/r") {
 		t.Fatalf("the gate's block has no line for the grant (%v): %+v", err, r)
 	}
 	if err := RecordApproval(ws, decode(t, `{}`), gitScope(grant)); err != nil {

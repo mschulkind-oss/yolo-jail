@@ -138,7 +138,7 @@ func TestGateShowsANamedGitLineWithItsKeyAndFile(t *testing.T) {
 	var lines []string
 	for _, s := range check.Sources {
 		if s.Source == "git" {
-			lines, _, _ = grantBlock(s, nil)
+			lines = sourceCardLines(s)
 		}
 	}
 	joined := strings.Join(lines, "\n")
@@ -150,4 +150,15 @@ func TestGateShowsANamedGitLineWithItsKeyAndFile(t *testing.T) {
 	if strings.Contains(joined, "github.com/acme/app main") {
 		t.Errorf("gate shows the named line on origin:\n%s", joined)
 	}
+}
+
+// sourceCardLines is one source's typed change, every grant added, rendered as the gate shows it
+// (FormatScopeChangeSet): the card's text lines, which name the grants and their notes.
+func sourceCardLines(s ScopeSource) []string {
+	cs := &ScopeChangeSet{Brokers: []BrokerScopeChange{brokerScopeChange(s, nil, nil, true, nil, nil, false, nil)}}
+	var lines []string
+	for _, l := range FormatScopeChangeSet(cs, ScopeFormatOptions{}) {
+		lines = append(lines, l.Text)
+	}
+	return lines
 }

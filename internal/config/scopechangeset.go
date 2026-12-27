@@ -201,8 +201,8 @@ func visibleDeclarationLines(lines []string) []string {
 }
 
 // brokerScopeChange builds one broker's typed change from the comparison compareScope already
-// made. It reads the same inputs and makes the same decisions as the legacy scopeBlock and
-// grantBlock, so the typed set and the legacy strings cannot disagree about what changed.
+// made. It reads the same inputs and makes the same decisions as the retired per-source renderers, so the
+// typed set is the only record of what changed.
 func brokerScopeChange(s ScopeSource, cur []scopeRepo, prev []string, had bool, recorded map[string][]string,
 	prevGrants []string, declChanged bool, prevDecl []string) BrokerScopeChange {
 	b := BrokerScopeChange{Source: s.Source, Label: s.Label, Pack: s.Pack, Shipped: s.Pack != "",

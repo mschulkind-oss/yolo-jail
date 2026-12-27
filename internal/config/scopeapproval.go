@@ -597,10 +597,9 @@ type scopeOutcome struct {
 	labels []string
 	// packs are the packs that ship those loopholes, by index into labels.
 	packs []string
-	// nonRepo is true when every changed source's scope is non-repository resources (a
-	// call-broker root), so a heading names it a broker scope and not a repository scope.
-	nonRepo  bool
-	repoSeen bool
+	// nonRepo is true when any changed broker has a non-repository scope (a call-broker root,
+	// s.ScopeKind != ""), so a heading names the whole change a broker scope, a mixed one too.
+	nonRepo bool
 	// entryEdits are the entries whose rows changed, for the decline's and the refusal's step.
 	entryEdits []EntryEdit
 	// approved is each in-play loophole's scope as read, which is what a passing gate
@@ -685,17 +684,9 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			// Nothing to approve and no record yet: recorded silently, as an empty config is.
 			continue
 		}
-		block, count, edit, changed := scopeBlock(s, cur, prev, had, recorded)
-		gBlock, gCount, gChanged := grantBlock(s, prevGrants)
-		block = append(block, gBlock...)
-		if s.FirstRead && len(s.policyWriteLines) > 0 {
-			for _, line := range s.policyWriteLines {
-				block = append(block, "  + "+termsafe.Visible(line)+"  added")
-			}
-			changed = true
-		}
+		edit, changed := scopeEdit(s, cur, prev, had, recorded)
+		gChanged := grantsChanged(s, prevGrants)
 		if gChanged {
-			count += "; grants: " + gCount
 			if len(s.GrantPaths) > 0 {
 				keys := make([]string, 0, len(s.GrantPaths))
 				for key := range s.GrantPaths {
@@ -710,53 +701,23 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 					Files: append([]string(nil), s.GrantFiles...)})
 			}
 		}
+		if s.FirstRead && len(s.policyWriteLines) > 0 {
+			changed = true
+		}
 		scopeChanged := changed || gChanged
 		changed = scopeChanged || declarationChanged
 		if !scopeChanged {
-			block, count, edit = nil, "", EntryEdit{}
+			edit = EntryEdit{}
 		}
-		if declarationChanged {
-			if s.ShippedCallBroker && s.CallBrokerDeclaration != nil {
-				block = append(block, shippedCallBrokerSummaryLines(s, old[declarationKey])...)
-			} else {
-				block = append(block, "What the "+termsafe.Visible(s.Source)+" broker will be allowed to do (changed since you last approved it):")
-				var diffLines []string
-				for _, line := range old[declarationKey] {
-					if isDeclarationHashLine(line) {
-						continue
-					}
-					if !inList(s.Disclosure, line) {
-						diffLines = append(diffLines, "  - "+termsafe.Visible(line)+"  removed")
-					}
-				}
-				for _, line := range s.Disclosure {
-					if isDeclarationHashLine(line) {
-						continue
-					}
-					if !inList(old[declarationKey], line) {
-						diffLines = append(diffLines, "  + "+termsafe.Visible(line)+"  added")
-					}
-				}
-				if len(diffLines) == 0 {
-					diffLines = append(diffLines, "  ~ the installed pack describes this broker differently, and your existing workspace grants are unchanged")
-				}
-				block = append(block, diffLines...)
-			}
-		}
-		if !changed || len(block) == 0 {
+		if !changed {
 			continue
 		}
 		out.changed = true
 		out.changeSet.Brokers = append(out.changeSet.Brokers, brokerScopeChange(s, cur, prev, had, recorded, prevGrants, declarationChanged, old[declarationKey]))
 		out.labels = append(out.labels, s.Label)
 		out.packs = append(out.packs, s.Pack)
-		if s.ScopeKind == "" {
-			out.repoSeen = true
-		}
-		out.nonRepo = !out.repoSeen
-		out.block = append(out.block, block...)
-		if count != "" {
-			out.counts = append(out.counts, count)
+		if s.ScopeKind != "" {
+			out.nonRepo = true
 		}
 		if scopeChanged && s.Read.GitConfig != "" {
 			out.gitConfigs = append(out.gitConfigs, s.Read.GitConfig)
@@ -765,75 +726,22 @@ func compareScope(check *ScopeCheck, old scopeRecord, oldSources sourcesRecord) 
 			out.entryEdits = append(out.entryEdits, edit)
 		}
 	}
+	// The block and the counts are projections of the typed change set, the one source every
+	// surface renders from (BSP-D2, BSP-D4): nothing else writes them.
+	if cs := out.changeSetIfChanged(); cs != nil {
+		for _, l := range FormatScopeChangeSet(cs, ScopeFormatOptions{}) {
+			out.block = append(out.block, l.Text)
+		}
+		out.counts = FormatScopeSummaryCounts(cs)
+	}
 	return out
 }
 
-// scopeBlock renders one source's LABELED SCOPE BLOCK (BB-D31; WW-D4): each repository added,
-// removed or with a changed source, with every source it came from, and the unchanged ones for
-// context. Never JSON lines inside the config diff, where a new `owner/repo` string reads like
-// any other value. It returns the block, the count line, the entry files a change touched, and
-// whether anything changed.
-//
-// A repository's sources are compared with the sources record (WW-D11). One with no recorded
-// sources, as on the first launch after the record existed, passes unasked only when every
-// source it has now is a remote, the only kind there was before; one an entry lists asks.
-func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
-	recorded map[string][]string) (block []string, count string, edit EntryEdit, changed bool) {
-	from := ""
-	if s.Read.GitConfig != "" {
-		from = s.Read.GitConfig
-	} else if s.ScopeKind == "" || s.RemoteHost != "" {
-		from = "this workspace's .git/config"
-	}
-	if files := s.EntryFiles(); len(files) > 0 {
-		shown := make([]string, len(files))
-		for i, f := range files {
-			shown[i] = termsafe.Visible(f)
-		}
-		if from != "" {
-			from += " and "
-		}
-		from += strings.Join(shown, ", ")
-	}
-	what := "repositories the agent may use"
-	if s.ScopeKind != "" {
-		what = "resources the agent may act on"
-	}
-	lines := []string{s.Label + " " + what + ", read from " + from + ":"}
-	type row struct{ mark, repo, sources, what string }
-	var rows []row
-	// A wildcard entry admits far more than one repository, so its row says what it admits
-	// rather than leaving the human to read the token as one repository's name. A literal
-	// entry gets no note.
-	note := func(repo string) string {
-		if s.Form == brokerscope.FormRemoteURL {
-			return ""
-		}
-		if n := brokerscope.WildcardNote(repo, s.RemoteHost); n != "" {
-			return " (" + n + ")"
-		}
-		return ""
-	}
-	// A remote approved now joins the reach of every named grant (a ref or a workflow) on "*" the workspace holds, so its
-	// added row names them: the widening is seen where the remote is approved (GB-D25).
-	var anyRepoGrants []string
-	for _, g := range s.Grants {
-		if brokerscope.GrantTakesName(g.Kind) && g.Repo == brokerscope.AnyRepo {
-			anyRepoGrants = append(anyRepoGrants, termsafe.Visible(g.String()))
-		}
-	}
-	covered := ""
-	switch len(anyRepoGrants) {
-	case 0:
-	case 1:
-		covered = " (now covered by the grant " + anyRepoGrants[0] + ")"
-	default:
-		covered = " (now covered by the grants " + strings.Join(anyRepoGrants, ", ") + ")"
-	}
-	inPrev := map[string]bool{}
-	for _, r := range prev {
-		inPrev[s.key(r)] = true
-	}
+// scopeEdit is one source's repository comparison against the record: the entry edit a changed
+// repository touches (the files its entries live in) and whether the repositories changed. It
+// renders nothing; the typed change set (brokerScopeChange) is what every surface shows.
+func scopeEdit(s ScopeSource, cur []scopeRepo, prev []string, had bool,
+	recorded map[string][]string) (edit EntryEdit, changed bool) {
 	edit.Key = reposTableRemediation
 	if s.EntryKey != "" {
 		edit.Key = s.EntryKey
@@ -845,12 +753,14 @@ func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
 			}
 		}
 	}
+	inPrev := map[string]bool{}
+	for _, r := range prev {
+		inPrev[s.key(r)] = true
+	}
 	added, removed, moved := 0, 0, 0
 	for _, r := range cur {
 		k := s.key(r.repo)
-		label := strings.Join(r.labels(), ", ")
 		if !inPrev[k] {
-			rows = append(rows, row{"+", r.repo, label, "added" + note(r.repo) + covered})
 			added++
 			addFiles(r.files)
 			continue
@@ -861,117 +771,43 @@ func scopeBlock(s ScopeSource, cur []scopeRepo, prev []string, had bool,
 		case known && sameStrings(was, r.keys()):
 		case !known && len(r.files) == 0:
 		default:
-			old := "sources not recorded before"
-			if known {
-				old = "was " + labelOfKeys(was)
-			}
-			rows = append(rows, row{"~", r.repo, label + " (" + old + ")", "now read from a different place" + note(r.repo)})
 			moved++
 			addFiles(r.files)
 			addFiles(filesOfKeys(was))
-			continue
 		}
-		rows = append(rows, row{" ", r.repo, label, "unchanged" + note(r.repo)})
 	}
 	for _, r := range prev {
 		if inPrev[s.key(r)] {
-			rows = append(rows, row{"-", r, "", "removed" + note(r)})
 			removed++
 			addFiles(filesOfKeys(recorded[s.key(r)]))
 		}
 	}
-	changed = !had || added+removed+moved > 0
-	width, swidth := 0, 0
-	for _, r := range rows {
-		width = max(width, len(r.repo))
-		swidth = max(swidth, len(r.sources))
-	}
-	for _, r := range rows {
-		lines = append(lines, fmt.Sprintf("  %s %-*s  %-*s  %s", r.mark, width, r.repo, swidth, r.sources, r.what))
-	}
-	if !had {
-		lines = append(lines, "  (nothing was approved for this workspace before)")
-	}
-	if s.Read.Problem != "" {
-		lines = append(lines, "  (yolo could not read the list, so it treats it as empty: "+s.Read.Problem+")")
-	}
-	for _, x := range s.Read.Excluded {
-		lines = append(lines, "  (left out: "+x+")")
-	}
-	count = fmt.Sprintf("%s: %d added, %d removed, %d now read from a different place", s.Label, added, removed, moved)
-	return lines, count, edit, changed
+	return edit, !had || added+removed+moved > 0
 }
 
-// grantBlock is the grant lines of one source's scope block (BB-D96; docs/reference/git-broker.md
-// ID-10): each grant added or removed against the record's `<source>.grants`, and the unchanged
-// ones for context, each its own line after the repositories. It returns the lines, the count
-// for the source's count line, and whether a grant changed. No lines for a source that has and
-// had none. A grant is compared exactly: its kind and repository identity are already canonical.
-func grantBlock(s ScopeSource, prev []string) (lines []string, count string, changed bool) {
-	if len(s.Grants) == 0 && len(prev) == 0 {
-		return nil, "", false
-	}
-	type row struct{ mark, grant, what string }
-	var rows []row
-	inPrev := map[string]bool{}
-	for _, g := range prev {
-		inPrev[g] = true
-	}
-	added, removed := 0, 0
-	// Every grant line says where it came from (GW-D68): the file and key GrantOrigins names, and
-	// otherwise, for a grant the user's own config holds, that it is theirs (BB-D107): it applies
-	// to every workspace, and a human sees it at each workspace's gate rather than meeting it unseen.
-	fromUser := map[string]bool{}
-	for _, g := range grantStrings(s.UserGrants) {
-		fromUser[g] = true
-	}
-	// A wildcard ref grant's line says in plain words what it admits (GB-D25), as a wildcard
-	// repository row does, and so is colored with the line as other widenings are.
-	notes := map[string]string{}
-	for _, g := range s.Grants {
-		n := brokerscope.GrantNote(g)
-		if cell := s.GrantNotes[g.String()]; cell != "" {
-			if n != "" {
-				n += "; "
-			}
-			n += cell
-		}
-		if n != "" {
-			notes[g.String()] = " (" + n + ")"
-		}
-	}
+// grantsChanged is whether one source's loophole grants differ from the record's
+// `<source>.grants`: a grant added or removed, compared exactly (its kind and repository
+// identity are already canonical).
+func grantsChanged(s ScopeSource, prev []string) bool {
+	have := map[string]bool{}
 	for _, g := range grantStrings(s.Grants) {
-		suffix := notes[g]
-		if origin, ok := s.GrantOrigins[g]; ok {
-			suffix += " (" + origin + ")"
-		} else if fromUser[g] {
-			suffix += " (from your user config, for every workspace)"
-		}
-		if inPrev[g] {
-			delete(inPrev, g)
-			rows = append(rows, row{" ", g, "unchanged" + suffix})
-			continue
-		}
-		rows = append(rows, row{"+", g, "added" + suffix})
-		added++
+		have[g] = true
 	}
+	was := map[string]bool{}
 	for _, g := range prev {
-		if inPrev[g] {
-			rows = append(rows, row{"-", g, "removed"})
-			removed++
+		was[g] = true
+	}
+	for g := range have {
+		if !was[g] {
+			return true
 		}
 	}
-	width := 0
-	for _, r := range rows {
-		width = max(width, len(r.grant))
+	for g := range was {
+		if !have[g] {
+			return true
+		}
 	}
-	for _, r := range rows {
-		// The record is host-side but the repository came from the workspace config; a grant is
-		// a kind and an identity, neither of which can hold a control character (ValidGrant),
-		// and a recorded one is escaped anyway.
-		lines = append(lines, fmt.Sprintf("  %s grant %-*s  %s", r.mark, width, termsafe.Visible(r.grant), r.what))
-	}
-	return lines, fmt.Sprintf("%d added, %d removed", added, removed), added+removed > 0
+	return false
 }
 
 // readScopeRecords reads both scope-side parts of the record.

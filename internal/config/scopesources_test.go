@@ -96,15 +96,17 @@ func TestAnEntryIsARowNamingItsFileAndTheGateReturnsWhatItApproved(t *testing.T)
 	}
 	block := strings.Join(p.got.ScopeBlock, "\n")
 	for _, want := range []string{
-		"github-broker repositories the agent may use, read from /w/.git/config and yolo-jail.jsonc, yolo-jail.local.jsonc:",
-		`+ o/r      remote "origin", yolo-jail.local.jsonc  added`,
-		`+ org/lib  yolo-jail.jsonc                         added`,
+		"github-broker (repositories)",
+		`+ o/r
+        from git remote "origin" (/w/.git/config); from workspace yolo-jail.local.jsonc (brokered.github.repos)`,
+		`+ org/lib
+        from workspace yolo-jail.jsonc (brokered.github.repos)`,
 	} {
 		if !strings.Contains(block, want) {
 			t.Errorf("block lacks %q:\n%s", want, block)
 		}
 	}
-	if got := strings.Join(p.got.ScopeCounts, "\n"); got != "github-broker: 2 added, 0 removed, 0 now read from a different place" {
+	if got := strings.Join(p.got.ScopeCounts, "\n"); got != "github-broker: 2 repositories added" {
 		t.Errorf("count line %q", got)
 	}
 	if got := ApprovedScope(ws, "github"); strings.Join(got, ",") != "o/r,org/lib" {
@@ -140,13 +142,19 @@ func TestAChangeOfSourceAsks(t *testing.T) {
 		files string
 	}{
 		"the entry removed under a remote": {entryScope([]brokerscope.Remote{origin}, kept),
-			`~ o/r  remote "origin" (was remote "origin", yolo-jail.jsonc)  now read from a different place`, "yolo-jail.jsonc"},
+			`~ o/r
+        now: from git remote "origin" (/w/.git/config)
+        was: from workspace yolo-jail.jsonc; from git remote "origin" (.git/config)`, "yolo-jail.jsonc"},
 		"a second file for an approved repository": {entryScope([]brokerscope.Remote{origin},
 			EntryRepo{Repo: "o/r", Files: []string{"yolo-jail.jsonc", "yolo-jail.local.jsonc"}}, kept),
-			`(was remote "origin", yolo-jail.jsonc)  now read from a different place`, "yolo-jail.jsonc,yolo-jail.local.jsonc"},
+			`~ o/r
+        now: from git remote "origin" (/w/.git/config); from workspace yolo-jail.jsonc (brokered.github.repos); from workspace yolo-jail.local.jsonc (brokered.github.repos)
+        was: from workspace yolo-jail.jsonc; from git remote "origin" (.git/config)`, "yolo-jail.jsonc,yolo-jail.local.jsonc"},
 		"a remote renamed": {entryScope([]brokerscope.Remote{{Name: "upstream", Repo: "o/r"}},
 			EntryRepo{Repo: "o/r", Files: []string{"yolo-jail.jsonc"}}, kept),
-			`~ o/r  remote "upstream", yolo-jail.jsonc (was remote "origin", yolo-jail.jsonc)  now read from a different place`, "yolo-jail.jsonc"},
+			`~ o/r
+        now: from git remote "upstream" (/w/.git/config); from workspace yolo-jail.jsonc (brokered.github.repos)
+        was: from workspace yolo-jail.jsonc; from git remote "origin" (.git/config)`, "yolo-jail.jsonc"},
 	} {
 		p := &reportPrompter{accept: false}
 		if ok, err := CheckConfigAndScopeChanges(ws, decode(t, `{}`), c.scope, true, false, p); ok || err != nil {
@@ -171,7 +179,9 @@ func TestAChangeOfSourceAsks(t *testing.T) {
 	p := &reportPrompter{accept: false}
 	CheckConfigAndScopeChanges(ws, decode(t, `{}`), githubScope(origin, brokerscope.Remote{Name: "ssh", Repo: "o/r"}),
 		true, false, p)
-	if p.got == nil || !strings.Contains(strings.Join(p.got.ScopeBlock, "\n"), `remote "origin", "ssh" (was remote "origin")`) {
+	if p.got == nil || !strings.Contains(strings.Join(p.got.ScopeBlock, "\n"), `~ o/r
+        now: from git remote "origin" (/w/.git/config); from git remote "ssh" (/w/.git/config)
+        was: from git remote "origin" (.git/config)`) {
 		t.Fatalf("a second remote for an approved repository did not ask: %+v", p.got)
 	}
 }
@@ -202,7 +212,7 @@ func TestASourcesRecordMissingFailsSafe(t *testing.T) {
 	p := &reportPrompter{accept: false}
 	CheckConfigAndScopeChanges(ws, decode(t, `{}`),
 		entryScope([]brokerscope.Remote{origin}, EntryRepo{Repo: "o/r", Files: []string{"yolo-jail.jsonc"}}), true, false, p)
-	if p.got == nil || !strings.Contains(strings.Join(p.got.ScopeBlock, "\n"), "(sources not recorded before)  now read from a different place") {
+	if p.got == nil || !strings.Contains(strings.Join(p.got.ScopeBlock, "\n"), "was: sources not recorded before") {
 		t.Fatalf("an entry with no sources record passed unasked: %+v", p.got)
 	}
 }
@@ -240,7 +250,7 @@ func TestARecordedFileLabelIsEscapedInASourceChangedRow(t *testing.T) {
 		t.Fatal("the source change did not ask")
 	}
 	block := strings.Join(p.got.ScopeBlock, "\n")
-	if strings.ContainsAny(block, "\x1b\a") || !strings.Contains(block, `(was remote "origin", x\x1b[2K`) {
+	if strings.ContainsAny(block, "\x1b\a") || !strings.Contains(block, `was: from workspace x\x1b[2K\x1b]52;c;ZWNobyBvd25lZA==\a.jsonc; from git remote "origin" (.git/config)`) {
 		t.Fatalf("the recorded label reached the block unescaped:\n%q", block)
 	}
 }
