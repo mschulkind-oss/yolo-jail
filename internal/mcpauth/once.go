@@ -225,6 +225,9 @@ func (b *OnceBroker) passServer(ctx context.Context, src OnceSource, server Once
 		}
 		return b.adopt(ctx, src, server, key)
 	}
+	if record != nil && record.State == "dead" {
+		return b.cleanDead(src, server)
+	}
 	if record == nil || record.State != "live" {
 		return nil
 	}
@@ -597,6 +600,30 @@ func (b *OnceBroker) markDead(src *OnceSource, server OnceServer, record *Record
 		b.warn("%s: the dead sign-in is still in %s's store: %v", server.Name, src.Pack, err)
 	}
 	return nil
+}
+
+// cleanDead removes the broker's own native entry that a dead record left behind (HMA-D3). A
+// sourceless refresh (a Sources: [] session) marks the record dead but cannot reach the store, so
+// the entry lingers until a pass with the store. The record and the entry are re-checked under the
+// record's lock; an entry that is not the broker's copy, such as a fresh user sign-in, is kept.
+func (b *OnceBroker) cleanDead(src OnceSource, server OnceServer) error {
+	release, err := b.lockRecord(server)
+	if err != nil {
+		return err
+	}
+	defer release()
+	record, err := b.findRecord(server)
+	if err != nil || record == nil || record.State != "dead" {
+		return err
+	}
+	return src.Store.Update(func(entries map[string]json.RawMessage) (bool, error) {
+		raw, ok := entries[record.SourceKey]
+		if !ok || !sourceMatchesRecord(src, server, record, raw) || !b.ours(src, raw, record) {
+			return false, nil
+		}
+		delete(entries, record.SourceKey)
+		return true, nil
+	})
 }
 
 // signOut is OQ-MA4: the entry left a cleanly parsed store, so the sign-in ends everywhere.

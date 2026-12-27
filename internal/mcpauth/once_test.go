@@ -300,6 +300,57 @@ func TestOnceDeadRecordSignsOutTheSource(t *testing.T) {
 	}
 }
 
+// HMA-D3: a dead record refreshed without a source (a Sources: [] session) leaves the broker's
+// own native entry behind; the next pass with a source removes it, so Claude is asked to sign in.
+func TestOnceDeadRecordFromASourcelessRefreshIsCleanedFromTheStore(t *testing.T) {
+	f := newOnceFixture(t)
+	f.pass(f.broker)
+	f.as.fail, f.as.status = "invalid_grant", 400
+	f.clock.now = f.clock.now.Add(61 * time.Minute)
+	if err := f.broker.Maintain(context.Background(), f.server, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.record(f.broker); r == nil || r.State != "dead" {
+		t.Fatalf("record = %+v, want dead after the sourceless refresh", r)
+	}
+	if f.entry() == nil {
+		t.Fatal("the sourceless markDead must leave the native entry for the next source pass to clean")
+	}
+	f.as.fail = ""
+	f.pass(f.broker)
+	if f.entry() != nil {
+		t.Fatal("the dead record's broker-owned native entry lingers; Claude would not ask to sign in again")
+	}
+	if r := f.record(f.broker); r == nil || r.State != "dead" {
+		t.Fatalf("record = %+v, want still dead after cleanup", r)
+	}
+}
+
+// HMA-D3: cleanup of a dead record never deletes a fresh user sign-in; candidate adoption runs
+// first and takes it instead.
+func TestOnceDeadRecordCleanupPreservesAFreshSignIn(t *testing.T) {
+	f := newOnceFixture(t)
+	f.pass(f.broker)
+	f.as.fail, f.as.status = "invalid_grant", 400
+	f.clock.now = f.clock.now.Add(61 * time.Minute)
+	if err := f.broker.Maintain(context.Background(), f.server, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	f.as.fail = ""
+	f.as.mu.Lock()
+	f.as.valid["rt-fresh"] = true
+	f.as.mu.Unlock()
+	f.writeEntry(map[string]any{"accessToken": "at-fresh", "refreshToken": "rt-fresh", "expiresAt": f.clock.now.Add(time.Hour).UnixMilli(),
+		"clientId": "client-1", "issuer": f.as.base, "serverUrl": f.server.URL})
+	f.pass(f.broker)
+	if r := f.record(f.broker); r == nil || r.State != "live" {
+		t.Fatalf("record = %+v, want live from the fresh sign-in", r)
+	}
+	if f.entry() == nil {
+		t.Fatal("the fresh user sign-in was deleted by dead-record cleanup")
+	}
+}
+
 // OQ-MA4: an entry gone from a cleanly parsed store is a sign-out everywhere; a store that does
 // not parse is not.
 func TestOnceSignOutNeedsACleanlyParsedStore(t *testing.T) {

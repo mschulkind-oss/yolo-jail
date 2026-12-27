@@ -112,6 +112,11 @@ func hostOnceSignIn(launch *hostComposition, environ []string, log *run.HostLaun
 			capture = fmt.Sprintf("macOS did not unlock your login keychain (%s)", unavail.Service)
 		}
 	}
+	if form == "" {
+		// HMA-D2 §3.1: a source agent with no header route has nothing to refresh for; the
+		// canonical-only session is for header consumers alone.
+		return nil
+	}
 	session, err := run.HostOnceHeaderSession(launch.cfg, launch.packs, paths.Home(), launch.workspace,
 		func(line string) { log.Record("mcp-auth: " + line) }, onFail)
 	if err != nil {

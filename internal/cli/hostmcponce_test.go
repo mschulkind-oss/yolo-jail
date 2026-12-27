@@ -566,6 +566,9 @@ func TestHostOnceSignInUnderCredentialViewRenewsTheRecord(t *testing.T) {
 	if s == nil || len(s.Stores()) != 0 {
 		t.Fatalf("want a canonical-only session under the view, got %v:\n%s", s, errs.String())
 	}
+	if !strings.Contains(errs.String(), "native-store capture is off") || strings.Contains(errs.String(), " in  here") {
+		t.Errorf("the view launch does not say truthfully that capture is off (or formats an empty store path):\n%s", errs.String())
+	}
 	s.Start()()
 	if rec := f.record(t); rec.RefreshToken != "rt-rotated" {
 		t.Fatalf("refresh token = %q, want the view session to renew canonically", rec.RefreshToken)
@@ -594,6 +597,9 @@ func TestHostOnceSignInWithLockedKeychainRenewsTheRecord(t *testing.T) {
 	}
 	if !strings.Contains(errs.String(), "did not unlock your login keychain") {
 		t.Errorf("the launch does not say the keychain is locked:\n%s", errs.String())
+	}
+	if !strings.Contains(errs.String(), "native-store capture is off") {
+		t.Errorf("the locked-keychain launch does not say native-store capture is off:\n%s", errs.String())
 	}
 	s.Start()()
 	if rec := f.record(t); rec.RefreshToken != "rt-rotated" {
@@ -687,4 +693,67 @@ func loadHostOncePack(t *testing.T, name string) *packload.Pack {
 	}
 	t.Fatalf("no shipped pack named %q", name)
 	return nil
+}
+
+// HMA-D2 §3.1: a source agent with no mcp_header_form (codex on Linux, whose flock store
+// HostOnceSession does not adopt from) has no header route, so nothing it runs reads the
+// canonical-only session. The launch starts none and says no canonical refresh is on.
+func TestHostOnceSignInForCodexOnLinuxStartsNoSession(t *testing.T) {
+	setHostOnceGOOS(t, "linux")
+	const codexSlackConfig = `{"packs": ["codex"], "allow": {"mcp_servers": {"always": ["slack"]}}, "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`
+	cfg, err := jsonx.Decode([]byte(codexSlackConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", "packs", "codex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, problems := packload.LoadDirForUse(root, "codex")
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	launch := &hostComposition{agent: "codex", cfg: cfg.(*jsonx.OrderedMap), packs: []*packload.Pack{codex}, workspace: t.TempDir()}
+	var errs strings.Builder
+	if s := hostOnceSignIn(launch, nil, nil, &errs); s != nil {
+		t.Fatalf("codex (no mcp_header_form) got a session naming %v; want none:\n%s", s.Names(), errs.String())
+	}
+	if strings.Contains(errs.String(), "is refreshed in the shared store") {
+		t.Errorf("the launch says a canonical refresh is on for a program with no header route:\n%s", errs.String())
+	}
+}
+
+// HMA-D2 §3.1: a non-Claude macOS pack that declares both [[mcp_auth]] and mcp_header_form keeps
+// its header route through a Sources: [] session, and the launch says native capture is off
+// (the Keychain, which yolo cannot read). Deleting the macOS fallback fails here.
+func TestHostOnceSignInForNonClaudeMacWithHeaderFormIsCanonicalOnly(t *testing.T) {
+	setHostOnceGOOS(t, "darwin")
+	const codexSlackConfig = `{"packs": ["codex"], "allow": {"mcp_servers": {"always": ["slack"]}}, "mcp_servers": {"slack": {"url": "https://mcp.slack.com/mcp", "sign_in": "once"}}}`
+	cfg, err := jsonx.Decode([]byte(codexSlackConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", "packs", "codex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, problems := packload.LoadDirForUse(root, "codex")
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	codex.Decl.MCPHeaderForm = "bare"
+	launch := &hostComposition{agent: "codex", cfg: cfg.(*jsonx.OrderedMap), packs: []*packload.Pack{codex}, workspace: t.TempDir()}
+	var errs strings.Builder
+	s := hostOnceSignIn(launch, nil, nil, &errs)
+	if s == nil {
+		t.Fatalf("a header-form macOS pack got no canonical-only session:\n%s", errs.String())
+	}
+	if len(s.Stores()) != 0 {
+		t.Fatalf("the session names native stores %v; want none (Sources: [])", s.Stores())
+	}
+	for _, want := range []string{"native-store capture is off", "macOS Keychain"} {
+		if !strings.Contains(errs.String(), want) {
+			t.Errorf("the launch does not say %q:\n%s", want, errs.String())
+		}
+	}
 }
