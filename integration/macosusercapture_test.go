@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
@@ -124,21 +125,35 @@ func (f captureFixture) probe() string {
 	}, "\n")
 }
 
-// materializedRe is capture-materialize's line (internal/cli/capturematerialize.go).
-var materializedRe = regexp.MustCompile(`Unpacked (\S+) from saved copy ([0-9a-f]+) by (reflink|hardlink|copy)`)
-
-// checkMaterialized reads one launch's output: the program ran from a materialized capture, by
-// which arm, and the sandbox can write no byte of the staged store — not a new file in it, not a
-// staged copy of the program, and not the materialized file when it is a hardlink of one, which
-// is what a hardlink of an entry a capture made would have handed it. Returns the entry's key.
-func (f captureFixture) checkMaterialized(t *testing.T, label string, r result) string {
-	t.Helper()
-	m := materializedRe.FindStringSubmatch(r.combined())
-	if m == nil || m[1] != f.bin {
-		t.Fatalf("%s: the launcher did not materialize %s from a capture:\nstdout:\n%s\nstderr:\n%s",
-			label, f.bin, r.stdout, r.stderr)
+// materializeKey returns the store key of the last materialize receipt for bin in a workspace's
+// receipt log, and whether there is one. capture-materialize no longer prints a per-binary
+// `Unpacked` line (7db180058); its receipt in <ws>/.yolo/receipts.jsonl is the record that remains.
+func materializeKey(recs []entrypoint.CaptureReceipt, bin string) (string, bool) {
+	key, found := "", false
+	for _, rec := range recs {
+		if rec.Act == entrypoint.ReceiptActMaterialize && rec.Bin == bin {
+			key, found = rec.Key, true
+		}
 	}
-	t.Logf("%s: materialized %s from %s by %s", label, f.bin, m[2], m[3])
+	return key, found
+}
+
+// checkMaterialized reads one launch's output and its workspace's receipts: the program ran from a
+// materialized capture, and the sandbox can write no byte of the staged store — not a new file in
+// it, not a staged copy of the program, and not the materialized file when it is a hardlink of one,
+// which is what a hardlink of an entry a capture made would have handed it. Returns the entry's key.
+func (f captureFixture) checkMaterialized(t *testing.T, label, ws string, r result) string {
+	t.Helper()
+	recs, err := entrypoint.ReadCaptureReceipts(filepath.Join(ws, ".yolo", "receipts.jsonl"))
+	if err != nil {
+		t.Fatalf("%s: reading the workspace's receipts: %v", label, err)
+	}
+	key, ok := materializeKey(recs, f.bin)
+	if !ok {
+		t.Fatalf("%s: the launcher left no materialize receipt for %s in %s:\nstdout:\n%s\nstderr:\n%s",
+			label, f.bin, ws, r.stdout, r.stderr)
+	}
+	t.Logf("%s: materialized %s from %s", label, f.bin, key)
 	if !strings.Contains(r.stdout, f.bin+" 1.0 --version") {
 		t.Errorf("%s: the materialized program did not run:\n%s", label, r.stdout)
 	}
@@ -168,7 +183,7 @@ func (f captureFixture) checkMaterialized(t *testing.T, label string, r result) 
 	case !strings.Contains(linked, "NOTLINKED"):
 		t.Errorf("%s: unreadable hardlink probe: %q", label, linked)
 	}
-	return m[2]
+	return key
 }
 
 // checkStagedSealed reports a staged entry whose files are not the host user's, are writable by
@@ -232,7 +247,7 @@ func TestMacosUserLaunchesMaterializeACapturedFixture(t *testing.T) {
 	for _, label := range []string{"first workspace", "second workspace"} {
 		ws := macosUserWorkspace(t, `{}`)
 		r := macosUserRunProbe(t, label, ws, f.probe())
-		key = f.checkMaterialized(t, label, r)
+		key = f.checkMaterialized(t, label, ws, r)
 	}
 	if n := f.runs(t); n != 1 {
 		t.Errorf("the installer ran %d times across one capture and two launches, want 1", n)
@@ -254,14 +269,14 @@ func TestMacosUserAutoCapturesAFixtureOnFirstLaunch(t *testing.T) {
 	if !strings.Contains(r.combined(), "auto-capture") {
 		t.Errorf("the first launch did not say it auto-captured:\n%s", r.combined())
 	}
-	key := f.checkMaterialized(t, "first launch", r)
+	key := f.checkMaterialized(t, "first launch", ws, r)
 	if n := f.runs(t); n != 1 {
 		t.Errorf("the first launch ran the installer %d times, want 1 (its capture)", n)
 	}
 
 	ws2 := macosUserWorkspace(t, `{}`)
 	r2 := macosUserRunProbe(t, "second launch", ws2, f.probe(), autoOn)
-	f.checkMaterialized(t, "second launch", r2)
+	f.checkMaterialized(t, "second launch", ws2, r2)
 	if strings.Contains(r2.combined(), "never recorded on this machine") {
 		t.Errorf("the second launch captured again although the store holds the program:\n%s", r2.combined())
 	}

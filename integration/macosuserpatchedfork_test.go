@@ -242,7 +242,8 @@ func TestMacosUserLaunchRefusesAConflictingSeriesAndNamesTheHatches(t *testing.T
 	}
 	for _, w := range []string{"ERROR: fork " + f.owner + ": patch series does not apply to upstream v1.2.0 (" + v12[:8] + ")",
 		"\nRepair:\n", "    git rebase " + v12 + "\n",
-		"\nStart anyway:\n  YOLO_ALLOW_PATCH_FAILURES=" + f.owner + " yolo "} {
+		"\nStart anyway:\n", "\n  run v1.1.0 (",
+		"\n  YOLO_ALLOW_PATCH_FAILURES=" + f.owner + " yolo "} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the refused launch lacks %q:\n%s", w, out)
 		}

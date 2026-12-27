@@ -60,11 +60,11 @@ func TestMacosUserHostFloorMaterializesAFixtureInstallerCapture(t *testing.T) {
 	packHome(t, `{"packs":[{"source":"file://`+pack+`","name":"hostcapturepack"}],"host_management":"own"}`)
 	dir := t.TempDir()
 
-	a := runCommand(t, dir, []string{"host", "apply", "--assert"}, withEnv("YOLO_VERSION="))
+	a := runCommand(t, dir, []string{"host", "apply", "--assert"}, withEnv("YOLO_VERSION="), macosUserRunEnv("account"))
 	if a.rc != 0 {
 		t.Fatalf("yolo host apply --assert: rc %d\nstdout:\n%s\nstderr:\n%s", a.rc, a.stdout, a.stderr)
 	}
-	if want := "Unpacked " + bin + " from saved copy"; !strings.Contains(a.stdout+a.stderr, want) {
+	if want := "installed " + bin + " from yolo's saved copy "; !strings.Contains(a.stdout+a.stderr, want) {
 		t.Errorf("the apply does not say it materialized the capture (%q):\nstdout:\n%s\nstderr:\n%s", want,
 			a.stdout, a.stderr)
 	}
