@@ -8,7 +8,7 @@ import (
 )
 
 // scopepresentation.go is the terminal presenter for the broker-scope part of a change report
-// (docs/design/broker-scope-approval-ui.md §2.5, BSP-D4). It renders the typed ScopeChangeSet
+// (docs/reference/broker-scope-approval-ui.md#layout, BSP-D4). It renders the typed ScopeChangeSet
 // through config.FormatScopeChangeSet and config.FormatScopeSummaryCounts, colours each line by
 // its semantic tag (the colours go through the printer, so NO_COLOR and a non-TTY stream strip
 // them), escapes every untrusted string with richtext.Escape before any markup is parsed, and
