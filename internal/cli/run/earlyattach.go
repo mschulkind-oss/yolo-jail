@@ -115,7 +115,7 @@ func (o *Options) attachInspect(rt, cname string) (envLines []string, mountsJSON
 // the same preconditions it checks first, so RT's early look runs only where the gate could hit.
 func (o *Options) earlyGateCouldHit() bool {
 	rt := o.Setup.Backend()
-	return o.Exec != nil && rt == "podman" && o.usesReadinessGate(rt) &&
+	return o.Exec != nil && rt == "podman" && o.usesReadinessGate(rt) && // parity: NotApplicable — the early look runs only where podman's readiness gate could hit; container and native backends have no such gate
 		!(o.NeverAttach || o.FreshHome || o.Update || o.DryRun || o.TrialLayer != nil)
 }
 
