@@ -64,10 +64,10 @@ Do not recreate the scheduler. Reuse its validation, bounded execution, panic re
 
 ### Task s2: Wire Region A and Region B and retire ad-hoc host overlaps
 
-This task now covers Region A only, the design's Slice 1. Region B moved to s5 and perf attribution to s6.
+This task now covers Region A only, the design's Slice 1. Region B moved to s5 and perf attribution to s6. It is steps 1 to 4 of the design's [eight steps](concurrent-startup-dag.md#route-host-pre-staging-and-fresh-launch-phases-through-the-startup-dag): the launch-stream lock, the node helpers, Region A without `RT`, then `RT`. Take them one at a time, with a commit for each. A run may stop after any of them.
 
 - **After:** s1
-- **Seat:** tricky
+- **Seat:** build
 - **Waits on questions:** none
 - **Scope:** `internal/cli/run/run.go`, `internal/cli/run/preflight.go`, `internal/cli/run/launchlog.go`, `internal/cli/run/runcmd.go`, `internal/cli/run/startupregions.go` (new file, created by this task), `internal/cli/run/startupregions_test.go` (new file, created by this task), `internal/cli/run/earlyattach_test.go`
 - **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestEarlyAttach|TestTheEarlyAttachGateTakesTheProjectLockFirst|TestAnEarlyAttachSkipsTheEarlyConfigApproval|TestWarmAttachFastPath|TestRunPhase1AndPreLockSpansWithoutDuplicates|TestRunEarlyConfigApprovalPrecedesSlowLaunchPhases|TestNarrowedSealedBuildJailSkipsUnrelatedPackRefreshAndProbing|TestRunPreservesPerfSpansWithConcurrentPackPrep|TestLaunchFetchesANeverInstalledGitPack|TestMappedLaunchUsesResourceGroupPlanBeforePrewarm|TestTheSetupGate|TestANetworkModeTheSetupCannotHoldRefusesTheLaunch|TestResolveRuntime'`
@@ -78,10 +78,10 @@ This task now covers Region A only, the design's Slice 1. Region B moved to s5 a
 
 ### Task s5: Wire Region B and retire the ad-hoc overlaps
 
-This is the design's Slice 2.
+This is the design's Slice 2, steps 5 to 7 of its [eight steps](concurrent-startup-dag.md#route-host-pre-staging-and-fresh-launch-phases-through-the-startup-dag): the image identity move, Region B without `FORK`, then `FORK` and the prewarm's removal. Take them one at a time, with a commit for each. A run may stop after any of them.
 
 - **After:** s2
-- **Seat:** tricky
+- **Seat:** build
 - **Waits on questions:** none
 - **Scope:** `internal/cli/run/run.go`, `internal/cli/run/buildslot.go`, `internal/cli/run/imageload.go`, `internal/cli/run/misestorecutover.go`, `internal/cli/run/runcmd.go`, `internal/cli/run/programcapture.go`, `internal/cli/run/startupregions.go` (new file, created by s2), `internal/cli/run/startupregions_test.go` (new file, created by s2), `internal/cli/run/imageidentity.go` (new file, created by this task), `internal/cli/run/imageprewarm.go`, `internal/cli/run/buildslot_test.go`, `internal/cli/run/imageprewarm_test.go`, `internal/cli/run/jailprefix_test.go`
 - **Verify:** `go test -race -timeout 120s ./internal/cli/run -run 'TestStartupDAG|TestTheSlot|TestTheImageIdentity|TestALaunchs|TestInterrupted|TestFreshLaunchOverlapsAutoLoadImageAndMiseStore|TestFreshLaunchHostGapSpans|TestARememberedImageIsRecordedUnderTheHousekeepingLock'`
@@ -93,7 +93,7 @@ This is the design's Slice 2.
 
 ### Task s6: Attribute concurrent spans to their nodes
 
-This is the design's Slice 3.
+This is the design's Slice 3, its step 8.
 
 - **After:** s5
 - **Seat:** build
@@ -134,6 +134,6 @@ This is the design's Slice 3.
 ## Dependency and delivery order
 
 1. Complete s1 without redesigning the accepted engine.
-2. Complete s2, s5, and s6 in that order. They are the design's three slices: Region A, then Region B and ad-hoc retirement, then perf attribution. Test and commit each one before starting the next; one run may finish one or several.
+2. Complete s2, s5, and s6 in that order. They are the design's three slices: Region A, then Region B and ad-hoc retirement, then perf attribution. They are cut into eight steps in the design. Test and commit each step before starting the next. A run takes the first unfinished step, may stop after any step, and names the next one in its report.
 3. Complete s3 against the real call sites, using channel barriers and the settled serial fast paths as negative controls.
 4. Complete s4 with the combined command before committing. Use the landing gate for any broader suite; do not expand this plan to unrelated trunk failures.
