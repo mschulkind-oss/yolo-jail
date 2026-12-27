@@ -1039,6 +1039,11 @@ func GlobalCache() string { return filepath.Join(GlobalStorage(), "cache") }
 // host-trusted tree a jail must not be able to rewrite.
 func PackSnapshotsDir() string { return filepath.Join(GlobalStorage(), "pack-snapshots") }
 
+// BuildLedgerFile is the machine-wide, bounded JSONL ledger of fork and pack build telemetry
+// (internal/buildledger). It lives under GlobalStorage, never GlobalCache: a jail mounts the
+// cache RW, and the ledger is host-owned evidence of what the host built.
+func BuildLedgerFile() string { return filepath.Join(GlobalStorage(), "build-ledger.jsonl") }
+
 // LaunchCacheDir is the host-only home of the launch's clean config-validation results
 // (docs/design/host-launch-coalescing.md HLC-D3). Outside GlobalCache() for PackSnapshotsDir's reason.
 func LaunchCacheDir() string { return filepath.Join(GlobalStorage(), "launch-cache") }

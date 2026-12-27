@@ -47,6 +47,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/buildledger"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/image"
@@ -245,6 +246,9 @@ type Options struct {
 	GlobalCache   func() string
 	SamplesDir    func() string
 	MiseStore     func() string
+	// BuildLedger is the duplicate-build telemetry ledger, read-only here. nil =>
+	// paths.BuildLedgerFile.
+	BuildLedger func() string
 	// MiseStoreExternal is true when an explicit user-scope mise_store is active
 	// (or broken, so GlobalMise() must not be treated as the active store).
 	MiseStoreExternal bool
@@ -406,6 +410,9 @@ func fillDefaults(o *Options) {
 	if o.MiseStore == nil {
 		o.MiseStore = paths.GlobalMise
 	}
+	if o.BuildLedger == nil {
+		o.BuildLedger = paths.BuildLedgerFile
+	}
 	if o.NixStore == "" {
 		o.NixStore = "/nix/store"
 	}
@@ -502,6 +509,17 @@ func fillDefaults(o *Options) {
 	}
 }
 
+// duplicateBuilds reads the build ledger and returns the groups rebuilt more than once. It is
+// read-only and tolerant: an unreadable ledger reports no duplicates rather than failing the
+// inventory, since the ledger is telemetry and not a store.
+func duplicateBuilds(o Options) []buildledger.DuplicateGroup {
+	entries, err := buildledger.Read(o.BuildLedger())
+	if err != nil {
+		return nil
+	}
+	return buildledger.SummarizeDuplicates(entries)
+}
+
 // Run executes `yolo stores`. It returns 0 for any inventory, complete or not:
 // ONE UNREADABLE STORE NEVER FAILS THE COMMAND (§5.5 "Degenerate inputs") — a
 // partial inventory is the useful answer, and exiting non-zero on it would make
@@ -516,6 +534,7 @@ func Run(o Options) int {
 	// would report a rate against itself. Pinned by
 	// TestGrowthIgnoresThisRunsOwnSample.
 	attachGrowth(&rep, o)
+	rep.DuplicateBuilds = duplicateBuilds(o)
 	if !o.NoRecord {
 		rep.Recorded, rep.RecordErrs = record(rep, o)
 		rep.SamplesDir = o.SamplesDir()

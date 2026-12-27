@@ -327,6 +327,7 @@ func Check(opts Options) int {
 
 	// --- Go build cache (GOCACHE): detect-and-warn when oversized ---
 	o.sectionGoCache(r)
+	o.sectionDuplicateBuilds(r)
 
 	// --- Store maintenance: scheduler, protected overage, recovery failures (read-only) ---
 	o.sectionStoreMaintenance(r)

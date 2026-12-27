@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/buildledger"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -182,6 +183,10 @@ type Report struct {
 	Notes    []string     `json:"notes,omitempty"`
 	// Maintenance is the capture store's maintenance state; absent when no snapshot seam was given.
 	Maintenance *storegc.Inspection `json:"maintenance,omitempty"`
+
+	// DuplicateBuilds names the builds the build ledger shows running more than once for the same
+	// input (internal/buildledger); absent when there are none.
+	DuplicateBuilds []buildledger.DuplicateGroup `json:"duplicate_builds,omitempty"`
 
 	// Recorded is how many ledger lines this run wrote (0 with --no-record).
 	Recorded   int      `json:"recorded"`

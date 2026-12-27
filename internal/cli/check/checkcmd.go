@@ -96,6 +96,9 @@ type Options struct {
 	// is the health record's path; "" => paths.StoreMaintenanceHealthFile().
 	CaptureSnapshot func() (storegc.Snapshot, error)
 	StoreHealthPath string
+	// BuildLedgerPath is the duplicate-build telemetry ledger (internal/buildledger), read-only.
+	// "" => paths.BuildLedgerFile().
+	BuildLedgerPath string
 	// GoCacheWarnThreshold overrides the GOCACHE size warning threshold (0 => 50 GiB).
 	// MeasureGoCache overrides the directory walk (nil => prune.MeasureGoCache). Both are
 	// injectable so unit tests exercise the warning without writing 50 GiB to disk.

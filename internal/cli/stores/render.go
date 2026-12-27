@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
@@ -101,6 +102,17 @@ func renderText(rep Report, o Options) {
 	}
 	if len(unowned) == 0 {
 		p.line("  [dim]nothing — every non-empty store here has a reclaimer[/dim]")
+	}
+
+	if len(rep.DuplicateBuilds) > 0 {
+		p.line("")
+		p.line("[bold]Duplicate pack builds[/bold]  [dim](same input built more than once — read from the build ledger)[/dim]")
+		for _, d := range rep.DuplicateBuilds {
+			p.line(fmt.Sprintf("  • %s %s   [dim]built %d times, %s total, workspaces: %s[/dim]",
+				padRight(d.Bin, 26), padRight(d.Platform, 14), d.Builds,
+				(time.Duration(d.TotalDurationMS) * time.Millisecond).Round(time.Millisecond),
+				strings.Join(d.Workspaces, ", ")))
+		}
 	}
 
 	p.line("")

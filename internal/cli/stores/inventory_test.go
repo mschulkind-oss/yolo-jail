@@ -38,7 +38,9 @@ func testOptions(t *testing.T) (Options, string) {
 		GlobalStorage:   func() string { return state },
 		GlobalCache:     func() string { return filepath.Join(state, "cache") },
 		SamplesDir:      func() string { return filepath.Join(state, "stores") },
-		NixStore:        filepath.Join(root, "nix-store"),
+		// Pinned like the samples dir: no test reads the developer's own build ledger.
+		BuildLedger: func() string { return filepath.Join(state, "build-ledger.jsonl") },
+		NixStore:    filepath.Join(root, "nix-store"),
 		Exec: func([]string, time.Duration) prune.ProbeResult {
 			return prune.ProbeResult{Ran: false}
 		},
