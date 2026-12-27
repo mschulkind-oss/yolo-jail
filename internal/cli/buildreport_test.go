@@ -132,6 +132,30 @@ func (fx *treeFixture) deliverWithStream(t *testing.T, ws string) (run.TreeDeliv
 	return got[treeKeyCLI], stream
 }
 
+// isBuildProgressLine reports whether a terminal line is one a successful build may print: its
+// start, disclosure, result, its build jail's warning, the summary, or the launch's copy warning
+// for this build (copied). The summary is colored when the terminal allows color, so the prefix
+// check reads the line with its escapes removed.
+func isBuildProgressLine(line, copied string) bool {
+	line = testANSI.ReplaceAllString(line, "")
+	return strings.HasPrefix(line, "build extension ") || strings.HasPrefix(line, "  isolated: ") ||
+		strings.HasPrefix(line, "built extension ") || strings.HasPrefix(line, "  its build jail: ") ||
+		strings.HasPrefix(line, "Builds:") || strings.HasPrefix(line, "  Builds:") ||
+		strings.HasPrefix(line, copied)
+}
+
+// A colored summary line is still the build's progress: the check must accept it. Red first: the
+// check reads the raw line, so the escape at the start hides the summary's prefix.
+func TestBuildProgressLineAcceptsAColoredSummary(t *testing.T) {
+	colored := "\x1b[1mBuilds:\x1b[0m 1 built  \x1b[2m(2.2s)\x1b[0m"
+	if !isBuildProgressLine(colored, "copied: ") {
+		t.Fatalf("a colored summary line is rejected as not progress: %q", colored)
+	}
+	if isBuildProgressLine("\x1b[1mwarning:\x1b[0m stray", "copied: ") {
+		t.Fatal("a colored non-progress line is accepted")
+	}
+}
+
 // A SUCCESSFUL BUILD IS ITS START, ITS DISCLOSURE AND ITS RESULT ON THE TERMINAL, and the nested
 // launch's warning under it: no line its build jail printed, of its launch, its boot or its build,
 // reaches the terminal, and every one of them is in launch.log, marked with the build's key, and in
@@ -176,10 +200,7 @@ func TestASuccessfulBuildsTerminalCarriesOnlyItsProgressLines(t *testing.T) {
 	// line, of this build's entry, and only where the platform copies.
 	copied := "yolo: capture " + d.Entry + " was COPIED into " + d.Dir + ": "
 	for _, l := range strings.Split(strings.TrimSpace(term), "\n") {
-		if !strings.HasPrefix(l, "build extension ") && !strings.HasPrefix(l, "  isolated: ") &&
-			!strings.HasPrefix(l, "built extension ") && !strings.HasPrefix(l, "  its build jail: ") &&
-			!strings.HasPrefix(l, "Builds:") && !strings.HasPrefix(l, "  Builds:") &&
-			!strings.HasPrefix(l, copied) {
+		if !isBuildProgressLine(l, copied) {
 			t.Errorf("the terminal carries a line that is not the build's progress: %q\n%s", l, term)
 		}
 	}

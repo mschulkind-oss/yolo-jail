@@ -147,3 +147,36 @@ func TestPreLaunchStartsNothingForARevokedOnceRecord(t *testing.T) {
 		t.Fatalf("a revoked record ran %d passes, want none", len(h.passes))
 	}
 }
+
+// c1: a warm live record whose access token has not expired starts no refresh, so a warm launch
+// does no network I/O. The pass seam is the only route to the provider, so a recorded pass is the
+// pin. Deleting the expiry test, or treating a warm record as expired, fails here.
+func TestPreLaunchStartsNothingForAWarmUnexpiredOnceRecord(t *testing.T) {
+	h := newPreLaunchHost(t)
+	rec := expiredLive()
+	rec.ExpiresAtMS = time.Now().Add(time.Hour).UnixMilli()
+	h.seed(t, rec)
+	h.recordPreLaunchPass(t, nil)
+
+	if pass := StartHostOncePreLaunch(h.cfg, []*packload.Pack{shippedPack(t, "claude")}, h.home, func(string) {}); pass != nil {
+		t.Fatalf("a warm unexpired record started a pre-launch pass for %q", pass.Names())
+	}
+	if len(h.passes) != 0 {
+		t.Fatalf("a warm unexpired record ran %d passes, want none", len(h.passes))
+	}
+}
+
+// c1: with no canonical store on disk there is nothing to refresh, so the launch starts no pass.
+// Deleting the empty-names guard in StartHostOncePreLaunch, so a pass starts with nothing to
+// refresh, fails here.
+func TestPreLaunchStartsNothingWithoutACanonicalStore(t *testing.T) {
+	h := newPreLaunchHost(t)
+	h.recordPreLaunchPass(t, nil)
+
+	if pass := StartHostOncePreLaunch(h.cfg, []*packload.Pack{shippedPack(t, "claude")}, h.home, func(string) {}); pass != nil {
+		t.Fatalf("an absent canonical store started a pre-launch pass for %q", pass.Names())
+	}
+	if len(h.passes) != 0 {
+		t.Fatalf("an absent canonical store ran %d passes, want none", len(h.passes))
+	}
+}
