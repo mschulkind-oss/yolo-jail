@@ -1,28 +1,28 @@
 ---
 title: "Implementation plan: generic MCP form and URL elicitation"
-date: 2026-12-25
+date: 2026-12-27
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Finish Task s1's remaining foundation fixes, then build Task s4: add the opt-in host elicitation doorway"
+next: "Finish Task s2's remaining read-only browser elicitation boundary and history fixes, then build Task s4: add the opt-in host elicitation doorway"
 depends-on:
   - generic-mcp-elicitation.md
 tags: [plan, mcp, approvals, broker, elicitation, browser, proxy]
-summary: "Tree-grounded hand-off for GME-D1 through GME-D11. The initial broker, read-only browser projection, and host MCP proxy slices are landed; Task s1 closes remaining broker/CLI/notifier defects and test gaps, and Task s4 adds the opt-in in-jail elicitation doorway."
+summary: "Tree-grounded hand-off for GME-D1 through GME-D11. Task s1's broker/CLI/notifier foundation and fixes plus Task s3's host MCP proxy are landed; Task s2 closes remaining read-only browser elicitation boundary, history, and test gaps exposed after POST /api/decision landed, and Task s4 adds the opt-in in-jail elicitation doorway."
 ---
 
 # Implementation plan: generic MCP form and URL elicitation
 
 **Design:** [`generic-mcp-elicitation.md`](generic-mcp-elicitation.md), including [GME-D1](generic-mcp-elicitation.md#GME-D1) through [GME-D11](generic-mcp-elicitation.md#GME-D11).
 
-**Written against:** `a48f818c19ace00a83266a37e7d55318e413215d`, 2026-12-25. This is a companion plan, not another design. The design wins on behavior; the checked-out tree wins on facts; stop and report rather than bending either one to fit this plan.
+**Written against:** `7c8dd34d09428e1070f49cb85d9d971d0125940b`, 2026-12-27. This is a companion plan, not another design. The design wins on behavior; the checked-out tree wins on facts; stop and report rather than bending either one to fit this plan.
 
 ## Tree state
 
 | Task | Area | State at this base |
 | :--- | :--- | :--- |
-| `s1` | Broker, CLI and notifications | Initial foundation landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790` (validators, elicitation lifecycle, distinct toasts, and `yolo approve` flows). Remaining foundation fixes: preserve empty `{}` `ElicitResult.Content` maps across JSON round-trip, skip elicitations in `printTimedOffers`, assert losing `ErrAlreadyDecided` errors in the concurrency test, add `KindElicitationURL` notification fixtures, and align the 15-name vendor guard across all five elicitation source files. |
-| `s2` | Read-only browser projection | Landed in `41cbb992a`: elicitation model projection and safe disabled previews are present, with no elicitation POST or host-open route. At that commit, the browser mutation slice (`POST /api/decision`, `view_digest`, nonces, and T14–T21) was still unbuilt, so s2 correctly did **not** claim or depend on reusing code that did not exist. That shared layer subsequently landed in `baea8185d` and `2f941a20e`; neither changes s2's zero-new-mutation-route contract. Interactive `/api/elicit` and `/api/elicit-open` remain a later, separate follow-up behind the [browser trust boundary](approval-experience/browser-trust-boundary.md#6-the-mutation-slice-per-action-binding), not work in this plan. |
+| `s1` | Broker, CLI and notifications | Landed in `764f7d0fb`, `90f22cd9c`, `735a3b790`, and `7c8dd34d0` (validators, elicitation lifecycle, empty-form JSON round-trip, timed-offer isolation, distinct toasts, `yolo approve` flows, and aligned 15-name vendor guards). |
+| `s2` | Read-only browser projection | Initial read-only projection landed in `41cbb992a` (elicitation model projection and safe disabled previews, with no `/api/elicit` or `/api/elicit-open` route). After `41cbb992a`, the shared browser mutation slice (`POST /api/decision`, `view_digest`, nonces, and T14–T21) landed in `baea8185d` and `2f941a20e`, exposing concrete read-only boundary, history, and test gaps on the current tree: `Server.stamp` still issues decision nonces for pending elicitations and `Server.runDecision` does not reject elicitation kinds before calling `Decider.Decide`; `splitEnded` and `recordEvent` map ended elicitation states (`answered`, `declined`, `canceled`) to `StAllowed` (`"allowed"`) in history; `copyRequest` does not deep-copy `FormSchema` or `ElicitResult`; `web_test.go`'s `"password"` static guard is always bypassed by the non-secret warning text; and `browser_test.go` has no headless-browser DOM check for elicitation cards. Interactive `/api/elicit` and `/api/elicit-open` remain a later, separate follow-up behind the [browser trust boundary](approval-experience/browser-trust-boundary.md#6-the-mutation-slice-per-action-binding), not work in this plan. |
 | `s3` | Host MCP proxy | Landed in `48e0c9c96`: `internal/mcpproxy` has pure protocol parsing plus an effectful Streamable HTTP/SSE mediator over `brokerstore`. `internal/elicitbroker` does not exist. |
 | `s4` | Opt-in client doorway | Remaining: no `internal/elicitbroker`, `allow_jail_client_url` user-scope key, or elicitation doorway pack is present. |
 
@@ -88,21 +88,39 @@ The table is a checkpoint, not permission to overwrite landed behavior. A builde
 - **Scope:** `internal/approvalqueue/`
 - **Verify:** `go test -short -timeout 120s ./internal/approvalqueue/...`
 - **Criteria:**
-  - **c1:** `internal/approvalqueue/model` projects and sanitizes all elicitation fields through `RequestView`, `Reduce`, and `Published` without changing existing `host_grant` cards or history.
-  - **c2:** The web UI renders distinct grant, external-MCP and in-jail cards, disabled typed controls, a persistent non-secret warning, and terminal `yolo approve <id>` guidance using `textContent`-only code with zero password inputs.
+  - **c1:** `internal/approvalqueue/model` projects and sanitizes all elicitation fields through `RequestView`, `Reduce`, and `Published` without changing existing `host_grant` cards or history; `splitEnded` and `recordEvent` (`internal/approvalqueue/model/reduce.go`) map ended elicitation states (`answered`, `declined`, `canceled`) to distinct history statuses (`StAnswered`, `StDeclined`, `StCanceled`) rather than falling through to `StAllowed` (`"allowed"`), and `copyRequest` deep-copies `FormSchema` and `ElicitResult`.
+  - **c2:** The web UI renders distinct grant, external-MCP, and in-jail cards, disabled typed controls, a persistent non-secret warning, and terminal `yolo approve <id>` guidance using `textContent`-only code with zero password inputs and zero host-grant decision controls on elicitation cards; `TestElicitationCardIsReadOnlyAndMakesNoLinkOrPasswordField` (`internal/approvalqueue/web/web_test.go`) strips only the exact `"passwords, tokens, or secrets"` warning literal before asserting zero `"password"` occurrences in `app.js` (so adding a password input anywhere in `app.js` turns the test red).
   - **c3:** URL cards show the parsed HTTPS origin and full URL as selectable text, provide only client-side Copy URL behavior, and introduce no request-derived anchor or host `systemOpen` call.
-  - **c4:** The server stays read-only for elicitation: no `POST /api/elicit` or `POST /api/elicit-open`, and `TestNoMutationRouteExistsAndNoCookieIsEverSet` has no elicitation exemption.
-  - **c5:** The Verify command passes, including hostile-fixture, static-rendering, and server-boundary checks.
+  - **c4:** The server stays read-only for elicitation: no `POST /api/elicit` or `POST /api/elicit-open`, `TestNoMutationRouteExistsAndNoCookieIsEverSet` has no elicitation exemption, `Server.stamp` (`internal/approvalqueue/server/decision.go`) leaves `Nonce` empty (`""`) for pending elicitation requests (`Elicitation != nil`), and `Server.runDecision` refuses any elicitation request (`model.IsElicitationKind(found.Kind)`) with HTTP `409` and zero `Decider.Decide` calls.
+  - **c5:** The Verify command passes, including hostile-fixture projection, history outcome and copy-isolation tests, hardened static-rendering checks, server `POST /api/decision` elicitation-refusal tests, and headless-Chromium DOM checks in `internal/approvalqueue/browser_test.go` (skipping cleanly only when no Chromium binary is available).
 
-**State:** landed in `41cbb992a`. At that point, the mutation slice in `browser-trust-boundary.md` [§6](approval-experience/browser-trust-boundary.md#6-the-mutation-slice-per-action-binding) and [§7](approval-experience/browser-trust-boundary.md#7-test-plan) — `POST /api/decision`, `view_digest`, nonces and T14–T21 — was unbuilt, so this read-only task did not depend on or copy it. The later `baea8185d` and `2f941a20e` commits now provide that shared layer. Any future elicitation mutation work must name that layer in `After` and reuse it under BT-D1/BT-D3; it is not part of this task.
+**State:** Initial read-only projection landed in `41cbb992a`, before the shared mutation slice (`POST /api/decision`, `view_digest`, nonces, and T14–T21) landed in `baea8185d` and `2f941a20e`. Preserve those landed seams without duplicating them, and close the remaining read-only boundary, history, and test gaps below (this task requires a real code-and-test commit; it is **not** a no-op). Interactive `POST /api/elicit` and `POST /api/elicit-open` remain out of scope for this task and belong in a separate follow-up reusing the shared mutation layer under BT-D1/BT-D3.
 
-**Tests first.** Keep the hostile-fixture and static-sink tests ahead of renderer changes; preserve the existing route-presence assertion as the red fence.
+**Tests first.** Write failing tests before editing production code:
+- `internal/approvalqueue/model/elicit_test.go`:
+  - Reduce ended elicitation requests in states `"answered"`, `"declined"`, and `"canceled"` through both `SnapshotOK` (`splitEnded`) and `EvDecided` watch events (`recordEvent`), asserting `HistoryOut.Outcome` is `"answered"`, `"declined"`, and `"canceled"` respectively and never `"allowed"` or `"allowed (state ...)"`, while existing `host_grant` history outcomes remain unchanged.
+  - Mutate the input `RequestView`'s `FormSchema` slice bytes and `ElicitResult.Action` after `Reduce` records a history entry, asserting the history entry's stored `FormSchema` and `ElicitResult` are unaffected (pinning `copyRequest` deep-copy isolation).
+- `internal/approvalqueue/server/elicit_test.go` (or `internal/approvalqueue/server/decision_test.go`):
+  - Assert `GET /api/state` publishes `Nonce == ""` for pending `elicitation_form` and `elicitation_url` requests while still stamping non-empty nonces on pending `host_grant` requests.
+  - Assert `POST /api/decision` targeting a pending elicitation ID invokes `Decider.Decide` zero times in every case: an omitted or empty `nonce` (`""`) fails `validDecision` with HTTP `400`; a non-empty unissued/forged `nonce` fails nonce lookup with HTTP `409` and a fresh `view`; and a live issued `nonce` (borrowed from another pending request or bound to that ID/digest when `runDecision` revalidates a request whose `Kind` is `elicitation_form` or `elicitation_url`) is refused by `runDecision` with HTTP `409` and a fresh `view`.
+- `internal/approvalqueue/web/web_test.go`:
+  - Fix `TestElicitationCardIsReadOnlyAndMakesNoLinkOrPasswordField` so it strips only `"passwords, tokens, or secrets"` (`strings.ReplaceAll(js, "passwords, tokens, or secrets", "")`) and fails on any other case-insensitive `"password"` occurrence in `app.js`.
+- `internal/approvalqueue/browser_test.go`:
+  - Add a headless-Chromium test (using `startHeadlessBrowser` and `startQueueForBrowser`, matching `TestBrowserDecisionControlsAndForgedAllow_T16`) with a pending `core` `host_grant`, a hostile pending `elicitation_form` (`mcp_proxy`), and a hostile pending `elicitation_url` (`jail_client`), asserting distinct `section.card.elicitation` vs. `section.card.host-grant` badges, disabled preview controls, zero `<input type="password">`, zero `<a>` links, persistent non-secret warning banner, `yolo approve <id>` guidance, zero `.decide-allow`/`.decide-deny` buttons on elicitation cards (while the `host_grant` card retains them), and a `409` refusal when the page posts a forged `POST /api/decision` for an elicitation ID with a non-empty forged or borrowed nonce.
 
-**Change.** Project once into the queue model, then render inert previews with literal classes and `textContent`; never make a request-derived URL navigable.
+**Change.** Preserve existing landed projection, rendering, and `host_grant` mutation behavior outside these targeted fixes:
+1. In `internal/approvalqueue/model/elicit.go`, export `IsElicitationKind(kind string) bool` (replacing or forwarding from `isElicitationKind`).
+2. In `internal/approvalqueue/model/reduce.go`:
+   - Add `StAnswered = "answered"`, `StDeclined = "declined"`, and `StCanceled = "canceled"` history status constants and include them in the state switches in both `splitEnded` and `recordEvent` so ended elicitations record their true outcome rather than `StAllowed`.
+   - Deep-copy `FormSchema` (`append(json.RawMessage(nil), r.FormSchema...)` when non-nil) and `*r.ElicitResult` (when non-nil) in `copyRequest`.
+3. In `internal/approvalqueue/server/decision.go`:
+   - In `Server.stamp`, skip stamping a nonce when `p.Pending[i].Elicitation != nil` (leaving `p.Pending[i].Nonce = ""`).
+   - In `Server.runDecision`, refuse `model.IsElicitationKind(found.Kind)` before invoking `s.cfg.Decider.Decide`, returning HTTP `409` (`outcome: "stale"`, message naming `yolo approve <id>`, fresh `view`).
+4. Add the hardened static guard in `internal/approvalqueue/web/web_test.go` and the model, server, and browser regression tests above.
 
-**Fence.** Stop if browser interaction appears to require an elicitation mutation route, shell dispatch, or weakening token/Origin/Host checks. Split that into a post-mutation-gate item.
+**Fence.** Stop if browser interaction appears to require an elicitation mutation route (`POST /api/elicit`, `POST /api/elicit-open`), expanding `model.ViewDigest` for elicitation submission, shell dispatch, or weakening token/Origin/Host checks. Split interactive elicitation into a post-mutation-gate item and leave `host_grant` `POST /api/decision` behavior unchanged.
 
-**Commit.** A future fix uses a conventional `feat(approvalqueue)` or `fix(approvalqueue)` message and includes the required `TCB-Audit:` trailer.
+**Commit.** Use `fix(approvalqueue): enforce read-only elicitation boundary on /api/decision and fix history states` (or a matching conventional message) touching only `internal/approvalqueue/` and include the required `TCB-Audit:` trailer (`.github/CODEOWNERS` owns `internal/approvalqueue/`).
 
 ### Task s3: Preserve host MCP proxy elicitation mediation
 
@@ -152,9 +170,9 @@ The table is a checkpoint, not permission to overwrite landed behavior. A builde
 
 ## Order
 
-1. **s1 (finish remaining foundation fixes) → s2 and s3 (landed):** the initial broker foundation landed in `764f7d0fb`, `90f22cd9c`, and `735a3b790`; finish `s1`'s remaining empty-form result round-trip, `printTimedOffers` exclusion, and regression-test fixes before starting `s4`.
-2. **s2 remains read-only:** its original build deliberately did not reuse absent `POST /api/decision` code. The shared mutation layer has since landed, but enabling elicitation submission/opening is outside this plan and must be a separate task with that layer in `After`.
-3. **s4 follows s1:** once `s1`'s remaining foundation fixes land, `s4` is the remaining new-feature build task. It waits on `s1`, not `s2` or `s3`: the doorway files through the broker and can be implemented independently of browser rendering and remote-MCP transport.
+1. **s1 and s3 (landed):** `s1`'s broker foundation and hardening fixes landed in `764f7d0fb`, `90f22cd9c`, `735a3b790`, and `7c8dd34d0`; `s3`'s host MCP proxy landed in `48e0c9c96`.
+2. **s2 (finish read-only browser boundary and history fixes):** its initial read-only projection landed in `41cbb992a`, before the shared `POST /api/decision` layer landed in `baea8185d` and `2f941a20e`. Close `s2`'s remaining `POST /api/decision` elicitation-refusal, history-status, deep-copy, static-guard, and headless-browser test gaps; enabling interactive `/api/elicit` and `/api/elicit-open` remains outside this plan as a separate task with that shared mutation layer in `After`.
+3. **s4 follows s1:** `s4` is the remaining new-feature build task. It waits on `s1`, not `s2` or `s3`: the doorway files through the broker and can be implemented independently of browser rendering and remote-MCP transport.
 4. Run each task's targeted Verify command and the plan checker before considering its hand-off complete.
 
 ## Ships with
