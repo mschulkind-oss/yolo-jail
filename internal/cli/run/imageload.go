@@ -91,6 +91,9 @@ func (o *Options) imageLoadOptions(cfg *jsonx.OrderedMap, rt, repoRoot string, s
 		// The call site that makes the image load's phases individually visible.
 		// nil on a non-timing launch, where every span is a no-op.
 		Perf: o.Perf,
+		// The launch's image context (Options.imageContext): nil until a caller sets it, which ends a
+		// nix build in flight on cancellation.
+		Context: o.imageContext,
 		// Never skip the build on the run path: Run() now hard-exits before here
 		// when the repo root is unresolved (a missing flake is fatal, not a
 		// degraded cached-image launch), so repoRoot is always non-empty here.

@@ -1044,6 +1044,9 @@ type Options struct {
 	// imageIdentity is this launch's image identity, evaluated once whether the prewarm or the image
 	// step asks first (imageprewarm.go); nil evaluates it as the image step always did.
 	imageIdentity *identityMemo
+	// imageContext is the context image.AutoLoadOptions.Context is given for this launch's image
+	// load; nil leaves the load uncancellable, as it was before the startup region.
+	imageContext context.Context
 	// prewarmStop ends the prewarm startImagePrewarm started (stopImagePrewarm); nil when none did.
 	prewarmStop func()
 	// Sealed is THE SEAL (docs/reference/forked-programs-as-packs.md FP-D9; seal.go): this launch is
