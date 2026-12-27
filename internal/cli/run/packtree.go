@@ -773,6 +773,14 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 		return stagedPacks{}, packSetDiff{}, "the running jail has only the shared legacy pack tree"
 	}
 	kept, use := o.lookUpReceipt(cname, liveDir)
+	var booted []*packload.Pack
+	var err error
+	if kept != nil {
+		if booted, err = decodeReceiptPacks(kept.Packs); err != nil {
+			// A stored pack that does not decode is a miss: the full check loads the tree again.
+			kept, use = nil, receiptUse{Outcome: "miss", Reason: "unreadable"}
+		}
+	}
 	var receipt *attachReceipt
 	if kept == nil {
 		var reason string
@@ -784,12 +792,17 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 		default:
 			use = receiptUse{Outcome: "miss", Reason: reason}
 		}
-	}
-	loadSp := o.Perf.Span("attach.fast_pack_path.load_booted")
-	booted, err := loadPackTree(liveDir)
-	loadSp.End()
-	if err != nil {
-		return stagedPacks{}, packSetDiff{receipt: use}, "the running jail's pack tree did not load: " + err.Error()
+		loadSp := o.Perf.Span("attach.fast_pack_path.load_booted")
+		booted, err = loadPackTree(liveDir)
+		loadSp.End()
+		if err != nil {
+			return stagedPacks{}, packSetDiff{receipt: use}, "the running jail's pack tree did not load: " + err.Error()
+		}
+		if receipt != nil {
+			// Before the payload targets are mapped. A pack the receipt cannot keep leaves Packs nil,
+			// and writeOwedReceipt refuses the write.
+			receipt.Packs, _ = storeBootedPacks(booted)
+		}
 	}
 	if kept != nil {
 		// A match skips resolving the configured packs. The stored names and lines stand in for them.

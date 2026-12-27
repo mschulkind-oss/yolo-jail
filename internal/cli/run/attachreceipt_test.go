@@ -2,16 +2,19 @@ package run
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -148,6 +151,19 @@ func TestAttachReceiptNamesTheFirstDifference(t *testing.T) {
 
 // TestAttachReceiptVersionMismatch: a well-formed receipt of another format version is refused by
 // its version, before its checksum is looked at.
+// TestAttachReceiptRefusesAnUnstorablePack: a pack the receipt cannot rebuild exactly is not stored,
+// so the write is refused at write time.
+func TestAttachReceiptRefusesAnUnstorablePack(t *testing.T) {
+	files := fstest.MapFS{"fixture/pack.json": {Data: []byte(`{"name":"fixture"}`), Mode: 0o444}}
+	p, _, err := packload.ReadSelectedPackFS(files, "fixture", "/diagnostic/fixture", "fixture", nil, nil)
+	if err != nil || p == nil {
+		t.Fatalf("construct fs-backed pack: err=%v", err)
+	}
+	if stored, err := storeBootedPacks([]*packload.Pack{p}); err == nil || stored != nil {
+		t.Fatalf("stored an fs-backed pack: stored=%v err=%v", stored, err)
+	}
+}
+
 func TestAttachReceiptVersionMismatch(t *testing.T) {
 	tree := filepath.Join(t.TempDir(), "tree")
 	if err := writeAttachReceipt(tree, attachReceipt{Stamp: []receiptRow{{"config", "1"}}}); err != nil {
@@ -208,6 +224,21 @@ func slurp(t *testing.T, p string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// storedBootedPacks stores the packs the running tree loads to, the way an attach does before it
+// writes a receipt.
+func storedBootedPacks(t *testing.T, tree string) []json.RawMessage {
+	t.Helper()
+	booted, err := loadPackTree(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := storeBootedPacks(booted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
 }
 
 // receiptOptions is an attach's Options at the point where it checks its packs.
@@ -284,6 +315,11 @@ func TestAttachReceiptStampSeesEachInput(t *testing.T) {
 			}
 			overwrite(t, p, []byte("b")) // same size
 			if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"skill-payloads", func(t *testing.T, _, tree, _ string) {
+			if err := os.MkdirAll(filepath.Join(tree, packload.SkillPayloadTreeDir, "payload"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -406,7 +442,7 @@ func TestAttachReceiptIsWrittenByAFullCheck(t *testing.T) {
 	if reason != "" {
 		t.Fatalf("the attach left no usable receipt: %s", reason)
 	}
-	if len(got.Stamp) != 9 || len(got.Local) != 1 || len(got.Configured) < 3 {
+	if len(got.Stamp) != 10 || len(got.Local) != 1 || len(got.Configured) < 3 {
 		t.Errorf("receipt = %+v, want nine rows, one local pack, and every configured pack", got)
 	}
 }
@@ -433,6 +469,7 @@ func TestAttachReceiptWriteRefusals(t *testing.T) {
 			if reason != "" {
 				t.Fatal(reason)
 			}
+			owed.Packs = storedBootedPacks(t, tree)
 			tc.change(t, o, tree, local)
 			if got := o.writeOwedReceipt(cname, tree, owed); got != tc.want {
 				t.Errorf("reason = %q, want %q", got, tc.want)
@@ -476,6 +513,7 @@ func TestAttachReceiptWriteFailureIsHarmless(t *testing.T) {
 	if reason != "" {
 		t.Fatal(reason)
 	}
+	owed.Packs = storedBootedPacks(t, tree)
 	if got := o.writeOwedReceipt(cname, tree, owed); got != "write-failed" {
 		t.Errorf("reason = %q, want write-failed", got)
 	}
@@ -494,6 +532,7 @@ func TestAttachReceiptStampSeesAnIncludeThatAppears(t *testing.T) {
 	if reason != "" {
 		t.Fatal(reason)
 	}
+	owed.Packs = storedBootedPacks(t, tree)
 	overwrite(t, filepath.Join(ws, "extra.jsonc"), []byte(`{}`))
 	if got := o.writeOwedReceipt(cname, tree, owed); got != "config" {
 		t.Errorf("reason = %q, want config", got)
@@ -533,8 +572,8 @@ func TestAttachReceiptSkipsPackWorkOnSecondAttach(t *testing.T) {
 	if n := second.starts["attach.fast_pack_path.resolve_configured"]; n != 0 {
 		t.Errorf("the configured packs were resolved %d times on a match", n)
 	}
-	if n := second.starts["attach.fast_pack_path.load_booted"]; n != 1 {
-		t.Errorf("the booted packs were loaded %d times on a match, want 1", n)
+	if n := second.starts["attach.fast_pack_path.load_booted"]; n != 0 {
+		t.Errorf("the booted packs were loaded %d times on a match, want 0", n)
 	}
 }
 
@@ -623,7 +662,7 @@ func TestAttachReceiptSkipsConfigChecksOnSecondAttach(t *testing.T) {
 	if a := second.attrs["launch.probe.config"]; a["receipt"] != "hit" {
 		t.Fatalf("launch.probe.config: %v, want a match", a)
 	}
-	for _, name := range []string{"launch.probe.config.capabilities", "launch.probe.config.cache_key"} {
+	for _, name := range []string{"launch.probe.config.capabilities", "launch.probe.config.cache_key", "attach.fast_pack_path.load_booted"} {
 		if n := second.starts[name]; n != 0 {
 			t.Errorf("span %s ran %d times on a config match, want 0", name, n)
 		}

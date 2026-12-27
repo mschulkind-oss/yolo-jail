@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"syscall"
@@ -35,7 +36,7 @@ import (
 // reader or writer yet; a later task wires them into the attach.
 
 // attachReceiptVersion is the only format version a reader accepts.
-const attachReceiptVersion = 2
+const attachReceiptVersion = 3
 
 // attachReceiptMaxBytes bounds what a reader will open (design §3, 8 MiB).
 const attachReceiptMaxBytes = 8 << 20
@@ -48,6 +49,7 @@ type receiptRow struct{ Name, Identity string }
 // names and paths.
 type attachReceipt struct {
 	Stamp      []receiptRow
+	Packs      []json.RawMessage // the booted packs, as packload.EncodePackReceipt wrote them, in tree order; nil when they could not be stored
 	Local      []receiptLocalPack
 	Clones     []receiptClone
 	Fetched    []receiptFetched
@@ -503,6 +505,26 @@ func (o *Options) gatherStamp(in stampInputs) (rows []receiptRow, newest time.Ti
 		s.text(version.CommitLabel(), version.StampLabel(), embedded)
 		s.identity(exe, fi)
 	})
+	row("skill-payloads", func(s stampHash) {
+		entries, err := os.ReadDir(filepath.Join(in.Tree, packload.SkillPayloadTreeDir))
+		if errors.Is(err, fs.ErrNotExist) {
+			s.text("absent")
+			return
+		}
+		if err != nil {
+			*s.bad = true
+			return
+		}
+		for _, e := range entries {
+			fi, err := e.Info()
+			if err != nil {
+				*s.bad = true
+				return
+			}
+			s.text(e.Name())
+			s.identity(e.Name(), fi)
+		}
+	})
 	row("config", func(s stampHash) {
 		merged := in.ConfigDump
 		if merged == "" && o.stagingCfg != nil {
@@ -611,6 +633,43 @@ func stampedEnv(name string) bool {
 		strings.HasPrefix(name, "XDG_") && strings.HasSuffix(name, "_HOME")
 }
 
+// storeBootedPacks encodes the packs a full check loaded, before any attach maps their payload
+// targets. It refuses, with an error, unless every pack decodes to a value equal to the one loaded.
+func storeBootedPacks(booted []*packload.Pack) ([]json.RawMessage, error) {
+	out := make([]json.RawMessage, 0, len(booted))
+	for _, p := range booted {
+		enc, err := packload.EncodePackReceipt(p)
+		if err != nil {
+			return nil, err
+		}
+		back, err := packload.DecodePackReceipt(enc)
+		if err != nil {
+			return nil, err
+		}
+		if !reflect.DeepEqual(back, p) {
+			return nil, fmt.Errorf("pack %s does not decode to the value it was loaded as", p.Name)
+		}
+		out = append(out, enc)
+	}
+	return out, nil
+}
+
+// decodeReceiptPacks rebuilds the packs a receipt stored, in tree order.
+func decodeReceiptPacks(stored []json.RawMessage) ([]*packload.Pack, error) {
+	if len(stored) == 0 {
+		return nil, nil
+	}
+	out := make([]*packload.Pack, 0, len(stored))
+	for _, raw := range stored {
+		p, err := packload.DecodePackReceipt(raw)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 // startReceipt takes the first stamp of a full pack check, before the running jail's tree is
 // loaded. It returns the reason no receipt can be made: "ineligible" for a launch that never reads
 // or writes one, and "unstampable" when an input cannot be stamped exactly.
@@ -659,6 +718,9 @@ func (r *attachReceipt) fill(configured []*packload.Pack, ws config.WorkspacePac
 func (o *Options) writeOwedReceipt(cname, tree string, owed *attachReceipt) string {
 	if o.launchLock == nil || o.launchLock.isClosed() {
 		return "unlocked"
+	}
+	if owed.Packs == nil {
+		return "unstorable"
 	}
 	if owed.ConfigKey == "" {
 		// The fast path builds the receipt before the config check runs, so the key is taken here,
