@@ -35,6 +35,7 @@
 /internal/config/scopechangeset.go @mschulkind
 /internal/config/scopedbrokergate.go @mschulkind
 /internal/cli/run/approvalpresentation.go @mschulkind
+/internal/cli/run/scopepresentation.go @mschulkind
 /internal/approvalqueue/ @mschulkind
 /internal/brokercore/ @mschulkind
 /internal/brokerpolicy/ @mschulkind

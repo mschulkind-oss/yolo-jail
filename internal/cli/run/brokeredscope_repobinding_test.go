@@ -92,7 +92,7 @@ func TestAStaleApprovalRecordNeverBecomesAScopeFile(t *testing.T) {
 		if !o.checkConfigChanges(ghOn(), "podman") {
 			t.Fatalf("an accepted gate refused:\n%s", buf.String())
 		}
-		if !strings.Contains(buf.String(), "- grant runs github.com/o/other") || !strings.Contains(buf.String(), "removed") {
+		if !strings.Contains(buf.String(), "- trigger workflow * on github.com/o/other") || !strings.Contains(buf.String(), "Removed:") {
 			t.Errorf("the gate does not show the stale grant removed:\n%s", buf.String())
 		}
 		handles := o.startLoopholes("yolo-stale-record", "podman", ghOn())
@@ -146,7 +146,7 @@ func TestAStaleApprovalRecordNeverBecomesAScopeFile(t *testing.T) {
 		if o.checkConfigChanges(ghOn(), "podman") {
 			t.Fatalf("a moved origin passed without an answer:\n%s", buf.String())
 		}
-		for _, want := range []string{"+ grant runs github.com/o/new", "- grant runs github.com/o/r"} {
+		for _, want := range []string{"+ read github.com/o/new", "- trigger workflow * on github.com/o/r"} {
 			if !strings.Contains(buf.String(), want) {
 				t.Errorf("the gate does not show %q:\n%s", want, buf.String())
 			}
@@ -189,7 +189,7 @@ func TestAStaleApprovalRecordNeverBecomesAScopeFile(t *testing.T) {
 		if o.checkConfigChanges(ghOn(), "podman") {
 			t.Fatalf("a retargeted alias passed without an answer:\n%s", buf.String())
 		}
-		for _, want := range []string{"+ grant runs github.com/o/third", "- grant runs github.com/o/other"} {
+		for _, want := range []string{"+ read github.com/o/third", "- read github.com/o/other"} {
 			if !strings.Contains(buf.String(), want) {
 				t.Errorf("the gate does not show %q:\n%s", want, buf.String())
 			}

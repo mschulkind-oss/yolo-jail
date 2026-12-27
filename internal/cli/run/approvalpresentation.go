@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
@@ -663,7 +664,7 @@ func wrapApprovalLine(line string, width int) string {
 			}
 			col = indent + 2
 		}
-		n := 1
+		_, n := utf8.DecodeRuneInString(line[i:])
 		if line[i] == '\\' && i+1 < len(line) {
 			switch line[i+1] {
 			case 'u':

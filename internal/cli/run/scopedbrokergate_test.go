@@ -307,7 +307,7 @@ func TestScopedBrokerLaunchAndApplyDeclarationCancellationBlocksConsumer(t *test
 			if o.runConfigGate(jsonx.NewOrderedMap(), "podman", hooks) {
 				t.Fatalf("cancelled declaration let consumer proceed: %s", output)
 			}
-			if !strings.Contains(output.String(), "removed") || !strings.Contains(output.String(), "added") || strings.Contains(output.String(), "read from") || !strings.Contains(output.String(), "next") {
+			if !strings.Contains(output.String(), "+ cell update") || !strings.Contains(output.String(), "- cell update") || strings.Contains(output.String(), "read from") || !strings.Contains(output.String(), "next") {
 				t.Fatalf("declaration-only prompt/next step: %s", output)
 			}
 			after, _ := os.ReadFile(config.ApprovalScopePath(o.Workspace))

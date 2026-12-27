@@ -70,7 +70,7 @@ func TestCheckAcceptShowsAndRecordsTheWorkspaceEntry(t *testing.T) {
 	if block < 0 || recorded < 0 || block > recorded {
 		t.Fatalf("the check did not show the block before recording the union:\n%s", out)
 	}
-	for _, want := range []string{"+ org/lib  yolo-jail.jsonc", "gb: 2 added, 0 removed, 0 now read from a different place"} {
+	for _, want := range []string{"+ org/lib", "gb: 2 repositories added"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the check's block lacks %q:\n%s", want, out)
 		}

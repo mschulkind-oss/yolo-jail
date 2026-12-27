@@ -194,7 +194,7 @@ func TestACallRootsChangeAppliesAndFoldsWhenTheSnapshotIsCommitted(t *testing.T)
 func TestACallRootsWideningAnsweredNWritesNothing(t *testing.T) {
 	c := newCallScopeApply(t, callRootsWidenTOML, callRootsPriorJSON, true)
 	answer(c.o, "n")
-	if rc := c.apply(); rc != 1 || !strings.Contains(c.buf.String(), "Repository scope changes rejected") {
+	if rc := c.apply(); rc != 1 || !strings.Contains(c.buf.String(), "Broker scope changes rejected") {
 		t.Fatalf("rc = %d, want 1 with the rejection message\n%s", rc, c.buf.String())
 	}
 	if got := c.snapshot(); got.Sequence != 1 {

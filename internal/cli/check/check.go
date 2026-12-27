@@ -977,10 +977,10 @@ func (o *Options) sectionMergedConfig(r *reporter, merged *jsonx.OrderedMap, wor
 							// BB-D110: a source with no read grant is out of the gate, so
 							// nothing about it was recorded.
 							r.ok(s.Label + " grants nothing in this workspace (no read grant applies), so no " +
-								"repository scope was recorded for it")
+								config.ScopeNoun(s.ScopeKind != "") + " was recorded for it")
 							continue
 						}
-						r.ok("Approved " + s.Label + " repository scope recorded: " + describeScope(s))
+						r.ok("Approved " + s.Label + " " + config.ScopeNoun(s.ScopeKind != "") + " recorded: " + describeScope(s))
 					}
 				} else {
 					r.fail("Could not record the approval", writeErr.Error()+

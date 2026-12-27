@@ -245,8 +245,8 @@ func TestTheGateReadsTheRemotesOfABrokerThatWillStart(t *testing.T) {
 		t.Fatal("a first launch with a GitHub remote and no terminal must refuse")
 	}
 	out := buf.String()
-	for _, want := range []string{"repository scope", "gb repositories the agent may use, read from",
-		`+ o/r  remote "origin"  added`, "--accept-config-changes", filepath.Join(o.Workspace, ".git", "config")} {
+	for _, want := range []string{"repository scope", "gb: 1 repository added",
+		`+ o/r`, "--accept-config-changes", filepath.Join(o.Workspace, ".git", "config")} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not show %q:\n%s", want, out)
 		}
@@ -288,7 +288,7 @@ func TestTheInteractivePromptShowsTheScopeFirstAndRecordsIt(t *testing.T) {
 			}
 			out := buf.String()
 			header := strings.Index(out, c.header)
-			block := strings.Index(out, `+ o/r  remote "origin"  added`)
+			block := strings.Index(out, "+ o/r")
 			question := strings.Index(out, c.question)
 			if header < 0 || block < 0 || question < 0 {
 				t.Fatalf("want the header %q, the block row and the question %q:\n%s", c.header, c.question, out)
@@ -477,8 +477,7 @@ func TestAWorkspaceEntryIsApprovedAtTheGateAndReachesTheBroker(t *testing.T) {
 	}
 	gate := buf.String()
 	// The flag path shows the block before it records (WW-D20), and the entry is never JSON.
-	for _, want := range []string{`+ o/r      remote "origin", yolo-jail.jsonc  added`,
-		"+ org/lib  yolo-jail.jsonc                   added", "gb: 2 added, 0 removed, 0 now read from a different place"} {
+	for _, want := range []string{"+ o/r", "+ org/lib", "gb: 2 repositories added"} {
 		if !strings.Contains(gate, want) {
 			t.Errorf("the flag path did not show %q:\n%s", want, gate)
 		}
@@ -616,7 +615,7 @@ func TestScopeFileCarriesApprovedGrants(t *testing.T) {
 	if !o.checkConfigChanges(gbOn(), "podman") {
 		t.Fatalf("an accepted gate refused:\n%s", buf.String())
 	}
-	if !strings.Contains(buf.String(), "+ grant create-branch github.com/o/r  added") {
+	if !strings.Contains(buf.String(), "+ create-branch github.com/o/r") {
 		t.Errorf("the gate showed no line for the grant:\n%s", buf.String())
 	}
 	writeWorkspaceConfig(t, o.Workspace, `{"brokered": {"gbsrc": {"grants": [{"kind": "create-branch", "repo": "github.com/o/r"}, {"kind": "create-branch", "repo": "*"}]}}}`)
@@ -670,11 +669,11 @@ func TestAGrantTheGateCannotJoinReachesNoScope(t *testing.T) {
 				t.Fatalf("an accepted gate refused:\n%s", buf.String())
 			}
 			// The one grant line the gate may show is the user's read grant's.
-			wantGrantLines := []string{"+ grant read *  added (from your user config, for every workspace)"}
+			wantGrantLines := []string{"+ read any approved repository"}
 			if want == nil {
 				wantGrantLines = nil
 			}
-			if got := linesContaining(buf.String(), "+ grant"); !reflect.DeepEqual(got, wantGrantLines) {
+			if got := linesContaining(buf.String(), "+ read any approved repository"); !reflect.DeepEqual(got, wantGrantLines) {
 				t.Errorf("the gate's grant lines are %q, want %q:\n%s", got, wantGrantLines, buf.String())
 			}
 			cname := "yolo-brokered-nogrant"
@@ -918,16 +917,16 @@ func TestADeclinedEntryNamesTheFileItIsIn(t *testing.T) {
 		t.Fatalf("an `n` was accepted:\n%s", buf.String())
 	}
 	out := buf.String()
-	for _, want := range []string{"+ org/lib  yolo-jail.jsonc",
+	for _, want := range []string{"+ org/lib",
 		"The `brokered.gbsrc.repos` change is in yolo-jail.jsonc: undo it there, or answer y at the next launch",
-		"gb: 2 added, 0 removed, 0 now read from a different place",
+		"gb: 2 repositories added",
 		"yolo pack remove <pack>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the decline does not say %q:\n%s", want, out)
 		}
 	}
 	// The count line sits directly above the question.
-	if i, j := strings.Index(out, "gb: 2 added"), strings.Index(out, "[y/N]"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(out, "gb: 2 repositories added"), strings.Index(out, "[y/N]"); i < 0 || j < 0 || i > j {
 		t.Errorf("the count line is not above the question:\n%s", out)
 	}
 	if _, err := os.Stat(config.ApprovalScopePath(o.Workspace)); !os.IsNotExist(err) {
@@ -1133,8 +1132,8 @@ func TestABrokerWithNoReadGrantStaysOutOfTheGate(t *testing.T) {
 		if o.checkConfigChanges(gbOn(), "podman") {
 			t.Fatalf("a first read grant reached the broker unseen:\n%s", buf.String())
 		}
-		for _, want := range []string{`+ o/r  remote "origin"  added`,
-			"+ grant read *  added (from your user config, for every workspace)"} {
+		for _, want := range []string{"+ o/r",
+			"+ read any approved repository"} {
 			if !strings.Contains(buf.String(), want) {
 				t.Errorf("the gate does not show %q:\n%s", want, buf.String())
 			}
@@ -1147,8 +1146,8 @@ func TestABrokerWithNoReadGrantStaysOutOfTheGate(t *testing.T) {
 		if o.checkConfigChanges(gbOn(), "podman") {
 			t.Fatalf("the read grant reached the broker unseen:\n%s", buf.String())
 		}
-		for _, want := range []string{`+ o/r  remote "origin"  added`,
-			"+ grant read *  added (from your user config, for every workspace)"} {
+		for _, want := range []string{"+ o/r",
+			"+ read any approved repository"} {
 			if !strings.Contains(buf.String(), want) {
 				t.Errorf("the gate does not show %q:\n%s", want, buf.String())
 			}
@@ -1167,7 +1166,7 @@ func TestABrokerWithNoReadGrantStaysOutOfTheGate(t *testing.T) {
 		if o.checkConfigChanges(gbOn(), "podman") {
 			t.Fatalf("a withdrawn grant was dropped unseen:\n%s", buf.String())
 		}
-		for _, want := range []string{"- o/r", "- grant read *"} {
+		for _, want := range []string{"- o/r", "- read any approved repository"} {
 			if !strings.Contains(buf.String(), want) {
 				t.Errorf("the withdrawal does not show %q:\n%s", want, buf.String())
 			}

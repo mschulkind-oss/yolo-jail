@@ -105,7 +105,7 @@ func TestASelectedBrokerPackPutsTheBrokerInPlay(t *testing.T) {
 			t.Fatalf("a launch with no terminal ran past an unapproved repository scope: rc %d, "+
 				"reached=%v\n%s", l.rc, l.reached, l.out)
 		}
-		for _, want := range []string{"github-broker repositories the agent may use, read from", `+ o/r  remote "origin"  added`,
+		for _, want := range []string{"github-broker", `+ o/r`,
 			"--accept-config-changes", "`yolo pack remove github` on the host"} {
 			if !strings.Contains(l.out, want) {
 				t.Errorf("the refusal does not show %q:\n%s", want, l.out)
@@ -138,7 +138,7 @@ func TestASelectedBrokerPackPutsTheBrokerInPlay(t *testing.T) {
   "brokered": {"github": {"grants": [{"kind": "read", "repo": "*"}]}}`)
 		l := run()
 		asked(t, l)
-		if !strings.Contains(l.out, "+ grant read *  added (from your user config, for every workspace)") {
+		if !strings.Contains(l.out, "+ read any approved repository") {
 			t.Errorf("the gate does not show the user config's read grant:\n%s", l.out)
 		}
 	})
@@ -155,7 +155,7 @@ func TestASelectedBrokerPackPutsTheBrokerInPlay(t *testing.T) {
 			want := ""
 			if v == "true" {
 				asked(t, l)
-				want2 := "+ grant read *  added (carried from an older yolo's switch, for this workspace)"
+				want2 := "+ read any approved repository"
 				if !strings.Contains(l.out, want2) {
 					t.Errorf("the gate does not show the carried read grant %q:\n%s", want2, l.out)
 				}

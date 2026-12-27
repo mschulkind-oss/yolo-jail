@@ -715,12 +715,13 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 func (o *Options) printChangeRefusal(e *config.ChangedNonInteractiveError) {
 	out := o.pr(o.Stderr)
 	out.printf("\n[bold red]⚠  %s[/bold red]\n", e.Headline())
+	width := approvalPresentationWidth(o)
 	printWritableMounts(out, e.WritableMounts, e.MountSources)
-	printScopeBlock(out, e.ScopeBlock)
+	printScopeCard(out, e.ScopeChanges, e.ScopeBlock, false, width)
 	printScopeBlock(out, e.GrantBlock)
 	printScopeBlock(out, e.WorkspacePacksBlock)
-	printApprovalPresentation(out, e.ApprovalChanges, e.ConfigChanged, false, e.DiffLines, approvalPresentationWidth(o))
-	printScopeCounts(out, e.ScopeCounts)
+	printApprovalPresentation(out, e.ApprovalChanges, e.ConfigChanged, false, e.DiffLines, width)
+	printScopeCounts(out, scopeCountLines(e.ScopeChanges, e.ScopeCounts))
 	printScopeCounts(out, e.GrantCounts)
 	if e.ConfigChanged {
 		out.print(approvalDiffFooter)
@@ -961,21 +962,22 @@ func (p *changePrompter) PromptReport(r config.ChangeReport) bool {
 		header, question = "Workspace config and "+noun+" changed since last run:",
 			"Accept these workspace config and "+noun+" changes? [y/N] "
 	case r.ScopeChanged:
-		header, question = strings.ToUpper(noun[:1])+noun[1:]+" changed since last run:",
+		header, question = capitalized(noun)+" changed since last run:",
 			"Accept these "+noun+" changes? [y/N] "
 	}
 	if r.GrantsChanged {
-		what := config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true)
+		what := config.ChangedPartsForScope(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope)
 		header = what + " changed since last run:"
 		question = "Accept these " + strings.ToLower(what) + " changes? [y/N] "
 	}
 	out.print("\n[bold yellow]⚠  " + header + "[/bold yellow]\n")
+	width := approvalPresentationWidth(p.o)
 	printWritableMounts(out, r.WritableMounts, r.MountSources)
-	printScopeBlock(out, r.ScopeBlock)
+	printScopeCard(out, r.ScopeChanges, r.ScopeBlock, false, width)
 	printScopeBlock(out, r.GrantBlock)
 	printScopeBlock(out, r.WorkspacePacksBlock)
-	printApprovalPresentation(out, r.ApprovalChanges, r.ConfigChanged, false, r.DiffLines, approvalPresentationWidth(p.o))
-	printScopeCounts(out, r.ScopeCounts)
+	printApprovalPresentation(out, r.ApprovalChanges, r.ConfigChanged, false, r.DiffLines, width)
+	printScopeCounts(out, scopeCountLines(r.ScopeChanges, r.ScopeCounts))
 	printScopeCounts(out, r.GrantCounts)
 	for _, line := range p.preQuestion {
 		out.print(line)
@@ -1017,19 +1019,19 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 	p.shown = true
 	out := p.o.pr(p.o.Stderr)
 	noun := config.ScopeNoun(r.NonRepoScope)
-	what := strings.ToUpper(noun[:1]) + noun[1:] + " changed since last run"
+	what := capitalized(noun) + " changed since last run"
 	mounts := "mounts"
 	if len(r.WritableMounts) > 0 {
 		mounts = "writable host mounts"
 	}
 	switch {
 	case r.ScopeChanged && len(r.WritableMounts)+len(r.MountSources) > 0:
-		what = strings.ToUpper(noun[:1]) + noun[1:] + " and a config with " + mounts + " changed since last run"
+		what = capitalized(noun) + " and a config with " + mounts + " changed since last run"
 	case !r.ScopeChanged:
 		what = "Workspace config with " + mounts + " changed since last run"
 	}
 	if r.GrantsChanged {
-		what = config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true) + " changed since last run"
+		what = config.ChangedPartsForScope(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope) + " changed since last run"
 	} else if !r.ScopeChanged {
 		if r.ConfigChanged && len(r.WritableMounts)+len(r.MountSources) == 0 {
 			what = "Workspace config changed since last run"
@@ -1037,17 +1039,18 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 			what = "Workspace config with " + mounts + " changed since last run"
 		}
 	} else if r.ConfigChanged && len(r.WritableMounts)+len(r.MountSources) > 0 {
-		what = strings.ToUpper(noun[:1]) + noun[1:] + " and a config with " + mounts + " changed since last run"
+		what = capitalized(noun) + " and a config with " + mounts + " changed since last run"
 	}
 	out.print("\n[bold yellow]⚠  " + what + "; " + config.AcceptConfigChangesFlag +
 		" records it as approved:[/bold yellow]\n")
+	width := approvalPresentationWidth(p.o)
 	printWritableMounts(out, r.WritableMounts, r.MountSources)
-	printScopeBlock(out, r.ScopeBlock)
-	printScopeCounts(out, r.ScopeCounts)
+	printScopeCard(out, r.ScopeChanges, r.ScopeBlock, true, width)
+	printScopeCounts(out, scopeCountLines(r.ScopeChanges, r.ScopeCounts))
 	printScopeBlock(out, r.GrantBlock)
 	printScopeCounts(out, r.GrantCounts)
 	printScopeBlock(out, r.WorkspacePacksBlock)
-	printApprovalPresentation(out, r.ApprovalChanges, r.ConfigChanged, true, r.DiffLines, approvalPresentationWidth(p.o))
+	printApprovalPresentation(out, r.ApprovalChanges, r.ConfigChanged, true, r.DiffLines, width)
 }
 
 // declineLines is what a `N` at the config-change prompt prints: that nothing was recorded, then
@@ -1060,15 +1063,16 @@ func (p *changePrompter) ReportAccepted(r config.ChangeReport) {
 // in the jail as it is, so its lines say that instead of "Exiting.", and name `yolo config apply`
 // as the way to approve the change later without restarting anything.
 func declineLines(r config.ChangeReport, attach bool) []string {
+	noun := config.ScopeNoun(r.NonRepoScope)
 	head := "Config changes rejected; nothing was recorded."
 	switch {
 	case r.ScopeChanged && r.ConfigChanged:
-		head = "Workspace config and repository scope changes rejected; nothing was recorded."
+		head = "Workspace config and " + noun + " changes rejected; nothing was recorded."
 	case r.ScopeChanged:
-		head = "Repository scope changes rejected; nothing was recorded."
+		head = capitalized(noun) + " changes rejected; nothing was recorded."
 	}
 	if r.GrantsChanged {
-		head = config.ChangedParts(r.ConfigChanged, r.ScopeChanged, true) + " changes rejected; nothing was recorded."
+		head = config.ChangedPartsForScope(r.ConfigChanged, r.ScopeChanged, true, r.NonRepoScope) + " changes rejected; nothing was recorded."
 	}
 	if attach {
 		return []string{head + " This session starts in the jail as it is.",
@@ -1092,7 +1096,7 @@ func declineLines(r config.ChangeReport, attach bool) []string {
 	}
 	for i, l := range r.ScopeLabels {
 		lines = append(lines, config.WithoutBrokerStep(l, config.ScopePackAt(r.ScopePacks, i))+" Otherwise the next launch asks about "+
-			"its repositories again.")
+			"its "+scopeItemsNoun(r.NonRepoScope)+" again.")
 	}
 	if r.GrantsChanged {
 		// A grant from the user's own ceiling has no file in this workspace to undo: it is the

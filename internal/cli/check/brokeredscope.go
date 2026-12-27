@@ -37,9 +37,11 @@ var collectScopeCheck = run.CollectScopeCheck
 // the repository scope's changes and the loophole grants', each only when it changed.
 func printRecordedGateChanges(r *reporter, rep config.ChangeReport) {
 	if rep.ScopeChanged {
-		r.line("  Repository scope changed since the last approval; recording it as approved:")
-		for _, line := range append(rep.ScopeBlock, rep.ScopeCounts...) {
-			r.line("    " + line)
+		noun := config.ScopeNoun(rep.NonRepoScope)
+		r.line("  " + strings.ToUpper(noun[:1]) + noun[1:] + " changed since the last approval; recording it as approved:")
+		lines := append(append([]string{}, run.ScopeChangeCardLines(rep, true)...), run.ScopeChangeCountLines(rep)...)
+		for _, line := range lines {
+			r.line("    " + termsafe.Visible(line))
 		}
 	}
 	if rep.GrantsChanged {

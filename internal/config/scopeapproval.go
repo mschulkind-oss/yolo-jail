@@ -1005,7 +1005,7 @@ func ScopeChanges(workspace string, scope *ScopeCheck) (ChangeReport, error) {
 			sc = compareScope(policyApprovalCheck(scope), old, oldSources)
 		}
 		rep = ChangeReport{ScopeChanged: sc.changed, ScopeBlock: sc.block, ScopeCounts: sc.counts,
-			ScopeChanges: sc.changeSetIfChanged(), ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, EntryEdits: sc.entryEdits, Workspace: workspaceOrCwd(workspace)}
+			ScopeChanges: scopeChangesWithSkipped(sc, scope), ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, EntryEdits: sc.entryEdits, Workspace: workspaceOrCwd(workspace)}
 	}
 	if scope.grantsInPlay() {
 		g, err := readLoopholeGrantsGate(workspace, scope)
