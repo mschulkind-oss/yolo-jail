@@ -55,7 +55,7 @@ Both absent ceiling and `never` refuse and file nothing; they differ only during
 Read and write lines never imply each other: a read rule neither grants nor refuses writes. On a marked launch (`NeverAware` / `scoped/1`), read authority is no longer a precondition for writes, while legacy records (`legacy/1`) retain the read on-switch until a gate approval marks them and discloses held-back writes as added lines.
 
 > [!WARNING]
-> **Production `/2` fallback:** While the production generic call-broker launch producer emits `yolo.call-broker-launch/2` ([Lifecycle, snapshots, and routing](lifecycle-and-routing.md#unactivated-production-producer)), `config.CallBrokerCurrentCeiling` and `config.CallBrokerReadNeverRefuses` apply any scoped `never` (or narrower `on_request` under broad `always`) across the whole source so live calls may over-refuse but never silently widen past a scoped `never`.
+> **`/2` fallback:** A call-broker jail launched by an older yolo keeps `yolo.call-broker-launch/2`, whose input freezes its asks ([Live policy snapshots and `config apply`](lifecycle-and-routing.md#live-policy-snapshots-and-config-apply)). For those jails, `config.CallBrokerCurrentCeiling` and `config.CallBrokerReadNeverRefuses` apply any scoped `never` (or narrower `on_request` under broad `always`) across the whole source, so live calls may over-refuse but never silently widen past a scoped `never`. Fresh launches write `/3` and read their asks from the policy snapshot, so this fallback does not apply to them.
 
 ## Declaration-owned scope matching
 

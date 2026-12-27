@@ -63,6 +63,37 @@ type realOlderBrokerFixture struct {
 
 func realOlderBroker(t *testing.T, binary, classifier string, modern ...bool) *realOlderBrokerFixture {
 	t.Helper()
+	return realOlderBrokerWith(t, binary, classifier, writeLegacyLaunchInput, len(modern) != 0 && modern[0])
+}
+
+// launchInputWriter publishes the call-broker launch input for lp for the broker started at cname
+// and returns the input's path.
+type launchInputWriter func(t *testing.T, o *Options, lp *loopholes.Loophole, cname string) string
+
+// productionLaunchInput is the input the current launch code writes (/3, with its snapshot committed).
+func productionLaunchInput(t *testing.T, o *Options, lp *loopholes.Loophole, cname string) string {
+	t.Helper()
+	// The launch's mounts: the workspace is the only host directory the jail mounts, so the input
+	// (under the state directory) lies outside it.
+	o.launchInputMountArgv = []string{"podman", "run", "-v", o.Workspace + ":/workspace"}
+	if !o.writeLaunchInput(lp, cname) {
+		detail := ""
+		if buf, ok := o.Stderr.(*bytes.Buffer); ok {
+			detail = buf.String()
+		}
+		t.Fatalf("the production launch refused to write its call-broker input: %s", detail)
+	}
+	path := o.launchInputFiles[lp.Name]
+	if path == "" {
+		t.Fatal("the production launch recorded no call-broker input")
+	}
+	return path
+}
+
+// realOlderBrokerWith starts binary's call-broker on the input writeInput publishes; modern runs the
+// config gate first, which captures the workspace asks the launch needs.
+func realOlderBrokerWith(t *testing.T, binary, classifier string, writeInput launchInputWriter, modern bool) *realOlderBrokerFixture {
+	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -156,14 +187,14 @@ func realOlderBroker(t *testing.T, binary, classifier string, modern ...bool) *r
 	}
 	o := &Options{Workspace: f.workspace, Stderr: f.output, scopeFiles: map[string]string{"tasks": f.scope}, settingsSnapshots: map[string]*ownedSettingsSnapshot{"tasks": {path: f.grant}}, callBrokerCells: map[string]map[string]config.CallBrokerCellPolicy{"tasks": cells}, approvedLoopholeGrants: map[string]map[string]config.LoopholeGrantStanding{"tasks": {"read": {Standing: config.LoopholeGrantGranted}}}}
 	fillDefaults(o)
-	if len(modern) != 0 && modern[0] {
+	if modern {
 		o.AcceptConfigChanges = true
 		if !o.runConfigGate(cfg, "podman", nil) {
 			t.Fatalf("actual modern initial gate: %s", f.output.String())
 		}
 	}
 	o.recordApprovedScopes(map[string][]config.ScopeRepo{"tasks": {{Repo: "team:alpha"}}}, nil, nil)
-	f.input = writeLegacyLaunchInput(t, o, lp, f.jail)
+	f.input = writeInput(t, o, lp, f.jail)
 	// The fixed old daemon receives the /2 carrier an older yolo wrote, not a new
 	// baseline/proof record or an unknown-shape emulation flag.
 	f.socket = filepath.Join(testtmp.ShortDir(), "old.sock")

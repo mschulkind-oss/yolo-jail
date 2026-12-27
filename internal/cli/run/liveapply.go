@@ -264,12 +264,12 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		return 1
 	}
 	if !mode.unknown && mode.recordOnly == "" {
-		// THE LOCK, after the answer (LA-D3, LA-D9): the post-approval probe, the TOCTOU re-check and
-		// the re-plan run under it, and so do the live steps and the fold. An attach keeps the hold its
-		// caller releases; a configApply takes it here and releases it on return. This holds whether
-		// the initial probe saw a running jail or none: a jail may have started while the question was
-		// up, and only the probe under the lock can see it (a decline, --record-only and an initial
-		// "could not ask" never get here).
+		// THE LOCK, after the answer (LA-D3, LA-D9): the post-approval probe and the TOCTOU re-check
+		// run under it, and so do the live steps and the fold. The approved plan is not built again.
+		// An attach keeps the hold its caller releases; a configApply takes it here and releases it on
+		// return. This holds whether the initial probe saw a running jail or none: a jail may have
+		// started while the question was up, and only the probe under the lock can see it (a decline,
+		// --record-only and an initial "could not ask" never get here).
 		if !mode.attach {
 			o.holdLaunchLock(cname)
 			defer o.releaseLaunchLock()
@@ -412,7 +412,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 		defer cancelDiscovery()
 		for _, s := range scope.ExecutableSources() {
 			d := scopeDelta{label: s.Label, source: s.Source, desired: s.Repos(),
-				desiredDefaults: composeDefaultReadOnlyRoots(callBrokerDeclaration(run.cfg, s.Label), s.Repos(), o.approvedDefaultRoots[s.Label]),
+				desiredDefaults: composeDefaultReadOnlyRoots(callBrokerDeclaration(run.cfg, s.Label), s.Repos(), scope.ApprovedDefaultRootDetails()[s.Label]),
 				desiredGrants:   s.Grants, recordChanged: changedLabels[s.Label], nonRepo: s.ScopeKind != ""}
 			if run.mode.running && run.rt != "container" { // parity: Warned — Apple Container starts no broker; the scope line says so
 				files, discoveryErr := liveScopeFilesSeam(discoveryCtx, s.Source, run.cname, o.Workspace)
@@ -426,7 +426,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 		}
 		in.grants = o.grantDeltas(discoveryCtx, run, scope)
 	}
-	plan := o.blockOlderAskApply(run, o.blockIncompleteSnapshotApply(run, buildApplyPlan(in)))
+	plan := o.blockOlderAskApply(run, o.blockIncompleteSnapshotApply(run, scope, buildApplyPlan(in)))
 	for _, source := range scope.MetadataOnlySources() {
 		plan = append(plan, applyChange{kind: changeKey, sign: "+", label: source.Label + " scoped write policy", scope: scopeDelta{source: source.Source},
 			outcome: outcomeApprovalMetadata, reason: "native dispatch must be connected before these writes can execute; no latent write was applied"})
@@ -851,9 +851,9 @@ const (
 )
 
 // liveReady is the post-approval half of a live apply (LA-D3, LA-D9), run under the launch lock:
-// the jail is probed again, the workspace config is read again (the TOCTOU guard, gateReadIsLoaded),
-// and the plan is rebuilt from that read. It returns the plan, or why nothing may run live; it has
-// printed the line that says why.
+// the jail is probed again and the workspace config is read again (the TOCTOU guard,
+// gateReadIsLoaded). The plan the person approved is kept, not built again. It returns that plan,
+// or why nothing may run live; it has printed the line that says why.
 func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []applyChange) ([]applyChange, applyStop) {
 	rt, cname := run.rt, run.cname
 	if rt != "macos-user" { // parity: HonoredBy — macos-user has no container to probe
@@ -885,7 +885,7 @@ func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []app
 		return nil, applyStopMoved
 	}
 	// The plan the person approved is the plan that applies (LA-P3): the gate's own preview, which
-	// the TOCTOU check above proved is of the config still on disk. It is not derived again here.
+	// the TOCTOU check above proved is of the config still on disk. It is not built again here.
 	return approved, applyStopNone
 }
 

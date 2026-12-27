@@ -12,6 +12,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerlock"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
@@ -40,7 +41,7 @@ func verifySnapshotConsumer(sf brokerscope.File) error {
 // scope commit); any other snapshot source keeps its old authority, unwritten, with the
 // stop-and-relaunch step. An apply that cannot read enough to decide stays the legacy
 // plan's own disposition.
-func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange) []applyChange {
+func (o *Options) blockIncompleteSnapshotApply(run *applyRun, scope *config.ScopeCheck, plan []applyChange) []applyChange {
 	if !run.mode.running || run.mode.unknown {
 		return plan
 	}
@@ -95,7 +96,7 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, plan []applyChange
 				if err != nil {
 					return err
 				}
-				proposed, err := o.proposedSnapshot(lp.CallBroker, lp.Name, current)
+				proposed, err := o.proposedSnapshotFromGate(scope, lp.CallBroker, lp.Name, current)
 				if err != nil {
 					return err
 				}
@@ -185,12 +186,55 @@ func sameSnapshotAuthority(a, b brokerscope.PolicySnapshot) bool {
 
 // proposedSnapshot is the replacement the gate approved for loophole, built over current:
 // the approved roots and the approved complete asks, with the sequence advanced. A gate
-// result that is unknown is an error, never a copy of the old asks.
+// result that is unknown is an error, never a copy of the old asks. It is the write's input
+// (applySnapshotScope, publishCallBrokerPolicy) and reads the approval, which exists only after
+// the person answers.
 func (o *Options) proposedSnapshot(decl *loopholedecl.CallBroker, loophole string, current brokerscope.PolicySnapshot) (brokerscope.PolicySnapshot, error) {
 	approved, ok := o.approvedScopes[loophole]
 	if !ok {
 		return current, errors.New("no repository scope was approved for " + loophole + " in this apply")
 	}
+	roots := make([]string, len(approved))
+	for i, r := range approved {
+		roots[i] = r.Repo
+	}
+	return o.snapshotFor(decl, loophole, roots, o.approvedDefaultRoots[loophole], current)
+}
+
+// proposedSnapshotFromGate is the snapshot the gate proposes for loophole, built over current,
+// for the preview of `yolo config apply`, which runs before any answer. Its roots and default
+// roots come from scope, the gate's own check, never from the approval; a nil scope, or one that
+// holds no source for loophole, is an error, so the preview holds the source back.
+func (o *Options) proposedSnapshotFromGate(scope *config.ScopeCheck, decl *loopholedecl.CallBroker, loophole string, current brokerscope.PolicySnapshot) (brokerscope.PolicySnapshot, error) {
+	roots, defaults, err := gateProposalRoots(scope, loophole)
+	if err != nil {
+		return current, err
+	}
+	return o.snapshotFor(decl, loophole, roots, defaults, current)
+}
+
+// gateProposalRoots is the roots and default read-only roots the gate proposes for loophole in
+// scope: the source's repositories, none when it is dormant, and its composed defaults.
+func gateProposalRoots(scope *config.ScopeCheck, loophole string) ([]string, []config.DefaultCallRoot, error) {
+	if scope == nil {
+		return nil, nil, errors.New("no gate scope check for " + loophole + "; nothing is proposed")
+	}
+	for _, source := range scope.ExecutableSources() {
+		if source.Label != loophole {
+			continue
+		}
+		var roots []string
+		if !source.Dormant {
+			roots = source.Repos()
+		}
+		return roots, scope.ApprovedDefaultRootDetails()[loophole], nil
+	}
+	return nil, nil, errors.New("the gate proposes no scope for " + loophole)
+}
+
+// snapshotFor is the complete snapshot for loophole's roots and defaults over current: the
+// gate's captured asks, the model the gate chose, and the sequence advanced.
+func (o *Options) snapshotFor(decl *loopholedecl.CallBroker, loophole string, roots []string, defaults []config.DefaultCallRoot, current brokerscope.PolicySnapshot) (brokerscope.PolicySnapshot, error) {
 	delivered, ok := o.callBrokerDelivered[loophole]
 	if !ok {
 		return current, errors.New("complete proposed gate asks unknown")
@@ -202,11 +246,8 @@ func (o *Options) proposedSnapshot(decl *loopholedecl.CallBroker, loophole strin
 	next := current
 	next.Sequence = current.Sequence + 1
 	next.Model = delivered.Model
-	next.Roots = make([]string, len(approved))
-	for i, r := range approved {
-		next.Roots[i] = r.Repo
-	}
-	next.DefaultReadOnlyRoots = composeDefaultReadOnlyRoots(decl, next.Roots, o.approvedDefaultRoots[loophole])
+	next.Roots = append([]string{}, roots...)
+	next.DefaultReadOnlyRoots = composeDefaultReadOnlyRoots(decl, next.Roots, defaults)
 	next.Asks = asks
 	return next, nil
 }

@@ -154,12 +154,12 @@ sequenceDiagram
     participant C as yolo config apply
     participant J as Running jail
     C->>J: probe (unlocked): running? which contract tags? effective config?
-    C->>C: preview plan = approved-after-gate minus effective, one outcome per change
+    C->>C: preview plan = the gate's proposal minus effective, one outcome per change
     C->>H: the gate's diff and scope block, then the outcome block (unlocked)
     H->>C: y
     C->>C: record approval (all parts, as a launch does)
     C->>C: take the launch lock (waits behind a launch or attach)
-    C->>J: re-probe and TOCTOU re-check under lock, then re-plan live steps
+    C->>J: re-probe and TOCTOU re-check under lock, then run the approved plan's live steps
     loop each live-apply step, in plan order
         C->>J: apply one change
         C->>C: fold it into the effective-config record
@@ -200,9 +200,10 @@ sequenceDiagram
    config (`gateReadIsLoaded`): if the jail stopped during the prompt, report `"jail stopped;
    applies at next launch"` and keep the approval; if the runtime cannot be asked, degrade to
    record-only naming the error; if the workspace config changed after approval, apply nothing live
-   and advise re-running `yolo config apply`. Otherwise re-plan from the live state under the lock
-   and run each idempotent, independent live step in order
-   ([Failure, concurrency and recovery](#failure-concurrency-and-recovery)).
+   and advise re-running `yolo config apply`. Otherwise run the plan the person approved, each
+   idempotent, independent live step in order ([Failure, concurrency and recovery](#failure-concurrency-and-recovery)).
+   The plan is not built again under the lock, because the outcome a person was shown is the outcome
+   that runs ([LA-P3](#LA-P3)).
    **When the initial probe saw no running jail** (and did not fail to ask), the lock is taken the
    same way after the `y`, with the holder phase set to `applying config changes`, and the probe
    under it decides what happens next, because a jail or keeper may have started during the
@@ -641,4 +642,4 @@ implementation decisions, reversible by the owner.
 
 ## Scoped broker policy and apply
 
-Scoped asks and cells count as live only when a running broker proves snapshot consumption via `brokerscope.SnapshotConsumer` ([Scoped broker policy: live policy snapshots](scoped-broker-policy/lifecycle-and-routing.md#live-policy-snapshots-and-config-apply)). The snapshot reader and atomic `applySnapshotScope` seam are built, while the production generic call-broker launcher still emits `yolo.call-broker-launch/2` rather than `yolo.call-broker-launch/3` ([unactivated production producer](scoped-broker-policy/lifecycle-and-routing.md#unactivated-production-producer)). Until switched, scoped user ceiling edits take effect at next call and scoped workspace ask changes take effect at next launch.
+Scoped asks and cells count as live only when a running broker proves snapshot consumption via `brokerscope.SnapshotConsumer` ([Scoped broker policy: live policy snapshots](scoped-broker-policy/lifecycle-and-routing.md#live-policy-snapshots-and-config-apply)). A fresh call-broker launch writes `yolo.call-broker-launch/3` and commits the first policy snapshot, so for such a broker an approved workspace ask or roots change reaches its next call after `yolo config apply`. Without a verified consumer proof for that source, the apply reports the change `at next restart`. A jail launched by an older yolo keeps `yolo.call-broker-launch/2`: its roots still change live, and a workspace ask change takes effect at its next launch. Scoped user ceiling edits take effect at next call.
