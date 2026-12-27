@@ -1017,9 +1017,9 @@ func hostLaunch(flags hostExecFlags, profile string, cmd []string, out, errw, ra
 		}
 		preLaunchAfter()
 	}()
-	step := trace.span("host.apply_gate.render")
-	gated := hostApplyGate(errw, stdin, cmd[0])
-	step.End()
+	gated := trace.phase(errw, "host.apply_gate.render", "Checking host configuration", func(w io.Writer) bool {
+		return hostApplyGate(w, stdin, cmd[0])
+	})
 	sp.End()
 	if !gated {
 		return 1

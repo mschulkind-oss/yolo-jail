@@ -12,6 +12,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -580,5 +581,33 @@ func TestHostExecPassesAFreshHomeThroughToTheLaunch(t *testing.T) {
 	}
 	if strings.Contains(report, "refusing to launch") {
 		t.Errorf("the gate refused a settled home:\n%s", report)
+	}
+}
+
+func TestReportHostApplyGateSynchronizedTruncatesLargeLists(t *testing.T) {
+	home := t.TempDir()
+	var small hostApplySurvey
+	for i := range maxSynchronizedTargets {
+		small.Changed = append(small.Changed, hostChange{
+			Path: filepath.Join(home, fmt.Sprintf(".file%d", i)),
+		})
+	}
+	var outSmall bytes.Buffer
+	reportHostApplyGateSynchronized(&outSmall, home, &small)
+	if strings.Contains(outSmall.String(), "more") || !strings.Contains(outSmall.String(), "~/.file7") {
+		t.Fatalf("small list output = %q", outSmall.String())
+	}
+
+	var large hostApplySurvey
+	for i := range maxSynchronizedTargets + 4 {
+		large.Changed = append(large.Changed, hostChange{
+			Path: filepath.Join(home, fmt.Sprintf(".file%d", i)),
+		})
+	}
+	var outLarge bytes.Buffer
+	reportHostApplyGateSynchronized(&outLarge, home, &large)
+	got := outLarge.String()
+	if !strings.Contains(got, "~/.file7, and 4 more)") || strings.Contains(got, "~/.file8") {
+		t.Fatalf("large list output = %q, want first %d + and 4 more", got, maxSynchronizedTargets)
 	}
 }

@@ -637,6 +637,8 @@ func shellHomePath(home, abs string) string {
 	return shquote.Quote(abs)
 }
 
+const maxSynchronizedTargets = 8
+
 func reportHostApplyGateSynchronized(errw io.Writer, home string, survey *hostApplySurvey) {
 	var targets []string
 	seen := make(map[string]bool)
@@ -649,6 +651,11 @@ func reportHostApplyGateSynchronized(errw io.Writer, home string, survey *hostAp
 	}
 	if len(targets) == 0 {
 		fmt.Fprintf(errw, "yolo host: synchronized host configuration\n")
+		return
+	}
+	if len(targets) > maxSynchronizedTargets {
+		fmt.Fprintf(errw, "yolo host: synchronized host configuration (%s, and %d more)\n",
+			strings.Join(targets[:maxSynchronizedTargets], ", "), len(targets)-maxSynchronizedTargets)
 		return
 	}
 	fmt.Fprintf(errw, "yolo host: synchronized host configuration (%s)\n", strings.Join(targets, ", "))
