@@ -185,14 +185,33 @@ func failed(err error) Resolution { return Resolution{Error: err} }
 type adjacentCandidate struct {
 	path             string
 	existenceIsProof bool
+	// requireBundleFiles marks a candidate whose bin/ tree is not bundle proof on its own.
+	requireBundleFiles bool
 }
 
 func adjacentCandidates(exeDir string) []adjacentCandidate {
-	return []adjacentCandidate{
+	candidates := []adjacentCandidate{
 		{path: filepath.Join(exeDir, "..", "share", "yolo-jail"), existenceIsProof: true},
 		{path: filepath.Join(exeDir, "share", "yolo-jail"), existenceIsProof: true},
 		{path: exeDir},
 	}
+	if isPlatformBinDir(exeDir) {
+		candidates = append(candidates, adjacentCandidate{path: filepath.Join(exeDir, "..", ".."), requireBundleFiles: true})
+	}
+	return candidates
+}
+
+// isPlatformBinDir reports whether exeDir is the per-platform helper directory
+// <bundleRoot>/bin/<goos>-<goarch> that a bundle ships its helpers in.
+func isPlatformBinDir(exeDir string) bool {
+	if filepath.Base(filepath.Dir(exeDir)) != "bin" {
+		return false
+	}
+	switch filepath.Base(exeDir) {
+	case "linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64":
+		return true
+	}
+	return false
 }
 
 func isInstalledStateDirectory(candidate, installedPath string) bool {
@@ -211,7 +230,11 @@ func isBundleCandidate(candidate adjacentCandidate) bool {
 			return true
 		}
 	}
-	for _, name := range []string{"flake.nix", "flake.lock", "yolo-build-stamp.json", "bin"} {
+	markers := []string{"flake.nix", "flake.lock", "yolo-build-stamp.json"}
+	if !candidate.requireBundleFiles {
+		markers = append(markers, "bin")
+	}
+	for _, name := range markers {
 		if fileExists(filepath.Join(candidate.path, name)) {
 			return true
 		}

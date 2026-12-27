@@ -3,6 +3,7 @@ package reporoot
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -209,5 +210,66 @@ func TestUnlocatableExecutableNamesAReinstallForEveryUser(t *testing.T) {
 		if !strings.Contains(got.Error.Error(), want) {
 			t.Errorf("error lacks %q: %v", want, got.Error)
 		}
+	}
+}
+
+// A nested helper run from <bundleRoot>/bin/<os>-<arch>/yolo (a sealed rebuild inside a running
+// jail execs it from there) must resolve its own bundle, not the installed fallback.
+func TestResolvePlatformHelperDirFindsItsBundle(t *testing.T) {
+	bundle := filepath.Join(canonicalTempDir(t), "share", "yolo-jail")
+	writeMatchedBundle(t, bundle, snapshotA, "installed")
+	helperDir := filepath.Join(bundle, "bin", "linux-"+runtime.GOARCH)
+	got := resolveWith(filepath.Join(helperDir, "yolo"), "", func(string) string { return "" }, snapshotA, "installed")
+	if got.Error != nil || got.Source != FromBesideBinary || got.Root != mustAbs(t, bundle) {
+		t.Fatalf("resolve from %s = %+v, want beside-binary %s", helperDir, got, bundle)
+	}
+	if root, ok := BundledSourceDirFrom(helperDir); !ok || root != mustAbs(t, bundle) {
+		t.Fatalf("BundledSourceDirFrom(%s) = (%q,%v), want (%q,true)", helperDir, root, ok, bundle)
+	}
+}
+
+// The platform-helper candidate is a bundle only when its proof is present, and it still
+// runs the fail-closed checks: an incomplete or foreign bundle is refused, not skipped.
+func TestResolvePlatformHelperDirFailsClosedOnBadBundle(t *testing.T) {
+	t.Run("incomplete", func(t *testing.T) {
+		bundle := filepath.Join(canonicalTempDir(t), "share", "yolo-jail")
+		writeMatchedBundle(t, bundle, snapshotA, "installed")
+		if err := os.Remove(filepath.Join(bundle, "flake.lock")); err != nil {
+			t.Fatal(err)
+		}
+		helperDir := filepath.Join(bundle, "bin", "linux-"+runtime.GOARCH)
+		got := resolveWith(filepath.Join(helperDir, "yolo"), "", func(string) string { return "" }, snapshotA, "installed")
+		if got.Error == nil || got.Root != "" || !strings.Contains(got.Error.Error(), "next to this yolo") {
+			t.Fatalf("incomplete bundle under helper dir was not refused: %+v", got)
+		}
+		if _, ok := BundledSourceDirFrom(helperDir); ok {
+			t.Fatal("BundledSourceDirFrom accepted an incomplete bundle under a helper dir")
+		}
+	})
+	t.Run("identity mismatch", func(t *testing.T) {
+		bundle := filepath.Join(canonicalTempDir(t), "share", "yolo-jail")
+		writeMatchedBundle(t, bundle, snapshotB, "installed")
+		helperDir := filepath.Join(bundle, "bin", "linux-"+runtime.GOARCH)
+		got := resolveWith(filepath.Join(helperDir, "yolo"), "", func(string) string { return "" }, snapshotA, "installed")
+		if got.Error == nil || got.Root != "" || !strings.Contains(got.Error.Error(), "different yolo") {
+			t.Fatalf("mismatched bundle under helper dir was not refused: %+v", got)
+		}
+	})
+}
+
+// A bare <dir>/bin/linux-<arch> holding only a bin/ tree is not a bundle: the grandparent must
+// not be recognized as an incomplete bundle, so resolution falls through to the generic refusal.
+func TestResolvePlatformHelperDirWithoutBundleProofIsNotABundle(t *testing.T) {
+	base := canonicalTempDir(t)
+	helperDir := filepath.Join(base, "bin", "linux-"+runtime.GOARCH)
+	if err := os.MkdirAll(helperDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := resolveWith(filepath.Join(helperDir, "yolo"), "", func(string) string { return "" }, "", "")
+	if got.Error == nil || strings.Contains(got.Error.Error(), "are incomplete") || strings.Contains(got.Error.Error(), base) {
+		t.Fatalf("ordinary bin dir was treated as a bundle candidate: %+v", got)
+	}
+	if _, ok := BundledSourceDirFrom(helperDir); ok {
+		t.Fatal("BundledSourceDirFrom reported a bundle for an ordinary bin dir")
 	}
 }
