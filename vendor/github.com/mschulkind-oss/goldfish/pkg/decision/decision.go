@@ -71,6 +71,18 @@ func (e *DecisionEnvelope) Render(w io.Writer, jsonMode bool) error {
 			return err
 		}
 	}
+	if trace, ok := e.PolicyTrace(); ok && len(trace.MatchedRules) > 0 {
+		for _, r := range trace.MatchedRules {
+			if _, err := fmt.Fprintf(w, "Rule:     %s\n", formatPolicyRuleLine(r)); err != nil {
+				return err
+			}
+			if strings.TrimSpace(r.Rationale) != "" {
+				if _, err := fmt.Fprintf(w, "Reason:   %s\n", strings.TrimSpace(r.Rationale)); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if len(e.AgentNext) > 0 {
 		if _, err := fmt.Fprintf(w, "Next:     %s\n", strings.Join(e.AgentNext, " ; ")); err != nil {
 			return err

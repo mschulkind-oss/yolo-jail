@@ -17,10 +17,22 @@ import (
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
-// ProbeConfig optionally customizes L2 discovery and L3 explain/why probe cases.
+// ProbeConfig optionally customizes L2 discovery, L3 explain/why probes,
+// interpreted command argv, and optional good-citizen shutdown probes.
 type ProbeConfig struct {
+	Argv          []string      `json:"argv,omitempty"`
 	DiscoveryArgs []string      `json:"discovery_args,omitempty"`
 	Probes        []ExplainCase `json:"probes,omitempty"`
+	ShutdownProbe *ShutdownCase `json:"shutdown_probe,omitempty"`
+}
+
+// ShutdownCase defines an optional long-running probe used under --good-citizen
+// to verify clean SIGTERM exit and zero orphaned child processes.
+type ShutdownCase struct {
+	Args         []string `json:"args"`
+	WaitMS       int      `json:"wait_ms,omitempty"`
+	GraceMS      int      `json:"grace_ms,omitempty"`
+	UseCallerCwd bool     `json:"use_caller_cwd,omitempty"`
 }
 
 // ExplainCase defines one L3 black-box preflight/refusal probe invocation.
@@ -36,29 +48,53 @@ type ExplainCase struct {
 
 // Options configures a black-box conformance run against a target binary.
 type Options struct {
-	Binary  string
-	Level   int // 1, 2, or 3
-	Probes  *ProbeConfig
-	Timeout time.Duration
+	Binary          string
+	Args            []string // Optional prefix args for interpreted CLIs (e.g., python3 script.py)
+	Level           int      // 1, 2, or 3
+	Probes          *ProbeConfig
+	Timeout         time.Duration
+	GoodCitizen     bool   // Run opt-in advisory good-citizen probes
+	GoldfishVersion string // Reported in Report.GoldfishVersion
 }
 
 // Finding is the result of one conformance check.
 type Finding struct {
-	ID     string `json:"id"`
-	Level  int    `json:"level"`
-	OK     bool   `json:"ok"`
-	Detail string `json:"detail"`
-	Fix    string `json:"fix,omitempty"`
+	ID       string `json:"id"`
+	Level    int    `json:"level"`
+	Advisory bool   `json:"advisory,omitempty"`
+	OK       bool   `json:"ok"`
+	Detail   string `json:"detail"`
+	Fix      string `json:"fix,omitempty"`
 }
 
 // Report is the single typed value projected into human table, JSON, and exit code.
 type Report struct {
-	Binary   string    `json:"binary"`
-	Level    int       `json:"level"`
-	OK       bool      `json:"ok"`
-	Passed   int       `json:"passed"`
-	Failed   int       `json:"failed"`
-	Findings []Finding `json:"findings"`
+	SchemaVersion   int       `json:"schema_version"`
+	GoldfishVersion string    `json:"goldfish_version,omitempty"`
+	Binary          string    `json:"binary"`
+	Level           int       `json:"level"`
+	OK              bool      `json:"ok"`
+	Passed          int       `json:"passed"`
+	Failed          int       `json:"failed"`
+	AdvisoryPassed  int       `json:"advisory_passed,omitempty"`
+	AdvisoryWarned  int       `json:"advisory_warned,omitempty"`
+	Findings        []Finding `json:"findings"`
+}
+
+// BatchReport aggregates multiple Report results for multi-binary check runs.
+type BatchReport struct {
+	SchemaVersion   int      `json:"schema_version"`
+	GoldfishVersion string   `json:"goldfish_version,omitempty"`
+	Level           int      `json:"level"`
+	OK              bool     `json:"ok"`
+	TotalBinaries   int      `json:"total_binaries"`
+	PassedBinaries  int      `json:"passed_binaries"`
+	FailedBinaries  int      `json:"failed_binaries"`
+	PassedFindings  int      `json:"passed_findings"`
+	FailedFindings  int      `json:"failed_findings"`
+	AdvisoryPassed  int      `json:"advisory_passed,omitempty"`
+	AdvisoryWarned  int      `json:"advisory_warned,omitempty"`
+	Reports         []Report `json:"reports"`
 }
 
 // Run executes black-box conformance checks at the requested level (1..3).
@@ -73,13 +109,35 @@ func Run(ctx context.Context, opts Options) Report {
 		opts.Timeout = 10 * time.Second
 	}
 
+	binary := opts.Binary
+	prefixArgs := opts.Args
+	if binary == "" && opts.Probes != nil && len(opts.Probes.Argv) > 0 {
+		binary = opts.Probes.Argv[0]
+		prefixArgs = opts.Probes.Argv[1:]
+	}
+
+	displayBinary := binary
+	if len(prefixArgs) > 0 {
+		displayBinary = binary + " " + strings.Join(prefixArgs, " ")
+	}
+
 	rep := Report{
-		Binary: opts.Binary,
-		Level:  opts.Level,
+		SchemaVersion:   1,
+		GoldfishVersion: opts.GoldfishVersion,
+		Binary:          displayBinary,
+		Level:           opts.Level,
 	}
 
 	add := func(f Finding) {
 		rep.Findings = append(rep.Findings, f)
+		if f.Advisory {
+			if f.OK {
+				rep.AdvisoryPassed++
+			} else {
+				rep.AdvisoryWarned++
+			}
+			return
+		}
 		if f.OK {
 			rep.Passed++
 		} else {
@@ -87,34 +145,66 @@ func Run(ctx context.Context, opts Options) Report {
 		}
 	}
 
-	binPath, err := exec.LookPath(opts.Binary)
+	binPath, err := exec.LookPath(binary)
 	if err != nil {
 		add(Finding{
 			ID:     "binary-resolvable",
 			Level:  1,
 			OK:     false,
-			Detail: fmt.Sprintf("could not find binary %q: %v", opts.Binary, err),
-			Fix:    "Pass a binary on PATH or an explicit path (e.g., ./mytool).",
+			Detail: fmt.Sprintf("could not find binary %q: %v", binary, err),
+			Fix:    "Pass a binary on PATH, an explicit path (e.g., ./mytool), or '-- <cmd> <args...>' for interpreted CLIs.",
 		})
 		rep.OK = false
 		return rep
 	}
+	if absPath, absErr := filepath.Abs(binPath); absErr == nil {
+		binPath = absPath
+	}
+	resolvedPrefix := resolvePrefixArgs(prefixArgs)
 
 	// --- Level 1: Self-Documenting & Honest ---
-	runL1(ctx, binPath, opts.Timeout, add)
+	helpExitCode, helpExecErr := runL1(ctx, binPath, resolvedPrefix, opts.Timeout, add)
 
 	// --- Level 2: Machine-Discoverable ---
+	var matchedDiscArgs []string
 	if opts.Level >= 2 {
-		runL2(ctx, binPath, opts.Probes, opts.Timeout, add)
+		matchedDiscArgs = runL2(ctx, binPath, resolvedPrefix, opts.Probes, opts.Timeout, add)
 	}
 
 	// --- Level 3: Governed Preflight & Handoff ---
 	if opts.Level >= 3 {
-		runL3(ctx, binPath, opts.Probes, opts.Timeout, add)
+		runL3(ctx, binPath, resolvedPrefix, opts.Probes, opts.Timeout, add)
+	}
+
+	// --- Optional Good Citizen Advisory Probes ---
+	if opts.GoodCitizen {
+		runGoodCitizen(ctx, binPath, resolvedPrefix, matchedDiscArgs, helpExitCode, helpExecErr, opts.Probes, opts.Timeout, add)
 	}
 
 	rep.OK = rep.Failed == 0
 	return rep
+}
+
+// resolvePrefixArgs resolves relative file paths in command prefix arguments
+// (such as "config/auto-review/pr_precheck.py" in "python3 config/.../pr_precheck.py")
+// to absolute paths so they remain valid inside isolated temporary cwds.
+func resolvePrefixArgs(args []string) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	out := make([]string, len(args))
+	for i, a := range args {
+		if a != "" && !strings.HasPrefix(a, "-") && !filepath.IsAbs(a) {
+			if _, err := os.Stat(a); err == nil {
+				if abs, absErr := filepath.Abs(a); absErr == nil {
+					out[i] = abs
+					continue
+				}
+			}
+		}
+		out[i] = a
+	}
+	return out
 }
 
 type isolatedResult struct {
@@ -123,14 +213,24 @@ type isolatedResult struct {
 	exitCode int
 	written  []string
 	runErr   error
+	timedOut bool
 }
 
-func runIsolated(ctx context.Context, bin string, args []string, timeout time.Duration, useCallerCwd bool) isolatedResult {
+func runIsolated(ctx context.Context, bin string, prefixArgs, args []string, timeout time.Duration, useCallerCwd bool) isolatedResult {
+	return runIsolatedWithOpts(ctx, bin, prefixArgs, args, timeout, useCallerCwd, false)
+}
+
+func runIsolatedWithOpts(ctx context.Context, bin string, prefixArgs, args []string, timeout time.Duration, useCallerCwd, readOnlyHome bool) isolatedResult {
 	base, err := os.MkdirTemp("", "goldfish-*")
 	if err != nil {
 		return isolatedResult{runErr: err}
 	}
-	defer os.RemoveAll(base)
+	defer func() {
+		if readOnlyHome {
+			_ = os.Chmod(filepath.Join(base, "home"), 0o755)
+		}
+		_ = os.RemoveAll(base)
+	}()
 
 	cwd := filepath.Join(base, "cwd")
 	home := filepath.Join(base, "home")
@@ -140,11 +240,17 @@ func runIsolated(ctx context.Context, bin string, args []string, timeout time.Du
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		return isolatedResult{runErr: err}
 	}
+	if readOnlyHome {
+		if err := os.Chmod(home, 0o555); err != nil {
+			return isolatedResult{runErr: err}
+		}
+	}
 
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(runCtx, bin, args...)
+	fullArgs := append(append([]string{}, prefixArgs...), args...)
+	cmd := exec.CommandContext(runCtx, bin, fullArgs...)
 	if !useCallerCwd {
 		cmd.Dir = cwd
 	}
@@ -163,11 +269,14 @@ func runIsolated(ctx context.Context, bin string, args []string, timeout time.Du
 	err = cmd.Run()
 
 	res := isolatedResult{
-		stdout: outBuf.String(),
-		stderr: errBuf.String(),
+		stdout:   outBuf.String(),
+		stderr:   errBuf.String(),
+		timedOut: runCtx.Err() == context.DeadlineExceeded,
 	}
 	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
+		if res.timedOut {
+			res.exitCode = -1
+		} else if exitErr, ok := err.(*exec.ExitError); ok {
 			res.exitCode = exitErr.ExitCode()
 		} else {
 			res.runErr = err
@@ -181,8 +290,43 @@ func runIsolated(ctx context.Context, bin string, args []string, timeout time.Du
 	return res
 }
 
-func runL1(ctx context.Context, bin string, timeout time.Duration, add func(Finding)) {
-	res := runIsolated(ctx, bin, []string{"--help"}, timeout, false)
+func firstLinePreview(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			if len(line) > 80 {
+				return line[:77] + "..."
+			}
+			return line
+		}
+	}
+	return ""
+}
+
+func isYoloLauncher(bin string, written []string) bool {
+	if strings.Contains(bin, "/.yolo/bin/launch/") {
+		return true
+	}
+	for _, w := range written {
+		if w == "home/.local" {
+			return true
+		}
+	}
+	return false
+}
+
+func runL1(ctx context.Context, bin string, prefixArgs []string, timeout time.Duration, add func(Finding)) (int, error) {
+	res := runIsolated(ctx, bin, prefixArgs, []string{"--help"}, timeout, false)
+	if res.timedOut {
+		add(Finding{
+			ID:     "l1-help-exec",
+			Level:  1,
+			OK:     false,
+			Detail: fmt.Sprintf("--help timed out after %s", timeout),
+			Fix:    "Ensure --help prints usage quickly and exits without blocking.",
+		})
+		return -1, context.DeadlineExceeded
+	}
 	if res.runErr != nil {
 		add(Finding{
 			ID:     "l1-help-exec",
@@ -191,7 +335,7 @@ func runL1(ctx context.Context, bin string, timeout time.Duration, add func(Find
 			Detail: fmt.Sprintf("running --help failed: %v", res.runErr),
 			Fix:    "Ensure the binary is executable and responds to --help without hanging.",
 		})
-		return
+		return -1, res.runErr
 	}
 
 	// 1. --help exits 0 and writes non-empty usage to stdout.
@@ -204,11 +348,19 @@ func runL1(ctx context.Context, bin string, timeout time.Duration, add func(Find
 			Detail: "--help exited 0 and printed usage text to stdout",
 		})
 	} else {
+		preview := firstLinePreview(res.stdout)
+		detail := fmt.Sprintf("--help exit=%d stdout_bytes=%d has_usage=%v (checks case-insensitive \"usage\")", res.exitCode, len(res.stdout), hasUsage)
+		if preview != "" {
+			detail += fmt.Sprintf("; first_line=%q", preview)
+		}
+		if len(res.stdout) == 0 && len(res.stderr) > 0 {
+			detail += fmt.Sprintf("; stderr_bytes=%d stderr_first_line=%q (help text appears to be written to stderr instead of stdout)", len(res.stderr), firstLinePreview(res.stderr))
+		}
 		add(Finding{
 			ID:     "l1-help-usage",
 			Level:  1,
 			OK:     false,
-			Detail: fmt.Sprintf("--help exit=%d stdout_bytes=%d has_usage=%v", res.exitCode, len(res.stdout), hasUsage),
+			Detail: detail,
 			Fix:    "Make --help print conventional Usage: help text to stdout and exit 0.",
 		})
 	}
@@ -240,18 +392,26 @@ func runL1(ctx context.Context, bin string, timeout time.Duration, add func(Find
 			Detail: "--help wrote zero files to isolated HOME and cwd",
 		})
 	} else {
+		fix := "Do not create config, cache, or dot-folders during --help."
+		if isYoloLauncher(bin, res.written) {
+			fix = fmt.Sprintf("Target resolved to a launcher wrapper writing into $HOME/.local; probe the compiled binary directly (e.g., ./%s or ~/.local/bin/%s).", filepath.Base(bin), filepath.Base(bin))
+		}
 		add(Finding{
 			ID:     "l1-help-no-side-effects",
 			Level:  1,
 			OK:     false,
 			Detail: fmt.Sprintf("--help wrote files in isolated dirs: %v", res.written),
-			Fix:    "Do not create config, cache, or dot-folders during --help.",
+			Fix:    fix,
 		})
 	}
 
 	// 4. Concrete examples present in --help.
 	low := strings.ToLower(res.stdout)
 	hasExamples := strings.Contains(low, "example") || strings.Contains(res.stdout, filepath.Base(bin)+" ")
+	if !hasExamples && len(prefixArgs) > 0 {
+		scriptBase := filepath.Base(prefixArgs[len(prefixArgs)-1])
+		hasExamples = strings.Contains(res.stdout, scriptBase+" ")
+	}
 	if hasExamples {
 		add(Finding{
 			ID:     "l1-help-examples",
@@ -270,8 +430,16 @@ func runL1(ctx context.Context, bin string, timeout time.Duration, add func(Find
 	}
 
 	// 5. Unknown subcommand exits non-zero (never false-green on typos).
-	unkRes := runIsolated(ctx, bin, []string{"__goldfish_nonexistent_subcommand_xyz"}, timeout, false)
-	if unkRes.runErr == nil && unkRes.exitCode != 0 && len(unkRes.written) == 0 {
+	unkRes := runIsolated(ctx, bin, prefixArgs, []string{"__goldfish_nonexistent_subcommand_xyz"}, timeout, false)
+	if unkRes.timedOut {
+		add(Finding{
+			ID:     "l1-unknown-subcommand-nonzero",
+			Level:  1,
+			OK:     false,
+			Detail: fmt.Sprintf("unknown subcommand timed out after %s", timeout),
+			Fix:    "Reject unknown subcommands immediately and exit non-zero.",
+		})
+	} else if unkRes.runErr == nil && unkRes.exitCode != 0 && len(unkRes.written) == 0 {
 		add(Finding{
 			ID:     "l1-unknown-subcommand-nonzero",
 			Level:  1,
@@ -295,43 +463,78 @@ func runL1(ctx context.Context, bin string, timeout time.Duration, add func(Find
 			Fix:    "Return a non-zero exit code (e.g., 2) when invoked with an unknown subcommand.",
 		})
 	} else {
+		fix := "Reject unknown subcommands before creating any config, cache, or state files."
+		if isYoloLauncher(bin, unkRes.written) {
+			fix = fmt.Sprintf("Target resolved to a launcher wrapper writing into $HOME/.local; probe the compiled binary directly (e.g., ./%s or ~/.local/bin/%s).", filepath.Base(bin), filepath.Base(bin))
+		}
 		add(Finding{
 			ID:     "l1-unknown-subcommand-nonzero",
 			Level:  1,
 			OK:     false,
 			Detail: fmt.Sprintf("unknown subcommand wrote files in isolated dirs: %v", unkRes.written),
-			Fix:    "Reject unknown subcommands before creating any config, cache, or state files.",
+			Fix:    fix,
 		})
 	}
+	return res.exitCode, res.runErr
 }
 
-func runL2(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Duration, add func(Finding)) {
-	discArgs := []string{"__schema"}
+func runL2(ctx context.Context, bin string, prefixArgs []string, probes *ProbeConfig, timeout time.Duration, add func(Finding)) []string {
+	candidates := [][]string{
+		{"__schema"},
+		{"docs", "--output", "json"},
+		{"docs", "--json"},
+		{"--schema"},
+	}
 	if probes != nil && len(probes.DiscoveryArgs) > 0 {
-		discArgs = probes.DiscoveryArgs
+		candidates = [][]string{probes.DiscoveryArgs}
 	}
 
-	res := runIsolated(ctx, bin, discArgs, timeout, false)
-	if res.runErr != nil {
-		add(Finding{
-			ID:     "l2-discovery-exec",
-			Level:  2,
-			OK:     false,
-			Detail: fmt.Sprintf("running %v failed: %v", discArgs, res.runErr),
-			Fix:    "Implement `<tool> __schema` (CLI Schema v1) or configure discovery_args (e.g., `docs --output json`).",
-		})
-		return
+	var discArgs []string
+	var res isolatedResult
+	var obj map[string]any
+	var attempts []string
+	matched := false
+
+	for _, cand := range candidates {
+		r := runIsolated(ctx, bin, prefixArgs, cand, timeout, false)
+		if r.timedOut {
+			attempts = append(attempts, fmt.Sprintf("%v timed out after %s", cand, timeout))
+			continue
+		}
+		if r.runErr != nil {
+			attempts = append(attempts, fmt.Sprintf("%v exec_err=%v", cand, r.runErr))
+			continue
+		}
+		if r.exitCode != 0 {
+			errPreview := firstLinePreview(r.stderr)
+			if errPreview != "" {
+				attempts = append(attempts, fmt.Sprintf("%v exit=%d (%s)", cand, r.exitCode, errPreview))
+			} else {
+				attempts = append(attempts, fmt.Sprintf("%v exit=%d", cand, r.exitCode))
+			}
+			continue
+		}
+		var parsed map[string]any
+		if err := json.Unmarshal([]byte(r.stdout), &parsed); err != nil {
+			attempts = append(attempts, fmt.Sprintf("%v exit=0 invalid_json=%v", cand, err))
+			continue
+		}
+		discArgs = cand
+		res = r
+		obj = parsed
+		matched = true
+		break
 	}
 
-	if res.exitCode != 0 {
+	if !matched {
 		add(Finding{
 			ID:     "l2-discovery-json",
 			Level:  2,
 			OK:     false,
-			Detail: fmt.Sprintf("%v exited %d (stderr: %s)", discArgs, res.exitCode, strings.TrimSpace(res.stderr)),
-			Fix:    "Implement `<tool> __schema` (CLI Schema v1) or `docs --output json` exiting 0 with valid JSON on stdout.",
+			Detail: fmt.Sprintf("all discovery probes failed: %s", strings.Join(attempts, "; ")),
+			Fix:    "Implement `<tool> __schema` (CLI Schema v1), `docs --output json`, or `--schema` exiting 0 with valid JSON on stdout (single-verb scripts may target Level 1).",
 		})
-		return
+		return nil
 	}
 
 	if ansiRe.MatchString(res.stdout) {
@@ -342,18 +545,6 @@ func runL2(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Du
 			Detail: fmt.Sprintf("%v emitted ANSI escapes on JSON stdout", discArgs),
 			Fix:    "Never emit ANSI escape sequences or banners to stdout in JSON mode.",
 		})
-	}
-
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(res.stdout), &obj); err != nil {
-		add(Finding{
-			ID:     "l2-discovery-json",
-			Level:  2,
-			OK:     false,
-			Detail: fmt.Sprintf("%v stdout is not a valid JSON object: %v", discArgs, err),
-			Fix:    "Emit strict UTF-8 JSON object to stdout and route diagnostics to stderr.",
-		})
-		return
 	}
 
 	// If using CLI Schema v1 (__schema), verify required root keys.
@@ -409,9 +600,10 @@ func runL2(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Du
 			Fix:    "Discovery commands must be strictly read-only and never write dot-folders or caches.",
 		})
 	}
+	return discArgs
 }
 
-func runL3(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Duration, add func(Finding)) {
+func runL3(ctx context.Context, bin string, prefixArgs []string, probes *ProbeConfig, timeout time.Duration, add func(Finding)) {
 	if probes == nil || len(probes.Probes) == 0 {
 		add(Finding{
 			ID:     "l3-probes-configured",
@@ -426,7 +618,7 @@ func runL3(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Du
 	binBase := filepath.Base(bin)
 	for _, tc := range probes.Probes {
 		idPrefix := "l3-probe-" + sanitizeID(tc.Name)
-		res := runIsolated(ctx, bin, tc.Args, timeout, tc.UseCallerCwd)
+		res := runIsolated(ctx, bin, prefixArgs, tc.Args, timeout, tc.UseCallerCwd)
 		if res.runErr != nil {
 			add(Finding{
 				ID:     idPrefix,
@@ -508,7 +700,7 @@ func runL3(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Du
 				// Probe `<bin> <subcommand...> --help` for leading literal verb tokens.
 				sub := leadingSubcommands(fields[1:])
 				helpArgs := append(sub, "--help")
-				hRes := runIsolated(ctx, bin, helpArgs, timeout, false)
+				hRes := runIsolated(ctx, bin, prefixArgs, helpArgs, timeout, false)
 				if hRes.runErr == nil && hRes.exitCode == 0 {
 					add(Finding{
 						ID:     hintID,
@@ -542,6 +734,163 @@ func runL3(ctx context.Context, bin string, probes *ProbeConfig, timeout time.Du
 				})
 			}
 		}
+	}
+}
+
+func runGoodCitizen(ctx context.Context, bin string, prefixArgs, matchedDiscArgs []string, helpExitCode int, helpExecErr error, probes *ProbeConfig, timeout time.Duration, add func(Finding)) {
+	// 1. Read-only 0555 HOME & XDG_CACHE_HOME degradation probe.
+	var roOK bool
+	var roDetail string
+	roFix := "Degrade gracefully on EROFS/EPERM when HOME or XDG_CACHE_HOME is mounted read-only (see GOOD-CITIZEN.md §1)."
+	if helpExecErr != nil || helpExitCode != 0 {
+		roOK = false
+		roDetail = fmt.Sprintf("skipped: baseline --help already exited %d under writable HOME (fix l1-help-usage first)", helpExitCode)
+		roFix = "Fix --help under normal writable HOME before evaluating read-only HOME/XDG_CACHE_HOME degradation."
+	} else {
+		roHelp := runIsolatedWithOpts(ctx, bin, prefixArgs, []string{"--help"}, timeout, false, true)
+		roOK = !roHelp.timedOut && roHelp.runErr == nil && roHelp.exitCode == 0
+		roDetail = "--help succeeded with read-only (0555) HOME and XDG_CACHE_HOME"
+		if !roOK {
+			if roHelp.timedOut {
+				roDetail = fmt.Sprintf("--help timed out after %s under read-only (0555) HOME/XDG_CACHE_HOME", timeout)
+			} else {
+				roDetail = fmt.Sprintf("--help failed under read-only (0555) HOME/XDG_CACHE_HOME (exit=%d err=%v stderr=%q)", roHelp.exitCode, roHelp.runErr, firstLinePreview(roHelp.stderr))
+			}
+		} else if len(matchedDiscArgs) > 0 {
+			roDisc := runIsolatedWithOpts(ctx, bin, prefixArgs, matchedDiscArgs, timeout, false, true)
+			if roDisc.timedOut || roDisc.runErr != nil || roDisc.exitCode != 0 {
+				roOK = false
+				if roDisc.timedOut {
+					roDetail = fmt.Sprintf("%v timed out after %s under read-only (0555) HOME/XDG_CACHE_HOME", matchedDiscArgs, timeout)
+				} else {
+					roDetail = fmt.Sprintf("%v failed under read-only (0555) HOME/XDG_CACHE_HOME (exit=%d err=%v stderr=%q)", matchedDiscArgs, roDisc.exitCode, roDisc.runErr, firstLinePreview(roDisc.stderr))
+				}
+			} else {
+				roDetail = fmt.Sprintf("--help and %v succeeded with read-only (0555) HOME and XDG_CACHE_HOME", matchedDiscArgs)
+			}
+		}
+	}
+	add(Finding{
+		ID:       "gc-readonly-cache-home",
+		Level:    0,
+		Advisory: true,
+		OK:       roOK,
+		Detail:   roDetail,
+		Fix:      roFix,
+	})
+
+	// 2. Advisory doctor --json capability check.
+	docCandidates := [][]string{{"doctor", "--json"}, {"doctor", "--output", "json"}}
+	docOK := false
+	var docAttempts []string
+	for _, cand := range docCandidates {
+		r := runIsolated(ctx, bin, prefixArgs, cand, timeout, false)
+		if r.timedOut {
+			docAttempts = append(docAttempts, fmt.Sprintf("%v timed out after %s", cand, timeout))
+			continue
+		}
+		if r.runErr != nil {
+			docAttempts = append(docAttempts, fmt.Sprintf("%v exec_err=%v", cand, r.runErr))
+			continue
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(r.stdout), &obj); err != nil {
+			if r.exitCode != 0 {
+				docAttempts = append(docAttempts, fmt.Sprintf("%v exit=%d", cand, r.exitCode))
+			} else {
+				docAttempts = append(docAttempts, fmt.Sprintf("%v invalid_json=%v", cand, err))
+			}
+			continue
+		}
+		if ansiRe.MatchString(r.stdout) {
+			docAttempts = append(docAttempts, fmt.Sprintf("%v emitted ANSI", cand))
+			continue
+		}
+		docOK = true
+		detail := fmt.Sprintf("%v returned a clean JSON capability/health object", cand)
+		if r.exitCode != 0 {
+			detail = fmt.Sprintf("%v returned a clean JSON capability/health object (exit=%d, unhealthy in isolated HOME)", cand, r.exitCode)
+		}
+		add(Finding{
+			ID:       "gc-doctor-json",
+			Level:    0,
+			Advisory: true,
+			OK:       true,
+			Detail:   detail,
+		})
+		break
+	}
+	if !docOK {
+		add(Finding{
+			ID:       "gc-doctor-json",
+			Level:    0,
+			Advisory: true,
+			OK:       false,
+			Detail:   fmt.Sprintf("no doctor JSON surface detected (%s)", strings.Join(docAttempts, "; ")),
+			Fix:      "For batch/jailed CLIs, consider adding `doctor --json` reporting required vs. optional capabilities (see GOOD-CITIZEN.md §4).",
+		})
+	}
+
+	// 3. Advisory paths --json / info --json storage visibility check.
+	pathCandidates := [][]string{
+		{"paths", "--json"},
+		{"paths", "--output", "json"},
+		{"info", "--json"},
+		{"info", "--output", "json"},
+	}
+	pathsOK := false
+	var pathsAttempts []string
+	for _, cand := range pathCandidates {
+		r := runIsolated(ctx, bin, prefixArgs, cand, timeout, false)
+		if r.timedOut {
+			pathsAttempts = append(pathsAttempts, fmt.Sprintf("%v timed out after %s", cand, timeout))
+			continue
+		}
+		if r.runErr != nil {
+			pathsAttempts = append(pathsAttempts, fmt.Sprintf("%v exec_err=%v", cand, r.runErr))
+			continue
+		}
+		if r.exitCode != 0 {
+			pathsAttempts = append(pathsAttempts, fmt.Sprintf("%v exit=%d", cand, r.exitCode))
+			continue
+		}
+		if len(r.written) > 0 {
+			pathsAttempts = append(pathsAttempts, fmt.Sprintf("%v wrote files: %v", cand, r.written))
+			continue
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(r.stdout), &obj); err != nil {
+			pathsAttempts = append(pathsAttempts, fmt.Sprintf("%v invalid_json=%v", cand, err))
+			continue
+		}
+		if ansiRe.MatchString(r.stdout) {
+			pathsAttempts = append(pathsAttempts, fmt.Sprintf("%v emitted ANSI", cand))
+			continue
+		}
+		pathsOK = true
+		add(Finding{
+			ID:       "gc-paths-json",
+			Level:    0,
+			Advisory: true,
+			OK:       true,
+			Detail:   fmt.Sprintf("%v returned a clean JSON storage/paths object with zero side effects", cand),
+		})
+		break
+	}
+	if !pathsOK {
+		add(Finding{
+			ID:       "gc-paths-json",
+			Level:    0,
+			Advisory: true,
+			OK:       false,
+			Detail:   fmt.Sprintf("no read-only paths/info JSON surface detected (%s)", strings.Join(pathsAttempts, "; ")),
+			Fix:      "For tools with implicit storage, consider exposing `paths --json` or `info --json` reporting canonical data vs. cache/state paths (see GOOD-CITIZEN.md §1).",
+		})
+	}
+
+	// 4. Optional SIGTERM process-group reaping probe when configured in goldfish.json.
+	if probes != nil && probes.ShutdownProbe != nil && len(probes.ShutdownProbe.Args) > 0 {
+		probeSIGTERMReaping(ctx, bin, prefixArgs, probes.ShutdownProbe, add)
 	}
 }
 
