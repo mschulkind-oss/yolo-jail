@@ -73,6 +73,8 @@ func (o *Options) mechanicsFactSheet(cname string, cfg *jsonx.OrderedMap, rt str
 		// contract tag, LA-D18) on every backend: podman and Apple Container rewrite the channel
 		// on every entry, and macos-user composes each invocation afresh.
 		SessionInputs: true,
+		// The launch emits the live-broker-asks tag (launchContractTagsFor), so its brokers read on_request per request.
+		LiveBrokerAsks: callBrokersTakeSnapshot(),
 	}
 	hostConfig, configName := config.ResolveWorkspaceConfigPath(o.Workspace, config.WorkspaceConfigName)
 	facts.ConfigPath = filepath.Join(facts.WorkspacePath, configName)

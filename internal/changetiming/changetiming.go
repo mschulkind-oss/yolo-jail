@@ -70,6 +70,10 @@ type Context struct {
 	// docs/reference/live-config-apply.md LA-S4c). Only `cpus`, `memory` and `pids_limit` move so;
 	// the planner keeps `resources.io`, `resources.cpu_priority`, and a dropped limit at the restart.
 	LiveResources bool
+	// LiveBrokerAsks: the jail's call-brokers each start from a policy snapshot and read on_request
+	// per request, so a change to it reaches the next request (the live-broker-asks contract tag).
+	// A broker from an older build read it once at start, so without the tag it waits for a restart.
+	LiveBrokerAsks bool
 }
 
 // GrantCrossing is how a grant-declaring loophole's grant reaches the host (§4.4): checked per
@@ -165,7 +169,7 @@ var hostApplyConsumedKeys = map[string]bool{
 // scopedBrokerKeys ride the broker's live scope with `brokered`: a policy cell, a declared
 // root or an execution context is applied at the broker's next call, never by a restart, when the
 // runtime proved live scope.
-var scopedBrokerKeys = map[string]bool{"brokered": true, "call_roots": true, "scopes": true, "contexts": true}
+var scopedBrokerKeys = map[string]bool{"brokered": true, "call_roots": true, "scopes": true, "repos": true, "contexts": true}
 
 // Classify returns the expected timing for key. User-scope, host-switch and
 // rebuild predicates are inputs supplied by the existing validator/launch
@@ -233,13 +237,33 @@ func Classify(key string, ctx Context) (Row, error) {
 		} else {
 			row.Reason = "live mount delivery was not proved for this launch"
 		}
-	case "brokered", "call_roots", "scopes", "contexts":
+	case "brokered", "call_roots", "scopes", "repos":
 		if ctx.Backend == AppleContainer {
 			row.Reason = "no broker runs in this jail"
 		} else if ctx.LiveScope {
 			row.Outcome = AppliedNow
 		} else {
 			row.Reason = "live broker scope was not proved for this launch"
+		}
+	case "contexts", "aws_ec2_fences":
+		// Read from user config on every call (ZRL-D13), so no scope proof is needed on Podman.
+		if ctx.Backend == AppleContainer {
+			row.Reason = "no broker runs in this jail"
+		} else if ctx.Backend == Podman {
+			row.Outcome = AppliedNow
+		} else if ctx.LiveScope {
+			row.Outcome = AppliedNow
+		} else {
+			row.Reason = "live broker scope was not proved for this launch"
+		}
+	case "on_request":
+		// Read per request only by a broker launched with the live-broker-asks tag (ZRL-D13).
+		if ctx.Backend == AppleContainer {
+			row.Reason = "no broker runs in this jail"
+		} else if ctx.Backend == Podman && ctx.LiveBrokerAsks {
+			row.Outcome = AppliedNow
+		} else {
+			row.Reason = "this jail's broker was launched before it read on_request per request, so it reads the list once at start"
 		}
 	case "agents_md_extra", "briefing_provenance":
 		row.Outcome = NextSession

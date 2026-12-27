@@ -85,9 +85,9 @@ func (a applyOutcome) pending() bool {
 // keyOutcome delegates the stable backend/key matrix to the shared mechanics contract.
 // Runtime observations remain inputs to Classify and can narrow its expectation: sessionInputs
 // is the jail's `session-inputs` contract tag (jailTakesSessionInputs).
-func keyOutcome(rt, key string, sessionInputs bool) (applyOutcome, string) {
+func keyOutcome(rt, key string, sessionInputs, brokerAsks bool) (applyOutcome, string) {
 	row, err := changetiming.Classify(key, changetiming.Context{Backend: timingBackend(rt),
-		PackageDelivery: changetiming.BakedImage, SessionInputs: sessionInputs})
+		PackageDelivery: changetiming.BakedImage, SessionInputs: sessionInputs, LiveBrokerAsks: brokerAsks})
 	if err != nil {
 		return outcomeNextRestart, "yolo does not know when this key takes effect, so it assumes the next restart"
 	}
@@ -380,6 +380,9 @@ type applyPlanInput struct {
 	// channel and installs a changed mise table on a session's pass (jailTakesSessionInputs,
 	// docs/reference/live-config-apply.md LA-S4a), so a change to one reaches its next session.
 	sessionInputs bool
+	// brokerAsks: the jail's call-brokers take on_request per request and scope asks from a snapshot
+	// (the live-broker-asks contract tag, jailHasLiveBrokerAsks).
+	brokerAsks bool
 	// resourcesLive says `podman update` can change this jail's limits (resourcesLiveFor),
 	// resourcesReason why not; resourceLimits are the flags the composed config would launch
 	// with now (appliedResourceLimits), the values a resources step passes.
@@ -584,11 +587,15 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 			plan = append(plan, resourceChanges(in, k, bv, cv)...)
 			continue
 		}
+		if scopeKeys[k] {
+			plan = append(plan, scopeKeyChanges(in, k)...)
+			continue
+		}
 		if projectedRoots[k] {
 			plan = append(plan, projectedChanges(in, k)...)
 			continue
 		}
-		o, why := keyOutcome(in.rt, k, in.sessionInputs)
+		o, why := keyOutcome(in.rt, k, in.sessionInputs, in.brokerAsks)
 		plan = append(plan, applyChange{kind: changeKey, sign: keySign(in.boot, in.current, k),
 			label: strings.Join(changedPaths(in.boot, in.current, k), ", "), key: k, outcome: o, reason: why})
 	}
@@ -602,6 +609,94 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 		}
 	}
 	return plan
+}
+
+// scopeKeys are the workspace keys a running broker takes through its scope steps (ZRL-D13): a
+// changed call root, scope ask or named repository is applied by the `changeScope` step of each
+// source whose files it changes, so its outcome is that step's outcome, not a restart.
+var scopeKeys = map[string]bool{"call_roots": true, "scopes": true, "repos": true}
+
+// scopeKeyChanges is the one change a scope key gets. The affected sources cannot be told apart
+// here, so the key takes the outcome of every executable source: scopeChangeOutcome for a source
+// whose files differ, verifiedScopeOutcome for one that already matches. The worst of those wins,
+// which can only delay a fold. A `repos` change that the scope file does not express (a field
+// outside config.NamedRepoScopeFields) waits for the restart and says which field.
+func scopeKeyChanges(in applyPlanInput, k string) []applyChange {
+	sign := keySign(in.boot, in.current, k)
+	label := strings.Join(changedPaths(in.boot, in.current, k), ", ")
+	o, why := keyOutcome(in.rt, k, in.sessionInputs, in.brokerAsks)
+	if len(in.scopes) > 0 {
+		o, why = outcomeAppliedNow, ""
+		for _, d := range in.scopes {
+			so, swhy := sourceScopeOutcome(in.rt, d)
+			if so != outcomeAppliedNow && o == outcomeAppliedNow {
+				o, why = so, swhy
+			}
+		}
+	}
+	if k == "repos" {
+		if paths := unexpressedRepoPaths(in.boot, in.current); len(paths) > 0 {
+			o, why = outcomeNextRestart, strings.Join(paths, ", ")+" is not a field the scope file expresses (only "+
+				strings.Join(config.NamedRepoScopeFields, " and ")+"), so the next restart applies it"
+		}
+	}
+	return []applyChange{{kind: changeKey, sign: sign, label: label, key: k, outcome: o, reason: why}}
+}
+
+// sourceScopeOutcome is one source's scope row for a scope key: the step's outcome when its files
+// differ from the approval, and the verified outcome when they already match.
+func sourceScopeOutcome(rt string, d scopeDelta) (applyOutcome, string) {
+	if d.discoveryErr != "" {
+		return outcomeNextRestart, "could not verify the running broker's scope: " + d.discoveryErr
+	}
+	added, removed := d.addedRemoved()
+	gAdded, gRemoved := d.grantsAddedRemoved()
+	dAdded, dRemoved := d.defaultsAddedRemoved()
+	differs := len(added)+len(removed)+len(gAdded)+len(gRemoved)+len(dAdded)+len(dRemoved) > 0 || (len(d.files) == 0 && d.recordChanged)
+	if differs {
+		return scopeChangeOutcome(rt, d.files)
+	}
+	return verifiedScopeOutcome(rt, []scopeDelta{d})
+}
+
+// unexpressedRepoPaths names each changed `repos.<name>.<field>` the scope file cannot express: every
+// field outside config.NamedRepoScopeFields, and a table or the whole `repos` value that is not a
+// table on either side (its fields cannot be read). Empty means the scope file expresses the change.
+func unexpressedRepoPaths(boot, current *jsonx.OrderedMap) []string {
+	bv, _ := applyMapGet(boot, "repos")
+	cv, _ := applyMapGet(current, "repos")
+	bm, bok := bv.(*jsonx.OrderedMap)
+	cm, cok := cv.(*jsonx.OrderedMap)
+	if (bv != nil && !bok) || (cv != nil && !cok) {
+		return []string{"repos"}
+	}
+	var out []string
+	for _, name := range changedKeys(bm, cm) {
+		bt, _ := applyMapGet(bm, name)
+		ct, _ := applyMapGet(cm, name)
+		btm, bTable := bt.(*jsonx.OrderedMap)
+		ctm, cTable := ct.(*jsonx.OrderedMap)
+		if (bt != nil && !bTable) || (ct != nil && !cTable) {
+			out = append(out, "repos."+name)
+			continue
+		}
+		var fields []string
+		switch {
+		case btm == nil && ctm == nil:
+		case btm == nil:
+			fields = ctm.Keys()
+		case ctm == nil:
+			fields = btm.Keys()
+		default:
+			fields = changedKeys(btm, ctm)
+		}
+		for _, f := range fields {
+			if !config.NamedRepoFieldInScopeFile(f) {
+				out = append(out, "repos."+name+"."+f)
+			}
+		}
+	}
+	return out
 }
 
 // projectedRoots are the readable roots the canonical snapshot gathers legacy keys under
@@ -621,7 +716,7 @@ func projectedChanges(in applyPlanInput, k string) []applyChange {
 	cm, cok := cv.(*jsonx.OrderedMap)
 	if (bv != nil && !bok) || (cv != nil && !cok) {
 		// Not an object on one side: no child to speak for, so the root is one change.
-		o, why := keyOutcome(in.rt, k, in.sessionInputs)
+		o, why := keyOutcome(in.rt, k, in.sessionInputs, in.brokerAsks)
 		return []applyChange{{kind: changeKey, sign: keySign(in.boot, in.current, k), label: k, key: k,
 			outcome: o, reason: why}}
 	}
@@ -644,7 +739,7 @@ func projectedChanges(in applyPlanInput, k string) []applyChange {
 		if timingKey == "" {
 			timingKey = path
 		}
-		o, why := keyOutcome(in.rt, timingKey, in.sessionInputs)
+		o, why := keyOutcome(in.rt, timingKey, in.sessionInputs, in.brokerAsks)
 		labels := changedPaths(bm, cm, sub)
 		for i := range labels {
 			labels[i] = k + "." + labels[i]

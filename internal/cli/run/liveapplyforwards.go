@@ -94,7 +94,7 @@ func forwardChanges(in applyPlanInput, path string, boot, current any) []applyCh
 	have, err1 := ParsePortForwards(bl, nil)
 	want, err2 := ParsePortForwards(current1, nil)
 	if err1 != nil || err2 != nil {
-		o, why := keyOutcome(in.rt, "network", in.sessionInputs)
+		o, why := keyOutcome(in.rt, "network", in.sessionInputs, in.brokerAsks)
 		return []applyChange{{kind: changeKey, sign: "~", label: path, key: path, outcome: o, reason: why}}
 	}
 	hm, wm := map[int]int{}, map[int]int{}
@@ -112,7 +112,7 @@ func forwardChanges(in applyPlanInput, path string, boot, current any) []applyCh
 		wm[p.LocalPort] = p.HostPort
 	}
 	sort.Ints(locals)
-	o, why := keyOutcome(in.rt, "network", in.sessionInputs)
+	o, why := keyOutcome(in.rt, "network", in.sessionInputs, in.brokerAsks)
 	var out []applyChange
 	for _, l := range locals {
 		h, had := hm[l]

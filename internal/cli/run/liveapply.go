@@ -378,7 +378,7 @@ func (o *Options) applyPlan(run *applyRun, scope *config.ScopeCheck) []applyChan
 	boot, bootOK, _ := config.ReadWorkspaceBootBaseline(o.Workspace, o.setupName())
 	in := applyPlanInput{rt: run.rt, running: run.mode.running || run.mode.unknown, boot: boot,
 		bootOK: bootOK, current: current, mountRefusal: liveMountRefusal,
-		sessionInputs: jailTakesSessionInputs(run.envLines)}
+		sessionInputs: jailTakesSessionInputs(run.envLines), brokerAsks: jailHasLiveBrokerAsks(run.envLines)}
 	if run.rt == "podman" && run.mode.running && !run.mode.unknown { // parity: Warned — only podman has an update verb; elsewhere the resources line says why it waits
 		in.resourcesLive, in.resourcesReason = o.resourcesLiveFor(run.rt)
 		in.resourceLimits = appliedResourceLimits(run.rt, config.Resources(run.cfg), o.appleContainerDefaultMemory)
@@ -729,6 +729,17 @@ func (o *Options) foldApplied(run *applyRun, res []applyChange) []foldedAppliedK
 		}
 		if c.outcome != outcomeAppliedNow && c.outcome != outcomeNextSession {
 			ok[c.key] = false
+		}
+	}
+	// A scope step that did not take effect holds back every scope key. Each such key may name the
+	// source whose step failed, and the sources cannot be told apart here (ZRL-D13): call_roots,
+	// scopes and repos fold only when every scope step succeeded, whatever the planned outcome said.
+	for _, c := range res {
+		if c.kind == changeScope && c.outcome != outcomeAppliedNow && c.outcome != outcomeNextSession {
+			for k := range scopeKeys {
+				ok[k] = false
+			}
+			break
 		}
 	}
 	var folded []foldedAppliedKey

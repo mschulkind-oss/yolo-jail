@@ -190,6 +190,11 @@ func (o *Options) blockOlderAskApply(run *applyRun, plan []applyChange) []applyC
 		for i := range plan {
 			c := &plan[i]
 			affected := c.scope.source == lp.CallBroker.Source || c.grant.lp != nil && c.grant.lp.Name == lp.Name || c.key == "requests" && (snapshotRequestLabel(c.label, lp.CallBroker.Source) || snapshotRequestLabel(c.label, lp.Pack))
+			// The sources cannot be told apart for a scope key (ZRL-D13): a broker without a snapshot
+			// holds no asks in its file, so its file always looks like the approval. Hold every scope key.
+			if c.kind == changeKey && scopeKeys[c.key] {
+				affected = true
+			}
 			if affected {
 				c.outcome, c.reason = outcomeOlderAskPending, reason
 			}

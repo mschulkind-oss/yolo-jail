@@ -260,12 +260,16 @@ func driftTimingContext(backend string, inJail bool, tags []string) changetiming
 	ctx.Rebuild = ctx.PackageDelivery == changetiming.BakedImage
 	if inJail {
 		for _, t := range tags {
-			if t == run.DriftSessionInputsTag {
+			switch t {
+			case run.DriftSessionInputsTag:
 				ctx.SessionInputs = true
+			case run.DriftLiveBrokerAsksTag:
+				ctx.LiveBrokerAsks = true
 			}
 		}
 	} else {
 		ctx.SessionInputs = true
+		ctx.LiveBrokerAsks = true
 	}
 	return ctx
 }

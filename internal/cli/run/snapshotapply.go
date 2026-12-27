@@ -135,6 +135,19 @@ func (o *Options) blockIncompleteSnapshotApply(run *applyRun, scope *config.Scop
 	if len(blocked) == 0 {
 		return plan
 	}
+	// A blocked source holds back every scope key too (the sources cannot be told apart here): each
+	// key stays at the next restart with the reason, and its scope file keeps its bytes.
+	var blockedSources []string
+	for source := range blocked {
+		blockedSources = append(blockedSources, source)
+	}
+	sort.Strings(blockedSources)
+	for i := range plan {
+		c := &plan[i]
+		if c.kind == changeKey && scopeKeys[c.key] {
+			c.outcome, c.reason = outcomeNextRestart, reasons[blockedSources[0]]+" (for "+c.key+")"
+		}
+	}
 	for i := range plan {
 		c := &plan[i]
 		source := c.scope.source
@@ -310,11 +323,15 @@ func workspaceAsksFromDelivered(d brokerscope.DeliveredAsks) (brokerscope.Worksp
 	return asks, nil
 }
 
+// replacePolicySeam is the snapshot write of applySnapshotScope; a test swaps it to make the scope
+// step fail while it runs with an error that is not an older-build refusal.
+var replacePolicySeam = brokerscope.ReplacePolicyContext
+
 // applySnapshotScope is the atomic apply of one snapshot scope file: under the source lock
 // it re-proves the consuming daemon, reads the committed snapshot as it is now, prepares the
 // approved replacement's sidecar and commits locator and roots in one scope write.
 func (o *Options) applySnapshotScope(ctx context.Context, decl *loopholedecl.CallBroker, loophole string, f liveScopeFile) error {
-	return brokerscope.ReplacePolicyContext(ctx, f.Path, f.File, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
+	return replacePolicySeam(ctx, f.Path, f.File, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
 		if err := verifySnapshotConsumer(live); err != nil {
 			return brokerscope.PolicySnapshot{}, &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
 		}

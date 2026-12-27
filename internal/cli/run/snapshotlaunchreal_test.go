@@ -89,18 +89,24 @@ func TestSnapshotLaunchRealBroker(t *testing.T) {
 	ran := effects()
 
 	// Each edit goes through `yolo config apply` while the same broker process keeps running.
-	edit := func(change, extra string) brokerscope.PolicySnapshot {
+	// edit applies one workspace edit. An edit that changes call_roots or scopes must apply and
+	// fold (ZRL-D13): exit 0, so the scope step committed the snapshot the next call reads.
+	edit := func(change, extra string, mustApply bool) brokerscope.PolicySnapshot {
 		t.Helper()
 		f.requests(t, "true", change, extra)
-		if rc, out := f.apply(t); rc != 0 && !strings.Contains(out, "needs a restart") {
-			t.Logf("apply rc=%d (scopes and call_roots still report a restart until s5): %s", rc, out)
+		rc, out := f.apply(t)
+		if mustApply && rc != 0 {
+			t.Fatalf("apply rc=%d, want 0 for a call_roots or scopes change: %s", rc, out)
+		}
+		if !mustApply && rc != 0 && !strings.Contains(out, "needs a restart") {
+			t.Logf("apply rc=%d: %s", rc, out)
 		}
 		policy, _ := consumerProofNow(t, f.scope, declaration, digest)
 		return policy
 	}
 
 	// Edit 1: the second root. Nothing else changes, so the next call is allowed.
-	second := edit("true", "")
+	second := edit("true", "", true)
 	if second.Sequence != 2 || !slices.Equal(second.Roots, []string{"team:alpha", "team:beta"}) || second.Model != "legacy/1" {
 		t.Fatalf("the second root did not reach the snapshot: %+v", second)
 	}
@@ -113,7 +119,7 @@ func TestSnapshotLaunchRealBroker(t *testing.T) {
 	ran = effects()
 
 	// Edit 2: the source's change cell set to false. It is the only cause, so the call is refused.
-	cell := edit("false", "")
+	cell := edit("false", "", false)
 	if cell.Sequence != 3 || cell.Model != "legacy/1" || !strings.Contains(string(cell.Asks.Requests), `"change":false`) {
 		t.Fatalf("the cell change did not reach the snapshot's asks: %+v", cell)
 	}
@@ -123,7 +129,7 @@ func TestSnapshotLaunchRealBroker(t *testing.T) {
 
 	// Edit 3: change back to true, and a scoped ask set to false on team:alpha. The scope is the only
 	// cause, so the call is refused by it.
-	scoped := edit("true", "[scopes.withdraw]\nsource='fixture-tasks'\nresource='team:alpha'\n[scopes.withdraw.requests.all]\nchange=false\n")
+	scoped := edit("true", "[scopes.withdraw]\nsource='fixture-tasks'\nresource='team:alpha'\n[scopes.withdraw.requests.all]\nchange=false\n", true)
 	if scoped.Sequence != 4 || scoped.Model != "legacy/1" || len(scoped.Asks.Scopes) != 1 ||
 		scoped.Asks.Scopes[0].Alias != "withdraw" || scoped.Asks.Scopes[0].Resource != "team:alpha" ||
 		!strings.Contains(string(scoped.Asks.Scopes[0].Requests), `"change":false`) ||

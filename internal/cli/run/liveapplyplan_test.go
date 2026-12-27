@@ -35,7 +35,7 @@ func TestTheKeyOutcomeTable(t *testing.T) {
 		{"macos-user", "packages", outcomeNextSession},
 		{"macos-user", "agents_md_extra", outcomeNextSession},
 	} {
-		if got, _ := keyOutcome(c.rt, c.key, false); got != c.want {
+		if got, _ := keyOutcome(c.rt, c.key, false, false); got != c.want {
 			t.Errorf("keyOutcome(%s, %s) = %v, want %v", c.rt, c.key, got, c.want)
 		}
 	}

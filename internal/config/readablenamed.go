@@ -802,3 +802,23 @@ func namedRepoOf(name string, table *jsonx.OrderedMap) ReadableNamedRepo {
 	line, _ := readableValue(table, "repo").(string)
 	return ReadableNamedRepo{Name: name, Repository: line, Pattern: strings.Contains(line, "*")}
 }
+
+// NamedRepoScopeFields are the workspace `[repos.<name>]` table fields that the code turning those
+// tables into approved repositories and grants reads (readableNamedRepos and the requests it hands
+// to the gate): `repo` names the repository, and `requests` gives each source's asks, which the gate
+// turns into repositories and grants. A scope file holds exactly what these express, so the apply
+// may fold a change to one of them alone (ZRL-D13); a change to any other field waits for a restart.
+// TestNamedRepoFieldsAreClassified reads the parser's source and fails on a field it reads that is
+// on neither side of this list and namedRepoFieldsOutsideScopeFile.
+var NamedRepoScopeFields = []string{"repo", "requests"}
+
+// namedRepoFieldsOutsideScopeFile are the fields a workspace `[repos.<name>]` table can hold that the
+// scope file does not express. `allow` is the user-scope ceiling (scopedCeilingTables reads it from
+// the user config, never from the workspace), so a workspace `allow` is never read into a scope file.
+var namedRepoFieldsOutsideScopeFile = []string{"allow"}
+
+// NamedRepoFieldInScopeFile reports whether a change to field of a workspace `[repos.<name>]` table
+// is one the scope file expresses (NamedRepoScopeFields). Any other field, known or not, is not.
+func NamedRepoFieldInScopeFile(field string) bool {
+	return slices.Contains(NamedRepoScopeFields, field)
+}

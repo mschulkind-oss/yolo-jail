@@ -52,7 +52,7 @@ func withoutLiveBrokers(runCmd []string, cname string) []string {
 		}
 		arg := runCmd[i]
 		if strings.HasPrefix(arg, entrypoint.ContractTagsEnv+"=") {
-			arg = strings.TrimSuffix(arg, ","+contractLiveHostBrokers)
+			arg = strings.Replace(arg, ","+contractLiveHostBrokers, "", 1) // the tag is never first: launchContractTagsFor appends it
 		}
 		out = append(out, arg)
 	}

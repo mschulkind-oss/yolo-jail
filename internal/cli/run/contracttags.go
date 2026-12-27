@@ -124,6 +124,13 @@ const (
 	// (docs/design/zero-restart-live-operation.md). Per launch, not per build: only a jail with the
 	// mount has it (launchContractTagsFor). No legacy inference.
 	contractLiveHostBrokers = "live-host-brokers"
+	// contractLiveBrokerAsks: every call-broker of this launch starts from a policy snapshot (launch
+	// input /3, committed before its daemon starts), and so reads on_request per request and takes a
+	// scope change's asks from the snapshot. A broker from an older build read on_request once at
+	// start, so without the tag `yolo config apply` and `yolo config drift` report an on_request or
+	// scopes change at the next restart (ZRL-D13). Per launch: callBrokersTakeSnapshot. No attach
+	// needs it, and apply still decides a live scope change from its proof, not from this tag.
+	contractLiveBrokerAsks = "live-broker-asks"
 )
 
 // launchContractTags is every contract THIS build's jail implements, frozen into every
@@ -144,12 +151,32 @@ var launchContractTags = []string{contractEntryChannel, contractAgentEnvFiles, c
 func launchContractTagsValue() string { return strings.Join(launchContractTags, ",") }
 
 // launchContractTagsFor is launchContractTagsValue plus the tags only some of this build's launches
-// have: contractLiveHostBrokers, exactly where the launch emits its mount (liveBrokersMountArgs).
+// have: contractLiveHostBrokers, exactly where the launch emits its mount (liveBrokersMountArgs), and
+// contractLiveBrokerAsks when callBrokersTakeSnapshot holds.
 func launchContractTagsFor(rt string, sealed bool) string {
-	if !liveBrokersMounted(rt, sealed) {
-		return launchContractTagsValue()
+	tags := launchContractTagsValue()
+	if liveBrokersMounted(rt, sealed) {
+		tags += "," + contractLiveHostBrokers
 	}
-	return launchContractTagsValue() + "," + contractLiveHostBrokers
+	if callBrokersTakeSnapshot() {
+		tags += "," + contractLiveBrokerAsks
+	}
+	return tags
+}
+
+// callBrokersTakeSnapshot holds for every launch this build makes. Each call-broker a launch starts
+// takes its input from selectedCallBrokerLaunchInput, which always writes yolo.call-broker-launch/3,
+// and publishCallBrokerPolicy commits its first policy snapshot before the daemon starts (or the
+// broker does not start). A launch with no call-broker holds it vacuously. A /2 writer would break
+// this, and TestCallBrokerLaunchAlwaysTakesSnapshot pins the writer.
+func callBrokersTakeSnapshot() bool { return true }
+
+// jailHasLiveBrokerAsks reports whether the inspected jail PROVED its call-brokers take on_request and
+// scope asks from a snapshot (contractLiveBrokerAsks). An unreadable listing is a no, as for
+// live-host-brokers.
+func jailHasLiveBrokerAsks(envLines []string) bool {
+	tags, known := jailContractTags(envLines)
+	return known && tags[contractLiveBrokerAsks]
 }
 
 // jailHasLiveHostBrokers reports whether the inspected jail PROVED it has the live endpoint mount.
@@ -636,3 +663,6 @@ func DriftContractTags(inJail bool, frozen string) []string {
 
 // DriftSessionInputsTag names the session-inputs contract tag for a drift report's timing context.
 const DriftSessionInputsTag = contractSessionInputs
+
+// DriftLiveBrokerAsksTag names the live-broker-asks contract tag for a drift report's timing context.
+const DriftLiveBrokerAsksTag = contractLiveBrokerAsks
