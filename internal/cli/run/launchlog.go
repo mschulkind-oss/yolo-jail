@@ -157,8 +157,9 @@ func attachLaunchLog(o *Options) *launchLog {
 	perf.TrimRunsInOpenFile(f, launchRunPrefix, perf.MaxRuns-1)
 	l := &launchLog{f: f}
 	l.writeHeader(o)
-	o.Stdout = teeLog{w: o.Stdout, log: f}
-	o.Stderr = teeLog{w: o.Stderr, log: f}
+	var mu sync.Mutex
+	o.Stdout = teeLog{w: o.Stdout, log: f, mu: &mu}
+	o.Stderr = teeLog{w: o.Stderr, log: f, mu: &mu}
 	// And the teed stderr, for the backend's notices (macosuser.Deps.Notices), which stay off
 	// the command's stdout.
 	undoOut, undoNotices := macosuser.SetLaunchWriter(o.Stdout), macosuser.SetLaunchNoticeWriter(o.Stderr)
@@ -256,6 +257,9 @@ func (l *launchLog) finish(rc int) {
 type teeLog struct {
 	w   io.Writer
 	log io.Writer
+	// mu, when set, serializes the log writes of every tee that shares it: concurrent startup
+	// nodes write one launch's log from several goroutines. Nil (a test's tee) writes unlocked.
+	mu *sync.Mutex
 }
 
 // TerminalFile exposes the tee's destination only when it writes directly to a file.
@@ -268,9 +272,18 @@ func (t teeLog) TerminalFile() *os.File {
 func (t teeLog) Write(p []byte) (int, error) {
 	n, err := t.w.Write(p)
 	if n > 0 {
-		_, _ = t.log.Write(stripANSI(p[:n]))
+		t.writeLog(stripANSI(p[:n]))
 	}
 	return n, err
+}
+
+// writeLog is the log half of a write, under the tee's lock when it has one.
+func (t teeLog) writeLog(p []byte) {
+	if t.mu != nil {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+	}
+	_, _ = t.log.Write(p)
 }
 
 // ansiEscape matches a CSI sequence — the colors richtext.ToANSI emits, and any cursor
@@ -300,7 +313,7 @@ func (t teeLog) WriteTransient(p []byte) (int, error) {
 // where the build's progress line stands for it (docs/reference/report-tiers.md: "too much on the
 // terminal is answered by reading the file").
 func (t teeLog) WriteLog(p []byte) (int, error) {
-	_, _ = t.log.Write(stripANSI(p))
+	t.writeLog(stripANSI(p))
 	return len(p), nil
 }
 
@@ -330,7 +343,7 @@ func (l logOnly) Write(p []byte) (int, error) { return l.w.WriteLog(p) }
 func (t teeLog) WriteRedacted(p, logCopy []byte) (int, error) {
 	n, err := t.w.Write(p)
 	if n > 0 {
-		_, _ = t.log.Write(stripANSI(logCopy))
+		t.writeLog(stripANSI(logCopy))
 	}
 	return n, err
 }
