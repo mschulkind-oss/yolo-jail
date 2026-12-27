@@ -1,0 +1,9 @@
+github-broker (pack: github — repositories)
+  Added:
+    + acme/tools (now covered by the grant acme/*)
+        from git remote "origin" (.git/config)
+    + acme/* (every repository under acme)
+        from workspace .yolo/config.toml ([repos])
+  Unchanged: 1 repository already approved (run `yolo check` to inspect).
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

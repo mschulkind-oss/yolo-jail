@@ -1,0 +1,36 @@
+
+⚠  Workspace config and repository scope changed since the last approved launch, and this launch has no terminal to approve them on.
+
+github-broker (repositories)
+  Added:
+    + acme/infra
+        from git remote "origin" (.git/c
+          onfig)
+    + evil/\x1b[31mrepo[⁠/bold]
+  Unchanged: 1 repository already approv
+    ed (run `yolo check` to inspect).
+
+Approving records this workspace's broke
+  r scope in host state (.scope.json, .s
+  cope-sources.json). Declining writes n
+  othing.
+
+The change list could not account for every difference; showing the raw comparison instead.
+--- approved/yolo-jail.toml
++++ yolo-jail.toml
++[repos]
++"acme/infra" = true
+github-broker: 2 repositories added
+Raw JSON comparison (read-only, records nothing): yolo config approval-diff
+
+yolo needs a person to approve a changed workspace config or repository scope, and there is no terminal to ask on.
+
+  workspace config: yolo-jail.toml
+  approved config:  approved/yolo-jail.json
+  approved scope:   approved/yolo-jail.scope.json
+
+Any file those configs `include` counts as part of the merge too.
+
+Undo the change, or approve it by running the launch again with:
+  --accept-config-changes
+This records the new config and repository scope as approved, just as answering y would, so later launches do not ask about it again.

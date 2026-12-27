@@ -1,0 +1,5 @@
+github-broker (pack: github — repositories)
+  Added:
+    + write branch main on github.com/acme/infra (held until approved)
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

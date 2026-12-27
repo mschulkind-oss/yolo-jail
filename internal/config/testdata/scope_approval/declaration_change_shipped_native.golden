@@ -1,0 +1,6 @@
+github-broker (pack: github — repositories)
+  Broker policy:
+    + read capability: fetch
+    - read capability: clone
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

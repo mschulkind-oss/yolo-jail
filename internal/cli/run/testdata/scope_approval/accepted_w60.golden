@@ -1,0 +1,20 @@
+
+⚠  Repository scope changed since last run; --accept-config-changes records it as approved:
+
+github-broker (repositories)
+  Added:
+    + acme/infra
+        from git remote "origin" (.git/config)
+    + evil/\x1b[31mrepo[⁠/bold]
+  Unchanged: 1 repository already approved (run `yolo check`
+     to inspect).
+
+Recording this workspace's broker scope in host state (.scop
+  e.json, .scope-sources.json).
+
+github-broker: 2 repositories added
+The change list could not account for every difference; showing the raw comparison instead.
+--- approved/yolo-jail.toml
++++ yolo-jail.toml
++[repos]
++"acme/infra" = true

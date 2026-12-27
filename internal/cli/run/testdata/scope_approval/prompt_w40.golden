@@ -1,0 +1,25 @@
+
+⚠  Workspace config and repository scope changed since last run:
+
+github-broker (repositories)
+  Added:
+    + acme/infra
+        from git remote "origin" (.git/c
+          onfig)
+    + evil/\x1b[31mrepo[⁠/bold]
+  Unchanged: 1 repository already approv
+    ed (run `yolo check` to inspect).
+
+Approving records this workspace's broke
+  r scope in host state (.scope.json, .s
+  cope-sources.json). Declining writes n
+  othing.
+
+The change list could not account for every difference; showing the raw comparison instead.
+--- approved/yolo-jail.toml
++++ yolo-jail.toml
++[repos]
++"acme/infra" = true
+github-broker: 2 repositories added
+Raw JSON comparison (read-only, records nothing): yolo config approval-diff
+Accept these workspace config and repository scope changes? [y/N] Workspace config and repository scope changes rejected; nothing was recorded. Exiting.

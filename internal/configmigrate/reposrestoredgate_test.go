@@ -99,7 +99,7 @@ func TestMigratedRetainedWritesAskAfterTheNarrowedScopeWasApproved(t *testing.T)
 	if !after.ScopeChanged {
 		t.Fatalf("the migrated scope does not ask: the migration silently granted %s", otherWrite)
 	}
-	if !containsString(after.ScopeBlock, "+ grant runs github.com/other/lib nightly.yml") {
+	if !containsString(after.ScopeBlock, "+ trigger workflow nightly.yml on github.com/other/lib") {
 		t.Fatalf("the gate's block does not show the restored writes as added:\n%s", strings.Join(after.ScopeBlock, "\n"))
 	}
 

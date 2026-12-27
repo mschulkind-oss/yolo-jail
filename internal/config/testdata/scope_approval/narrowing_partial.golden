@@ -1,0 +1,8 @@
+github-broker (pack: github — repositories)
+  Removed:
+    - acme/old
+        was from workspace .yolo/config.toml ([repos])
+    - push branch main on github.com/acme/old
+  Unchanged: 1 repository already approved (run `yolo check` to inspect).
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

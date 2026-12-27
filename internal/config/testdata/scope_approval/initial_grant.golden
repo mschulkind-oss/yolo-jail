@@ -1,0 +1,9 @@
+github-broker (pack: github — repositories)
+  First approval for this workspace (nothing was approved before).
+  Added:
+    + acme/infra
+        from git remote "origin" (.git/config)
+    + push branch main on github.com/acme/infra
+        from workspace .yolo/config.toml ([scopes.github])
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

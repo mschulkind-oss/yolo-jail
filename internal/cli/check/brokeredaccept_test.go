@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 )
 
@@ -131,6 +132,51 @@ func TestCheckPrintsTheAgentsConfigTextAsText(t *testing.T) {
 			}, onTheHost)
 		if strings.ContainsAny(out, "\x1b\a") || !strings.Contains(out, c.want) {
 			t.Errorf("%s: the agent's text did not reach the check's output as text (want %q):\n%q", name, c.want, out)
+		}
+	}
+}
+
+// TestCheckAcceptPrintsTheLaunchesOwnAcceptedLines pins parity (c2): `yolo check
+// --accept-config-changes` shows the same card and count lines a launch's accepted report shows
+// for the same change, because both print through run.ScopeChangeCardLines and
+// run.ScopeChangeCountLines. The change is the one TestCheckAcceptShowsAndRecordsTheWorkspaceEntry
+// records: the workspace's o/r remote and org/lib entry, added to a gb broker that held none.
+func TestCheckAcceptPrintsTheLaunchesOwnAcceptedLines(t *testing.T) {
+	brokeredCheckHome(t)
+	out := runCheckOverConfigWith(t, `{"brokered": {"gbsrc": {"repos": ["org/lib"]}}}`, false, func(w string) {
+		must(t, os.MkdirAll(filepath.Join(w, ".git"), 0o755))
+		must(t, os.WriteFile(filepath.Join(w, ".git", "config"),
+			[]byte("[remote \"origin\"]\n\turl = https://github.com/o/r\n"), 0o644))
+	}, func(o *Options) {
+		o.AcceptConfigChanges = true
+		onTheHost(o)
+	})
+	rep := config.ChangeReport{
+		ScopeChanged: true,
+		ScopeChanges: &config.ScopeChangeSet{Brokers: []config.BrokerScopeChange{{
+			Label:        "gb",
+			ResourceKind: "repositories",
+			Added: []config.ResourceDelta{
+				{Target: "o/r", Origins: []config.ScopeOrigin{config.OriginGitRemote{Name: "origin", GitConfig: ".git/config"}}},
+				{Target: "org/lib", Origins: []config.ScopeOrigin{config.OriginWorkspaceFile{File: "yolo-jail.jsonc", Key: "[brokered.gbsrc]"}}},
+			},
+		}}},
+	}
+	// The provenance lines carry this host's absolute paths and the check's own grant, which the
+	// synthetic report cannot reproduce, so parity is pinned on the target and count lines both
+	// surfaces print from the same change.
+	var want []string
+	for _, line := range append(run.ScopeChangeCardLines(rep, true), run.ScopeChangeCountLines(rep)...) {
+		if strings.HasPrefix(strings.TrimSpace(line), "+ ") || strings.Contains(line, "repositories added") {
+			want = append(want, line)
+		}
+	}
+	if len(want) < 3 {
+		t.Fatalf("the launch's accepted report lacks its target and count lines: %q", want)
+	}
+	for _, line := range want {
+		if !strings.Contains(out, line) {
+			t.Errorf("the check's accepted output lacks the launch's line %q:\n%s", line, out)
 		}
 	}
 }

@@ -1,0 +1,16 @@
+github-broker (pack: github — repositories)
+  Added:
+    + acme/infra
+        from git remote "origin" (.git/config)
+
+git-broker (pack: git — repositories)
+  Added:
+    + fetch from git.example.com/team/app
+        from user config ~/.config/yolo-jail/config.toml ([scopes.git], every workspace)
+
+aws-broker (pack: aws — resources)
+  Removed:
+    - s3://old/
+        was from workspace .yolo/config.toml ([call_roots])
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

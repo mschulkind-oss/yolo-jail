@@ -1,0 +1,6 @@
+aws-broker (pack: aws — resources)
+  Removed:
+    - s3://logs-bucket/
+        was from workspace .yolo/config.toml ([call_roots])
+
+Approving clears this workspace's saved broker scope from host state (.scope.json, .scope-sources.json). Declining writes nothing.

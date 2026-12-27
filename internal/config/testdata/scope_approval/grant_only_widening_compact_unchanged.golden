@@ -1,0 +1,7 @@
+github-broker (pack: github — repositories)
+  Added:
+    + write branch feature on github.com/acme/infra
+        from workspace .yolo/config.toml ([scopes.github])
+  Unchanged: 6 repositories, 4 grants already approved (run `yolo check` to inspect).
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

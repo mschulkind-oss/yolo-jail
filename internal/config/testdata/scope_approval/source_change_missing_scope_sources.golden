@@ -1,0 +1,7 @@
+github-broker (pack: github — repositories)
+  Changed:
+    ~ acme/infra
+        now: from git remote "origin" (.git/config)
+        was: sources not recorded before
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.

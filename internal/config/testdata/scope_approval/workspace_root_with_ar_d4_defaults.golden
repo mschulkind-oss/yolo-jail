@@ -1,0 +1,7 @@
+aws-broker (pack: aws — resources)
+  Added:
+    + s3://team-data/
+        from workspace .yolo/config.toml ([call_roots])
+  Unchanged: 1 resource already approved (run `yolo check` to inspect).
+
+Recording this workspace's broker scope in host state (.scope.json, .scope-sources.json). User-wide read-only defaults come from your user config and are not written to workspace state.

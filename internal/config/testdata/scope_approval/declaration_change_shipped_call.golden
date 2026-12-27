@@ -1,0 +1,5 @@
+aws-broker (pack: aws — resources)
+  Broker policy:
+    Runs AWS CLI calls on the approved roots (read-only by default).
+
+Approving records this workspace's broker scope in host state (.scope.json, .scope-sources.json). Declining writes nothing.
