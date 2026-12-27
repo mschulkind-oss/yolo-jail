@@ -1,0 +1,125 @@
+package run
+
+import (
+	"errors"
+	"io"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/progress"
+)
+
+// startupregions.go holds the helpers the startup DAG's nodes share (the function-level plan in
+// docs/design/concurrent-startup-dag.md): a node's view of Options, its exit code, its Stderr, its
+// progress rendering, its span, and the read-only check for the macOS default offer. Nothing in Run
+// calls them yet; the region wiring does.
+
+// nodeView is the options view of one node: a shallow copy of o that the node's method writes into,
+// so its writes never reach the shared o. Its Stderr is the node's buffer, flushed in Order, and its
+// progress is the node's line in coord (nodeProgressConfig). The copy drops the launch's live
+// progress line and its phase line, so a node never redraws a terminal line into its buffer.
+func (o *Options) nodeView(out *nodeBuffer, coord *progressCoordinator, id string, order int, label string) *Options {
+	v := *o
+	v.Stderr = nodeStderr{out: out, launch: o.Stderr}
+	cfg := o.nodeProgressConfig(coord, id, order, label)
+	v.Progress = &cfg
+	v.progressStderr = nil
+	v.phaseLine = nil
+	return &v
+}
+
+// nodeProgressHeartbeat is far longer than any launch step: a node's line never redraws into its
+// buffer, so the heartbeat has nothing to say.
+const nodeProgressHeartbeat = 24 * time.Hour
+
+// nodeProgressConfig is the launch's rendering for a node's line: no live redraw, a heartbeat that does
+// not fire, and the node's row in coord started the first time its line is shown. The launch's own
+// OnShown still runs first.
+func (o *Options) nodeProgressConfig(coord *progressCoordinator, id string, order int, label string) progress.Config {
+	cfg := o.progressConfig()
+	cfg.Live = false
+	cfg.Heartbeat = nodeProgressHeartbeat
+	prev := cfg.OnShown
+	var started sync.Once
+	cfg.OnShown = func() {
+		if prev != nil {
+			prev()
+		}
+		started.Do(func() { coord.Start(id, order, label) })
+	}
+	return cfg
+}
+
+// nodeStderr is a node's Stderr: its writes go to the node's buffer, and the launch stream answers
+// the questions a writer can be asked about its destination, so colors and the log stay as they are
+// on the launch stream.
+type nodeStderr struct {
+	out    *nodeBuffer
+	launch io.Writer
+}
+
+// Write appends p to the node's buffer.
+func (s nodeStderr) Write(p []byte) (int, error) { return s.out.Write(p) }
+
+// TerminalFile is the launch stream's terminal file, nil when the launch stream has none.
+func (s nodeStderr) TerminalFile() *os.File {
+	switch w := s.launch.(type) {
+	case *os.File:
+		return w
+	case interface{ TerminalFile() *os.File }:
+		return w.TerminalFile()
+	}
+	return nil
+}
+
+// WriteLog writes p to the launch stream's log alone, the way LaunchLogOnly does for the launch
+// stream, so output a node marks log-only still reaches launch.log and never the buffer.
+func (s nodeStderr) WriteLog(p []byte) (int, error) {
+	return LaunchLogOnly(s.launch).Write(p)
+}
+
+// nodeExit is the error a node returns after it has printed its refusal through its view: Code is the
+// process exit code. Any other error out of runDAG, a panic or a graph error included, exits 1.
+type nodeExit struct{ Code int }
+
+func (e nodeExit) Error() string { return "startup node exited with code " + strconv.Itoa(e.Code) }
+
+// startupExitCode is the exit code of a runDAG error: 0 for nil, the Code of a nodeExit, else 1.
+func startupExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var exit nodeExit
+	if errors.As(err, &exit) {
+		return exit.Code
+	}
+	return 1
+}
+
+// nodeSpan opens a span for a node's work. Spans open on the launch's collector as they do today.
+func (o *Options) nodeSpan(name string) *perf.Span { return o.Perf.Span(name) }
+
+// macOSOfferCouldAct is whether offerMacOSDefaultSetup could prompt or record for this launch. It is
+// read-only: it makes the setup selection resolveSetup makes, before offerMacOSDefaultSetup runs,
+// and a selection error means the offer cannot act (resolveSetup refuses before the offer). The
+// inputs match resolveSetup's SetupInputs.
+func (o *Options) macOSOfferCouldAct() bool {
+	if o.setupGOOS() != "darwin" || o.inJail() {
+		return false
+	}
+	choice, err := config.SelectSetup(config.SetupInputs{
+		Verb:      config.SetupForLaunch,
+		Flag:      o.SetupName,
+		Getenv:    o.Getenv,
+		GOOS:      o.setupGOOS(),
+		InSession: o.inJail(),
+	})
+	if err != nil {
+		return false
+	}
+	return choice.Setup.Name == "seatbelt-self" && !macOSDefaultSeatbeltSelfAcked()
+}
