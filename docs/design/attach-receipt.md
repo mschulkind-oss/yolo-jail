@@ -3,14 +3,14 @@ title: "An unchanged attach should reuse the last attach's answers"
 date: 2026-12-25
 status: accepted
 stage: DECIDED
-next: "Build task r3 of the implementation plan: the two helpers that gathering the stamp needs"
+next: "Decide or build task r7 (store loaded packs; r5 measured load_booted median 6.1 ms on matching attaches)"
 tags: [design, performance, attach, packs, config, v0.25]
 summary: "A fail-closed record, kept beside a running jail's pack tree, that lets an attach with exactly the same inputs reuse the last attach's validated config and loaded packs instead of working them out again."
 ---
 
 # An unchanged attach should reuse the last attach's answers
 
-**Status:** 2026-12-25. No attach uses a receipt yet. The spans, the file format, and the comparison of two stamps are built; gathering a stamp, storing packs, and both readers are not. The rest is [built in steps](#31-built-in-steps), each safe to ship alone. Code read at `26d8bd076`, and the config loader and pack store again at `4918170ff`.
+**Status:** 2026-12-27. Tasks `r1`–`r4`, `r6`, and `r8`–`r10` are landed on `main`, and task `r5` measured matching attaches at `c0335f7a0`: median **270.6 ms** to `child.spawned` (nested Podman, `< 500 ms` met; `attach.fast_pack_path` median `10.0 ms`, `attach.fast_pack_path.load_booted` median `6.1 ms`). Only `r7` (storing loaded packs in the receipt to remove the remaining `6.1 ms` `load_booted` cost) remains unbuilt.
 
 > **In short.** When the inputs of an attach have not changed since the last attach to the same running jail, record its config verdict and loaded packs once, with an exact stamp of those inputs, and reuse them only on an exact match. One kind of input stays unstamped, because today's config cache already ignores it ([§4.3](#43-host-facts-are-left-out)).
 
@@ -302,17 +302,17 @@ These are the designer's decisions, which the owner may overturn. The request it
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| AR-D1 | One receipt per running jail, stored beside its pack tree and removed with it | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | — |
-| AR-D2 | Packs are stored only if they decode back to exactly what was loaded | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | — |
-| AR-D3 | The stamp covers every input except host facts; an input that cannot be stamped means no receipt | 2026-12-25 | [§4](#4-the-stamp) | — |
-| AR-D4 | The config is still loaded on every attach; the receipt replaces only the check | 2026-12-25 | [§5.1](#51-the-config-check) | — |
-| AR-D5 | Each check compares the stamp itself, at the moment it uses the receipt | 2026-12-25 | [§5.2](#52-the-pack-check) | — |
-| AR-D6 | Only an attach writes, under the launch lock, on Podman and Apple Container alike | 2026-12-25 | [§5.3](#53-writing) | — |
-| AR-D7 | No gate, notice, or disclosure is skipped, and there is no switch | 2026-12-25 | [§6](#6-what-it-must-never-do) | — |
-| AR-D8 | `< 500 ms` is measured and reported, not promised | 2026-12-25 | [§8](#8-what-this-will-and-will-not-reach) | — |
-| AR-D9 | Repo-relative sources are stamped path by path, with the manifest on disk that lists them | 2026-12-25 | [§4.2](#42-sources-outside-the-packs-directory) | — |
-| AR-D10 | Host facts keep the config cache's existing gap, and a match never skips full validation where that cache would not | 2026-12-25 | [§4.3](#43-host-facts-are-left-out) | — |
-| AR-D11 | The pack codec encodes `origDecl`, `sourcedSkills`, path-backed `projectionSource`/`embeddedMetadata`, and lossless `packdecl` manifests (via `internal/packdecl`); `embed.FS` and other non-path `fs.FS` sources are explicitly refused | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | — |
-| AR-D12 | The config row lists the files each attach's own load read, not the files it missed; the writer's second stamp takes that list from a fresh load | 2026-12-25 | [§4.4](#44-how-the-config-row-is-gathered) | — |
-| AR-D13 | The receipt is built in steps: first it reloads the booted packs and covers shipped and simple local packs, then it covers every pack source, then it stores the booted packs. Configured packs are never stored, only their names and loophole names | 2026-12-25 | [§3.1](#31-built-in-steps) | — |
-| AR-D14 | Designer's decision (owner may overturn): widen r9 to isolate `packHome(t)` in `internal/cli/run/packselection_test.go` via `t.Cleanup(packRecordScope())` and entry resets (`loopholes.ResetPackModules()`, `loopholes.ResetPackSupersessions()`, `jailcontent.SetPackSkillDirs(nil)`, `jailcontent.SetPackSkillTargets(nil)`, `jailcontent.SetLSPServers(nil)`), verified with the shuffled `TestLaunchBannerQualifiesAGatedEnvVariable` / `TestAnApprovedLegacyWorkspaceLaunchesWithNoPrompt` pair, rather than patching individual leaking tests or raising a `trunk` obstacle | 2026-12-25 | [Plan r9](attach-receipt-plan.md#task-r9-write-the-receipt) | — |
+| AR-D1 | One receipt per running jail, stored beside its pack tree and removed with it | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | `r1`–`r2`, `r9` |
+| AR-D2 | Packs are stored only if they decode back to exactly what was loaded | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | pending `r7` |
+| AR-D3 | The stamp covers every input except host facts; an input that cannot be stamped means no receipt | 2026-12-25 | [§4](#4-the-stamp) | `r3`, `r8`, `r6`, `c0335f7a0` |
+| AR-D4 | The config is still loaded on every attach; the receipt replaces only the check | 2026-12-25 | [§5.1](#51-the-config-check) | `r4` |
+| AR-D5 | Each check compares the stamp itself, at the moment it uses the receipt | 2026-12-25 | [§5.2](#52-the-pack-check) | `r10`, `r4` |
+| AR-D6 | Only an attach writes, under the launch lock, on Podman and Apple Container alike | 2026-12-25 | [§5.3](#53-writing) | `r9` |
+| AR-D7 | No gate, notice, or disclosure is skipped, and there is no switch | 2026-12-25 | [§6](#6-what-it-must-never-do) | `r10`, `r4` |
+| AR-D8 | `< 500 ms` is measured and reported, not promised | 2026-12-25 | [§8](#8-what-this-will-and-will-not-reach) | `r5` (`c0335f7a0`) |
+| AR-D9 | Repo-relative sources are stamped path by path, with the manifest on disk that lists them | 2026-12-25 | [§4.2](#42-sources-outside-the-packs-directory) | `r6` |
+| AR-D10 | Host facts keep the config cache's existing gap, and a match never skips full validation where that cache would not | 2026-12-25 | [§4.3](#43-host-facts-are-left-out) | `r4` |
+| AR-D11 | The pack codec encodes `origDecl`, `sourcedSkills`, path-backed `projectionSource`/`embeddedMetadata`, and lossless `packdecl` manifests (via `internal/packdecl`); `embed.FS` and other non-path `fs.FS` sources are explicitly refused | 2026-12-25 | [§3](#3-what-the-receipt-holds-and-where-it-lives) | pending `r7` |
+| AR-D12 | The config row lists the files each attach's own load read, not the files it missed; the writer's second stamp takes that list from a fresh load | 2026-12-25 | [§4.4](#44-how-the-config-row-is-gathered) | `r9`, `r4` |
+| AR-D13 | The receipt is built in steps: first it reloads the booted packs and covers shipped and simple local packs, then it covers every pack source, then it stores the booted packs. Configured packs are never stored, only their names and loophole names | 2026-12-25 | [§3.1](#31-built-in-steps) | `r1`–`r4`, `r6`, `r8`–`r10` (`r7` pending) |
+| AR-D14 | Designer's decision (owner may overturn): widen r9 to isolate `packHome(t)` in `internal/cli/run/packselection_test.go` via `t.Cleanup(packRecordScope())` and entry resets (`loopholes.ResetPackModules()`, `loopholes.ResetPackSupersessions()`, `jailcontent.SetPackSkillDirs(nil)`, `jailcontent.SetPackSkillTargets(nil)`, `jailcontent.SetLSPServers(nil)`), verified with the shuffled `TestLaunchBannerQualifiesAGatedEnvVariable` / `TestAnApprovedLegacyWorkspaceLaunchesWithNoPrompt` pair, rather than patching individual leaking tests or raising a `trunk` obstacle | 2026-12-25 | [Plan r9](attach-receipt-plan.md#task-r9-write-the-receipt) | `r9` |

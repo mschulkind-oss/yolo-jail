@@ -1199,6 +1199,19 @@ The receipt's version does not change. An older receipt has fewer rows, so it gi
 
 **Commit.** `docs(design): record attach receipt measurements`
 
+#### Measured attach after r6
+
+- **Prerequisite:** `YOLO_NO_AUTO_IMAGE_REAP=1 TMPDIR=/tmp go test -mod=vendor -count=1 -v ./integration -run Attach` passed (`ok github.com/mschulkind-oss/yolo-jail/integration 193.521s`, 7/7 attach integration tests green after fixing `openLiveBrokers` symlinked-store matching in `19d837fd4`).
+- **Environment (nested jail):** commit `c0335f7a07b82cd94a431ee8d8bed65db176b6fb` (after `c0335f7a0` enabled attach receipts inside nested containers and stamped `inContainer`), `podman info --format '{{.Host.Security.Rootless}}'` = `false`, machine load `47.83, 65.51, 68.58`, isolated throwaway workspace and `HOME` with 7 shipped packs (`claude`, `pi`, `git`, `github`, `guardrails`, `aws`, `mcp-auth`; no explicit `setup` key, so `launch.probe.config` used `fastpath=hit` with `receipt=ineligible`). Because this ran in a nested Podman-in-Podman jail on a loaded host, every number below is a **nested-jail** measurement, not a host measurement.
+- **Traces (1 write + 3 matching attaches):**
+  - Attach #1 (writes receipt): `25ae09c9885e2eb7c481817d4eba7d8d` — `375.1 ms` to `child.spawned` (`attach.fast_pack_path` `12.3 ms`, `receipt=miss`, `receipt_reason=absent`; `load_booted` `8.4 ms`).
+  - Attach #2 (match): `124a6f53e366152a264646febbaf21d9` — `295.8 ms` to `child.spawned` (`attach.fast_pack_path` `10.0 ms`, `receipt=hit`; `load_booted` `7.2 ms`).
+  - Attach #3 (match): `b2689d27efbf5c5b7dd2a975b67fd7b5` — `264.3 ms` to `child.spawned` (`attach.fast_pack_path` `10.2 ms`, `receipt=hit`; `load_booted` `5.8 ms`).
+  - Attach #4 (match, median): `252b71c7903a84ff9768c1187d2c11a8` — **`270.6 ms`** to `child.spawned` (`attach.fast_pack_path` `8.6 ms`, `receipt=hit`; `load_booted` `6.1 ms`).
+- **Comparison against r1's baseline:** Median time to `child.spawned` across the three matching attaches is **270.6 ms** (nested) vs **624 ms** (nested, 13 packs) at `808a15efe` in [the speed plan's baseline](warm-and-attach-launch-speed-plan.md#measured-attach-after-s1s3). The **`< 500 ms` attach target is met** (with `229 ms` headroom even under nested Podman and load 48).
+- **Remaining `load_booted` cost (what r7 can remove):** Median `attach.fast_pack_path.load_booted` across the three matching attaches is **`6.1 ms`** (`7.2 ms`, `5.8 ms`, `6.1 ms`).
+- **Largest remaining spans before `child.spawned` (median trace `252b71c7903a84ff9768c1187d2c11a8`):** `launch.early_attach` (`55.1 ms`, including `launch.reap_orphaned_jails` `22.0 ms`), `launch.probe.ensure_storage` (`28.8 ms`), `launch.refresh_jail_briefings` (`25.9 ms`), `attach.check_contract` (`24.3 ms`), `launch.select_home` (`22.7 ms`), `process.pre_collector` (`20.4 ms`), `launch.channel` (`16.8 ms`), `launch.probe.config` (`14.6 ms`).
+
 ### Task r7: Store the loaded packs
 
 - **After:** r5
