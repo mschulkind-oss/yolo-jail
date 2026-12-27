@@ -41,6 +41,7 @@ package run
 // rather than a trust input, as launch.log itself is.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -333,11 +334,11 @@ func configChangeRecords(store launchStateStore, snapshot string, packs []*packl
 	}
 
 	var prev *launchFacts
-	if data, err := store.read(LastLaunchFactsName); err == nil {
-		var f launchFacts
-		if json.Unmarshal(data, &f) == nil {
-			prev = &f
-		}
+	// An unreadable or absent facts file reads as no previous launch (json rejects empty input).
+	prevFacts, _ := store.read(LastLaunchFactsName)
+	var f launchFacts
+	if json.Unmarshal(prevFacts, &f) == nil {
+		prev = &f
 	}
 	prevSnapshot, snapErr := store.read(LastLaunchConfigName)
 	storedSnapshot := prevSnapshot
@@ -371,7 +372,11 @@ func configChangeRecords(store launchStateStore, snapshot string, packs []*packl
 		if string(storedSnapshot) != snapshot+"\n" {
 			_ = store.write(LastLaunchConfigName, []byte(snapshot+"\n"))
 		}
-		_ = store.write(LastLaunchFactsName, append(data, '\n'))
+		// The facts are rewritten only when their bytes differ: a launch in the same second as
+		// the stored one, over the same identities, leaves them as they are.
+		if factsJSON := append(data, '\n'); !bytes.Equal(prevFacts, factsJSON) {
+			_ = store.write(LastLaunchFactsName, factsJSON)
+		}
 	}
 	return out
 }

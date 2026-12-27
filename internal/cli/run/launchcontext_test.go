@@ -335,3 +335,112 @@ func TestPackIdentityReadsRecordedDigestBeforeHashing(t *testing.T) {
 		t.Errorf("filtered record: packIdentity = %q, want %q", got, want)
 	}
 }
+
+// countingStateStore counts the writes a launch makes to its state files.
+type countingStateStore struct {
+	launchStateStore
+	writes []string
+}
+
+func (s *countingStateStore) write(name string, data []byte) error {
+	s.writes = append(s.writes, name)
+	return s.launchStateStore.write(name, data)
+}
+
+// A launch over an unchanged config, pack set and files rewrites neither state file: the stored
+// snapshot and facts are already those bytes. A launch that changes one of them rewrites both
+// and records the change against the previous launch.
+func TestConfigChangeRecordsRewriteStateOnlyWhenItDiffers(t *testing.T) {
+	ws := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ws, ".yolo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store := &countingStateStore{launchStateStore: workspaceStateStore{ws}}
+	cfgFile := filepath.Join(ws, "config.toml")
+	if err := os.WriteFile(cfgFile, []byte("a = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	packRoot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(packRoot, "f.txt"), []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pack := &packload.Pack{Name: "demo", Root: packRoot}
+	digests := map[string]packTreeDigestEntry{"demo": {ContentDigest: "aaaaaaaaaaaa1111"}}
+	m, err := jsonx.Decode([]byte(`{"theme": "dark"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := config.SnapshotJSON(m.(*jsonx.OrderedMap))
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	run := func(snapshot string, digests map[string]packTreeDigestEntry, files []string) []string {
+		return configChangeRecords(store, snapshot, []*packload.Pack{pack}, digests, files, when)
+	}
+
+	// A first launch records everything, and nothing is there to compare with.
+	first := strings.Join(run(snap, digests, []string{cfgFile}), "\n")
+	if !strings.Contains(first, "no previous launch recorded") {
+		t.Errorf("first launch:\n%s", first)
+	}
+	if len(store.writes) != 2 {
+		t.Fatalf("first launch wrote %q, want both state files", store.writes)
+	}
+
+	// The same launch again, same second: no diff, and no state file is rewritten.
+	store.writes = nil
+	again := strings.Join(run(snap, digests, []string{cfgFile}), "\n")
+	if !strings.Contains(again, "effective config unchanged since the previous launch") ||
+		!strings.Contains(again, "packs: unchanged since the previous launch") {
+		t.Errorf("unchanged launch:\n%s", again)
+	}
+	if len(store.writes) != 0 {
+		t.Errorf("unchanged launch rewrote %q", store.writes)
+	}
+
+	// A changed config value, a changed recorded pack digest and a config file replaced by a
+	// symlink each show as a change, and both state files are rewritten.
+	store.writes = nil
+	if err := os.Remove(cfgFile); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(ws, "elsewhere.toml")
+	if err := os.WriteFile(target, []byte("a = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, cfgFile); err != nil {
+		t.Fatal(err)
+	}
+	m2, err := jsonx.Decode([]byte(`{"theme": "light"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap2, err := config.SnapshotJSON(m2.(*jsonx.OrderedMap))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedDigests := map[string]packTreeDigestEntry{"demo": {ContentDigest: "bbbbbbbbbbbb2222"}}
+	changed := strings.Join(run(snap2, changedDigests, []string{cfgFile}), "\n")
+	for _, want := range []string{
+		"effective config changed since the previous launch",
+		`-  "theme": "dark"`,
+		`+  "theme": "light"`,
+		"CHANGED, was (regular file, modified",
+		"~ demo (fetched aaaaaaaaaaaa → fetched bbbbbbbbbbbb)",
+	} {
+		if !strings.Contains(changed, want) {
+			t.Errorf("changed launch lacks %q:\n%s", want, changed)
+		}
+	}
+	if !strings.Contains(changed, "symlink to "+target) {
+		t.Errorf("symlink change not recorded:\n%s", changed)
+	}
+	if len(store.writes) != 2 {
+		t.Errorf("changed launch wrote %q, want both state files", store.writes)
+	}
+	stored, _ := store.read(LastLaunchConfigName)
+	if string(stored) != snap2+"\n" {
+		t.Errorf("stored snapshot = %q, want the changed one", stored)
+	}
+}
