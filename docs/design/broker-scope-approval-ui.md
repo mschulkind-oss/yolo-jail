@@ -1,9 +1,9 @@
 ---
 title: "Replace string-stitched broker-scope prompts with a structured, human-first change summary"
 date: 2026-12-26
-status: draft
-stage: DESIGN
-next: "Rule OQ-BSP1, OQ-BSP2, and OQ-BSP3 — unchanged-item visibility, single-vs-two-block layout, and CODEOWNERS expansion wait on them"
+status: accepted
+stage: DECIDED
+next: "Author docs/design/broker-scope-approval-ui-plan.md and cut bounded build items for ScopeChangeSet, FormatScopeChangeSet, terminal presentation, caller parity, and CODEOWNERS expansion"
 tags: [design, cli, approval, broker-scope, ux, tcb, v0.25]
 summary: "Replaces the string-stitched scopeBlock/grantBlock formatter with a pure ScopeChangeSet model and unified human-first renderer across interactive launch, non-interactive refusal, --accept-config-changes, yolo check, and yolo config apply, while preserving AR-D4, approval triggers, and fail-closed approval records."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Replace string-stitched broker-scope prompts with a structured, human-first change summary
 
-**Status:** 2026-12-26. Nothing built. Evidence verified at `6e542bb20`.
+**Status:** 2026-12-27. Design settled (`status: accepted`, `stage: DECIDED`; [`OQ-BSP1`](#OQ-BSP1)–[`OQ-BSP3`](#OQ-BSP3) ruled 2026-12-27). Nothing built yet. Evidence verified at `6e542bb20`.
 
 > **In short.** The broker-scope approval prompt breaks on routine transitions because `compareScope` stitches raw prose fragments, internal grant tokens, and unconditional three-counter strings directly while computing authority; separating a pure `ScopeChangeSet` diff model from a single human-first renderer fixes empty provenance, zero-delta noise, and presentation drift without changing approval semantics, canonical `.scope.json` records, or [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4).
 
@@ -24,7 +24,7 @@ vantage:
 
 **Start at [§2](#2-structured-change-model-and-human-first-presentation)** — the pure change model and human-first layout.
 
-**Needs your ruling:** [OQ-BSP1](#OQ-BSP1), [OQ-BSP2](#OQ-BSP2), [OQ-BSP3](#OQ-BSP3).
+**Needs your ruling:** None. [`OQ-BSP1`](#OQ-BSP1), [`OQ-BSP2`](#OQ-BSP2), and [`OQ-BSP3`](#OQ-BSP3) were ruled on 2026-12-27 and are compacted in the [Decision Ledger](#5-decision-ledger).
 
 **Reads with:** [`config-approval-presentation.md`](../reference/config-approval-presentation.md) (the sibling workspace-config presentation architecture and [`OQ-CAP1`](../reference/config-approval-presentation.md#why-its-this-way)), [`scoped-broker-policy/README.md`](../reference/scoped-broker-policy/README.md) (settled [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4) default-root exemption and [`AR-D6`](../reference/scoped-broker-policy/README.md#AR-D6) disclosure), [`config-safety.md`](../reference/config-safety.md) (gate placement and frozen approval identity), and [`item-idea-fb7111a79d.txt`](../intake/item-idea-fb7111a79d.txt) (verbatim saved idea).
 
@@ -43,7 +43,7 @@ In [`item-idea-fb7111a79d.txt`](../intake/item-idea-fb7111a79d.txt), the owner r
 | **Missing persistence clarity and poor scannability** | Multi-broker changes concatenate into one flat `[]string` without card boundaries, width-aware terminal wrapping, or any statement of what answering `y` records in workspace approval state. | [`preflight.go`](../../internal/cli/run/preflight.go#L758-L783), [`preflight.go`](../../internal/cli/run/preflight.go#L922-L977) |
 | **Presentation drift across broker-scope surfaces** | `ScopeChanges` omits `brokeredSkippedGateLines` from its formatted output, and legacy `ChangePrompter.Prompt` drops `ScopeCounts` when concatenating scope lines before the config diff. | [`scopeapproval.go`](../../internal/config/scopeapproval.go#L986-L1017), [`snapshot.go`](../../internal/config/snapshot.go#L762-L769) |
 
-**TCB boundary discrepancy:** The saved idea assumes [`scopeapproval.go`](../../internal/config/scopeapproval.go) is already listed in [`.github/CODEOWNERS`](../../.github/CODEOWNERS). At `6e542bb20`, section `# 7 approval` of [`.github/CODEOWNERS`](../../.github/CODEOWNERS#L33-L45) lists [`snapshot.go`](../../internal/config/snapshot.go), [`gateread.go`](../../internal/config/gateread.go), and [`approvalpresentation.go`](../../internal/cli/run/approvalpresentation.go) (and `# 6 workspacepacks` lists [`preflight.go`](../../internal/cli/run/preflight.go)), but omits [`scopeapproval.go`](../../internal/config/scopeapproval.go) and [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go). Whether to expand [`.github/CODEOWNERS`](../../.github/CODEOWNERS) in this work or track that TCB expansion separately is left open in [OQ-BSP3](#OQ-BSP3).
+**TCB boundary expansion ([`OQ-BSP3`](#OQ-BSP3)):** Section `# 7 approval` of [`.github/CODEOWNERS`](../../.github/CODEOWNERS#L33-L45) currently lists [`snapshot.go`](../../internal/config/snapshot.go), [`gateread.go`](../../internal/config/gateread.go), and [`approvalpresentation.go`](../../internal/cli/run/approvalpresentation.go) (with [`preflight.go`](../../internal/cli/run/preflight.go) under `# 6 workspacepacks`), omitting [`scopeapproval.go`](../../internal/config/scopeapproval.go) and [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go). Under [`OQ-BSP3`](#OQ-BSP3), this work adds [`scopeapproval.go`](../../internal/config/scopeapproval.go), [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go), and the new scope-presentation files to `# 7 approval` so future edits require a `TCB-Audit:` trailer.
 
 ---
 
@@ -94,8 +94,8 @@ Every rendered prompt answers the four questions named in [`item-idea-fb7111a79d
    - `github-broker (pack: github — repositories)`
    - `aws-broker (pack: aws — resources)`
 2. **What exact access is being added, changed, or removed:** Inside each broker card, only non-empty delta sections appear, in fixed order: `Added:`, `Changed:`, `Removed:`, `Broker policy:`, and `Notes:`. Each item carries an unambiguous text prefix (`+`, `~`, `-`) so meaning survives `NO_COLOR` and non-TTY logs.
-   - How unchanged standing items appear is settled by [OQ-BSP1](#OQ-BSP1).
-   - Whether a duplicate canonical `Exact` block follows is settled by [OQ-BSP2](#OQ-BSP2).
+   - **Unchanged items ([`OQ-BSP1`](#OQ-BSP1)):** Changes appear first; when unchanged already-approved repositories, resources, or grants exist, one compact dim summary line follows (for example, `Unchanged: 6 repositories, 4 grants already approved (run \`yolo check\` to inspect).`).
+   - **Single human-first block ([`OQ-BSP2`](#OQ-BSP2)):** Each broker renders one unified plain-English block carrying exact resource names, branch/workflow names, and `file: key` origins inline, with no duplicate `Exact` section; raw records remain inspectable via `yolo check` and `yolo pack footprint`.
 3. **Where each grant or resource came from:** Provenance is rendered directly on each item using three consistent phrasings:
    - Git remote: `from git remote "origin" (.git/config)` (or the actual `Read.GitConfig` path when outside `.git/config`),
    - Workspace config: `from workspace yolo-jail.toml ([repos.infra])` or `from workspace yolo-jail.toml (requests.github.runs)`,
@@ -108,7 +108,7 @@ Every rendered prompt answers the four questions named in [`item-idea-fb7111a79d
    - When any prompted broker also carries active [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4) user-wide read-only default roots: appends `User-wide read-only defaults come from your user config and are not written to workspace state.`
    - Unattended `--accept-config-changes` (`ReportAccepted`): past/recording phrasing (`Recording this workspace's broker scope in host state (.scope.json, .scope-sources.json).`), emitted before `recordAll`.
 
-**Illustrative prompt specimens (under the leanings of [OQ-BSP1](#OQ-BSP1) and [OQ-BSP2](#OQ-BSP2)):**
+**Illustrative prompt specimens:**
 
 Initial grant (multi-source repository broker):
 
@@ -206,7 +206,7 @@ Per [`WW-D20`](../reference/workspace-widening.md#L370), per-broker summary coun
 | **Wildcard repositories and wildcard ref/workflow grants ([`GB-D25`](../reference/git-broker.md#L542))** | Always show plain-English reach notes (`every repository on github.com`, `matches every branch/tag; applies to future approved remotes`, and `now covered by standing grant ...` on newly added remotes). |
 | **Multi-broker changes (`github-broker` + `git-broker` + `aws-broker`)** | Rendered as distinct cards separated by a blank line in deterministic `ScopeCheck.Sources` order, each with its own non-zero summary count line above `[y/N]`. |
 | **Concurrency, ordering, and existing workspaces** | Pure comparison and formatting perform zero I/O and sort entries deterministically. Disk writes stay serialized under the existing launch lock and atomic `writeSnapshot`. Existing `.scope.json` / `.scope-sources.json` files need no migration and cause zero upgrade re-prompts. |
-| **TCB ownership boundary** | Existing `# 6` / `# 7` ownership in [`.github/CODEOWNERS`](../../.github/CODEOWNERS) stays intact; whether to add [`scopeapproval.go`](../../internal/config/scopeapproval.go), [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go), and the new scope-presentation files in this work is settled by [OQ-BSP3](#OQ-BSP3). |
+| **TCB ownership boundary** | Existing `# 6` / `# 7` ownership in [`.github/CODEOWNERS`](../../.github/CODEOWNERS) stays intact, and `# 7 approval` is expanded in this work to cover [`scopeapproval.go`](../../internal/config/scopeapproval.go), [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go), and the new scope-presentation files ([`OQ-BSP3`](#OQ-BSP3)). |
 
 **Forbidden behavior:**
 - Never emit empty provenance labels (`read from :`, `from :`, `was: `).
@@ -225,63 +225,19 @@ An operator approving a launch (or inspecting a refusal / `--accept-config-chang
 - **At-a-glance clarity:** Every changed broker appears as a distinct card naming the broker, pack, and resource kind, grouping `Added:`, `Changed:`, and `Removed:` access in plain English with exact resource identifiers, showing per-item provenance across git remotes, workspace files/keys, and user config, and stating what approving writes into `.scope.json` and `.scope-sources.json`.
 - **Golden/snapshot coverage:** Checked-in golden tests pin the full rendered prompt text (plain and wrapped) across every transition: initial grant, widening (repo/resource and grant-only), narrowing (partial and removing the last workspace root), source change (remote-to-file, added remote, missing sources record), policy-upgrade held writes, declaration change (shipped call broker, shipped native broker, custom call broker), multi-broker (`github` + `git` + `aws`), and non-interactive refusal / `--accept-config-changes`.
 - **Explicit negative invariants:** Automated assertions across every transition prove that rendered output never contains `read from :`, trailing empty provenance colons, `0 added`, `0 removed`, `0 now read from a different place`, or raw `declaration_sha256=` / `classifier_argv_json=` plumbing.
-- **Preserved [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4) and TCB invariants:** Defaults-only user-scope activation remains silent and writes nothing to `.scope.json`; declining or running non-interactively without `--accept-config-changes` records nothing; approval triggers stay unchanged; and [`.github/CODEOWNERS`](../../.github/CODEOWNERS) reflects the owner's ruling on [OQ-BSP3](#OQ-BSP3).
+- **Preserved [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4) and TCB invariants:** Defaults-only user-scope activation remains silent and writes nothing to `.scope.json`; declining or running non-interactively without `--accept-config-changes` records nothing; approval triggers stay unchanged; and [`.github/CODEOWNERS`](../../.github/CODEOWNERS) `# 7 approval` includes [`scopeapproval.go`](../../internal/config/scopeapproval.go), [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go), and the new scope-presentation files ([`OQ-BSP3`](#OQ-BSP3)).
 
 ---
 
-## 5. Open questions
+## 5. Decision Ledger
 
-1. 💬 **OQ-BSP1: How should already-approved (unchanged) resources and grants appear during a broker-scope update prompt?**
-
-   Maya's workspace already approved six GitHub repositories and four workflow grants. Today she adds one new repository in `yolo-jail.toml` and launches `yolo`. Standing ruling [`BB-D31`](boundary-broker.md#L2467) lists every unchanged repository and grant inline for full-reach context, while the sibling workspace-config prompt ([`config-approval-presentation.md`](../reference/config-approval-presentation.md)) shows only changed values so small edits stay scannable.
-
-   - **A — Changes first, with a compact unchanged summary line.** Show `Added`, `Changed`, and `Removed` items at the top, followed by one dim summary line (for example, `Unchanged: 6 repositories, 4 grants already approved — run yolo check to inspect`).
-   - **B — Changes first, with a separate dim `Already approved (unchanged)` list below.** Keep every standing repository and grant visible on screen beneath the changes, never interleaved with `+`/`~`/`-`.
-   - **C — Changes only (strict delta).** Show only what is added, changed, or removed, matching [`config-approval-presentation.md`](../reference/config-approval-presentation.md).
-
-   <!-- vantage: question id=OQ-BSP1 leaning="A (Changes first, with a compact unchanged summary line) — keeps widening and narrowing prompts scannable on large workspaces while still reminding the operator that standing approvals remain active." -->
-
-   _Leaning:_ A (Changes first, with a compact unchanged summary line) — keeps widening and narrowing prompts scannable on large workspaces while still reminding the operator that standing approvals remain active.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-2. 💬 **OQ-BSP2: Should broker-scope approval render one unified human-first block per broker, or a two-block Interpreted + Exact layout?**
-
-   Devon approves a workspace adding a GitHub workflow grant and an AWS S3 root. For workspace config JSON trees, standing ruling [`OQ-CAP1`](../reference/config-approval-presentation.md#why-its-this-way) renders both an `Interpreted` summary and an `Exact` path/value block. For shipped call brokers, [`callbroker.go`](../../internal/config/callbroker.go#L106-L168) uses one calm plain-English block with exact resource strings inline and `yolo pack footprint` for raw details.
-
-   - **A — Single human-first block per broker.** Show plain-English access lines carrying exact resource names, branch/workflow names, and `file: key` origins inline, with no duplicate `Exact` section; inspect raw records via `yolo check` or `yolo pack footprint`.
-   - **B — Two-block Interpreted + Exact layout.** Render the plain-English summary per broker, then an `Exact` section listing every canonical `.scope.json` and `.scope-sources.json` entry being written, mirroring [`OQ-CAP1`](../reference/config-approval-presentation.md#why-its-this-way).
-
-   <!-- vantage: question id=OQ-BSP2 leaning="A (Single human-first block per broker) — broker scope items are flat resource and grant tuples whose exact identifiers already read naturally inline, so repeating every item in an Exact block doubles prompt height without adding clarity." -->
-
-   _Leaning:_ A (Single human-first block per broker) — broker scope items are flat resource and grant tuples whose exact identifiers already read naturally inline, so repeating every item in an Exact block doubles prompt height without adding clarity.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
-3. 💬 **OQ-BSP3: Should this redesign expand `.github/CODEOWNERS` to cover broker-scope approval files, or leave TCB membership unchanged and track that separately?**
-
-   The saved idea assumes [`scopeapproval.go`](../../internal/config/scopeapproval.go) is already in [`.github/CODEOWNERS`](../../.github/CODEOWNERS). Today `# 7 approval` covers [`snapshot.go`](../../internal/config/snapshot.go), [`gateread.go`](../../internal/config/gateread.go), and [`approvalpresentation.go`](../../internal/cli/run/approvalpresentation.go) (with [`preflight.go`](../../internal/cli/run/preflight.go) under `# 6`), while [`scopeapproval.go`](../../internal/config/scopeapproval.go) and [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go) are unlisted.
-
-   - **A — Expand `.github/CODEOWNERS` in this work.** Add [`scopeapproval.go`](../../internal/config/scopeapproval.go), [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go), and the new scope-presentation files under `# 7 approval` so future edits require a `TCB-Audit:` trailer.
-   - **B — Leave `.github/CODEOWNERS` unchanged here and track TCB expansion separately.** Keep this slice strictly a UI refactor under existing ownership, and decide any TCB additions in a dedicated change.
-
-   <!-- vantage: question id=OQ-BSP3 leaning="A (Expand .github/CODEOWNERS in this work) — the saved idea already treats scopeapproval.go as TCB-protected, and adding the scope-approval and presentation files alongside approvalpresentation.go closes an accidental gap while the code is being reworked." -->
-
-   _Leaning:_ A (Expand `.github/CODEOWNERS` in this work) — the saved idea already treats [`scopeapproval.go`](../../internal/config/scopeapproval.go) as TCB-protected, and adding the scope-approval and presentation files alongside [`approvalpresentation.go`](../../internal/cli/run/approvalpresentation.go) closes an accidental gap while the code is being reworked.
-
-   **Answer:**
-   > _(empty — fill in when decided)_
-
----
-
-## 6. Decision Ledger
-
-Owner-stated constraints come verbatim from [`item-idea-fb7111a79d.txt`](../intake/item-idea-fb7111a79d.txt) (2026-12-26) and prior ruling [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4); `BSP-D1`–`BSP-D4` record the designer's proposed architectural decisions (all reversible by the owner when ruling [OQ-BSP1](#OQ-BSP1), [OQ-BSP2](#OQ-BSP2), and [OQ-BSP3](#OQ-BSP3)).
+Owner-stated constraints come verbatim from [`item-idea-fb7111a79d.txt`](../intake/item-idea-fb7111a79d.txt) (2026-12-26) and prior ruling [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4). [`OQ-BSP1`](#OQ-BSP1), [`OQ-BSP2`](#OQ-BSP2), and [`OQ-BSP3`](#OQ-BSP3) were ruled by the owner on 2026-12-27; `BSP-D1`–`BSP-D4` record the companion architectural decisions.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
+| <a id="OQ-BSP1"></a>[`OQ-BSP1`](#OQ-BSP1) | **Owner ruling:** Show changes first (`Added`, `Changed`, `Removed`), followed by one compact dim `Unchanged:` summary line when already-approved repositories, resources, or grants exist (directing full inspection to `yolo check`). | 2026-12-27 | [§2.3](#23-human-first-layout-answering-the-four-approval-questions-bsp-d3) | No |
+| <a id="OQ-BSP2"></a>[`OQ-BSP2`](#OQ-BSP2) | **Owner ruling:** Render a single human-first block per broker carrying exact resource names, branch/workflow names, and `file: key` origins inline, with no duplicate `Exact` section; raw records remain inspectable via `yolo check` and `yolo pack footprint`. | 2026-12-27 | [§2.3](#23-human-first-layout-answering-the-four-approval-questions-bsp-d3) | No |
+| <a id="OQ-BSP3"></a>[`OQ-BSP3`](#OQ-BSP3) | **Owner ruling:** Expand [`.github/CODEOWNERS`](../../.github/CODEOWNERS) `# 7 approval` in this work to cover [`scopeapproval.go`](../../internal/config/scopeapproval.go), [`scopedbrokergate.go`](../../internal/config/scopedbrokergate.go), and the new scope-presentation files so future edits require a `TCB-Audit:` trailer. | 2026-12-27 | [§1](#1-why-the-current-scope-prompt-breaks-down), [§3](#3-edge-cases-failure-modes-and-forbidden-behavior) | No |
 | <a id="BSP-D1"></a>`BSP-D1` | **Designer's decision (reversible by owner):** Split pure authority comparison (`compareScope` → `ScopeChangeSet`) and shared pure formatting (`FormatScopeChangeSet`) in `internal/config` from terminal color/wrapping in `internal/cli/run` and sole disk persistence in `recordApproval`/`writeScopeRecords`; keep `.scope.json`, `.scope-sources.json`, and approval triggers unchanged. | 2026-12-26 | [§2.1](#21-pure-vs-effectful-split-and-one-writer-rules-bsp-d1) | No |
 | <a id="BSP-D2"></a>`BSP-D2` | **Designer's decision (reversible by owner):** Represent every broker's resource deltas, grant deltas (with plain-English summaries), held-write upgrades, typed provenance (`OriginGitRemote`, `OriginWorkspaceFile`, `OriginUserConfig`), declaration changes (shipped call, shipped native, custom structured), read notes, and skipped requests in a typed `ScopeChangeSet`. | 2026-12-26 | [§2.2](#22-the-scopechangeset-data-model-bsp-d2) | No |
 | <a id="BSP-D3"></a>`BSP-D3` | **Owner-stated goal (`item-idea-fb7111a79d.txt`, 2026-12-26) + designer's layout (reversible by owner):** Render per-broker cards with grouped `Added:` / `Changed:` / `Removed:` sections, per-item provenance (eliminating `read from :`), and an explicit workspace-state persistence footer naming `.scope.json` and `.scope-sources.json` while keeping [`AR-D4`](../reference/scoped-broker-policy/README.md#AR-D4) defaults-only activation silent and unrecorded. | 2026-12-26 | [§2.3](#23-human-first-layout-answering-the-four-approval-questions-bsp-d3) | No |
@@ -289,7 +245,7 @@ Owner-stated constraints come verbatim from [`item-idea-fb7111a79d.txt`](../inta
 
 ---
 
-## 7. Queue hand-off
+## 6. Queue hand-off
 
 ### Route broker-scope approval prompt rulings into build items
 
