@@ -513,13 +513,13 @@ func TestRenderBatchGoBuildScript(t *testing.T) {
 		want string
 	}{
 		{name: "root module", mr: ".", pkgs: []string{"./cmd/a", "./cmd/b"},
-			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -o "$_yolo_bo/" ./cmd/a ./cmd/b`},
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -trimpath -o "$_yolo_bo/" ./cmd/a ./cmd/b`},
 		{name: "subdir module with flags and env", mr: "sub/mod", env: []string{"CGO_ENABLED=0"}, fl: []string{"-trimpath", "-ldflags=-s -w"}, pkgs: []string{"./cmd/a"},
 			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && cd sub/mod && CGO_ENABLED=0 go build -trimpath '-ldflags=-s -w' -o "$_yolo_bo/" ./cmd/a`},
 		{name: "quoted env value and odd module dir", mr: "my dir", env: []string{"CFLAGS=-I a b"}, pkgs: []string{"./cmd/a"},
-			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && cd 'my dir' && CFLAGS='-I a b' go build -o "$_yolo_bo/" ./cmd/a`},
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && cd 'my dir' && CFLAGS='-I a b' go build -trimpath -o "$_yolo_bo/" ./cmd/a`},
 		{name: "single quote escaped", mr: ".", fl: []string{"-tags=it's"}, pkgs: []string{"./cmd/a"},
-			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build '-tags=it'"'"'s' -o "$_yolo_bo/" ./cmd/a`},
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -trimpath '-tags=it'"'"'s' -o "$_yolo_bo/" ./cmd/a`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -547,6 +547,38 @@ func TestParseGoBuildFailurePackages(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := parseGoBuildFailurePackages(tc.out); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("parseGoBuildFailurePackages = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRenderBatchGoBuildScriptTrimpath pins the default -trimpath of BGB-D3: a parsed
+// batch line gets -trimpath unless the author wrote -trimpath or -trimpath=false.
+func TestRenderBatchGoBuildScriptTrimpath(t *testing.T) {
+	cases := []struct {
+		name  string
+		build string
+		want  string
+	}{
+		{name: "no trimpath injected", build: "go build ./cmd/a",
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -trimpath -o "$_yolo_bo/" ./cmd/a`},
+		{name: "explicit trimpath not duplicated", build: "go build -trimpath ./cmd/a",
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -trimpath -o "$_yolo_bo/" ./cmd/a`},
+		{name: "trimpath=true not duplicated", build: "go build -trimpath=true ./cmd/a",
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -trimpath -o "$_yolo_bo/" ./cmd/a`},
+		{name: "trimpath=false respected", build: "go build -trimpath=false ./cmd/a",
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && go build -trimpath=false -o "$_yolo_bo/" ./cmd/a`},
+		{name: "explicit CGO_ENABLED preserved with injected trimpath", build: "CGO_ENABLED=0 go build ./cmd/a",
+			want: `_yolo_bo="$HOME/.local/lib/yolo-go-batch" && mkdir -p "$_yolo_bo" && CGO_ENABLED=0 go build -trimpath -o "$_yolo_bo/" ./cmd/a`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec, ok := parseGoBuildCommand(tc.build)
+			if !ok {
+				t.Fatalf("parseGoBuildCommand(%q) rejected", tc.build)
+			}
+			if got := renderBatchGoBuildScript(spec.ModuleRoot, spec.Env, spec.Flags, []string{spec.Pkg}, ""); got != tc.want {
+				t.Fatalf("renderBatchGoBuildScript =\n%s\nwant\n%s", got, tc.want)
 			}
 		})
 	}

@@ -595,6 +595,18 @@ func partitionGoBuildGroup(members []goBuildCandidate) [][]goBuildCandidate {
 	return out
 }
 
+// batchFlagsWithTrimpath prepends -trimpath unless the author wrote any -trimpath form.
+// -trimpath keeps the build cache key independent of the temporary staging directory, so
+// fresh fork staging trees reuse the shared host GOCACHE. An explicit -trimpath=false wins.
+func batchFlagsWithTrimpath(flags []string) []string {
+	for _, f := range flags {
+		if f == "-trimpath" || f == "-trimpath=true" || f == "-trimpath=false" {
+			return flags
+		}
+	}
+	return append([]string{"-trimpath"}, flags...)
+}
+
 // renderBatchGoBuildScript renders the single batched go build line of BGB-D3.
 // Every value is passed through shquote.Quote; env values are quoted individually.
 func renderBatchGoBuildScript(moduleRoot string, env, flags, pkgs []string, packCommit string) string {
@@ -611,7 +623,7 @@ func renderBatchGoBuildScript(moduleRoot string, env, flags, pkgs []string, pack
 		sb.WriteString(k + "=" + shquote.Quote(v) + " ")
 	}
 	sb.WriteString("go build")
-	for _, f := range flags {
+	for _, f := range batchFlagsWithTrimpath(flags) {
 		sb.WriteString(" " + shquote.Quote(f))
 	}
 	sb.WriteString(` -o "$_yolo_bo/"`)
