@@ -8,6 +8,10 @@ tags: [design, credentials, oauth, claude, broker, interception, notches, networ
 summary: "Why yolo can stop intercepting platform.claude.com. The race exists only because each jail's Claude redeems the one single-use refresh token itself. If the host broker is the only holder of that token and writes each workspace a credential view with the current access token and no refresh token, Claude never refreshes, so there is nothing to intercept: no hosts entry, no CA, no listener on port 443, at every notch and on every backend. Claude Code has no supported endpoint override, and the options that keep a network hop (a proxy, the vendor's ssh tunnel mode, the wire bridge) each cost more. Both product questions are ruled: the view replaces interception everywhere, and /login in a jail enrolls the machine while /logout signs out one workspace. The view is built behind an off-by-default switch; OQ-CL3 asks whether the deletion still waits on the remaining measures."
 vantage:
   status-chip: true
+design-audit:
+  content-sha256: "7fed3031322cb212d4a944841e79e3d423f76208c7c1b205d46dec855b5448f6"
+  open-oqs:
+    - OQ-CL3
 ---
 
 # Claude login without interception: share the grant, not the file
@@ -538,15 +542,17 @@ removes the bridge with the directory.
 
 1. 💬 **OQ-CL3: Should Step 5 wait on the remaining measures, waive that gate, or flip Podman's default first?**
 
-   Linux Podman jails default to interception while steps 2–4 sit behind `YOLO_CLAUDE_CREDENTIAL_VIEW=1`. Automated runs cannot execute [the runbook](../plans/runbooks/claude-credential-view-measures.md)'s remaining gate (Linux Parts A–C, M5, H4's host `/logout`, Part D's rootless-host day): tests cannot run Claude interactively, and nested jails cannot verify a real rootless host. [OQ-CL1](#11-decision-ledger) holds Step 5 on those results.
+   **Why it needs a ruling.** [OQ-CL1](#11-decision-ledger) says the interception goes only after the measures pass and the view runs a day on a real rootless host. What is still owed is Linux Parts A to C, M5 (a jail `/login` enrolling the machine), H4's `/logout` in a `yolo host` session, and Part D's rootless-host day. No automated run can supply them, because tests may not start Claude and a nested jail is not a real rootless host. The maintainer would run them from [the runbook](../plans/runbooks/claude-credential-view-measures.md), which estimates about ninety minutes for Parts A to C, plus a day of ordinary use. Until then Step 5 (`t1`–`t4` in the [plan](claude-login-without-interception-plan.md)) cannot start.
 
-   - **A — Keep the gate.** Hold `t1`–`t4` until those remaining measures pass.
-   - **B — Waive the gate.** Clear the gate and build `t1`–`t4` now.
-   - **C — Flip Podman's default first.** Enable `claudeview.DefaultOn` for `"podman"` (`YOLO_CLAUDE_CREDENTIAL_VIEW=0` fallback); hold `t1`–`t4` until those remaining measures pass.
+   **What it affects.** Today a second Podman jail with `network.mode: "host"` finds port 443 taken ([§5.2](#52-what-each-setup-gets)). Launching with `YOLO_CLAUDE_CREDENTIAL_VIEW=1` avoids the interception now, one launch at a time. Step 5 makes the view the only path and removes that switch. If a running Claude on Linux then failed to pick up a rewritten view, its login would stop working when its access token expired, and no switch could restore the old path.
 
-   <!-- vantage: question id=OQ-CL3 leaning="A (Keep the gate) — preserves the 2026-09-28 OQ-CL1 ruling and keeps the proven interception path until a real rootless Linux session confirms view rewrites." -->
+   - **A. Keep the gate.** Hold `t1`–`t4` until the remaining measures pass. The default stays as it is, and anyone who needs host networking sets the switch. Cost: Step 5 waits for the maintainer's session.
+   - **B. Waive the gate.** Build `t1`–`t4` now. Every user gets the fix at the next release, with no switch to fall back on if the view fails on Linux. This overturns [OQ-CL1](#11-decision-ledger)'s order.
+   - **C. Flip Podman's default first.** Make `claudeview.DefaultOn` return true for `"podman"` now, and still hold `t1`–`t4` until the remaining measures pass. Podman users get the fix, and `YOLO_CLAUDE_CREDENTIAL_VIEW=0` restores the interception for a launch. Cost: ordinary logins use the view before it is measured on Linux, which reverses [CL-D11](#CL-D11) for Podman.
 
-   _Leaning:_ A (Keep the gate) — preserves the 2026-09-28 [OQ-CL1](#11-decision-ledger) ruling and keeps the proven interception path until a real rootless Linux session confirms view rewrites.
+   <!-- vantage: question id=OQ-CL3 leaning="A (Keep the gate) — the switch already unblocks host networking one launch at a time, and Step 5 removes the only fallback before a real rootless Linux session has confirmed the view." -->
+
+   _Leaning:_ A (Keep the gate) — the switch already unblocks host networking one launch at a time, and Step 5 removes the only fallback before a real rootless Linux session has confirmed the view. If host networking has to work by default sooner, C is the safer early step, because it keeps the fallback.
 
    **Answer:**
    > _(empty — fill in when decided)_
