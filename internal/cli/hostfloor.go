@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -1586,6 +1587,9 @@ func hostSharedRefreshMayCapture() bool {
 	return os.Getenv(NoAutoCaptureEnv) == ""
 }
 
+// hostSharedRefreshWorkers bounds how many host-shared programs refresh at once.
+const hostSharedRefreshWorkers = 4
+
 // refreshHostSharedProgramsForLaunch refreshes host-staged binaries in host-floor for
 // user-selected pack programs marked shared-without-shim whenever a jail launch builds or
 // refreshes them. Replacement is atomic (same-fs temp file + os.Rename in hostfloor.Ensure),
@@ -1628,7 +1632,10 @@ func refreshHostSharedProgramsForLaunch(packs []*packload.Pack, delivered map[st
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	floor := newHostFloor(stderr, progs)
+	// Each program gets its own floor: a Floor's preparedNPM and checkVerdicts maps are written by
+	// Ensure, so one floor cannot serve programs at once. Each program's progress lines go to its own
+	// buffer and reach stderr in program order, so the output does not depend on which refresh finished first.
+	var todo []hostfloor.Program
 	for _, p := range toRefresh {
 		if delivered != nil {
 			if d, inSlot := delivered[p.Bin()]; inSlot && d.Key == "" {
@@ -1637,8 +1644,22 @@ func refreshHostSharedProgramsForLaunch(packs []*packload.Pack, delivered map[st
 				continue
 			}
 		}
-		if _, _, err := floor.Ensure(context.Background(), p); err != nil {
-			fmt.Fprintf(stderr, "yolo: host refresh for %s skipped (keeping previous binary if present): %v\n", p.Bin(), err)
+		todo = append(todo, p)
+	}
+	type hostRefresh struct {
+		log bytes.Buffer
+		err error
+	}
+	refreshes := orderedpar.Map(hostSharedRefreshWorkers, todo, func(p hostfloor.Program) *hostRefresh {
+		r := &hostRefresh{}
+		_, _, r.err = newHostFloor(&r.log, progs).Ensure(context.Background(), p)
+		return r
+	})
+	for i, p := range todo {
+		r := refreshes[i]
+		_, _ = r.log.WriteTo(stderr)
+		if r.err != nil {
+			fmt.Fprintf(stderr, "yolo: host refresh for %s skipped (keeping previous binary if present): %v\n", p.Bin(), r.err)
 		}
 	}
 }
