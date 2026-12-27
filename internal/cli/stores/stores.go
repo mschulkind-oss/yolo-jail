@@ -14,14 +14,17 @@
 // FORBIDDEN, and these are the command's whole safety story: it never deletes,
 // moves or mutates a store; never takes the nix GC lock (which would stall every
 // concurrent host build); never launches a container to measure one; and never
-// runs on the launch path or in the housekeeping slot. On demand only.
+// runs on the launch path. On demand only. The housekeeping slot does NOT run this
+// command, but it shares this package's pure planner and bounded walk (SB-D5, built
+// by sb4), so the slot's answers and this command's answers come from one place.
 //
 // THE ONE EXCEPTION TO "never mutates" IS THE LEDGER (OQ-BF9, ruled 2026-09-08):
 // one dated line per store per run under the state dir, default on, --no-record
 // to opt out, this command the SINGLE WRITER, bounded to the last 30 samples per
 // store. It is bounded three ways — one writer, one line per store per run,
 // thirty samples — so the handle on growth cannot itself become a store that
-// grows. A pure-read command that can never report a rate fails the stated
+// grows. The same run also rewrites one companion file, stores/latest.json, the
+// latest inventory snapshot (SB-D4), under the same gate and the same single writer. A pure-read command that can never report a rate fails the stated
 // purpose; a pure-read command that records SILENTLY would be a defect, which is
 // why ledger.go's writer is reached from exactly one place (Run, gated on
 // !NoRecord) and pinned by TestRunRecordsOnlyWhenRecordingIsOn.
@@ -78,8 +81,29 @@ or degraded to event/launch-only), last and next attempt, image-root releases, a
 observed free-space changes. That section only reads.
 
 READ-ONLY. It never deletes, moves or mutates a store, never takes the nix GC
-lock, and never launches a container. The one thing it writes is its own sample
-ledger (see below), which no store reader depends on.
+lock, and never launches a container. The things it writes are its own sample
+ledger and its latest inventory snapshot (see below), which no store reader
+depends on.
+
+BUDGETS AND HEADROOM. A user-scope [stores] table in ~/.config/yolo-jail/config.toml
+sets advisory per-store budgets and an optional headroom_floor:
+
+  [stores]
+  headroom_floor = "10 GiB"
+
+  [stores.budgets]
+  "alias.pants-lmdb-store" = "10 GiB"
+
+A budget key is a store's key, or its name as a fallback. Each budgeted store
+shows its budget and whether it is over, under or unknown; a partial walk never
+reads as under. The command also reports the free space of the filesystems holding the
+state dir, the shared cache, the mise store, and each host cache it aliases
+with a resolved path. It does not probe workspace durable directories,
+/nix/store, or cache_relocations targets. It warns when a probed filesystem is
+below its floor (the capture store's own pressure threshold unless
+headroom_floor sets one). A budget never deletes
+anything, and the exit code stays 0 whatever it finds. Workspace and pack configs
+cannot set any of this.
 
 One section is not yours: a content-addressed host cache yolo recognises (pants'
 lmdb_store today) is bind-mounted into a jail from the HOST user's own cache,
@@ -141,9 +165,11 @@ Examples:
   yolo stores --setup podman-self     # only Podman's sections, beside the machine's rows
 
 The ledger: one dated line per store per run, under the state dir at
-<state>/stores/<store>.samples, bounded to the last 30 samples per store. This
-command is its only writer. Delete a file there and that store simply loses its
-growth column until two more runs have gone by.`
+<state>/stores/<store>.samples, bounded to the last 30 samples per store. Each
+run also rewrites <state>/stores/latest.json, the latest inventory snapshot. This
+command is the only writer of both. Delete a file there and that store simply
+loses its growth column until two more runs have gone by; delete latest.json and
+the next run recreates it.`
 
 // storeWalkBudget bounds ONE store's size walk. A store that exceeds it reports
 // what it summed as a lower bound rather than a wrong total or an error.
@@ -270,6 +296,15 @@ type Options struct {
 	CaptureSnapshot func() (storegc.Snapshot, error)
 	// HealthPath resolves the persisted maintenance health record. nil => the real path.
 	HealthPath func() string
+	// StoresConfig is the user-scope [stores] table (advisory budgets and headroom_floor). The
+	// zero value means no budgets and the default floor.
+	StoresConfig config.StoresConfig
+	// FreeSpace reads one directory's filesystem free space. nil reads every filesystem as
+	// unknown headroom (never as zero free). internal/cli injects capturegc.ObservedFreeSpace,
+	// which this package cannot import.
+	FreeSpace func(dir string) storegc.FreeSpace
+	// DeviceID returns a path's filesystem device number. nil => DeviceIDOf.
+	DeviceID func(path string) uint64
 }
 
 // MacosUserRoots is the macos-user backend's storage outside yolo's state dir.
@@ -373,6 +408,9 @@ func fillDefaults(o *Options) {
 	}
 	if o.NixStore == "" {
 		o.NixStore = "/nix/store"
+	}
+	if o.DeviceID == nil {
+		o.DeviceID = DeviceIDOf
 	}
 	if o.Budget == 0 {
 		o.Budget = storeWalkBudget

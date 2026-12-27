@@ -139,13 +139,17 @@ func AppendSample(dir, key string, s Sample) error {
 	return os.WriteFile(SampleFile(dir, key), []byte(b.String()), 0o644)
 }
 
-// record appends this run's sample for every store that produced a size, and
-// returns how many lines it wrote plus every store it could not write.
+// record appends this run's sample for every store that produced a size, writes the latest
+// inventory snapshot beside them, and returns how many sample lines it wrote plus every store it
+// could not write.
 //
 // A store whose size is UNKNOWN is recorded too, with its sizing: "I looked and
 // could not read it" is a fact about a date, and a gap in the ledger would later
 // be indistinguishable from a run that never happened. What such a line must
 // never do is enter a rate — growthFrom only pairs measured samples.
+//
+// The snapshot is the second and last thing this writes (SB-D4): it replaces <state>/stores/
+// latest.json atomically, and the .samples ledgers are untouched by it.
 func record(rep Report, o Options) (int, []string) {
 	dir := o.SamplesDir()
 	written := 0
@@ -163,7 +167,22 @@ func record(rep Report, o Options) (int, []string) {
 		}
 		written++
 	}
+	if err := writeLatestSnapshot(rep, o); err != nil {
+		errs = append(errs, "latest.json: "+err.Error())
+	}
 	return written, errs
+}
+
+// writeLatestSnapshot replaces <state>/stores/latest.json with this run's inventory. Its only
+// caller is record(), so the !NoRecord gate that guards record guards this write too.
+func writeLatestSnapshot(rep Report, o Options) error {
+	deviceOf := func(p string) uint64 {
+		if _, err := os.Stat(p); err != nil {
+			return 0 // virtual or unreadable: unattributed, never guessed onto a device
+		}
+		return o.DeviceID(p)
+	}
+	return WriteSnapshot(SnapshotPath(o.SamplesDir()), BuildSnapshot(rep, deviceOf))
 }
 
 // attachGrowth fills each store's growth column from the ledger — READ ONLY, and

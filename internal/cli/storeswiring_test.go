@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -126,4 +127,44 @@ func stubStoresDiscover(t *testing.T) **setup.Setup {
 			rows: []*psRow{{name: "yolo-w-1", workspace: "/w"}}}}
 	}
 	return &asked
+}
+
+// TestStoresOptionsWiresFreeSpaceAndStoresConfig pins the two budget injections: the free-space
+// seam is capturegc's (the stores package cannot import it, so a deleted line leaves headroom
+// silently unknown), and the user-scope [stores] table reaches the engine. A user config that
+// does not load is a warning, never a failed command.
+//
+// MUTATION: delete the FreeSpace line or the LoadStoresConfig call and this fails.
+func TestStoresOptionsWiresFreeSpaceAndStoresConfig(t *testing.T) {
+	stubStoresDiscover(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("YOLO_VERSION", "")
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, paths.UserConfigTOMLName),
+		[]byte("[stores.budgets]\n\"cache.npm\" = \"5 GiB\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	errw := new(strings.Builder)
+	opts, rc := storesOptions([]string{"stores"}, errw)
+	if rc != 0 {
+		t.Fatalf("rc=%d, errw=%q", rc, errw.String())
+	}
+	if opts.FreeSpace == nil {
+		t.Fatal("storesOptions did not inject the free-space seam; every filesystem would read as unknown headroom")
+	}
+	if fs := opts.FreeSpace(t.TempDir()); !fs.Known || fs.Capacity <= 0 {
+		t.Errorf("the injected free-space seam answered %+v for a real directory", fs)
+	}
+	if got := opts.StoresConfig.Budgets["cache.npm"]; got != 5<<30 {
+		t.Errorf("storesOptions handed the engine budget %d for cache.npm, want 5 GiB (config table not loaded)", got)
+	}
+	if errw.Len() != 0 {
+		t.Errorf("a valid [stores] table wrote a warning: %q", errw.String())
+	}
 }

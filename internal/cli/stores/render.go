@@ -2,6 +2,7 @@ package stores
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,6 +38,12 @@ func renderText(rep Report, o Options) {
 	}
 	if o.Age {
 		p.line(fmt.Sprintf("[dim]--age: also counting files older than %g days — a per-file walk, so each row prints its own elapsed time.[/dim]", o.AgeDays))
+	}
+	for _, notice := range headroomNotices(rep) {
+		p.line(notice)
+	}
+	if line := budgetSummary(rep); line != "" {
+		p.line(line)
 	}
 
 	// SectionAlias sits right after the cache, because it is about the cache: it
@@ -153,7 +160,14 @@ func commonDir(rows []Store) string {
 // a long cache-subdir name never forces a wrapped column and a short inventory
 // never pads to a width nothing needs.
 func renderTable(p printer, rows []Store, age bool) {
-	headers := []string{"STORE", "SIZE", "HOW", "GROWTH", "RECLAIMER", "TRIGGER", "CAN YOLO?"}
+	// The BUDGET column exists only when a row in this table has a budget, so an
+	// unconfigured machine's table is byte-for-byte what it was before budgets existed.
+	withBudget := slices.ContainsFunc(rows, func(s Store) bool { return s.Budget != nil })
+	headers := []string{"STORE", "SIZE", "HOW", "GROWTH"}
+	if withBudget {
+		headers = append(headers, "BUDGET")
+	}
+	headers = append(headers, "RECLAIMER", "TRIGGER", "CAN YOLO?")
 	cells := make([][]string, 0, len(rows))
 	for _, s := range rows {
 		row := []string{
@@ -161,10 +175,11 @@ func renderTable(p printer, rows []Store, age bool) {
 			sizeCell(s) + countSuffix(s),
 			string(s.Sizing),
 			growthCell(s),
-			reclaimerCell(s),
-			orNone(s.Reclaimer.Trigger),
-			string(s.Verdict),
 		}
+		if withBudget {
+			row = append(row, budgetCell(s))
+		}
+		row = append(row, reclaimerCell(s), orNone(s.Reclaimer.Trigger), string(s.Verdict))
 		if age {
 			row = append(row, deadCell(s), orDash(s.Elapsed))
 		}
@@ -239,6 +254,41 @@ func sizeCell(s Store) string {
 	default:
 		return prune.FmtBytes(s.Bytes)
 	}
+}
+
+// budgetCell is a budgeted store's limit and its status, beside its size and growth (SB-D6). An
+// unbudgeted row is blank, which is why the column never needs to be printed for one.
+func budgetCell(s Store) string {
+	if s.Budget == nil {
+		return ""
+	}
+	return prune.FmtBytes(s.Budget.LimitBytes) + ", " + s.Budget.Status
+}
+
+// budgetSummary and headroomNotices are the two lines that say what the table cannot say at a
+// glance: how many stores are over their advisory budgets, and which filesystems are under their
+// floor. Both print nothing when there is nothing to say.
+func budgetSummary(rep Report) string {
+	if rep.OverBudgetCount == 0 {
+		return ""
+	}
+	noun := "stores"
+	if rep.OverBudgetCount == 1 {
+		noun = "store"
+	}
+	return fmt.Sprintf("[bold]%d %s over budget[/bold] — advisory: nothing is deleted, and each row names its owner and reclaim command.", rep.OverBudgetCount, noun)
+}
+
+func headroomNotices(rep Report) []string {
+	var out []string
+	for _, h := range rep.Headroom {
+		if !h.LowHeadroom {
+			continue
+		}
+		out = append(out, fmt.Sprintf("[bold]Low headroom:[/bold] %s has %s free of %s (floor %s).",
+			h.Path, prune.FmtBytes(h.AvailableBytes), prune.FmtBytes(h.CapacityBytes), prune.FmtBytes(h.FloorBytes)))
+	}
+	return out
 }
 
 func countSuffix(s Store) string {

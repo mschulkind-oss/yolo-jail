@@ -15,6 +15,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/broker"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
+	"github.com/mschulkind-oss/yolo-jail/internal/capturegc"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/check"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/stores"
@@ -718,6 +719,16 @@ func storesOptions(args []string, errw io.Writer) (stores.Options, int) {
 	opts.CaptureSnapshot = func() (storegc.Snapshot, error) {
 		return measureCaptureStore(&capture.Store{Dir: paths.CapturesDir()})
 	}
+	// The user-scope [stores] table: advisory budgets and headroom_floor. A table that does not
+	// load is a warning, and the command runs with no budgets rather than failing.
+	storesCfg, cfgErr := config.LoadStoresConfig()
+	if cfgErr != nil {
+		fmt.Fprintln(errw, "Warning: [stores]: "+cfgErr.Error())
+	}
+	opts.StoresConfig = storesCfg
+	// The same free-space measurement admission and capture GC use: the stores package cannot
+	// import capturegc, so the front door injects it (SB-D8).
+	opts.FreeSpace = capturegc.ObservedFreeSpace
 	// Resolve user-scope mise_store read-only (never writes pin, never creates GlobalMise).
 	if !paths.IsMacOS && os.Getenv("YOLO_VERSION") == "" {
 		res, merr := storage.ResolveMiseStore(storage.MiseStoreResolveOptions{

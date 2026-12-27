@@ -157,6 +157,9 @@ type Store struct {
 	// Note is the row's own sentence — why yolo declines, what the number counts,
 	// what a user may run instead. Printed under the table, never truncated.
 	Note string `json:"note,omitempty"`
+	// Budget is this store's advisory budget status, present only when [stores] sets one for it
+	// (SB-D6). It annotates the row and never drives a deletion (OQ-SB1).
+	Budget *StoreBudget `json:"budget,omitempty"`
 }
 
 // Report is one run's whole inventory.
@@ -185,6 +188,14 @@ type Report struct {
 	Recorded   int      `json:"recorded"`
 	SamplesDir string   `json:"samples_dir,omitempty"`
 	RecordErrs []string `json:"record_errors,omitempty"`
+
+	// OverBudgetCount is how many budgeted stores are "over" (SB-D9). A count, not an exit code:
+	// yolo stores exits 0 whatever it finds.
+	OverBudgetCount int `json:"over_budget_count"`
+	// LowHeadroom is true when any probed filesystem is under its floor (SB-D8).
+	LowHeadroom bool `json:"low_headroom"`
+	// Headroom is one entry per deduplicated filesystem holding a probed root (SB-D9).
+	Headroom []FilesystemHeadroom `json:"headroom,omitempty"`
 }
 
 // Section names, in print order.
@@ -251,6 +262,8 @@ func Inventory(o Options) Report {
 	for i := range rep.Stores {
 		finishOwnership(&rep.Stores[i])
 	}
+	attachBudgets(&rep, o.StoresConfig.Budgets)
+	rep.Headroom, rep.LowHeadroom = probeHeadroom(o, rep)
 	return rep
 }
 
