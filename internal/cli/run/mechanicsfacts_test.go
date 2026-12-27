@@ -327,7 +327,7 @@ func TestFreshMechanicsRefreshFollowsStoreAndHostFileDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(body)
-	store := strings.Index(text, "storePkgs, storePkgsOK := o.planStorePackages")
+	store := strings.Index(text, "plan, ok := v.planStorePackages")
 	hostFiles := strings.Index(text, "hostFiles, hfErr = config.LoadHostFiles")
 	refresh, persist := -1, -1
 	if hostFiles >= 0 {

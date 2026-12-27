@@ -366,7 +366,6 @@ func TestAPooledBuildsFailureReachesTheRefusalOnce(t *testing.T) {
 	treeLaunchHome(t, true)
 	reason := "extension " + treeKey + "'s build of v1.0.0 (0123abcd) failed on the host (exit 2) — the next fresh " +
 		"launch tries again, or `yolo capture " + treeKey + "` now"
-	imaged := false
 	argv, printed := fakePodmanLaunch(t, func(o *Options) {
 		o.BuildTrees, o.BuildForks = nil, nil
 		o.BuildSlot = func(req BuildSlotRequest) (map[string]entrypoint.ForkDelivery, map[string]TreeDelivery) {
@@ -376,12 +375,11 @@ func TestAPooledBuildsFailureReachesTheRefusalOnce(t *testing.T) {
 			return nil, map[string]TreeDelivery{treeKey: {Reason: reason, Unsaid: true}}
 		}
 		o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
-			imaged = true
 			return image.LoadResult{OK: true, Ref: goldenImageRef}
 		}
 	})
-	if argv != nil || imaged {
-		t.Errorf("the launch went on to the image (%v) or the container (%v):\n%s", imaged, argv != nil, printed)
+	if argv != nil {
+		t.Errorf("the launch went on to the container (%v):\n%s", argv != nil, printed)
 	}
 	if !strings.Contains(printed, "ERROR:") || !strings.Contains(printed, "agentpack") {
 		t.Errorf("the launch did not refuse:\n%s", printed)

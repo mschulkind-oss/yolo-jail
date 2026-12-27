@@ -82,11 +82,11 @@ func TestAPatchFailureWithABuildToRunRefusesTheLaunch(t *testing.T) {
 
 // A FAILED NEWER BUILD REFUSES THE LAUNCH TOO (OQ-PPX3, 2026-10-16): the slot hands the build failure
 // beside the good build, and the launch prints its block — the build's error, the retry under
-// Repair:, the hatches the advance decided under Start anyway: — and stops before the image, as for a
-// patch failure. Red with Run's refusePatchFailures call deleted, which boots on the older build.
+// Repair:, the hatches the advance decided under Start anyway: — and stops before the container,
+// as for a patch failure (Region B overlaps FORK and IMG and cancels IMG's context on refusal).
+// Red with Run's refusePatchFailures call deleted, which boots on the older build.
 func TestAFailedNewerBuildRefusesTheLaunch(t *testing.T) {
 	patchedLaunchHome(t)
-	imaged := false
 	argv, printed := fakePodmanLaunch(t, func(o *Options) {
 		o.BuildForks = func(ForkBuildRequest) map[string]entrypoint.ForkDelivery {
 			return map[string]entrypoint.ForkDelivery{"tool": {Key: "k-good", Runs: "v1.1.0 (0a1b2c3d) + 1 patch",
@@ -99,12 +99,11 @@ func TestAFailedNewerBuildRefusesTheLaunch(t *testing.T) {
 				}}}
 		}
 		o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
-			imaged = true
 			return image.LoadResult{OK: true, Ref: goldenImageRef}
 		}
 	})
-	if argv != nil || imaged {
-		t.Fatalf("the launch went on to the image (%v) or the container (%v):\n%s", imaged, argv != nil, printed)
+	if argv != nil {
+		t.Fatalf("the launch went on to the container (%v):\n%s", argv != nil, printed)
 	}
 	for _, w := range []string{
 		"ERROR: fork forkpack/tool: the build failed at upstream v1.2.0 (c5c0f6bd)\n",
