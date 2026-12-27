@@ -10,11 +10,17 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
+
+// BrokerName names the shared-artifact broker everywhere it is named: its host daemon
+// (`yolo internal daemon`), its place in a jail's live doorway, and its endpoint file there.
+const BrokerName = "shared-artifacts"
 
 const (
 	maxBrokerRequestBytes = 1 << 20
@@ -121,6 +127,38 @@ type Broker struct {
 	Artifacts  []DeclaredArtifact
 	ConsumerID string
 	JailID     string
+	// LoadDeclarations, when set, is asked for the current declarations on every list and ensure
+	// in place of Catalogs and Artifacts, so an edited config is live without a restart (SDA-D3).
+	// Its error is the request's answer: a stale declaration is never served in its place.
+	LoadDeclarations func() ([]DeclaredCatalog, []DeclaredArtifact, error)
+	// JailFacing says the callers are processes in the jail JailID names, so nothing in a request is
+	// trusted but the artifact it asks for. The request's own jail and consumer names are ignored,
+	// nothing is placed at a host path (exposure), and no other jail's data is answered.
+	JailFacing bool
+}
+
+// declarations is what this request may list or ensure.
+func (b *Broker) declarations() ([]DeclaredCatalog, []DeclaredArtifact, error) {
+	if b.LoadDeclarations == nil {
+		return b.Catalogs, b.Artifacts, nil
+	}
+	return b.LoadDeclarations()
+}
+
+// requestJailID is the jail a request acts for: the broker's own when its caller is not trusted.
+func (b *Broker) requestJailID(asked string) string {
+	if id := strings.TrimSpace(asked); id != "" && !b.JailFacing {
+		return id
+	}
+	return strings.TrimSpace(b.JailID)
+}
+
+func writeDeclarationsError(w http.ResponseWriter, err error) {
+	writeBrokerJSON(w, http.StatusInternalServerError, brokerErrorResponse{
+		Error: "declarations_failed",
+		Message: "could not read the declared artifacts: " + err.Error() +
+			"; fix [[artifacts]] and [[artifact_catalogs]] in the config, then ask again",
+	})
 }
 
 // NewBroker constructs a host artifact Broker.
@@ -177,6 +215,13 @@ func (b *Broker) handleTiers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := strings.TrimSpace(r.URL.Query().Get("target"))
+	if target != "" && b.JailFacing {
+		writeBrokerJSON(w, http.StatusForbidden, brokerErrorResponse{
+			Error:   "host_only",
+			Message: "a jail cannot probe a host path; run `yolo artifacts tiers --target <path>` on the host",
+		})
+		return
+	}
 	caps, err := ProbeTierCapabilities(b.Tiers, target)
 	if err != nil {
 		writeBrokerJSON(w, http.StatusInternalServerError, brokerErrorResponse{
@@ -197,6 +242,11 @@ func (b *Broker) handleList(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	catalogs, artifacts, err := b.declarations()
+	if err != nil {
+		writeDeclarationsError(w, err)
+		return
+	}
 	status, err := b.store().Status()
 	if err != nil {
 		writeBrokerJSON(w, http.StatusInternalServerError, brokerErrorResponse{
@@ -210,9 +260,12 @@ func (b *Broker) handleList(w http.ResponseWriter, r *http.Request) {
 		byDigest[rec.Digest] = rec
 	}
 
-	items := make([]BrokerListItem, 0, len(b.Artifacts))
-	for _, a := range b.Artifacts {
+	items := make([]BrokerListItem, 0, len(artifacts))
+	for _, a := range artifacts {
 		item := BrokerListItem{DeclaredArtifact: a}
+		if b.JailFacing {
+			item.Headers = nil // a header can carry a host credential
+		}
 		if rec, ok := byDigest[a.SHA256]; ok {
 			item.Cached = true
 			item.CachedTier = rec.Tier
@@ -220,12 +273,15 @@ func (b *Broker) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, item)
 	}
-	catalogs := b.Catalogs
-	if catalogs == nil {
-		catalogs = []DeclaredCatalog{}
+	listed := make([]DeclaredCatalog, 0, len(catalogs))
+	for _, c := range catalogs {
+		if b.JailFacing {
+			c.Headers = nil
+		}
+		listed = append(listed, c)
 	}
 	writeBrokerJSON(w, http.StatusOK, BrokerListResponse{
-		Catalogs:  catalogs,
+		Catalogs:  listed,
 		Artifacts: items,
 	})
 }
@@ -255,10 +311,26 @@ func (b *Broker) handleStatus(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if b.JailFacing {
+		// Consumer names are other workspaces' host paths, and pins name other jails.
+		consumers = nil
+		status.PinnedDigests = onlyPinsOf(status.PinnedDigests, strings.TrimSpace(b.JailID))
+	}
 	writeBrokerJSON(w, http.StatusOK, BrokerStatusResponse{
 		StoreStatus: status,
 		Consumers:   consumers,
 	})
+}
+
+// onlyPinsOf is pins with every jail but jailID left out.
+func onlyPinsOf(pins map[string][]string, jailID string) map[string][]string {
+	out := map[string][]string{}
+	for digest, jails := range pins {
+		if slices.Contains(jails, jailID) {
+			out[digest] = []string{jailID}
+		}
+	}
+	return out
 }
 
 func (b *Broker) handleEnsure(w http.ResponseWriter, r *http.Request) {
@@ -287,9 +359,14 @@ func (b *Broker) handleEnsure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	_, artifacts, err := b.declarations()
+	if err != nil {
+		writeDeclarationsError(w, err)
+		return
+	}
 	var matched *DeclaredArtifact
-	for i := range b.Artifacts {
-		a := &b.Artifacts[i]
+	for i := range artifacts {
+		a := &artifacts[i]
 		if a.Ref == ref || a.URL == ref || a.SHA256 == ref {
 			matched = a
 			break
@@ -332,10 +409,26 @@ func (b *Broker) handleEnsure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jailID := strings.TrimSpace(req.JailID)
-	if jailID == "" {
-		jailID = strings.TrimSpace(b.JailID)
+	// An exposure writes at a path of the host's as the host user. Refused before the store is
+	// touched, whether the request or the declaration (a file the jail can edit) names it.
+	if b.JailFacing && (strings.TrimSpace(req.TargetPath) != "" || strings.TrimSpace(matched.Target) != "" ||
+		req.Mode == ModeCOW || (req.Mode == "" && matched.Mode == ModeCOW)) {
+		writeBrokerJSON(w, http.StatusForbidden, brokerErrorResponse{
+			Error: "exposure_refused",
+			Message: fmt.Sprintf("a jail cannot place artifact %q at a target path or copy it (mode cow); "+
+				"run `yolo artifacts ensure %s` on the host, in this workspace", ref, shquote.Quote(ref)),
+		})
+		return
 	}
+	if b.JailFacing && req.Mode != "" && req.Mode != ModeRO {
+		writeBrokerJSON(w, http.StatusBadRequest, brokerErrorResponse{
+			Error:   "invalid_mode",
+			Message: fmt.Sprintf("invalid mode %q (a jail can only ask for \"ro\")", req.Mode),
+		})
+		return
+	}
+
+	jailID := b.requestJailID(req.JailID)
 
 	ensureRes, err := b.store().Ensure(r.Context(), EnsureRequest{
 		Ref:      matched.Ref,
@@ -462,10 +555,7 @@ func (b *Broker) handleUnpin(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	jailID := strings.TrimSpace(req.JailID)
-	if jailID == "" {
-		jailID = strings.TrimSpace(b.JailID)
-	}
+	jailID := b.requestJailID(req.JailID)
 	if jailID == "" {
 		writeBrokerJSON(w, http.StatusBadRequest, brokerErrorResponse{
 			Error:   "invalid_request",

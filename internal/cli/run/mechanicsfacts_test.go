@@ -343,6 +343,7 @@ func TestFreshMechanicsRefreshFollowsStoreAndHostFileDecisions(t *testing.T) {
 	if !strings.Contains(text, "mechanicsWorkspaceReadonlyFromArgv(o, facts, cfg, runCmd, rt)") ||
 		!strings.Contains(text, "mechanicsHostFileBackings(facts, hostFiles, runCmd, rt, wsState)") ||
 		!strings.Contains(text, "facts.HostLoopback = hostLoopbackFromArgv(runCmd)") ||
+		!strings.Contains(text, "mechanicsLiveArtifactsFromArgv(facts, runCmd, rt)") ||
 		!strings.Contains(text, "hostNixMountedFromArgv(runCmd)") {
 		t.Fatal("fresh facts no longer consume assembled argv host-file, loopback, and Nix decisions")
 	}

@@ -33,6 +33,9 @@ Subcommands:
         Materialize a declared artifact into the content-addressed store and
         expose it in ro or cow mode. Refuses cow when block cloning is
         unavailable unless --allow-full-copy is passed.
+        In a jail whose artifact broker is running, the host downloads it
+        and this prints the jail's read-only path; --target and --mode cow are
+        refused there, so run those on the host.
 
   --help, -h    Show this help.
 
@@ -49,12 +52,18 @@ type artifactsCLIOptions struct {
 	Artifacts  []config.ArtifactConfig
 	ConsumerID string
 	JailID     string
+	// BrokerEndpoint is the endpoint file of the jail's artifact broker, "" when this process has
+	// none: list and ensure then ask it instead of reading the config and the store here.
+	BrokerEndpoint string
 }
 
 func runArtifacts(args []string) int {
 	rest := args
 	if len(rest) > 0 {
 		rest = rest[1:]
+	}
+	if endpoint := artifactsBrokerEndpoint(); endpoint != "" && len(rest) > 0 && brokerServes(rest[0]) {
+		return artifactsMain(rest, os.Stdout, os.Stderr, artifactsCLIOptions{BrokerEndpoint: endpoint})
 	}
 	opts, err := loadArtifactsCLIOptions()
 	if err != nil {
@@ -191,6 +200,10 @@ func artifactsList(args []string, out, errw io.Writer, opts artifactsCLIOptions)
 		}
 	}
 
+	if opts.BrokerEndpoint != "" {
+		return brokerArtifactsList(out, errw, opts.BrokerEndpoint, jsonOut)
+	}
+
 	st := opts.store()
 	status, err := st.Status()
 	if err != nil {
@@ -212,21 +225,24 @@ func artifactsList(args []string, out, errw io.Writer, opts artifactsCLIOptions)
 		}
 		items = append(items, item)
 	}
+	return printArtifactsList(out, opts.Catalogs, items, jsonOut)
+}
 
+func printArtifactsList(out io.Writer, catalogs []config.ArtifactCatalogConfig, items []artifactListItem, jsonOut bool) int {
 	if jsonOut {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(map[string]any{
-			"catalogs":  opts.Catalogs,
+			"catalogs":  catalogs,
 			"artifacts": items,
 		})
 		return 0
 	}
-	if len(opts.Catalogs) == 0 && len(items) == 0 {
+	if len(catalogs) == 0 && len(items) == 0 {
 		fmt.Fprintln(out, "No artifact catalogs or artifacts declared.")
 		return 0
 	}
-	for _, c := range opts.Catalogs {
+	for _, c := range catalogs {
 		fmt.Fprintf(out, "catalog  %-20s  trust=%-7s  %s\n", c.Name, c.TrustClass, c.URL)
 	}
 	for _, a := range items {
@@ -349,6 +365,11 @@ func artifactsEnsure(args []string, out, errw io.Writer, opts artifactsCLIOption
 		return 1
 	}
 
+	if opts.BrokerEndpoint != "" {
+		req := sharedartifacts.BrokerEnsureRequest{Ref: ref, Mode: sharedartifacts.ExposureMode(modeFlag), TargetPath: targetFlag}
+		return brokerArtifactsEnsure(out, errw, opts.BrokerEndpoint, req, jsonOut)
+	}
+
 	var matched *config.ArtifactConfig
 	for i := range opts.Artifacts {
 		a := &opts.Artifacts[i]
@@ -434,6 +455,11 @@ func artifactsEnsure(args []string, out, errw io.Writer, opts artifactsCLIOption
 		return 1
 	}
 
+	return printArtifactsEnsured(out, ref, ensureRes, exposeRes, jsonOut)
+}
+
+func printArtifactsEnsured(out io.Writer, ref string, ensureRes sharedartifacts.EnsureResult,
+	exposeRes sharedartifacts.ExposeResult, jsonOut bool) int {
 	if jsonOut {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")

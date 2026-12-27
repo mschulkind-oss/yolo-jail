@@ -26,6 +26,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	yoloruntime "github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 )
 
 // ProbeEndpointVerb is the hidden in-jail verb that proves a live endpoint (internal/cli's
@@ -119,11 +120,17 @@ func (o *Options) liveBrokerInputs(in *applyPlanInput, run *applyRun) {
 	in.brokerFacts = func(name string) brokerFacts {
 		return brokerFacts{lp: on[name], fromLaunch: envLineValue(run.envLines, hostServiceEnvVar(name)) != ""}
 	}
+	in.artifactFolder = envLineValue(run.envLines, paths.SharedArtifactsDirEnv) != ""
+	in.artifactsDeclared = hasConfiguredSharedArtifacts(run.cfg)
 }
 
 // brokerRecorded says the effective-config record has the jail running name. An absent entry is a
-// pack's loophole that was never switched off, or a config-only one that never existed.
+// pack's loophole that was never switched off, or a config-only one that never existed. The
+// shared-artifact broker is no loophole: its record is either artifact key.
 func brokerRecorded(boot *jsonx.OrderedMap, name string, lp *loopholes.Loophole) bool {
+	if name == sharedartifacts.BrokerName {
+		return namesArtifacts(boot)
+	}
 	entries, _ := applyMapGet(boot, "loopholes")
 	m, _ := entries.(*jsonx.OrderedMap)
 	v, ok := applyMapGet(m, name)
@@ -157,6 +164,9 @@ func loopholeChanges(in applyPlanInput, bv, cv any) (out []applyChange, ok bool)
 		switch {
 		case !in.doorway.ready:
 			c.reason = in.doorway.reason
+		case name == sharedartifacts.BrokerName:
+			// yolo's own broker has the name in the doorway, so this line speaks for no broker.
+			c.broker, c.reason = "", "yolo's own artifact broker has this name while a jail runs"
 		case facts.fromLaunch && facts.lp == nil:
 			c.reason = brokerFromLaunch
 		case facts.fromLaunch:
@@ -191,7 +201,8 @@ func orphanChanges(in applyPlanInput, plan []applyChange) []applyChange {
 	}
 	var out []applyChange
 	add := func(name, activationID, requestID string) {
-		if spoken(name) || brokerRecorded(in.boot, name, in.brokerFacts(name).lp) {
+		if spoken(name) || brokerRecorded(in.boot, name, in.brokerFacts(name).lp) ||
+			(name == sharedartifacts.BrokerName && artifactBrokerRecorded(in.boot, in.current, in.artifactsDeclared)) {
 			return
 		}
 		out = append(out, applyChange{kind: changeBrokerOrphan, sign: "-", broker: name, outcome: outcomeAppliedNow,
@@ -232,6 +243,10 @@ func endingChanges(in applyPlanInput, plan []applyChange) []applyChange {
 		}) {
 			continue
 		}
+		if a.Name == sharedartifacts.BrokerName {
+			out = append(out, endingArtifactChange(in, a))
+			continue
+		}
 		key := "loopholes." + a.Name
 		if strings.Contains(a.Name, ".") {
 			key = "loopholes"
@@ -264,13 +279,15 @@ func endingChanges(in applyPlanInput, plan []applyChange) []applyChange {
 // go first, a broker starts before its scope and grants are looked at, and stops after them. Every
 // scope or grant line of a broker being started rides on that start, which takes the approval with it.
 func withBrokerOrder(plan []applyChange) []applyChange {
-	starting := map[string]bool{}
+	starting, stopping := map[string]bool{}, map[string]bool{}
 	any := false
 	for _, c := range plan {
 		switch c.kind {
 		case changeBrokerOn:
 			starting[c.broker], any = true, true
-		case changeBrokerOff, changeBrokerOrphan:
+		case changeBrokerOff:
+			stopping[c.broker], any = true, true
+		case changeBrokerOrphan:
 			any = true
 		}
 	}
@@ -290,6 +307,9 @@ func withBrokerOrder(plan []applyChange) []applyChange {
 		case changeBrokerOn:
 			return 1
 		case changeBrokerRide, changeScope, changeGrants:
+			if c.kind == changeBrokerRide && stopping[c.broker] {
+				return 3 // after the stop it rides on, which the plan lists first
+			}
 			return 2
 		case changeBrokerOff:
 			return 3
@@ -325,8 +345,13 @@ func newLiveRequestID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// liveSpecFor is name's activation: the merged config, and this gate's approvals for name alone.
+// liveSpecFor is name's activation: the merged config, and this gate's approvals for name alone. The
+// shared-artifact broker's is its name and nothing else: it reads the config itself, so a changed
+// declaration keeps the same spec hash and the running broker is reused.
 func (o *Options) liveSpecFor(run *applyRun, name string) (*liveBrokerSpec, error) {
+	if name == sharedartifacts.BrokerName {
+		return &liveBrokerSpec{Name: name}, nil
+	}
 	cfg, err := encodeConfig(run.cfg)
 	if err != nil {
 		return nil, err
@@ -557,7 +582,9 @@ func LiveBrokerReport(workspace, cname string, run func([]string, string, []stri
 	boot, _, _ := config.ReadWorkspaceBootBaseline(workspace, setup)
 	for _, a := range d.status.Active {
 		n.Active = append(n.Active, a.Name)
-		if a.Ending || !brokerRecorded(boot, a.Name, enabled[a.Name]) {
+		recorded := brokerRecorded(boot, a.Name, enabled[a.Name]) ||
+			(a.Name == sharedartifacts.BrokerName && reportedArtifactBrokerRecorded(workspace, boot))
+		if a.Ending || !recorded {
 			n.Unrecorded = append(n.Unrecorded, a.Name)
 		}
 	}

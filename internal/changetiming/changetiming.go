@@ -74,6 +74,10 @@ type Context struct {
 	// per request, so a change to it reaches the next request (the live-broker-asks contract tag).
 	// A broker from an older build read it once at start, so without the tag it waits for a restart.
 	LiveBrokerAsks bool
+	// LiveArtifacts: the jail was launched with the shared artifact folder mounted, and its artifact
+	// broker, which reads the declarations again on every request, is running or can be started
+	// while the jail runs (SDA-D3). Set it only from facts proved for that jail.
+	LiveArtifacts bool
 }
 
 // GrantCrossing is how a grant-declaring loophole's grant reaches the host (§4.4): checked per
@@ -171,6 +175,9 @@ var hostApplyConsumedKeys = map[string]bool{
 // runtime proved live scope.
 var scopedBrokerKeys = map[string]bool{"brokered": true, "call_roots": true, "scopes": true, "repos": true, "contexts": true}
 
+// sharedArtifactKeys are what the shared-artifact broker reads on every request (Context.LiveArtifacts).
+var sharedArtifactKeys = map[string]bool{"artifacts": true, "artifact_catalogs": true}
+
 // Classify returns the expected timing for key. User-scope, host-switch and
 // rebuild predicates are inputs supplied by the existing validator/launch
 // deciders; this package does not recreate those policy predicates.
@@ -212,7 +219,7 @@ func Classify(key string, ctx Context) (Row, error) {
 		return grantRow(row, ctx), nil
 	}
 	if ctx.Backend == MacOSUser {
-		if scopedBrokerKeys[key] && ctx.LiveScope {
+		if (scopedBrokerKeys[key] && ctx.LiveScope) || (sharedArtifactKeys[key] && ctx.LiveArtifacts) {
 			row.Outcome = AppliedNow
 		} else {
 			row.Outcome = NextSession
@@ -264,6 +271,12 @@ func Classify(key string, ctx Context) (Row, error) {
 			row.Outcome = AppliedNow
 		} else {
 			row.Reason = "this jail's broker was launched before it read on_request per request, so it reads the list once at start"
+		}
+	case "artifacts", "artifact_catalogs":
+		if ctx.LiveArtifacts {
+			row.Outcome = AppliedNow
+		} else {
+			row.Reason = "live artifact broker was not proved for this launch"
 		}
 	case "agents_md_extra", "briefing_provenance":
 		row.Outcome = NextSession

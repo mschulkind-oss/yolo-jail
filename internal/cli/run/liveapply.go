@@ -543,6 +543,9 @@ func (o *Options) runApplySteps(run *applyRun, plan []applyChange) []applyChange
 			var broker *brokerStepError
 			if errors.As(err, &broker) {
 				brokerFailed[c.broker] = "its broker did not start"
+				if c.kind == changeBrokerOff {
+					brokerFailed[c.broker] = "its broker did not stop"
+				}
 				if broker.unconfirmed {
 					c.reason = err.Error()
 					o.recordUnconfirmedCleanup(c, broker)

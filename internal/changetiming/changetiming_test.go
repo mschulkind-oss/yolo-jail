@@ -291,3 +291,27 @@ func TestTwoHopHTTPProxyStaysRestartOnlyOnPodman(t *testing.T) {
 		t.Errorf("mediated http_proxy grant on a running proxy = %+v, %v; want applied now", row, err)
 	}
 }
+
+// The shared-artifact keys are live only where the launch's facts proved the broker and the folder.
+func TestSharedArtifactKeysTimingMatrix(t *testing.T) {
+	for _, key := range []string{"artifacts", "artifact_catalogs"} {
+		for _, c := range []struct {
+			backend Backend
+			live    bool
+			want    Outcome
+		}{
+			{Podman, true, AppliedNow}, {Podman, false, AtNextRestart},
+			{AppleContainer, true, AppliedNow}, {AppleContainer, false, AtNextRestart},
+			{MacOSUser, true, AppliedNow}, {MacOSUser, false, NextSession},
+			{Host, true, NotApplicable}, {Host, false, NotApplicable},
+		} {
+			row, err := Classify(key, Context{Backend: c.backend, LiveArtifacts: c.live})
+			if err != nil || row.Outcome != c.want {
+				t.Errorf("%s on %s, live=%v = %q, %v; want %q", key, c.backend, c.live, row.Outcome, err, c.want)
+			}
+			if c.want == AtNextRestart && row.Reason != "live artifact broker was not proved for this launch" {
+				t.Errorf("%s on %s waits because %q", key, c.backend, row.Reason)
+			}
+		}
+	}
+}

@@ -195,7 +195,7 @@ const (
 	changeBrokerOn                       // start one host broker in the running jail (liveapplybrokers.go)
 	changeBrokerOff                      // stop one started that way
 	changeBrokerOrphan                   // stop one an interrupted apply left
-	changeBrokerRide                     // a scope or grant that starts with its broker
+	changeBrokerRide                     // a scope, a grant or the second artifact key, settled by its broker's step
 )
 
 // applyChange is one entry of the plan, and later of the result.
@@ -399,6 +399,9 @@ type applyPlanInput struct {
 	// facts, nil where no jail has a doorway (liveapplybrokers.go).
 	doorway     liveDoorway
 	brokerFacts func(name string) brokerFacts
+	// artifactFolder says this jail was launched with the shared artifact folder mounted, and
+	// artifactsDeclared that the merged config declares artifacts now (liveapplyartifacts.go).
+	artifactFolder, artifactsDeclared bool
 }
 
 // liveMountRefusal is why the injector cannot reach the mount at dest from source, "" when it
@@ -570,7 +573,7 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 	}
 
 	for _, k := range keys {
-		if k == "mounts" || k == "brokered" || k == "requests" {
+		if k == "mounts" || k == "brokered" || k == "requests" || isArtifactKey(k) {
 			continue
 		}
 		if k == "loopholes" {
@@ -599,6 +602,8 @@ func buildApplyPlan(in applyPlanInput) []applyChange {
 		plan = append(plan, applyChange{kind: changeKey, sign: keySign(in.boot, in.current, k),
 			label: strings.Join(changedPaths(in.boot, in.current, k), ", "), key: k, outcome: o, reason: why})
 	}
+
+	plan = append(plan, artifactChanges(in, keys)...)
 
 	plan = append(plan, endingChanges(in, plan)...)
 	plan = withBrokerOrder(append(plan, orphanChanges(in, plan)...))

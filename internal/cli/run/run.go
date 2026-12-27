@@ -3337,6 +3337,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			mechSp := o.Perf.Span("launch.refresh_jail_briefings.mechanics_facts")
 			facts = o.mechanicsFactSheet(cname, cfg, rt, staged, storePkgs, hostFiles, sources)
 			facts.HostLoopback = hostLoopbackFromArgv(runCmd)
+			mechanicsLiveArtifactsFromArgv(facts, runCmd, rt)
 			if rt != "macos-user" { // parity: NotApplicable — native macos-user shares the host nix paths without a bind
 				facts.NixDelivery = nixDelivery(rt, hostNixMountedFromArgv(runCmd))
 			}

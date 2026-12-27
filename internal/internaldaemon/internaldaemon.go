@@ -41,6 +41,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthhost"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/serialdaemon"
+	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 	"github.com/mschulkind-oss/yolo-jail/internal/telemetryd"
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
 )
@@ -95,7 +96,7 @@ func IsDaemonArgv(argv []string) bool {
 // for an argv nothing emits any more.
 func Run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|http-auth-proxy|http-auth-proxy-adapter|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|pack-upgrade|serial|telemetry|wire-bridge> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: yolo internal daemon <aws-auth|aws-credential-adapter|call-broker|claude-oauth-broker|copilot-auth-broker|git-broker|github-broker|host-processes|http-auth-proxy|http-auth-proxy-adapter|jail-keeper|journal|macos-log|mcp-auth-broker|openai-auth-adapter|openai-auth-broker|pack-upgrade|serial|shared-artifacts|telemetry|wire-bridge> [args...]")
 		return 2
 	}
 	rest := args[1:]
@@ -162,6 +163,10 @@ func Run(args []string) int {
 		serve = PackUpgrade
 	case "serial":
 		serve = serialdaemon.Main
+	case sharedartifacts.BrokerName:
+		// One jail's shared-artifact broker, which its keeper starts for a changed [[artifacts]] or
+		// [[artifact_catalogs]] (sharedartifacts.go).
+		serve = sharedArtifactsMain
 	case "telemetry":
 		serve = telemetryd.Main
 	case "wire-bridge":

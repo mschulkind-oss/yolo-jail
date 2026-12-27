@@ -198,3 +198,34 @@ func TestArtifactFormatTarZstRefusedAtConfigValidation(t *testing.T) {
 		}
 	}
 }
+
+// The strict read a long-running host broker makes on each request: what a launch refuses, it refuses.
+func TestLoadValidatedSharedArtifactsFailsClosed(t *testing.T) {
+	t.Setenv("YOLO_VERSION", "")
+	t.Setenv("HOME", t.TempDir())
+	digest := strings.Repeat("a", 64)
+	for _, c := range []struct{ name, config, want string }{
+		{"valid", `{"artifacts":[{"ref":"x","url":"https://example.com/x","sha256":"` + digest + `"}]}`, ""},
+		{"a host path", `{"artifacts":[{"ref":"x","url":"file:///etc/passwd","sha256":"` + digest + `"}]}`, "artifacts"},
+		{"an unknown key", `{"artifacts":[{"ref":"x","url":"https://example.com/x","sha256":"` + digest + `","wat":1}]}`, "wat"},
+		{"a bad catalog", `{"artifact_catalogs":[{"name":"c"}]}`, "artifact_catalogs"},
+		{"a file that does not parse", `{"artifacts":[`, "yolo-jail"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws := t.TempDir()
+			if err := os.WriteFile(filepath.Join(ws, "yolo-jail.jsonc"), []byte(c.config), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, arts, err := LoadValidatedSharedArtifacts(ws)
+			if c.want == "" {
+				if err != nil || len(arts) != 1 || arts[0].Ref != "x" {
+					t.Fatalf("got %+v, %v", arts, err)
+				}
+				return
+			}
+			if err == nil || len(arts) != 0 || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %+v, %v; want an error naming %q", arts, err, c.want)
+			}
+		})
+	}
+}

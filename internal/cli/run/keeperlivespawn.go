@@ -23,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
 
@@ -244,13 +245,19 @@ const liveBrokerTermGrace = 5 * time.Second
 // spawnLiveBroker is the production liveBrokerSpawner.
 func (k *keeper) spawnLiveBroker(ctx context.Context, requestID string, spec liveBrokerSpec) (*liveBrokerInstance, error) {
 	p := k.plan
-	decoded, err := jsonx.Decode(spec.Config)
-	if err != nil {
-		return nil, fmt.Errorf("the activation's config does not decode: %w", err)
-	}
-	cfg, ok := decoded.(*jsonx.OrderedMap)
-	if !ok {
-		return nil, errors.New("the activation's config is not an object")
+	// THE ONE BUILT-IN: yolo's own broker, which no loophole declares. Its command is fixed
+	// (startSharedArtifacts), and nothing else in the spec is read.
+	builtin := spec.Name == sharedartifacts.BrokerName
+	var cfg *jsonx.OrderedMap
+	if !builtin {
+		decoded, err := jsonx.Decode(spec.Config)
+		if err != nil {
+			return nil, fmt.Errorf("the activation's config does not decode: %w", err)
+		}
+		var ok bool
+		if cfg, ok = decoded.(*jsonx.OrderedMap); !ok {
+			return nil, errors.New("the activation's config is not an object")
+		}
 	}
 	for _, h := range k.handles {
 		if h.name == spec.Name {
@@ -258,11 +265,13 @@ func (k *keeper) spawnLiveBroker(ctx context.Context, requestID string, spec liv
 		}
 	}
 	o := keeperOptions(p, KeeperSeams{}, k.sink)
-	o.approvedScopes, o.approvedDefaultRoots = spec.Scopes, spec.DefaultRoots
-	o.callBrokerCells, o.callBrokerDelivered = spec.Cells, spec.Delivered
-	o.approvedHTTPBindings = spec.HTTPBindings
-	o.approvedGrants, o.approvedLoopholeGrants = spec.Grants, spec.LoopholeGrants
-	o.readWithoutScope = spec.ReadNoScope
+	if !builtin {
+		o.approvedScopes, o.approvedDefaultRoots = spec.Scopes, spec.DefaultRoots
+		o.callBrokerCells, o.callBrokerDelivered = spec.Cells, spec.Delivered
+		o.approvedHTTPBindings = spec.HTTPBindings
+		o.approvedGrants, o.approvedLoopholeGrants = spec.Grants, spec.LoopholeGrants
+		o.readWithoutScope = spec.ReadNoScope
+	}
 	o.settingsPrepared, o.settingsFrozen = false, nil
 	// What the spawn prints goes to the launch log as ever, and to the reply when it fails.
 	var said cappedBuffer
@@ -270,15 +279,18 @@ func (k *keeper) spawnLiveBroker(ctx context.Context, requestID string, spec liv
 	o.ServiceTermGrace = liveBrokerTermGrace
 	o.Stderr = teeLog{w: keeperStream{k.sink, frameStderr}, log: &said}
 
-	set := o.hostLoopholeSet(cfg)
-	var lp *loopholes.Loophole
-	for _, have := range set.Enabled() {
-		if have.Name == spec.Name {
-			lp = have
+	var set loopholes.Set
+	if !builtin {
+		set = o.hostLoopholeSet(cfg)
+		var lp *loopholes.Loophole
+		for _, have := range set.Enabled() {
+			if have.Name == spec.Name {
+				lp = have
+			}
 		}
-	}
-	if why := liveBrokerIneligible(lp); why != "" {
-		return nil, errors.New(why)
+		if why := liveBrokerIneligible(lp); why != "" {
+			return nil, errors.New(why)
+		}
 	}
 	staging := paths.LiveBrokerStagingDir(p.Cname, requestID)
 	if err := os.MkdirAll(staging, 0o700); err != nil {
@@ -287,22 +299,32 @@ func (k *keeper) spawnLiveBroker(ctx context.Context, requestID string, spec liv
 	dropStaging := func() { _ = os.RemoveAll(filepath.Dir(staging)) }
 	ls := &liveSpawn{ctx: ctx, stagingDir: staging}
 	o.liveSpawn = ls
-	base := o.loopholeAllow(p.Runtime, cfg)
-	starts := func(name string) bool { return name == spec.Name && base(name) }
-	// The host-execution disclosure comes before the spawn it describes, from the same pack set
-	// and the same predicate the spawn uses: a live activation runs pack code on the host just as
-	// a launch does, so it discloses the same way (the guard in packhostdisclosure_test.go).
-	var packs []*packload.Pack
-	if p.PackTree != "" {
-		loaded, lerr := loadKeeperPackTree(p.PackTree)
-		if lerr != nil {
+	var handles []loopholeDaemon
+	if builtin {
+		started, err := k.startSharedArtifacts(o, staging)
+		if err != nil {
 			dropStaging()
-			return nil, fmt.Errorf("its pack tree %s does not load: %w", p.PackTree, lerr)
+			return nil, err
 		}
-		packs = loaded
+		handles = started
+	} else {
+		base := o.loopholeAllow(p.Runtime, cfg)
+		starts := func(name string) bool { return name == spec.Name && base(name) }
+		// The host-execution disclosure comes before the spawn it describes, from the same pack set
+		// and the same predicate the spawn uses: a live activation runs pack code on the host just as
+		// a launch does, so it discloses the same way (the guard in packhostdisclosure_test.go).
+		var packs []*packload.Pack
+		if p.PackTree != "" {
+			loaded, lerr := loadKeeperPackTree(p.PackTree)
+			if lerr != nil {
+				dropStaging()
+				return nil, fmt.Errorf("its pack tree %s does not load: %w", p.PackTree, lerr)
+			}
+			packs = loaded
+		}
+		o.notePackHostExec(packs, starts)
+		handles = o.startLoopholesMatching(set, p.Cname, p.Runtime, cfg, starts)
 	}
-	o.notePackHostExec(packs, starts)
-	handles := o.startLoopholesMatching(set, p.Cname, p.Runtime, cfg, starts)
 
 	var once sync.Once
 	stopped := make(chan struct{})

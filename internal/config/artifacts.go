@@ -416,6 +416,32 @@ func LoadArtifacts(cfg *jsonx.OrderedMap) ([]ArtifactConfig, error) {
 	return out, nil
 }
 
+// LoadValidatedSharedArtifacts reads workspace's current merged config from disk and returns its
+// artifact declarations, or an error when the config does not load or either key does not validate.
+// It is what a long-running host reader asks on each request: a config `yolo` would refuse to launch
+// with declares nothing to it.
+func LoadValidatedSharedArtifacts(workspace string) ([]ArtifactCatalogConfig, []ArtifactConfig, error) {
+	cfg, err := LoadConfig(workspace, true, func(string) {})
+	if err != nil {
+		return nil, nil, err
+	}
+	var errs []string
+	validateArtifactCatalogs(cfg, workspace, &errs)
+	validateArtifacts(cfg, workspace, &errs)
+	if len(errs) > 0 {
+		return nil, nil, fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	cats, err := LoadArtifactCatalogs(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	arts, err := LoadArtifacts(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cats, arts, nil
+}
+
 func readOptionalStringField(m *jsonx.OrderedMap, key, path string, errs *[]string) string {
 	raw, ok := m.Get(key)
 	if !ok || raw == nil {
