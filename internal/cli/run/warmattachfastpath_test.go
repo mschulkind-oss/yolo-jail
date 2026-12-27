@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,8 +39,11 @@ func fakePodmanExecOnPath(t *testing.T) string {
 }
 
 func mockRunningPodmanExec(cname string, execRec *[][]string) func([]string, string, []string, time.Duration) ExecResult {
+	var mu sync.Mutex
 	return func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		mu.Lock()
 		*execRec = append(*execRec, argv)
+		mu.Unlock()
 		joined := strings.Join(argv, " ")
 		switch {
 		case len(argv) >= 2 && argv[1] == "ps" && strings.Contains(joined, "--format"):

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -446,10 +447,17 @@ env = ["UNSELECTED_ENV"]
 		return prevCheck()
 	}
 
-	var events []perf.Event
+	var (
+		eventsMu sync.Mutex
+		events   []perf.Event
+	)
 	argv, printed := fakePodmanLaunch(t, func(o *Options) {
 		t.Setenv("PATH", poisonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
-		o.Perf = perf.New(nil, func(e perf.Event) { events = append(events, e) })
+		o.Perf = perf.New(nil, func(e perf.Event) {
+			eventsMu.Lock()
+			events = append(events, e)
+			eventsMu.Unlock()
+		})
 		o.Sealed = true
 		o.OnlyPacks = []string{"treepack"}
 		o.CapturesDir = func() string { return "" }
