@@ -827,6 +827,37 @@ func (o *Options) writeLaunchConfigArtifacts(cfg *jsonx.OrderedMap) (baselineDig
 	return ""
 }
 
+// writeEffectiveConfigRecord writes the host-private effective-config record (ZRL-D12,
+// config.WriteEffectiveConfigRecord) for a fresh, unsealed podman or Apple Container launch, beside
+// the baseline writeLaunchConfigArtifacts makes: its workspace map is the same workspace config
+// that baseline holds, and its merged map is the config this launch uses. It returns the token the
+// container is started with (YOLO_EFFECTIVE_CONFIG_TOKEN), or "" when no record was written, in
+// which case the jail has no trusted record and every apply folds only config-boot.json.
+// macos-user writes none (each of its launches is fresh, so its config is the effective config),
+// and so does a sealed launch.
+func (o *Options) writeEffectiveConfigRecord(rt, cname string, cfg *jsonx.OrderedMap) (token string) {
+	if o.Sealed || (rt != "podman" && rt != "container") { // parity: HonoredBy — macos-user writes no record: each of its launches is fresh, so its own config is the effective config
+		return ""
+	}
+	out := o.pr(o.Stderr)
+	wsCfg, err := config.LoadWorkspaceConfig(o.Workspace, false, func(string) {})
+	if err != nil {
+		out.printf("[dim]Warning: could not read the workspace config for the effective-config record: %s[/dim]", richtext.Escape(err.Error()))
+		return ""
+	}
+	tok, err := config.NewEffectiveConfigToken()
+	if err != nil {
+		out.printf("[dim]Warning: could not mint the effective-config token: %s[/dim]", richtext.Escape(err.Error()))
+		return ""
+	}
+	if err := config.WriteEffectiveConfigRecord(cname, tok, wsCfg, cfg); err != nil {
+		out.printf("[dim]Warning: could not record the effective config of this jail: %s; `yolo config apply` changes will fold only into the drift baseline.[/dim]",
+			richtext.Escape(err.Error()))
+		return ""
+	}
+	return tok
+}
+
 // printConfigDiff renders a unified config diff in the launcher's colours. Shared
 // by the interactive prompt and the non-interactive refusal so a reader who cannot
 // be prompted sees the change in exactly the form the human at a terminal would.

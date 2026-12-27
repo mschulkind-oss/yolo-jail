@@ -263,6 +263,10 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		}
 		return 1
 	}
+	// The gate passed: its in-memory Git scope approval is what resolveApprovedSkillImports and the
+	// import authority read (skillImportAuthority). An attach sets it only when its own gate approved
+	// a skill_imports change, so an attach that approves no import never refreshes one (see the field).
+	o.skillImportGatePassed = !mode.attach || planChangesKey(plan, "skill_imports")
 	if !mode.unknown && mode.recordOnly == "" {
 		// THE LOCK, after the answer (LA-D3, LA-D9): the post-approval probe and the TOCTOU re-check
 		// run under it, and so do the live steps and the fold. The approved plan is not built again.
@@ -580,9 +584,45 @@ func (o *Options) runApplySteps(run *applyRun, plan []applyChange) []applyChange
 			}
 		}
 	}
+	o.resolveApprovedSkillImports(run, res, budgetEnd)
 	folded := o.foldApplied(run, res)
 	o.updateMechanicsAfterApply(run, res, folded)
 	return res
+}
+
+// planChangesKey reports whether plan carries a change to the config key key.
+func planChangesKey(plan []applyChange, key string) bool {
+	for _, c := range plan {
+		if c.kind == changeKey && c.key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveApprovedSkillImports resolves the imports an approved `skill_imports` change names, as a
+// fresh launch does, before the key folds (ZRL-D12). It runs for a config apply, and for an attach
+// whose own gate approved such a change (liveApply sets skillImportGatePassed only then). It is
+// bounded by the step deadline or the apply's budget, whichever is sooner. A failed import is named
+// and withheld by resolveFreshSkillImportsWithin and never stops the fold.
+func (o *Options) resolveApprovedSkillImports(run *applyRun, res []applyChange, budgetEnd time.Time) {
+	if run.cfg == nil || !o.skillImportGatePassed {
+		return
+	}
+	approved := false
+	for _, c := range res {
+		if c.kind == changeKey && c.key == "skill_imports" && (c.outcome == outcomeAppliedNow || c.outcome == outcomeNextSession) {
+			approved = true
+			break
+		}
+	}
+	if !approved {
+		return
+	}
+	limit := min(applyStepDeadline, time.Until(budgetEnd))
+	ctx, cancel := context.WithTimeout(context.Background(), max(limit, 0))
+	defer cancel()
+	o.resolveFreshSkillImportsWithin(ctx, run.cfg)
 }
 
 // noteMountRecord rewrites the host's record of the jail's mounts after one step. If that
@@ -751,6 +791,13 @@ func (o *Options) foldApplied(run *applyRun, res []applyChange) []foldedAppliedK
 		if err != nil {
 			o.pr(o.Stderr).printf("[dim]Warning: could not read applied config path %s before folding it into %s: %s; `yolo config apply` can retry it.[/dim]",
 				k, config.WorkspaceConfigBootPath(o.Workspace, o.setupName()), richtext.Escape(err.Error()))
+			continue
+		}
+		// ZRL-D12: the effective-config record is written before config-boot.json. A jail with no
+		// trusted record folds nothing here and keeps today's baseline write.
+		if _, err := config.FoldEffectiveConfigKey(run.cname, envLineValue(run.envLines, config.EffectiveConfigTokenEnv), k, run.current, run.cfg); err != nil {
+			o.pr(o.Stderr).printf("[dim]Warning: could not record %s in the effective config of this jail: %s; the path is not folded "+
+				"in either file, and `yolo config apply` retries it.[/dim]", k, richtext.Escape(err.Error()))
 			continue
 		}
 		if err := config.FoldBootBaselineKey(o.Workspace, o.setupName(), k, run.current); err != nil {

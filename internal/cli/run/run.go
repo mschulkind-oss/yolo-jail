@@ -2411,6 +2411,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	o.freezeLaunchMCP(rt, cfg, loadedPacks, o.launchMCPSelection, "")
 	// --- Freeze this launch's config artifacts under <workspace>/.yolo ---
 	o.writeLaunchConfigArtifacts(cfg)
+	// ZRL-D12: the effective-config record beside the baseline. Its token is frozen into the
+	// container through assembleInput, as the live-mounts token is.
+	effectiveConfigToken := o.writeEffectiveConfigRecord(rt, cname, cfg)
 	artifactsSp.End()
 
 	// --- Workspace flock (non-blocking first, then blocking with a notice) ---
@@ -3214,6 +3217,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		miseStore:            miseStore,
 		cacheDir:             cacheDir,
 		sealed:               o.Sealed,
+		effectiveConfigToken: effectiveConfigToken,
 		sealedBuildCache:     sealedBuildCache,
 		selectionNarrowed:    o.selectionNarrowed(),
 		captureJail:          o.captureJail(),

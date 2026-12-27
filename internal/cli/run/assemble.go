@@ -158,6 +158,10 @@ type assembleInput struct {
 	// (ctxmountrecord.go, prepareCtxMountsToken), frozen as YOLO_CTX_MOUNTS_TOKEN; "" emits
 	// nothing. INPUT because the record written after assembly must carry the same value.
 	ctxMountsToken string
+	// effectiveConfigToken is this fresh unsealed podman or Apple Container launch's
+	// effective-config record token (preflight.go, writeEffectiveConfigRecord), frozen as
+	// YOLO_EFFECTIVE_CONFIG_TOKEN; "" emits nothing. Separate from ctxMountsToken (ZRL-D12).
+	effectiveConfigToken string
 	// ctxMountsBound is OUTPUT: the config `mounts` elements the argv bound, as configCtxMounts
 	// returned them, for the live-mounts record (recordLaunchCtxMounts). Set by assembleRunCmd.
 	ctxMountsBound []configCtxMount
@@ -553,6 +557,11 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	// record of its config mounts answers for this container and no earlier one of its name.
 	if rt == "podman" && in.ctxMountsToken != "" { // parity: NotApplicable — only podman makes the /ctx tmpfs a live mount needs; Apple Container's shares are fixed at VM boot (design §5.3)
 		runCmd = append(runCmd, "-e", ctxMountsTokenEnv+"="+in.ctxMountsToken)
+	}
+	// THE EFFECTIVE-CONFIG TOKEN (ZRL-D12): the host reads it off the inspected env to trust the
+	// record of this jail's merged config. Only a fresh unsealed launch has one (preflight.go).
+	if in.effectiveConfigToken != "" && !in.sealed {
+		runCmd = append(runCmd, "-e", config.EffectiveConfigTokenEnv+"="+in.effectiveConfigToken)
 	}
 	// THE DURABLE DIR (durabledir.go), on both container backends, and ONLY when this launch
 	// made it: a variable naming a directory that is not there would send every agent and

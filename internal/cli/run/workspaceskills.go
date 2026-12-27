@@ -97,6 +97,13 @@ var resolveSkillImportForLaunch = func(ctx context.Context, store *skillimports.
 }
 
 func (o *Options) resolveFreshSkillImports(cfg *jsonx.OrderedMap) {
+	o.resolveFreshSkillImportsWithin(context.Background(), cfg)
+}
+
+// resolveFreshSkillImportsWithin is resolveFreshSkillImports under ctx. The apply path bounds it
+// with its step budget (ZRL-D12, "New skill imports are resolved by the apply"): an import the
+// context cuts short is named and withheld like any other unresolved import.
+func (o *Options) resolveFreshSkillImportsWithin(ctx context.Context, cfg *jsonx.OrderedMap) {
 	entries := config.SkillImports(cfg)
 	if !config.WorkspaceSkillImportsEnabled(cfg) || !o.skillImportGatePassed || len(entries) == 0 || o.Workspace == "" {
 		return
@@ -108,7 +115,7 @@ func (o *Options) resolveFreshSkillImports(cfg *jsonx.OrderedMap) {
 	}
 	authority := o.skillImportAuthority(cfg)
 	for _, entry := range entries {
-		record, warning, err := resolveSkillImportForLaunch(context.Background(), store, entry, authority, time.Now())
+		record, warning, err := resolveSkillImportForLaunch(ctx, store, entry, authority, time.Now())
 		if err == nil && record.Change != nil {
 			inspection, inspectErr := store.Inspect(entry, authority)
 			count := len(inspection.Skills)

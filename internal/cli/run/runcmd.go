@@ -491,8 +491,10 @@ type Options struct {
 	// (config.ScopeCheck.ApprovedGrants; docs/reference/git-broker.md ID-10), set beside
 	// approvedScopes and written to the same scope files.
 	approvedGrants map[string][]brokerscope.Grant
-	// skillImportGatePassed distinguishes a fresh launch's in-memory Git scope approval from
-	// an attach, which must read the saved approval record and never refresh imports.
+	// skillImportGatePassed distinguishes an in-memory Git scope approval this run's own gate
+	// made (a fresh launch, or a config apply or attach that approved a skill_imports change)
+	// from an attach that approved none, which reads the saved approval record and never
+	// refreshes imports.
 	skillImportGatePassed bool
 	// readWithoutScope are the brokered loopholes whose read grant the same gate found applying
 	// over no repository (config.ScopeCheck.ReadWithoutScope), each mapped to the workspace key
