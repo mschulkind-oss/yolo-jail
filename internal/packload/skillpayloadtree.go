@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/orderedpar"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 )
 
@@ -29,10 +30,27 @@ type SkillTreeRow struct {
 	Location string `json:"location,omitempty"`
 }
 
+// skillPayloadCopyLimit bounds concurrent payload copies; each copy holds one whole payload in memory.
+const skillPayloadCopyLimit = 4
+
+// skillPayloadCopy is one distinct payload that StageSkillPayloads copies into the launch tree.
+type skillPayloadCopy struct {
+	id, src, dst string
+}
+
 // StageSkillPayloads copies each payload once and fixes every registration's
 // target root to the reading notch, before the composer writes any links.
+// Copies run concurrently, but rows are still judged in registration order, so
+// the first failing row decides the error exactly as a serial stage would.
 func StageSkillPayloads(packs []*Pack, treeRoot, readingRoot string) error {
-	copied := map[string]bool{}
+	jobs := skillPayloadCopies(packs, treeRoot)
+	results := orderedpar.Map(skillPayloadCopyLimit, jobs, func(j skillPayloadCopy) error {
+		return packsrc.CopySkillPayload(j.src, j.dst)
+	})
+	copyErr := map[string]error{}
+	for i, j := range jobs {
+		copyErr[j.id] = results[i]
+	}
 	for _, p := range packs {
 		for _, row := range p.SourcedSkillRows() {
 			if row.Withheld != "" {
@@ -53,11 +71,12 @@ func StageSkillPayloads(packs []*Pack, treeRoot, readingRoot string) error {
 			}
 			id := packsrc.SkillPayloadIdentity(row.Outcome.Repo, row.Outcome.Commit)
 			location := filepath.Join(SkillPayloadTreeDir, id)
-			if !copied[id] {
-				if err := packsrc.CopySkillPayload(row.Outcome.Payload, filepath.Join(treeRoot, location)); err != nil {
-					return err
-				}
-				copied[id] = true
+			err, ok := copyErr[id]
+			if !ok {
+				return fmt.Errorf("skill payload %s was not staged — restart the launch", id)
+			}
+			if err != nil {
+				return err
 			}
 			row.PayloadLocation = filepath.ToSlash(location)
 			row.PayloadRoot = filepath.Join(readingRoot, location)
@@ -68,6 +87,34 @@ func StageSkillPayloads(packs []*Pack, treeRoot, readingRoot string) error {
 		}
 	}
 	return nil
+}
+
+// skillPayloadCopies lists the distinct payloads to copy, in registration order.
+// It stops at the first row that cannot stage, because StageSkillPayloads reports
+// that row's error before it reaches any later payload.
+func skillPayloadCopies(packs []*Pack, treeRoot string) []skillPayloadCopy {
+	var jobs []skillPayloadCopy
+	seen := map[string]bool{}
+	for _, p := range packs {
+		for _, row := range p.SourcedSkillRows() {
+			if row.Withheld != "" {
+				continue
+			}
+			if row.Outcome.State != packsrc.SkillReady || row.Plan == nil {
+				return jobs
+			}
+			if row.LocalCarrier {
+				continue
+			}
+			id := packsrc.SkillPayloadIdentity(row.Outcome.Repo, row.Outcome.Commit)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			jobs = append(jobs, skillPayloadCopy{id: id, src: row.Outcome.Payload, dst: filepath.Join(treeRoot, SkillPayloadTreeDir, id)})
+		}
+	}
+	return jobs
 }
 
 // MapSkillPayloadTargets changes only the reading notch; attach retains the
