@@ -107,6 +107,10 @@ func releaseBatchLocks(held []heldBatchLock) {
 // rechecks and staged-source guards. Results retain caller declaration order.
 func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 	pr richtext.Printer, out, errw io.Writer, color bool) []goBatchResult {
+	members = slices.Clone(members)
+	for i := range members {
+		members[i].Build = members[i].Build.withInputTreeSHA()
+	}
 	results := make([]goBatchResult, len(members))
 	for i := range members {
 		results[i].Member = members[i]
@@ -169,11 +173,14 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 				entry, err, done = packTreeAfterLock(member.Build, store, lk.Waited, lk.WaitStart)
 			} else {
 				entry, _, err = resolveForkBuild(store, member.Build.Fork.Bin, member.Build.Platform,
-					member.Build.selectSource(), member.Build.Commit, member.Build.recipe())
+					member.Build.selectSource(), member.Build.effectiveCacheRevision(), member.Build.recipe())
 				done = err == nil
 			}
 		}
 		if done {
+			if err == nil && entry != nil {
+				recordBuildLedger(member.Build, true, time.Now())
+			}
 			results[i].Entry, results[i].Err, results[i].Reused = entry, err, err == nil && entry != nil
 			lk.Lock.Release()
 			lk.Lock = nil
@@ -567,6 +574,7 @@ func membersForBuild(member goBatchMember, matchedPkg string) bool {
 func admitBatchMember(ctx context.Context, store *capture.Store, batchStaging, src string,
 	batchManifest *capture.Manifest, toolchain, batchID, workspace string,
 	member goBatchMember, mode buildMode) (*capture.Entry, error) {
+	started := time.Now()
 	stagingID := "fork-batch-member-" + batchID + "-" + member.Build.id()
 	memberStaging, err := store.Stage(stagingID)
 	if err != nil {
@@ -636,12 +644,13 @@ func admitBatchMember(ctx context.Context, store *capture.Store, batchStaging, s
 	}
 	receipt := entrypoint.BuildReceipt{
 		Bin: f.Bin, Source: member.Build.buildSource(), Key: entry.Key, Digest: capture.DigestHash(entry.Digest),
-		Bytes: manifest.TotalBytes(), Path: entry.Root, Platform: manifest.Platform, Revision: member.Build.Commit,
+		Bytes: manifest.TotalBytes(), Path: entry.Root, Platform: manifest.Platform, Revision: member.Build.effectiveCacheRevision(),
 		Recipe: member.Build.recipe(), Toolchain: toolchain, Act: entrypoint.ReceiptActRecord, Time: time.Now(),
 	}
 	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), receipt.Line()); err != nil {
 		return nil, fmt.Errorf("saving the build record: %w", err)
 	}
+	recordBuildLedger(member.Build, false, started)
 	return entry, nil
 }
 

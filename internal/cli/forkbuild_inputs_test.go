@@ -10,6 +10,8 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/buildledger"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 // inputsGit runs git in dir with a fixed identity, failing the test on error.
@@ -152,4 +154,39 @@ func TestRecordBuildLedgerNeverFailsTheBuild(t *testing.T) {
 	buildLedgerFile = func() string { return filepath.Join(blocker, "builds.jsonl") }
 	t.Cleanup(func() { buildLedgerFile = prev })
 	recordBuildLedger(forkBuild{Fork: packload.Fork{Bin: "tool"}, Commit: "c1"}, true, time.Now())
+}
+
+// A batched member's input tree hash keys its lock and cache revision, so a commit that changes only
+// an undeclared file keeps the input tree revision and a change to a declared input does not.
+func TestWithInputTreeSHAKeysLockAndRevisionByInputTree(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir, first, second := inputsRepo(t)
+	source := "git+file://" + dir + "?ref=main"
+	a, err := packsrc.Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mirror := (&packsrc.Store{Dir: paths.PacksDir()}).MirrorDir(a.Repo)
+	if out, err := exec.Command("git", "clone", "--bare", "-q", dir, mirror).CombinedOutput(); err != nil {
+		t.Fatalf("mirror clone: %v\n%s", err, out)
+	}
+	fork := packload.Fork{Bin: "tool", Source: source, Inputs: inputsOf("cmd/a")}
+	build := func(commit string) forkBuild {
+		return forkBuild{Fork: fork, Commit: commit, Platform: "linux/amd64"}.withInputTreeSHA()
+	}
+	firstBuild, secondBuild := build(first), build(second)
+	if firstBuild.InputTreeSHA == "" || firstBuild.effectiveCacheRevision() == first {
+		t.Fatalf("declared input did not set a tree revision: %+v", firstBuild)
+	}
+	if firstBuild.lockPath() == (forkBuild{Fork: fork, Commit: first, Platform: "linux/amd64"}).lockPath() {
+		t.Fatal("the lock path must key on the input tree, not the commit")
+	}
+	if firstBuild.effectiveCacheRevision() == secondBuild.effectiveCacheRevision() {
+		t.Fatal("a change to the declared input must change the revision")
+	}
+	fork.Inputs = inputsOf("README")
+	readme := forkBuild{Fork: fork, Commit: second, Platform: "linux/amd64"}.withInputTreeSHA()
+	if readme.InputTreeSHA == firstBuild.InputTreeSHA {
+		t.Fatal("a different declared input must hash differently")
+	}
 }

@@ -212,9 +212,9 @@ func runPlainForkPreparation(ctx context.Context, record preparationRecord, f pa
 			taskErr = errPreparationAdmissionStale
 			return
 		}
-		b := forkBuild{Fork: f, Commit: pin.Commit, Platform: record.Platform}
+		b := forkBuild{Fork: f, Commit: pin.Commit, Platform: record.Platform}.withInputTreeSHA()
 		store := &capture.Store{Dir: paths.CapturesDir()}
-		if entry, _, resolveErr := resolveForkBuild(store, f.Bin, record.Platform, f.Source, pin.Commit, b.recipe()); resolveErr == nil {
+		if entry, _, resolveErr := resolveForkBuild(store, f.Bin, record.Platform, f.Source, b.effectiveCacheRevision(), b.recipe()); resolveErr == nil {
 			outcome.State, outcome.To = bgNothing, entry.Key
 			return
 		}

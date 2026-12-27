@@ -265,7 +265,7 @@ func packBuildPrograms(pr richtext.Printer, programs []packload.Fork, rt string,
 		candidate := goBuildCandidate{Index: index, Parsed: false}
 		if pin.Reason == "" {
 			f := pin.Fork
-			b := forkBuild{Fork: f, Commit: pin.Commit, Platform: platform}
+			b := forkBuild{Fork: f, Commit: pin.Commit, Platform: platform}.withInputTreeSHA()
 			candidate = goBuildCandidateFor(index, b, rt)
 			goos, arch, _ := strings.Cut(platform, "/")
 			if f.IsPrebuilt() || (rt == "macos-user" && !darwinPackTreeBuildable(hostFloorMacProbes())) ||
