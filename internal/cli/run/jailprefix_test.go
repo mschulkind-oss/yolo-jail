@@ -371,11 +371,11 @@ func TestPrebuiltBinDirIsAlwaysTheLinuxArchDir(t *testing.T) {
 // suite would catch it (nothing boots), but only after a full image build.
 func TestRunNormalResolvesAndThreadsTheJailPrefix(t *testing.T) {
 	src := runSource(t)
-	if !regexp.MustCompile(`jailPrefix\s*,\s*prefixOK\s*:=\s*o\.resolveJailPrefix\(repoRoot,\s*rt\)`).MatchString(src) {
+	if !regexp.MustCompile(`v\.resolveJailPrefix\(repoRoot,\s*rt\)`).MatchString(src) {
 		t.Error("runNormal no longer resolves the jail prefix. The install prefix is " +
 			"MOUNTED, not baked, so nothing else produces the binaries the container argv names")
 	}
-	if !regexp.MustCompile(`jailPrefix\s*:\s*jailPrefix,`).MatchString(src) {
+	if !regexp.MustCompile(`jailPrefix\s*:\s*prefix,`).MatchString(src) {
 		t.Error("runNormal no longer threads the resolved prefix into assembleInput, so the " +
 			"argv would carry an empty mount source and the jail would have no pid1")
 	}
@@ -392,8 +392,8 @@ func TestPrefixIsResolvedBeforeTheImageLoad(t *testing.T) {
 	// order it exists to protect: C5 added a storePackagesPlan argument to
 	// autoLoadImage and broke this pin at merge time while the ordering it
 	// asserts was never in question.
-	prefixAt := strings.Index(src, "o.resolveJailPrefix(")
-	imageAt := strings.Index(src, "o.autoLoadImage(")
+	prefixAt := strings.Index(src, "v.resolveJailPrefix(")
+	imageAt := strings.Index(src, "v.autoLoadImage(")
 	if prefixAt < 0 || imageAt < 0 {
 		t.Fatalf("could not locate both call sites (prefix=%d image=%d)", prefixAt, imageAt)
 	}

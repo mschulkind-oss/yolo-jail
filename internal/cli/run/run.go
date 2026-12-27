@@ -1,7 +1,6 @@
 package run
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
+	"github.com/mschulkind-oss/yolo-jail/internal/image"
 	"github.com/mschulkind-oss/yolo-jail/internal/ioprio"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailtrace"
@@ -2864,86 +2864,108 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// would put the cheap failure behind the expensive success. And this is the
 	// mount whose absence means the container has no pid1 to exec — a launch that
 	// cannot produce it must refuse before it starts making a container at all.
-	sp := o.Perf.Span("launch.resolve_jail_prefix")
-	jailPrefix, prefixOK := o.resolveJailPrefix(repoRoot, rt)
-	sp.End()
-	if !prefixOK {
-		lock.Close()
-		return 1
-	}
-	o.pr(o.Stderr).printf("[dim]Jail binaries: %s[/dim]", describeJailPrefix(jailPrefix))
-
-	// C4/C5: settle where this launch's packages come from BEFORE the image build, since
-	// the answer changes what is built. The store-mounted term is the assembler's own
-	// predicate rather than a second reading of it, so a launch cannot promise store
-	// delivery and then omit the mount (storepackages.go).
-	planSp := o.Perf.Span("launch.plan_store_packages")
-	storePkgs, storePkgsOK := o.planStorePackages(cfg, rt, repoRoot, o.hostNixMounted(rt))
-	planSp.End()
-	if storePkgsOK {
-		// C5 rides the same plan: the extras profile is appended BEHIND the workspace's
-		// own packages, so the farm's first-wins rule reproduces the precedence a baked
-		// image already gives them.
-		storePkgs, storePkgsOK = o.addImageExtras(storePkgs, repoRoot)
-	}
-	if !storePkgsOK {
-		lock.Close()
-		return 1
-	}
-
-	// Image build/load. The result carries the REF of the image it made ready —
-	// content-addressed on the normal path (C2), the legacy :latest tag on a
-	// degraded fallback that has no store path to hash. Everything downstream
-	// that names an image reads it from assembleInput.imageRef below; nothing
-	// re-derives it.
-	//
-	// This span replaces the old bare `timingStart` stopwatch (which began
-	// here, mid-pipeline, and produced the single Total): the report's zero of
-	// time is now collector construction at the top of Run, so the Total covers
-	// the probes and staging this call used to exclude.
-	// Overlap independent read-only host prep (liveYoloContainers + resolveLaunchMiseStoreWithLive)
-	// with autoLoadImage when running on the host and unsealed. Warnings and errors from mise store
-	// resolution are buffered and emitted in their original pipeline order after autoLoadImage
-	// succeeds, preserving refusal and output ordering.
-	type misePrepResult struct {
+	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
+	// THE STARTUP REGION B (startupdag.go, docs/design/concurrent-startup-dag.md Slice 2): the
+	// prefix, the store plan, the image, the store prune and the mise store. Each node runs on a
+	// nodeView copy of o; the results are merged here, on this goroutine, below. IMG waits for PREFIX
+	// as well as PLAN, so a checkout that cannot build its binaries refuses before an image build.
+	var (
+		prefix              jailPrefix
+		storePkgs           storePackagesPlan
+		loadedImage         image.LoadResult
+		pruneRan            bool
 		liveContainers      map[string]struct{}
 		liveContainersKnown bool
-		res                 storage.MiseStoreResolution
-		err                 error
-		warns               string
-	}
-	var miseDone chan misePrepResult
-	if !o.inJail() && !o.Sealed {
-		miseDone = make(chan misePrepResult, 1)
-		go func() {
-			var r misePrepResult
-			probeSp := o.Perf.Span("launch.probe_store_prune")
-			r.liveContainers, r.liveContainersKnown = o.liveYoloContainers(rt)
-			probeSp.End()
-
-			var warnBuf bytes.Buffer
-			miseSp := o.Perf.Span("launch.resolve_mise_store")
-			r.res, r.err = o.resolveLaunchMiseStoreWithLive(rt, o.pr(&warnBuf), runtime.LiveSet{
-				Names: r.liveContainers,
-				Known: r.liveContainersKnown,
+		miseRan             bool
+		miseRes             storage.MiseStoreResolution
+		miseErr             error
+	)
+	regionDAG := startupDAG{Nodes: []startupNode{
+		{ID: "PREFIX", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "PREFIX", 1, "Resolving jail binaries")
+			sp := v.Perf.Span("launch.resolve_jail_prefix")
+			p, ok := v.resolveJailPrefix(repoRoot, rt)
+			sp.End()
+			if !ok {
+				return nodeExit{Code: 1}
+			}
+			v.pr(v.Stderr).printf("[dim]Jail binaries: %s[/dim]", describeJailPrefix(p))
+			prefix = p
+			return nil
+		}},
+		{ID: "PLAN", Order: 2, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "PLAN", 2, "Planning store packages")
+			// C4/C5: settle where this launch's packages come from BEFORE the image build, since the
+			// answer changes what is built. The store-mounted term is the assembler's own predicate.
+			sp := v.Perf.Span("launch.plan_store_packages")
+			plan, ok := v.planStorePackages(cfg, rt, repoRoot, v.hostNixMounted(rt))
+			sp.End()
+			if ok {
+				// C5 rides the same plan: the extras profile is appended BEHIND the workspace's own
+				// packages, so the farm's first-wins rule reproduces the baked precedence.
+				plan, ok = v.addImageExtras(plan, repoRoot)
+			}
+			if !ok {
+				return nodeExit{Code: 1}
+			}
+			storePkgs = plan
+			return nil
+		}},
+		{ID: "IMG", Order: 3, Enabled: true, Deps: []string{"PREFIX", "PLAN"}, Run: func(ctx context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "IMG", 3, "Loading image")
+			// The launch's image context ends a nix build in flight when a sibling fails. The identity
+			// memo the prewarm installed stays; a launch without one gets the region's memo, which
+			// never reaches o.
+			v.imageContext = ctx
+			if v.imageIdentity == nil {
+				v.imageIdentity = &identityMemo{ctx: ctx}
+			}
+			sp := v.Perf.Span("launch.auto_load_image")
+			img := v.autoLoadImage(cfg, rt, repoRoot, storePkgs)
+			sp.End()
+			if !img.OK {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return nodeExit{Code: 1}
+			}
+			loadedImage = img
+			return nil
+		}},
+		{ID: "PRUNE", Order: 4, Enabled: !o.inJail() && !o.Sealed, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "PRUNE", 4, "Checking running jails")
+			sp := v.Perf.Span("launch.probe_store_prune")
+			liveContainers, liveContainersKnown = v.liveYoloContainers(rt)
+			sp.End()
+			pruneRan = true
+			return nil
+		}},
+		{ID: "MISE", Order: 5, Enabled: !o.inJail() && !o.Sealed, Deps: []string{"PRUNE"}, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := o.nodeView(out, coord, "MISE", 5, "Resolving mise store")
+			sp := v.Perf.Span("launch.resolve_mise_store")
+			// A refusal is stored, not returned: the main goroutine reports it once the region has
+			// succeeded, so an image failure always wins over it.
+			miseRes, miseErr = v.resolveLaunchMiseStoreWithLive(rt, v.pr(v.Stderr), runtime.LiveSet{
+				Names: liveContainers,
+				Known: liveContainersKnown,
 			}, true)
-			miseSp.End()
-			r.warns = warnBuf.String()
-			miseDone <- r
-		}()
+			sp.End()
+			miseRan = true
+			return nil
+		}},
+	}}
+	regionErr := runDAG(context.Background(), regionDAG, o.Stderr)
+	if regionErr != nil {
+		lock.Close()
+		return startupExitCode(regionErr)
 	}
-
-	sp = o.Perf.Span("launch.auto_load_image")
-	loadedImage := o.autoLoadImage(cfg, rt, repoRoot, storePkgs)
-	sp.End()
-	if !loadedImage.OK {
-		if miseDone != nil {
-			<-miseDone
-		}
+	if miseErr != nil {
+		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", miseErr.Error())
 		lock.Close()
 		return 1
 	}
 
+	var sp *perf.Span
 	// THIS WORKSPACE'S CURRENT IMAGE, recorded before anything can reap
 	// (OQ-LS3). It is the retention evidence that replaced `--keep-images`: the
 	// reaper keeps the union of these pointers and whatever `podman ps` says is
@@ -3091,24 +3113,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// from a PRE-UPGRADE yolo is swept by `yolo prune --apply`, which keeps that
 	// sweep for exactly one release.
 	storePruneOK := false
-	var liveContainers map[string]struct{}
-	var liveContainersKnown bool
-	var misePrep *misePrepResult
-	// A sealed build prunes nothing: its /mise is its own, and it has no reason to (seal.go).
-	if miseDone != nil {
-		r := <-miseDone
-		misePrep = &r
-		liveContainers, liveContainersKnown = r.liveContainers, r.liveContainersKnown
-		if liveContainersKnown && len(liveContainers) == 0 {
-			storePruneOK = true
-		}
-	} else if !o.inJail() && !o.Sealed {
-		sp = o.Perf.Span("launch.probe_store_prune")
-		liveContainers, liveContainersKnown = o.liveYoloContainers(rt)
-		sp.End()
-		if liveContainersKnown && len(liveContainers) == 0 {
-			storePruneOK = true
-		}
+	// A sealed build prunes nothing: its /mise is its own, and it has no reason to (seal.go). The
+	// PRUNE node probed the running jails when it ran.
+	if pruneRan && liveContainersKnown && len(liveContainers) == 0 {
+		storePruneOK = true
 	}
 
 	// Cache relocations: read from the HOST user config only (never the merged
@@ -3180,11 +3188,8 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !o.Sealed {
 		var res storage.MiseStoreResolution
 		var merr error
-		if misePrep != nil {
-			if misePrep.warns != "" {
-				_, _ = o.Stderr.Write([]byte(misePrep.warns))
-			}
-			res, merr = misePrep.res, misePrep.err
+		if miseRan {
+			res, merr = miseRes, miseErr
 		} else {
 			sp = o.Perf.Span("launch.resolve_mise_store")
 			res, merr = o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{
@@ -3335,7 +3340,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		cname:                cname,
 		scratchID:            scratchID,
 		imageRef:             loadedImage.Ref,
-		jailPrefix:           jailPrefix,
+		jailPrefix:           prefix,
 		tapPrograms:          tapDeliveries,
 		packs:                loadedPacks,
 		jailDaemons:          jailDaemons,

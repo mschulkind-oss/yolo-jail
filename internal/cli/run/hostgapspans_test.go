@@ -557,3 +557,57 @@ func TestFreshLaunchOverlapsAutoLoadImageAndMiseStore(t *testing.T) {
 		}
 	})
 }
+
+// TestStartupDAGMiseRefusalExitsBeforeCommit pins Region B's contract for a stored mise-store
+// refusal: the MISE node does not fail the region, and the refusal is reported and exits 1 once the
+// image load has succeeded, before the serial commit runs.
+func TestStartupDAGMiseRefusalExitsBeforeCommit(t *testing.T) {
+	home := packHome(t)
+	ext := filepath.Join(evalGapTmpDir(t), "ext-mise-store")
+	if err := os.MkdirAll(ext, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(home, ".config", "yolo-jail")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"),
+		[]byte("packs = []\nmise_store = \""+ext+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := evalGapTmpDir(t)
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("YOLO_VERSION", "")
+
+	var out, errOut bytes.Buffer
+	o := dispatchOptions(t, ws, "podman", &out, &errOut, nil)
+	repo, _ := o.RepoRoot()
+	o.PathExists = func(p string) bool {
+		return p == filepath.Join(prebuiltBinDir(repo.Root), "yolo-entrypoint")
+	}
+	o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		if len(argv) >= 2 && argv[0] == "podman" && argv[1] == "info" {
+			return ExecResult{Ran: true, RC: 0, Stdout: `{"Host":{"Security":{"Rootless":true}}}`}
+		}
+		return ExecResult{Ran: true, RC: 0}
+	}
+	answeringPodman(o, `{"Host":{"Security":{"Rootless":true}}}`)
+	imageLoaded := false
+	o.autoLoad = func(image.AutoLoadOptions) image.LoadResult {
+		imageLoaded = true
+		return image.LoadResult{OK: true, Ref: "localhost/yolo-jail:test"}
+	}
+	o.MiseStoreMountProbe = func(string) (storage.MiseStoreMountIdentity, error) {
+		return storage.MiseStoreMountIdentity{}, errors.New("mise refusal sentinel")
+	}
+
+	if rc := Run(*o); rc != 1 {
+		t.Fatalf("Run rc=%d, want 1; stderr:\n%s", rc, errOut.String())
+	}
+	if !imageLoaded {
+		t.Fatal("the image load did not run; a mise refusal must not stop it")
+	}
+	if !strings.Contains(errOut.String(), "mise refusal sentinel") {
+		t.Errorf("the mise refusal was not reported; stderr:\n%s", errOut.String())
+	}
+}
