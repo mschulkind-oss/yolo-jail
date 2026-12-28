@@ -10,6 +10,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-28
+
+Warm attaches and fresh launches run much faster, broker-scope approval prompts now show clear human-first change summaries, and running jails can hot-swap pack files and brokers without a restart.
+
+### Added
+
+**Inspect broker-scope changes in one clear summary.** Approval prompts for scoped brokers now show what changed first, tuck unchanged settings into a compact summary line, and wrap cleanly at any terminal width.
+
+**Hot-swap pack files and brokers inside running jails.** Running Podman and `macos-user` jails now refresh companion pack files, start or stop host brokers, and fan out `yolo pack upgrade --all` across active sessions without restarting.
+
+**Point a pack program at a local source checkout.** Run `yolo programs override set`, `clear`, and `ls` to route a pack's source-built launcher to a local checkout in your workspace, and inspect active overrides with `yolo programs ls`.
+
+**Define user-wide read-only AWS defaults once.** User-scope default call roots now apply read-only access automatically across workspaces without per-workspace prompts or extra scope files, and show their origin in `yolo check` and `yolo access`.
+
+**Share Codex MCP sign-ins and check subscription usage.** Host and jailed Codex sessions now share MCP sign-ins live, `yolo usage` reports normalized quota pace in text or JSON, and `yolo config drift --json` audits every live config key.
+
+**Monitor store headroom before disks fill.** Configure advisory `[stores]` budgets and `headroom_floor` in user config to receive pre-attach warnings when space runs low, inspect pack-declared worktree roots in `yolo stores`, and reclaim shared tree copies automatically.
+
+**Stage pack files relative to a repository root and cache builds per binary.** Packs can now reference files outside their subdirectory with repository-relative sources (and `--repo-root` on `yolo pack lint`), while batched Go builds cache by per-binary input hash with shared build telemetry.
+
+### Changed
+
+- **Warm attaches skip pack loading when inputs have not changed.** Attach receipts stamp embedded, fetched, and local-clone packs so unchanged re-attaches bypass pack resolution and loading.
+- **Fresh launches overlap independent startup work.** Pack skill staging, host-shared program refreshes, unchanged config snapshots, and container boot artifacts now run concurrently or reuse cached digests and reflinks.
+- **Workspaces share one machine-wide tree-copy store.** Podman and `macos-user` workspaces reuse stamped tree copies from a single host store instead of duplicating copies per workspace.
+
+### Fixed
+
+- Capture garbage collection now retires older entries past protected keys and reaps entries when key counts exceed policy caps instead of reporting done early.
+- Concurrent launch lock wait notices print directly to live stderr while startup tasks run, and `yolo host apply` shows progress with a capped file list.
+- Nested container launches resolve bundle roots from platform helper paths, allow attach receipts, and match live-broker bind mounts inside keepers.
+- `yolo config apply` reports live policy changes accurately for `call_roots`, `scopes`, and `repos`, and `yolo pack upgrade` repins source forks in `forks.lock.json`.
+- Pi sessions no longer show a noisy startup toast when an enforced model list replaces extension rows.
+- `yolo check` hints at `tmpfs` ephemeral storage on high-RAM btrfs hosts, and `yolo pack upgrade --help` documents the live upgrade workflow directly.
+
 ## [0.24.0] - 2026-12-23
 
 Approval-queue requests can now be decided directly in the browser, compatible Go fork builds batch into a single confined build jail, `yolo host-run check` previews loophole and pack coverage before asking the host, `yolo auth logout` completes generalized `auth_service` credential management, and automatic store/capture garbage collection lands alongside Linux reflink copies and attach/autoprune reliability fixes.
