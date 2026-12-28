@@ -52,9 +52,10 @@ func TestPiExtensionsReachAMacosUserHome(t *testing.T) {
 	pi := officialPack(t, "pi")
 	sandboxHome := t.TempDir()
 	e := entrypoint.DarwinEnvFrom(map[string]string{
-		"HOME":                          sandboxHome,
-		entrypoint.DarwinHomeSidecarEnv: filepath.Join(ws, ".yolo", "home"),
-		"YOLO_DARWIN_HOME_OVERLAY":      got.Tree,
+		"HOME":                           sandboxHome,
+		entrypoint.DarwinHomeSidecarEnv:  filepath.Join(ws, ".yolo", "home"),
+		"YOLO_DARWIN_HOME_OVERLAY":       got.Tree,
+		entrypoint.DarwinLiveFilesDirEnv: got.LiveFilesDir,
 	}, sandboxHome)
 	if err := entrypoint.InstallDarwinHomeLayout(e, []*packload.Pack{pi}); err != nil {
 		t.Fatalf("home layout: %v", err)

@@ -88,6 +88,9 @@ type HomeOverlay struct {
 	// on every launch; "" is the legacy home, which only a caller with no launch (a fixture,
 	// a probe) leaves.
 	Sidecar string
+	// LiveFilesDir is the host-owned anchor directory holding live-routed companion files
+	// for this launch (empty when live files routing is inactive).
+	LiveFilesDir string
 }
 
 // workspaceSidecar is the launch's workspace home under workspace (already resolved by the

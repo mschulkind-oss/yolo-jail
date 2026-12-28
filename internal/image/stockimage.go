@@ -526,3 +526,10 @@ func (o *AutoLoadOptions) reportWriter(out io.Writer) io.Writer {
 	}
 	return out
 }
+
+func (o *AutoLoadOptions) waitReportWriter(out io.Writer) io.Writer {
+	if o.WaitReport != nil {
+		return o.WaitReport
+	}
+	return o.reportWriter(out)
+}

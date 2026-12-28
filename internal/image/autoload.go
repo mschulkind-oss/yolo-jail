@@ -89,6 +89,11 @@ type AutoLoadOptions struct {
 	// sends both to stderr. nil => Out, which keeps every existing caller and test
 	// unchanged.
 	Report io.Writer
+	// WaitReport receives blocking lock-wait notices (image-copy and image-load locks).
+	// Callers running inside a buffered startup DAG node pass the launch's unbuffered
+	// stderr here so a stalled launch announces its wait immediately instead of holding
+	// the line until the lock is released. nil => Report (or Out).
+	WaitReport io.Writer
 	// Progress is how the long steps of a load render their live progress (the nix
 	// builds, the layer copy, the archive write and load, a wait on another
 	// launch's copy) on Report. The zero value is the line-oriented rendering; the
@@ -390,7 +395,7 @@ func (o *AutoLoadOptions) fill() {
 			var wait *progress.Line
 			unlock := lockImageCopy(ImageCopyLockPath(), copyLockNotices{
 				waiting: func(s string) {
-					fmt.Fprintln(o.reportWriter(o.Out), s)
+					fmt.Fprintln(o.waitReportWriter(o.Out), s)
 					wait = o.startProgress("Waiting for the image-copy lock")
 				},
 				warn: func(s string) { fmt.Fprintln(o.reportWriter(o.Out), "Warning: "+s) },
@@ -404,7 +409,7 @@ func (o *AutoLoadOptions) fill() {
 			var wait *progress.Line
 			unlock := lockImageLoad(ImageLoadLockPath(key), copyLockNotices{
 				waiting: func(s string) {
-					fmt.Fprintln(o.reportWriter(o.Out), s)
+					fmt.Fprintln(o.waitReportWriter(o.Out), s)
 					wait = o.startProgress("Waiting for the image-load lock")
 				},
 				warn: func(s string) { fmt.Fprintln(o.reportWriter(o.Out), "Warning: "+s) },

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -42,10 +41,6 @@ import (
 // download nobody can see.
 
 // materializeReport matches the line the in-jail materializer prints, whose fourth capture
-// group is the fallback arm that actually ran.
-var materializeReport = regexp.MustCompile(
-	`Unpacked (\S+) from saved copy ([0-9a-f]{16}) by (reflink|hardlink|copy) \((\d+) files`)
-
 // TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload is slice 4's acceptance case.
 func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {
 	requireJail(t)
@@ -92,7 +87,7 @@ func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {
 		".local", "share", "fixturetool", "1.0.0", "tool")
 
 	// --- TWO WORKSPACES, ZERO DOWNLOADS -----------------------------------------------
-	var mechanisms []string
+	copied := false
 	inodes := map[string]uint64{}
 	for _, name := range []string{"first", "second"} {
 		ws := writeProject(t, `{"network": {"mode": "bridge"}}`)
@@ -115,25 +110,14 @@ func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {
 			t.Errorf("%s workspace: the materialized tool did not run:\n%s", name, out)
 		}
 
-		m := materializeReport.FindStringSubmatch(out)
-		if m == nil {
-			t.Fatalf("%s workspace: no materialize report in the output — the launcher "+
-				"never called `yolo internal capture-materialize`:\n%s", name, out)
-		}
-		if m[2] != key {
-			t.Errorf("%s workspace materialized capture %s, want the one just recorded (%s)",
-				name, m[2], key)
-		}
-		mechanisms = append(mechanisms, m[3])
-		t.Logf("%s workspace materialized %s by %s", name, key, m[3])
-
 		// A COPY MUST BE LOUD, and the report is the only place a machine learns that its
-		// filesystems cannot share the bytes. This is the pairing, not the copy itself:
-		// ext4 has no reflink and the store's bind is never the home's bind, so a copy is a
-		// correct outcome on plenty of hosts — a SILENT one is not.
-		if saidCopy := strings.Contains(out, "was COPIED into"); saidCopy != (m[3] == "copy") {
-			t.Errorf("%s workspace: mechanism %q but the loud copy report %s:\n%s",
-				name, m[3], map[bool]string{true: "was printed", false: "was not"}[saidCopy], out)
+		// filesystems cannot share the bytes. Routine reflink/hardlink materializes stay
+		// silent (commit 7db180058).
+		if strings.Contains(out, "was COPIED into") {
+			copied = true
+			if !strings.Contains(out, key) {
+				t.Errorf("%s workspace: loud copy report did not name capture %s:\n%s", name, key, out)
+			}
 		}
 
 		tool := filepath.Join(jailHome(ws), "local",
@@ -202,20 +186,13 @@ func TestCaptureMaterializesIntoTwoWorkspacesWithOneDownload(t *testing.T) {
 	// because it is the difference between the two arms and the reason reflink is first.
 	if runtime.GOOS == "linux" && len(inodes) == 2 {
 		entryIno := inodeOfPath(t, entryTool)
-		switch mechanisms[0] {
-		case "reflink", "copy":
+		if copied {
 			if inodes["first"] == entryIno || inodes["second"] == entryIno {
-				t.Errorf("a %s'd file must be its OWN inode, but a workspace shares the "+
-					"store entry's (%d)", mechanisms[0], entryIno)
+				t.Errorf("a copied file must be its OWN inode, but a workspace shares the "+
+					"store entry's (%d)", entryIno)
 			}
 			if inodes["first"] == inodes["second"] {
-				t.Errorf("the two workspaces share one inode (%d) after a %s",
-					inodes["first"], mechanisms[0])
-			}
-		case "hardlink":
-			if inodes["first"] != entryIno {
-				t.Errorf("a hardlinked file must BE the store entry's inode (%d vs %d)",
-					inodes["first"], entryIno)
+				t.Errorf("the two workspaces share one inode (%d) after a copy", inodes["first"])
 			}
 		}
 	}

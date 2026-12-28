@@ -118,8 +118,9 @@ func (o *Options) imageLoadOptions(cfg *jsonx.OrderedMap, rt, repoRoot string, s
 		// the copy report into it (TestAColdImageLoadWritesNothingOnTheCommandsStdout).
 		// Report stays set beside it: it is the disclosure stream the image half's own
 		// contract names, and nothing here should depend on its fallback to Out.
-		Out:    o.Stderr,
-		Report: o.Stderr,
+		Out:        o.Stderr,
+		Report:     o.Stderr,
+		WaitReport: o.liveStderr(),
 		// The long steps' live progress (the nix builds, the layer copy, the archive
 		// load) is drawn on Report, in place when the launch stream is a terminal.
 		Progress: o.progressConfigCovering(imageSpans...),

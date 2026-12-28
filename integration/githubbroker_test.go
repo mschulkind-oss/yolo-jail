@@ -543,18 +543,10 @@ func TestGitHubBrokerScopeChangeIsApprovedAtTheNextFreshLaunch(t *testing.T) {
 			t.Errorf("the refusal does not name %q:\n%s", s, r.combined())
 		}
 	}
-	// The approved remote is context, not news: the block marks it unchanged.
-	origin := false
-	for _, line := range strings.Split(r.combined(), "\n") {
-		if strings.Contains(line, "yolo-it/app") && strings.Contains(line, `remote "origin"`) {
-			origin = true
-			if !strings.Contains(line, "unchanged") || strings.Contains(line, "added") {
-				t.Errorf("the approved origin is not shown as unchanged: %q", line)
-			}
-		}
-	}
-	if !origin {
-		t.Errorf("the refusal's scope block has no row for the approved origin:\n%s", r.combined())
+	// The approved remote is context, not news: broker-scope-approval-ui collapses
+	// unchanged entries into a compact summary line rather than repeating every row.
+	if !strings.Contains(r.combined(), "Unchanged: 1 repository") {
+		t.Errorf("the refusal's scope block does not summarize the approved origin as unchanged:\n%s", r.combined())
 	}
 
 	r = runYolo(t, fx.dir, ghScript("gh pr view 1 -R yolo-up/lib"), fx.opts...)
@@ -669,7 +661,7 @@ func TestGitHubBrokerAWideningEntryAdmitsARepositoryForOneWorkspace(t *testing.T
 		t.Fatalf("a launch whose workspace entry changed started with no approval:\n%s", r.combined())
 	}
 	for _, s := range []string{"repository scope", "+ yolo-lib/lib", config.WorkspaceConfigName, "added",
-		"github-broker: 1 added, 0 removed, 0 now read from a different place", "(brokered.github.repos)", "--accept-config-changes"} {
+		"github-broker: 1 repository added", "(brokered.github.repos)", "--accept-config-changes"} {
 		if !strings.Contains(r.combined(), s) {
 			t.Errorf("the refusal does not name %q:\n%s", s, r.combined())
 		}

@@ -264,20 +264,20 @@ func TestAttachBriefingShowsAppliedWorkspaceChangesAndKeepsTheUsers(t *testing.T
 
 func TestAttachBriefingLeavesOutPendingEdits(t *testing.T) {
 	j := newEffectiveJail(t, "podman", effectiveUser, `{"agents_md_extra":"APPROVED-TEXT"}`)
-	pending := []string{"DECLINED-TEXT", "7g", "8123", "5432"}
+	pending := []string{"DECLINED-TEXT", "memory=7g", "8123", "5432"}
 	// Restart-only in the user config (no apply folds one), and unapproved in the workspace's.
 	j.writeUser(strings.Replace(effectiveUser, "4g", "7g", 1))
 	j.workspace(`{"agents_md_extra":"DECLINED-TEXT","network":{"ports":["8123:8123"],"forward_host_ports":[5432]}}`)
 	for _, ans := range []string{"", "n"} {
 		text, said := j.attach(ans)
-		wantBriefing(t, text, said, []string{"APPROVED-TEXT", "4g"}, pending)
+		wantBriefing(t, text, said, []string{"APPROVED-TEXT", "memory=4g"}, pending)
 		if strings.Contains(said, "may describe changes this jail does not have") {
 			t.Errorf("an attach with a trusted record printed the no-record line:\n%s", said)
 		}
 	}
 	// Approved, a published port still waits for a restart.
 	text, said := j.attach("y")
-	wantBriefing(t, text, said, []string{"DECLINED-TEXT", "4g"}, []string{"8123", "7g"})
+	wantBriefing(t, text, said, []string{"DECLINED-TEXT", "memory=4g"}, []string{"8123", "memory=7g"})
 }
 
 func TestAttachBriefingTakesAUserTextEditWithNoApply(t *testing.T) {

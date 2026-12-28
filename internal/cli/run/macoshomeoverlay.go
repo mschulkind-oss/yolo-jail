@@ -80,7 +80,7 @@ func buildMacosHomeOverlayDelivering(staging string, packs []*packload.Pack, tre
 	if err != nil || tree == "" {
 		return macosuser.HomeOverlay{}, err
 	}
-	return macosuser.HomeOverlay{Tree: tree, Dests: dests, WorkspaceDirs: packload.WritableDirs(packs)}, nil
+	return macosuser.HomeOverlay{Tree: tree, Dests: dests, WorkspaceDirs: packload.WritableDirs(packs), LiveFilesDir: liveFilesDir}, nil
 }
 
 // homeOverlayBuildVersion is folded into every overlay digest. Bump it whenever what the builder

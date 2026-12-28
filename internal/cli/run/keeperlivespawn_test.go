@@ -147,7 +147,7 @@ func liveCallBrokerFixture(t *testing.T, delivered bool) (liveBrokerSpec, *keepe
 		t.Fatal(err)
 	}
 	t.Chdir(workspace)
-	plan := &keeperPlan{Workspace: workspace, Cname: "yolo-live-callbroker", Runtime: "podman", RunCmd: []string{"podman", "run"}}
+	plan := &keeperPlan{Workspace: workspace, Cname: "yolo-live-callbroker", Runtime: "podman", RunCmd: []string{"podman", "run"}, Pin: sharedTestPin}
 	return spec, plan
 }
 

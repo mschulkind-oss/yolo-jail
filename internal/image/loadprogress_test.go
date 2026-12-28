@@ -233,6 +233,32 @@ func TestTheCopyLockWaitIsNarrated(t *testing.T) {
 	}
 }
 
+// TestTheCopyLockWaitNoticeWritesToWaitReport pins that a buffered DAG caller's
+// WaitReport receives the blocking wait notice immediately while Report stays
+// buffered until the node completes.
+func TestTheCopyLockWaitNoticeWritesToWaitReport(t *testing.T) {
+	withBuildDir(t)
+	lock := ImageCopyLockPath()
+	if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hold := lockImageCopy(lock, copyLockNotices{})
+	report := &lockedBuffer{}
+	live := &lockedBuffer{}
+	o := AutoLoadOptions{Report: report, WaitReport: live, Progress: shownAtOnce}
+	o.fill()
+	done := make(chan func())
+	go func() { done <- o.LockImageCopy() }()
+	waitFor(t, func() bool {
+		return strings.Contains(live.String(), "Waiting for another launch to finish copying an image")
+	})
+	hold()
+	(<-done)()
+	if strings.Contains(report.String(), "Waiting for another launch") {
+		t.Errorf("wait notice went to buffered Report instead of WaitReport:\n%s", report.String())
+	}
+}
+
 // lockedBuffer is a bytes.Buffer safe to write from one goroutine and read from
 // another.
 type lockedBuffer struct {
