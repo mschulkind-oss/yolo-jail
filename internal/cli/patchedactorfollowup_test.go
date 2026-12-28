@@ -796,7 +796,7 @@ func TestPatchActorTreeFailureSurvivesTwiceReapedCopyAfterFailedFetch(t *testing
 		t.Fatalf("second reaped copy after failed fresh check hid its failure: delivery=%+v advances=%d record=%+v builds=%d/%d err=%v\n%s",
 			delivered, advances, current, len(fx.builds), beforeBuilds, err, output.String())
 	}
-	if log, err := os.ReadFile(fetchLog); err != nil || !strings.Contains(string(log), "fetch") {
+	if log, err := os.ReadFile(fetchLog); err != nil || !strings.Contains(string(log), "ls-remote") {
 		t.Fatalf("failed-fetch control did not run its local Git tripwire: err=%v log=%s", err, log)
 	}
 }

@@ -898,7 +898,7 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 	probeReleaseTags := mode.probeTags && len(addrs) > 0 && addrs[0].Ref == ""
 	if !r.needFetch && (len(branches) > 0 || probeReleaseTags) {
 		// Probe the remote with one ls-remote; only a moved branch or newly seen release tag fetches.
-		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags)
+		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags, mode.replaceTags)
 		r.probeErr, r.absent = err, absent
 		r.probed = true
 		r.needFetch = moved
@@ -969,13 +969,15 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 // With tags, refs/tags/* is asked too and a tag NAME the mirror lacks counts as moved; a tag the mirror
 // holds at another object does not (a patched fork never follows a re-pointed tag).
 func (s *Store) probeMoved(b budget, repo string, before []refPre, idx []int, tags bool) (bool, error) {
-	moved, _, err := s.probeBranches(b, repo, before, idx, tags)
+	moved, _, err := s.probeBranches(b, repo, before, idx, tags, false)
 	return moved, err
 }
 
 // probeBranches is probeMoved that also says which watched branches the remote did not list at all (by full
 // ref name): not a move, but what a `local` pack's decision reads as "origin deleted the branch" (localcopy.go).
-func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int, tags bool) (bool, map[string]bool, error) {
+// replaceTags compares the complete remote tag namespace; omitted-ref release sources use it so additions,
+// deletions, and re-pointed tags invalidate the local view. Other checks preserve exact held tag pins.
+func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int, tags, replaceTags bool) (bool, map[string]bool, error) {
 	args := []string{"ls-remote", "--", repo}
 	held := map[string]string{}
 	for _, i := range idx {
@@ -993,6 +995,7 @@ func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int,
 		return false, nil, fmt.Errorf("could not check %s: %w", repo, err)
 	}
 	moved := false
+	seenTags := map[string]bool{}
 	absent := map[string]bool{}
 	for name := range held {
 		absent[name] = true
@@ -1008,9 +1011,19 @@ func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int,
 				moved = true
 			}
 		}
-		if _, isHeld := heldTags[name]; tags && strings.HasPrefix(name, "refs/tags/") &&
-			!strings.HasSuffix(name, "^{}") && !isHeld {
-			moved = true
+		if tags && strings.HasPrefix(name, "refs/tags/") && !strings.HasSuffix(name, "^{}") {
+			seenTags[name] = true
+			held, isHeld := heldTags[name]
+			if !isHeld || (replaceTags && held != sha) {
+				moved = true
+			}
+		}
+	}
+	if replaceTags {
+		for name := range heldTags {
+			if !seenTags[name] {
+				moved = true
+			}
 		}
 	}
 	return moved, absent, nil
