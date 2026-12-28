@@ -290,7 +290,7 @@ func TestSharedArtifactsPublicFetchROMountCowRefusalAndSessionPinPrune(t *testin
 		_ = os.WriteFile(stopFile, []byte("stop\n"), 0o644)
 		t.Fatalf("yolo prune rc=%d\n%s", pruneCLI.rc, pruneCLI.combined())
 	}
-	reapPinned, err := prune.PruneSharedArtifacts(artifactsRoot, 1, true)
+	reapPinned, err := prune.PruneSharedArtifacts(sharedartifacts.TierConfig{DefaultRoot: artifactsRoot}, 1, true)
 	if err != nil {
 		_ = os.WriteFile(stopFile, []byte("stop\n"), 0o644)
 		t.Fatalf("PruneSharedArtifacts while pinned: %v", err)
@@ -313,7 +313,7 @@ func TestSharedArtifactsPublicFetchROMountCowRefusalAndSessionPinPrune(t *testin
 	if err := st.UnpinJail("running-jail-accept"); err != nil {
 		t.Fatalf("Store.UnpinJail: %v", err)
 	}
-	reapUnpinned, err := prune.PruneSharedArtifacts(artifactsRoot, 1, true)
+	reapUnpinned, err := prune.PruneSharedArtifacts(sharedartifacts.TierConfig{DefaultRoot: artifactsRoot}, 1, true)
 	if err != nil {
 		t.Fatalf("PruneSharedArtifacts after unpin: %v", err)
 	}

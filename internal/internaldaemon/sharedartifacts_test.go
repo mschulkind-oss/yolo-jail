@@ -51,10 +51,14 @@ func startArtifactsDaemon(t *testing.T) *artifactsDaemon {
 	d.url = files.URL + "/data.bin"
 
 	socket := filepath.Join(testtmp.ShortDir(), filepath.Base(t.TempDir())+"-sa.sock")
+	broker, err := newSharedArtifactsBroker(d.workspace, "yolo-test-jail")
+	if err != nil {
+		t.Fatalf("newSharedArtifactsBroker: %v", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	go func() {
-		served <- serveSharedArtifacts(ctx, socket, newSharedArtifactsBroker(d.workspace, "yolo-test-jail"))
+		served <- serveSharedArtifacts(ctx, socket, broker)
 	}()
 	t.Cleanup(func() {
 		cancel()

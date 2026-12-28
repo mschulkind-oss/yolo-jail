@@ -51,7 +51,7 @@ func TestPruneSharedArtifactsPinSafeLRU(t *testing.T) {
 	newUnpinned := seedTestArtifact(t, st, bytes.Repeat([]byte("N"), 1024), "")
 
 	// Dry-run: must report 1 eviction (oldUnpinned) and delete nothing.
-	dry, err := PruneSharedArtifacts(root, 2048, false)
+	dry, err := PruneSharedArtifacts(sharedartifacts.TierConfig{DefaultRoot: root}, 2048, false)
 	if err != nil {
 		t.Fatalf("PruneSharedArtifacts dry-run: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestPruneSharedArtifactsPinSafeLRU(t *testing.T) {
 	}
 
 	// Apply: evicts oldUnpinned, keeps pinnedDigest and newUnpinned.
-	applied, err := PruneSharedArtifacts(root, 2048, true)
+	applied, err := PruneSharedArtifacts(sharedartifacts.TierConfig{DefaultRoot: root}, 2048, true)
 	if err != nil {
 		t.Fatalf("PruneSharedArtifacts apply: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestPruneSharedArtifactsPinSafeLRU(t *testing.T) {
 	}
 
 	// Even with cap=1, pinnedDigest is NEVER evicted while jail-1 holds its pin.
-	stillPinned, err := PruneSharedArtifacts(root, 1, true)
+	stillPinned, err := PruneSharedArtifacts(sharedartifacts.TierConfig{DefaultRoot: root}, 1, true)
 	if err != nil {
 		t.Fatalf("PruneSharedArtifacts cap=1: %v", err)
 	}

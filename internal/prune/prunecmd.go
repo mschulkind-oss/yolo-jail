@@ -47,10 +47,12 @@ import (
 	// the embedded-tree sweep can tell it from another build's. Without it the hash is
 	// unknown and the sweep keeps every tree — safe, but it never reclaims one.
 	"github.com/mschulkind-oss/yolo-jail/internal/clipimage"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
 )
 
@@ -227,7 +229,10 @@ type Options struct {
 	GoCacheDir func() (string, bool)
 	// SharedArtifactsDir is the host shared data artifacts root. nil =>
 	// the artifacts child of GlobalStorage(). "" skips the section.
-	SharedArtifactsDir      func() string
+	SharedArtifactsDir func() string
+	// SharedArtifactsTiers reads the store's tiers from the configured [storage] roots, with root
+	// as the default. nil => config.LoadSharedArtifactTiers. An error declines the section.
+	SharedArtifactsTiers    func(root string) (sharedartifacts.TierConfig, error)
 	SharedArtifactsMaxBytes int64
 	// EmbeddedPacksDir is the cache base holding one embedded-pack tree per build. nil =>
 	// the embedded-packs child of GlobalStorage() — DERIVED from that seam rather than read
@@ -493,6 +498,27 @@ const (
 // code (always 0 — prune never fails the process).
 // DefaultCaptureRecords is the shared config-free capture receipt reader.
 var DefaultCaptureRecords capture.Records = capturerecords.Read
+
+// pruneSharedArtifacts is the pin-aware LRU pass over the store across its configured tiers.
+func (o Options) pruneSharedArtifacts(apply bool) (SharedArtifactsReap, error) {
+	root := o.SharedArtifactsDir()
+	var tiers sharedartifacts.TierConfig
+	if o.SharedArtifactsTiers != nil {
+		t, err := o.SharedArtifactsTiers(root)
+		if err != nil {
+			return SharedArtifactsReap{}, err
+		}
+		tiers = t
+	} else {
+		t, err := config.LoadSharedArtifactTiers(nil)
+		if err != nil {
+			return SharedArtifactsReap{}, err
+		}
+		tiers = t
+	}
+	tiers.DefaultRoot = root
+	return PruneSharedArtifacts(tiers, o.SharedArtifactsMaxBytes, apply)
+}
 
 func Run(opts Options) int {
 	// A SIGNAL SENT TO PRUNE ALONE STOPS ITS NIX (internal/nixchildren): the bounded store GC,
@@ -2156,7 +2182,7 @@ func Run(opts Options) int {
 	var sharedArtifactsBytes int64
 	var sharedArtifactsCount int
 	if !opts.NoSharedArtifacts {
-		rep, err := PruneSharedArtifacts(opts.SharedArtifactsDir(), opts.SharedArtifactsMaxBytes, apply)
+		rep, err := opts.pruneSharedArtifacts(apply)
 		if err != nil {
 			p.line("")
 			p.line("[bold]Shared data artifacts[/bold]  [dim](state dir: " + paths.SharedArtifactsLeaf + "/, pin-aware 50 GiB LRU)[/dim]")
@@ -2176,6 +2202,9 @@ func Run(opts Options) int {
 			} else {
 				p.line(fmt.Sprintf("  would remove %s across %d unpinned artifact(s)  [dim](%s → %s; %d pinned kept)[/dim]",
 					FmtBytes(rep.EvictedBytes), len(rep.EvictedDigests), FmtBytes(rep.TotalBytesBefore), FmtBytes(rep.TotalBytesAfter), rep.PinnedSkipped))
+			}
+			for _, line := range sharedArtifactTierLines(rep.Tiers) {
+				p.line(line)
 			}
 			ledger.add("shared_artifacts", "shared data artifacts", sharedArtifactsBytes)
 		}
@@ -2739,4 +2768,29 @@ func (l *reclaimLedger) completeCategories(cats []ReportCategory) []ReportCatego
 		cats = append(cats, ReportCategory{Name: k, Bytes: extra[k], Unit: "bytes"})
 	}
 	return cats
+}
+
+// sharedArtifactTierLines renders each configured tier's capability and its per-consumer full-copy
+// attribution (OQ-SDA3), so a reclaim report names which consumer holds the copied bytes.
+func sharedArtifactTierLines(tiers []sharedartifacts.TierReport) []string {
+	var out []string
+	for _, t := range tiers {
+		c := t.Capability
+		if !t.Exists {
+			out = append(out, fmt.Sprintf("  [dim]tier %s: %s (not created yet)[/dim]", t.Name, t.Root))
+			continue
+		}
+		cow := "no block cloning (cow exposure refused unless full copy is opted in)"
+		if c.CopyOnWrite {
+			cow = "cow via " + c.CloneMechanism
+		}
+		out = append(out, fmt.Sprintf("  [dim]tier %s: %s on %s, ro, %s[/dim]", t.Name, t.Root, c.Filesystem, cow))
+		if t.ConsumersErr != "" {
+			out = append(out, fmt.Sprintf("  [yellow]full-copy attribution unreadable: %s[/yellow]", t.ConsumersErr))
+		}
+		for _, u := range t.Consumers {
+			out = append(out, fmt.Sprintf("  [dim]full-copy consumer %s: %s in %d copy(ies)[/dim]", u.ConsumerID, FmtBytes(u.BytesCopied), u.Copies))
+		}
+	}
+	return out
 }

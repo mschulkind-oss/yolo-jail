@@ -4093,6 +4093,10 @@ func (o *Options) teardownChain(socatProcs []*forwardProc, portSocketDir string,
 	// restored; this spawn is what moved a 32 s delete out of the client that held the
 	// terminal, and starting it first gives it the most head start on a relaunch.
 	o.startScratchRemoval(rt)
+	// The jail is gone, so the artifact pins it held are released for the store to evict (SDA-D9).
+	if err := releaseSharedArtifactPins(cname); err != nil && o.Stderr != nil {
+		fmt.Fprintf(o.Stderr, "yolo: releasing shared artifact pins for %s: %v\n", cname, err)
+	}
 
 	var (
 		wg            sync.WaitGroup

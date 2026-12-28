@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
-	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 )
 
@@ -51,27 +50,45 @@ func sharedArtifactsMain(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if err := serveSharedArtifacts(ctx, socket, newSharedArtifactsBroker(workspace, cname)); err != nil {
+	b, err := newSharedArtifactsBroker(workspace, cname)
+	if err == nil {
+		err = serveSharedArtifacts(ctx, socket, b)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "shared-artifacts: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-// newSharedArtifactsBroker is the broker of the jail cname over workspace.
-func newSharedArtifactsBroker(workspace, cname string) *sharedartifacts.Broker {
-	b := sharedartifacts.NewBroker(nil, sharedartifacts.TierConfig{DefaultRoot: paths.SharedArtifactsDir()}, nil, nil)
+// newSharedArtifactsBroker is the broker of the jail cname over workspace, on the configured tier
+// roots ([storage] artifacts_fast_root/artifacts_cold_root) so it serves what the launch mounted.
+func newSharedArtifactsBroker(workspace, cname string) (*sharedartifacts.Broker, error) {
+	tiers, err := config.LoadSharedArtifactTiers(nil)
+	if err != nil {
+		return nil, fmt.Errorf("the artifact tiers do not read: %w", err)
+	}
+	b := sharedartifacts.NewBroker(nil, tiers, nil, nil)
 	b.JailID, b.ConsumerID, b.JailFacing = cname, workspace, true
 	b.LoadDeclarations = func() ([]sharedartifacts.DeclaredCatalog, []sharedartifacts.DeclaredArtifact, error) {
 		return declaredSharedArtifacts(workspace)
 	}
-	return b
+	// Re-checked on every ensure: a revoked grant stops the next ensure, with no restart (OQ-SDA2).
+	b.LiveGrant = func(a sharedartifacts.DeclaredArtifact) (bool, error) {
+		return config.LiveArtifactGrant(workspace, config.ArtifactGrantKey(a.Ref, a.URL))
+	}
+	return b, nil
 }
 
-// declaredSharedArtifacts is workspace's current, validated declarations. Approved is never set.
+// declaredSharedArtifacts is workspace's current, validated declarations. Approved is resolved on
+// every read from the user ceiling, the workspace requests and the host approval record; an
+// unreadable approval fails the read closed.
 func declaredSharedArtifacts(workspace string) ([]sharedartifacts.DeclaredCatalog, []sharedartifacts.DeclaredArtifact, error) {
 	cats, arts, err := config.LoadValidatedSharedArtifacts(workspace)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := config.ResolveArtifactApprovals(workspace, arts); err != nil {
 		return nil, nil, err
 	}
 	catalogs := make([]sharedartifacts.DeclaredCatalog, 0, len(cats))
@@ -85,7 +102,7 @@ func declaredSharedArtifacts(workspace string) ([]sharedartifacts.DeclaredCatalo
 		artifacts = append(artifacts, sharedartifacts.DeclaredArtifact{Ref: a.Ref, URL: a.URL, SHA256: a.SHA256,
 			Format: a.Format, Target: a.Target, Mode: a.Mode, TierHint: a.TierHint, RequiresAuth: a.RequiresAuth,
 			CredentialRef: a.CredentialRef, Headers: a.Headers, AllowFullCopy: a.AllowFullCopy,
-			TrustClass: a.TrustClass, NeedsApproval: a.NeedsApproval})
+			TrustClass: a.TrustClass, NeedsApproval: a.NeedsApproval, Approved: a.Approved})
 	}
 	return catalogs, artifacts, nil
 }

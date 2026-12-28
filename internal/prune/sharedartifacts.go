@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"sort"
-	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 )
@@ -22,28 +21,34 @@ type SharedArtifactsReap struct {
 	PinnedSkipped    int
 	TotalArtifacts   int
 	PinnedArtifacts  int
+	// Tiers is every configured tier with its capabilities and per-consumer full-copy attribution.
+	Tiers []sharedartifacts.TierReport
 }
 
-// PruneSharedArtifacts runs a pin-aware LRU sweep over the shared data artifacts
-// store at root. Artifacts pinned by any running jail are NEVER evicted (OQ-SDA1).
-// When apply is false, it computes the exact dry-run eviction plan without deleting
-// any files.
-func PruneSharedArtifacts(root string, maxBytes int64, apply bool) (SharedArtifactsReap, error) {
-	if strings.TrimSpace(root) == "" {
+// PruneSharedArtifacts runs a pin-aware LRU sweep over the shared data artifacts store across
+// every configured tier (the default root and any [storage] fast/cold roots). Artifacts pinned by
+// any running jail are NEVER evicted (OQ-SDA1). When apply is false, it computes the exact dry-run
+// eviction plan without deleting any files.
+func PruneSharedArtifacts(tiers sharedartifacts.TierConfig, maxBytes int64, apply bool) (SharedArtifactsReap, error) {
+	present := false
+	for _, tier := range tiers.AllConfiguredTiers() {
+		info, err := os.Stat(tier.Root)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return SharedArtifactsReap{}, err
+		}
+		if !info.IsDir() {
+			return SharedArtifactsReap{}, fmt.Errorf("shared artifacts root %s is not a directory", tier.Root)
+		}
+		present = true
+	}
+	if !present {
 		return SharedArtifactsReap{Absent: true}, nil
 	}
-	info, err := os.Stat(root)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return SharedArtifactsReap{Absent: true}, nil
-		}
-		return SharedArtifactsReap{}, err
-	}
-	if !info.IsDir() {
-		return SharedArtifactsReap{}, fmt.Errorf("shared artifacts root %s is not a directory", root)
-	}
 
-	tiers := sharedartifacts.TierConfig{DefaultRoot: root}
+	reports := sharedartifacts.ReportTiers(tiers)
 	st := sharedartifacts.NewStore(tiers)
 	if maxBytes > 0 {
 		st.MaxBytes = maxBytes
@@ -98,6 +103,7 @@ func PruneSharedArtifacts(root string, maxBytes int64, apply bool) (SharedArtifa
 			PinnedSkipped:    pinnedCount,
 			TotalArtifacts:   len(status.Artifacts),
 			PinnedArtifacts:  pinnedCount,
+			Tiers:            reports,
 		}, nil
 	}
 
@@ -114,5 +120,6 @@ func PruneSharedArtifacts(root string, maxBytes int64, apply bool) (SharedArtifa
 		PinnedSkipped:    ev.PinnedSkipped,
 		TotalArtifacts:   len(status.Artifacts),
 		PinnedArtifacts:  pinnedCount,
+		Tiers:            reports,
 	}, nil
 }

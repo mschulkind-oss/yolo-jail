@@ -69,7 +69,11 @@ func TestInventoryIncludesSharedArtifactsRowWithPinsAndConsumers(t *testing.T) {
 	if !strings.Contains(found.Note, "1 cached") || !strings.Contains(found.Note, "1 pinned by running jails") {
 		t.Errorf("note missing cached/pinned summary: %q", found.Note)
 	}
-	if !strings.Contains(found.Note, "full-copy attributed to consumers") {
-		t.Errorf("note missing consumer full-copy attribution: %q", found.Note)
+	if !strings.Contains(found.Note, "full-copy") || !strings.Contains(found.Note, "by /ws/demo in 1 copy(ies)") {
+		t.Errorf("note missing per-consumer full-copy attribution: %q", found.Note)
 	}
+	if !strings.Contains(found.Note, "tier default ") || !strings.Contains(found.Note, "ro, cow=") {
+		t.Errorf("note missing tier capability: %q", found.Note)
+	}
+
 }

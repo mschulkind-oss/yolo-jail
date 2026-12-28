@@ -367,6 +367,8 @@ type Options struct {
 	// SharedTmp is the user-scope `macos_user_shared_tmp` hatch (OQ-MM8, MMP-D18), read by cli;
 	// the profile then grants the shared /tmp, in either mode (MMP-D36).
 	SharedTmp bool
+	// SharedArtifactReads are the host shared-artifact tier roots this session may read (OQ-SDA1).
+	SharedArtifactReads []string
 	// ShareHostFonts is the user-scope `share_host_fonts` opt-in (OQ-NX9), read by cli: in the
 	// account mode it lists your ~/Library/Fonts in the session's fonts.conf and grants the
 	// sandbox account read on it (fontsconf.go). The run-as-you mode lists it always.
@@ -841,6 +843,7 @@ func buildPlan(deps Deps, opts Options, darwin *Darwin) RunPlan {
 		PlanSession{ID: opts.SessionID, FastPath: fastPath, LaunchID: opts.LaunchID, KeeperOwnedLiveDirs: opts.KeeperOwnedLiveDirs, Setup: opts.Setup.Name, BundleIdentity: opts.BundleIdentity, CATrust: opts.CATrust,
 			Fonts: opts.Fonts, Mode: opts.Mode, Unconfined: opts.Unconfined, PackTreeStagedCurrent: packTreeCurrent, HostHome: opts.HostHome, HostUser: opts.HostUser,
 			DarwinUserTempDir: darwinTmp, SharedTmp: opts.SharedTmp, ProgramsAutoprune: opts.ProgramsAutoprune,
+			SharedArtifactReads:   opts.SharedArtifactReads,
 			PodmanWorkloadsSocket: opts.HostCtx.PodmanWorkloads.Socket,
 			PodmanBinDir:          podmanBinDir(opts.HostCtx.PodmanWorkloads)})
 }

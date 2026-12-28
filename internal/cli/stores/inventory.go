@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/buildledger"
+	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/durable"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostcas"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -575,24 +576,37 @@ var stateReclaimers = map[string]Reclaimer{
 	},
 }
 
+// sharedArtifactsStoreNote reports the store across every configured tier (the default root and any
+// [storage] fast/cold roots): the cached bytes, the pins by running jails, each tier's truthful
+// capability, and the full-copy bytes each consumer was attributed under each tier. A tier config
+// that does not read is named, not hidden.
 func sharedArtifactsStoreNote(s *Store, root string) string {
-	st := sharedartifacts.NewStore(sharedartifacts.TierConfig{DefaultRoot: root})
+	tiers, err := config.LoadSharedArtifactTiers(nil)
+	if err != nil {
+		return "shared data artifacts store (tier config does not read: " + err.Error() + ")"
+	}
+	tiers.DefaultRoot = root
+	st := sharedartifacts.NewStore(tiers)
 	status, err := st.Status()
 	if err != nil {
 		return "shared data artifacts store (status unavailable)"
 	}
 	s.Count = len(status.Artifacts)
 	s.CountLabel = "artifacts"
-	var fullCopyBytes int64
-	if consumers, err := (&sharedartifacts.ConsumerLedger{Root: root}).AllUsage(); err == nil {
-		for _, u := range consumers {
-			fullCopyBytes += u.BytesCopied
+	note := fmt.Sprintf("%d cached across %d tier(s), %s cached bytes across all tiers (default directory disk use reported separately), %d pinned by running jails, %s LRU cap",
+		len(status.Artifacts), len(tiers.AllConfiguredTiers()), prune.FmtBytes(status.TotalBytes), len(status.PinnedDigests), prune.FmtBytes(status.MaxBytes))
+	for _, t := range sharedartifacts.ReportTiers(tiers) {
+		if !t.Exists {
+			note += fmt.Sprintf("; tier %s %s not created yet", t.Name, t.Root)
+			continue
 		}
-	}
-	note := fmt.Sprintf("%d cached, %d pinned by running jails, %s LRU cap",
-		len(status.Artifacts), len(status.PinnedDigests), prune.FmtBytes(status.MaxBytes))
-	if fullCopyBytes > 0 {
-		note += fmt.Sprintf(", %s full-copy attributed to consumers", prune.FmtBytes(fullCopyBytes))
+		note += fmt.Sprintf("; tier %s %s (%s, ro, cow=%t)", t.Name, t.Root, t.Capability.Filesystem, t.Capability.CopyOnWrite)
+		if t.ConsumersErr != "" {
+			note += fmt.Sprintf(" [full-copy attribution unreadable: %s]", t.ConsumersErr)
+		}
+		for _, u := range t.Consumers {
+			note += fmt.Sprintf("; full-copy %s by %s in %d copy(ies)", prune.FmtBytes(u.BytesCopied), u.ConsumerID, u.Copies)
+		}
 	}
 	return note
 }

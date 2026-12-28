@@ -131,6 +131,10 @@ type Broker struct {
 	// in place of Catalogs and Artifacts, so an edited config is live without a restart (SDA-D3).
 	// Its error is the request's answer: a stale declaration is never served in its place.
 	LoadDeclarations func() ([]DeclaredCatalog, []DeclaredArtifact, error)
+	// LiveGrant, when set, re-checks at the moment of an ensure whether a private artifact is still
+	// granted, so a revoked approval stops the next ensure with no restart (OQ-SDA2). Its error
+	// fails the request closed.
+	LiveGrant func(a DeclaredArtifact) (bool, error)
 	// JailFacing says the callers are processes in the jail JailID names, so nothing in a request is
 	// trusted but the artifact it asks for. The request's own jail and consumer names are ignored,
 	// nothing is placed at a host path (exposure), and no other jail's data is answered.
@@ -400,6 +404,17 @@ func (b *Broker) handleEnsure(w http.ResponseWriter, r *http.Request) {
 		if cls.NeedsApproval {
 			needsApproval = true
 		}
+	}
+	if needsApproval && b.LiveGrant != nil {
+		granted, err := b.LiveGrant(*matched)
+		if err != nil {
+			writeBrokerJSON(w, http.StatusInternalServerError, brokerErrorResponse{
+				Error:   "approval_check_failed",
+				Message: fmt.Sprintf("could not re-check the approval for artifact %q: %v", ref, err),
+			})
+			return
+		}
+		matched.Approved = matched.Approved && granted
 	}
 	if needsApproval && !matched.Approved {
 		writeBrokerJSON(w, http.StatusForbidden, brokerErrorResponse{

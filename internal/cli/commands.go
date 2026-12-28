@@ -1847,15 +1847,16 @@ func macosUserRun(cfg *jsonx.OrderedMap, workspace string, agents, agentArgv []s
 			LaunchID: launchID, KeeperOwnedLiveDirs: keeperOwnedLiveDirs,
 			// Who the sandbox runs as (the setup's run_as), and the invoking user the run-as-you mode
 			// runs with; the account mode reads neither of the last two.
-			Mode:              who.Mode,
-			Unconfined:        who.Setup.Confinement == setup.ConfinementHost,
-			Setup:             who.Setup,
-			SetupSource:       who.SetupSource,
-			HostHome:          who.HostHome,
-			HostUser:          who.HostUser,
-			SharedTmp:         who.SharedTmp,
-			ShareHostFonts:    who.ShareHostFonts,
-			ProgramsAutoprune: who.ProgramsAutoprune,
+			Mode:                who.Mode,
+			Unconfined:          who.Setup.Confinement == setup.ConfinementHost,
+			Setup:               who.Setup,
+			SetupSource:         who.SetupSource,
+			HostHome:            who.HostHome,
+			HostUser:            who.HostUser,
+			SharedTmp:           who.SharedTmp,
+			SharedArtifactReads: run.SharedArtifactReadPaths(cfg),
+			ShareHostFonts:      who.ShareHostFonts,
+			ProgramsAutoprune:   who.ProgramsAutoprune,
 			// The session-start hook the run pipeline registered on its arm, run by the backend
 			// just before the session's command and on no other path.
 			OnAgentStart: arm.AgentStarting,

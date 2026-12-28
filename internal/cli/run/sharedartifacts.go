@@ -7,6 +7,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 )
 
 // sharedArtifactsPlan describes the host-owned, read-only shared data artifact
@@ -34,20 +35,51 @@ func hasConfiguredSharedArtifacts(cfg *jsonx.OrderedMap) bool {
 }
 
 // planSharedArtifacts plans the read-only shared artifact mount when
-// [[artifacts]] or [[artifact_catalogs]] are configured.
+// [[artifacts]] or [[artifact_catalogs]] are configured. The tier roots come from the user's
+// [storage] table (config.LoadSharedArtifactTiers); a tier config that does not read leaves the
+// plan's extra tiers unset, so the default root still mounts.
 func planSharedArtifacts(cfg *jsonx.OrderedMap, defaultRoot string) sharedArtifactsPlan {
 	if !hasConfiguredSharedArtifacts(cfg) {
 		return sharedArtifactsPlan{}
 	}
+	tiers, err := config.LoadSharedArtifactTiers(nil)
+	if err != nil {
+		tiers = sharedartifacts.TierConfig{DefaultRoot: paths.SharedArtifactsDir()}
+	}
 	root := strings.TrimSpace(defaultRoot)
+	if root == "" {
+		root = tiers.DefaultRoot
+	}
 	if root == "" {
 		root = paths.SharedArtifactsDir()
 	}
 	return sharedArtifactsPlan{
-		Active:      true,
-		DefaultRoot: root,
-		MountTarget: paths.JailSharedArtifactsDir,
+		Active:       true,
+		DefaultRoot:  root,
+		FastRoot:     tiers.FastRoot,
+		ColdRoot:     tiers.ColdRoot,
+		MountTarget:  paths.JailSharedArtifactsDir,
+		EndpointFile: filepath.Join(paths.JailHostServicesDir, sharedartifacts.BrokerName+paths.ServiceEndpointExt),
 	}
+}
+
+// SharedArtifactReadPaths are the host tier roots a macOS-user session of cfg may read (the
+// Seatbelt grant, OQ-SDA1); nil when no artifacts are configured.
+func SharedArtifactReadPaths(cfg *jsonx.OrderedMap) []string {
+	return planSharedArtifacts(cfg, "").seatbeltReadPaths()
+}
+
+// releaseSharedArtifactPins drops every artifact pin the jail cname holds, when the jail exits, so
+// the store may evict what only it was keeping. Nothing held is not an error.
+func releaseSharedArtifactPins(cname string) error {
+	if strings.TrimSpace(cname) == "" {
+		return nil
+	}
+	tiers, err := config.LoadSharedArtifactTiers(nil)
+	if err != nil {
+		return err
+	}
+	return sharedartifacts.NewStore(tiers).UnpinJail(cname)
 }
 
 func (p sharedArtifactsPlan) containerMountArgs() []string {
