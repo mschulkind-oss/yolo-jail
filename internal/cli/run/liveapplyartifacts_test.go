@@ -221,7 +221,7 @@ func TestTheKeeperSpawnsTheArtifactBrokerWithItsOwnCommand(t *testing.T) {
 		writeWorkspaceConfig(t, ws, `{"artifacts":[{"ref":"`+ref+`","url":"`+files.URL+`/x","sha256":"`+digest+`"}]}`)
 	}
 	declare("one")
-	plan := &keeperPlan{Workspace: ws, Cname: "yolo-live-artifacts", Runtime: "podman", RunCmd: []string{"podman", "run"}, Config: []byte(`{}`)}
+	plan := &keeperPlan{Workspace: ws, Cname: "yolo-live-artifacts", Runtime: "podman", RunCmd: []string{"podman", "run"}, Config: []byte(`{"network":{"mode":"host"}}`)}
 	k := newKeeper(plan, KeeperSeams{}, nil, nil, nil, nil)
 	dir := paths.LiveBrokersDir(plan.Cname)
 	if err := resetLiveBrokersDir(dir); err != nil {

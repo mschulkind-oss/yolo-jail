@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -133,13 +134,14 @@ func TestSyncSignOutPropagatesBetweenRunningDaemonsAndPreservesNativeOrigin(t *t
 
 	passed1 := make(chan struct{}, 8)
 	watchReady1 := make(chan struct{})
+	ticks1 := make(chan time.Time, 1)
 	b1 := broker{
 		share:         share1,
 		canonical:     canonical,
 		audit:         audit,
 		seeded:        map[string]uint64{},
 		syncNow:       func() time.Time { return now },
-		newSyncTicks:  func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} },
+		newSyncTicks:  func() (<-chan time.Time, func()) { return ticks1, func() {} },
 		onWatchReady:  func() { close(watchReady1) },
 		afterSyncPass: func() { passed1 <- struct{}{} },
 		syncLog:       func(msg string) { t.Logf("b1: %s", msg) },
@@ -184,6 +186,9 @@ func TestSyncSignOutPropagatesBetweenRunningDaemonsAndPreservesNativeOrigin(t *t
 	if err := os.WriteFile(cred1, unknown, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS != "linux" {
+		ticks1 <- now
+	}
 	select {
 	case <-passed1:
 	case <-time.After(10 * time.Second):
@@ -201,6 +206,9 @@ func TestSyncSignOutPropagatesBetweenRunningDaemonsAndPreservesNativeOrigin(t *t
 	signedOut := []byte(`{"unknown|1111111111111111":{"server_url":"https://unknown.example/mcp","access_token":"unknown-access","refresh_token":"unknown-refresh"}}`)
 	if err := os.WriteFile(cred1, signedOut, 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS != "linux" {
+		ticks1 <- now
 	}
 	select {
 	case <-passed1:
@@ -365,6 +373,9 @@ func TestSyncBackoffLoggedOnceAndStaleFreshShareHandling(t *testing.T) {
 	cred1 := filepath.Join(ws1, ".yolo", "home", "codex", ".credentials.json")
 	if err := os.Remove(cred1); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS != "linux" {
+		ticks <- getNow()
 	}
 	select {
 	case <-passed:
@@ -565,12 +576,13 @@ func TestSyncUnprovedNativeSignInIsNeverPromotedOrShared(t *testing.T) {
 
 	passed := make(chan struct{}, 8)
 	watchReady := make(chan struct{})
+	ticks := make(chan time.Time, 1)
 	b1 := broker{
 		share:         share1,
 		canonical:     canonical,
 		seeded:        map[string]uint64{},
 		syncNow:       func() time.Time { return now },
-		newSyncTicks:  func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} },
+		newSyncTicks:  func() (<-chan time.Time, func()) { return ticks, func() {} },
 		onWatchReady:  func() { close(watchReady) },
 		afterSyncPass: func() { passed <- struct{}{} },
 		syncLog:       func(msg string) { t.Logf("b1: %s", msg) },
@@ -601,6 +613,9 @@ func TestSyncUnprovedNativeSignInIsNeverPromotedOrShared(t *testing.T) {
 	}
 	if err := os.Rename(tmp, cred1); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS != "linux" {
+		ticks <- now
 	}
 	select {
 	case <-passed:

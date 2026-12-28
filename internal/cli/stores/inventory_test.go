@@ -849,12 +849,15 @@ func TestReclaimCommandsNameOnlyBuiltInSetups(t *testing.T) {
 // The mise, copilot, and macos-user rows name the exact command the prune path runs for them,
 // including the setup form the same row takes on macos-user.
 func TestMiseCopilotAndMacosUserRowsNameTheirPruneCommand(t *testing.T) {
-	_, rep := ownershipFixture(t)
+	o, rep := ownershipFixture(t)
 	want := map[string]string{
-		"mise_store":            pruneApply,
 		"mise_store.run-as-you": pruneApply,
 		"cache.copilot":         pruneApply,
 		"state.macos-user":      "YOLO_SETUP=seatbelt-self " + pruneApply,
+	}
+	// A Mac has no external mise_store row (externalMiseStores is Linux-only).
+	if !o.IsMacOS() {
+		want["mise_store"] = pruneApply
 	}
 	for key, cmd := range want {
 		if got := storeByKey(t, rep, key).ReclaimCommand; got != cmd {
@@ -876,6 +879,7 @@ func TestInactiveStateMiseRowNamesNoCommand(t *testing.T) {
 // names that command (the state dir's mise/ row is filled by miseRow).
 func TestTheSharedMiseRowNamesItsPruneCommand(t *testing.T) {
 	o, state := testOptions(t)
+	o.IsMacOS = func() bool { return false }
 	writeFile(t, filepath.Join(state, "mise", "installs", "f"), 10)
 	if got := storeByKey(t, Inventory(o), "state.mise").ReclaimCommand; got != pruneApply {
 		t.Errorf("state.mise reclaim_command = %q, want %q", got, pruneApply)

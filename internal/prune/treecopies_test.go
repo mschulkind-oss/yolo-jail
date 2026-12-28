@@ -146,7 +146,10 @@ func TestSharedTreeCopiesMissingRootIsEmptyNotDeclined(t *testing.T) {
 // TestSharedTreeCopiesKeepsLiveMountRawAndResolved: a copy a running podman container mounts
 // stays, whether the mount source is spelled through a symlink or resolved.
 func TestSharedTreeCopiesKeepsLiveMountRawAndResolved(t *testing.T) {
-	real := t.TempDir()
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)

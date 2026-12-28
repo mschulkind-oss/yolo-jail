@@ -273,6 +273,9 @@ func readRegistrations(ws string) (map[string]time.Time, bool) {
 				gitdir = filepath.Join(admin, gitdir)
 			}
 			tree := filepath.Dir(applyContainerAlias(filepath.Clean(gitdir), ws))
+			if resolved, rerr := filepath.EvalSymlinks(tree); rerr == nil {
+				tree = resolved
+			}
 			regs[tree] = adminActivity(ar)
 		}
 		ar.Close()

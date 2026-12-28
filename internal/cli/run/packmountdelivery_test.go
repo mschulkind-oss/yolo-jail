@@ -391,6 +391,7 @@ func TestMacosUserBannerNamesADeliveredOptionalMount(t *testing.T) {
 	var stderr bytes.Buffer
 	o := &Options{Workspace: t.TempDir(), Getenv: func(string) string { return "" },
 		runtime: "macos-user", Stderr: &stderr}
+	deliveringSiting(t, "")(o)
 	links, copies, refused := o.macosCtxLinks(bareConfig(), packs, nil)
 	if len(refused) != 0 {
 		t.Fatalf("macos-user refused %v", refused)

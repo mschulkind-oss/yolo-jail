@@ -44,6 +44,20 @@ func writeStagingPayload(t *testing.T, body string) string {
 	return dir
 }
 
+func writableTempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Cleanup(func() {
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				_ = os.Chmod(p, 0o700)
+			}
+			return nil
+		})
+	})
+	return dir
+}
+
 func TestStageSkillPayloadsCopiesEachDistinctPayloadOnce(t *testing.T) {
 	// Six distinct payloads exceed skillPayloadCopyLimit, so copies overlap; the
 	// repeated first commit must still share one copy.
@@ -54,7 +68,7 @@ func TestStageSkillPayloadsCopiesEachDistinctPayloadOnce(t *testing.T) {
 	}
 	rows = append(rows, rows[0])
 	p := stagingPack(rows)
-	tree, reading := t.TempDir(), t.TempDir()
+	tree, reading := writableTempDir(t), t.TempDir()
 	if err := StageSkillPayloads([]*Pack{p}, tree, reading); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +103,7 @@ func TestStageSkillPayloadsReportsFirstFailingRowInRegistrationOrder(t *testing.
 		{repo: "broken", commit: commit, payload: missing, state: packsrc.SkillReady},
 		{repo: "pending", commit: commit, payload: good, state: packsrc.SkillNotFetched},
 	})
-	err := StageSkillPayloads([]*Pack{p}, t.TempDir(), t.TempDir())
+	err := StageSkillPayloads([]*Pack{p}, writableTempDir(t), t.TempDir())
 	if err == nil {
 		t.Fatal("staging a missing payload succeeded")
 	}
@@ -102,7 +116,7 @@ func TestStageSkillPayloadsReportsFirstFailingRowInRegistrationOrder(t *testing.
 		{repo: "ready", commit: commit, payload: good, state: packsrc.SkillReady},
 		{repo: "pending", commit: commit, payload: good, state: packsrc.SkillNotFetched},
 	})
-	err = StageSkillPayloads([]*Pack{p}, t.TempDir(), t.TempDir())
+	err = StageSkillPayloads([]*Pack{p}, writableTempDir(t), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "pack owner skills[1]") {
 		t.Fatalf("want the not-fetched row diagnostic, got %v", err)
 	}

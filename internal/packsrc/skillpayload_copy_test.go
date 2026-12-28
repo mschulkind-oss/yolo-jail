@@ -8,6 +8,18 @@ import (
 	"testing"
 )
 
+func makeSkillPayloadWritableOnCleanup(t *testing.T, root string) {
+	t.Helper()
+	t.Cleanup(func() {
+		_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				_ = os.Chmod(p, 0o700)
+			}
+			return nil
+		})
+	})
+}
+
 func TestCopySkillPayloadPreservesContentAndModes(t *testing.T) {
 	src := t.TempDir()
 	for rel, mode := range map[string]os.FileMode{"plain": 0644, "tool": 0755} {
@@ -16,6 +28,7 @@ func TestCopySkillPayloadPreservesContentAndModes(t *testing.T) {
 		}
 	}
 	dst := filepath.Join(t.TempDir(), "payload")
+	makeSkillPayloadWritableOnCleanup(t, dst)
 	if err := CopySkillPayload(src, dst); err != nil {
 		t.Fatal(err)
 	}
