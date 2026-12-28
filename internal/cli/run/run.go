@@ -412,6 +412,7 @@ func Run(opts Options) (rc int) {
 		o.configReceiptKey = cfgView.configReceiptKey
 		o.configFullRan = cfgView.configFullRan
 		o.configReceiptUse = cfgView.configReceiptUse
+		o.packsRefreshed = cfgView.packsRefreshed
 		o.attachCfgDump = cfgView.attachCfgDump
 		o.cloneTreeMemo = cfgView.cloneTreeMemo
 	}

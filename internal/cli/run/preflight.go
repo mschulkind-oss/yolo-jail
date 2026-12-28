@@ -75,6 +75,73 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 		}
 	}
 
+	check := o.checkConfig(cfg, src, reuseKey, reuseWarnings, reuseHit)
+	if check.failed() && o.fetchedPackRefreshMayHelp(check) && o.refreshPacksReturningUpdated() {
+		// A fetched pack moved since the cache was written, and the failure may be its old manifest:
+		// validate once more against the refreshed store. The retry has no receipt to replay.
+		check = o.checkConfig(cfg, src, "", nil, false)
+	}
+	configWarnings, configErrors, missing, capErr := check.warnings, check.errors, check.missing, check.capErr
+
+	for _, msg := range configWarnings {
+		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
+	}
+	o.warnWorkspaceEmptyListResets(out)
+	if len(configErrors) > 0 {
+		out.print("[bold red]Invalid jail config:[/bold red]")
+		for _, msg := range configErrors {
+			out.print("  • " + configMessageText(msg))
+		}
+		out.print("\n[dim]Run `yolo check` for a full preflight before restarting.[/dim]")
+		return nil, false
+	}
+	// THE CAPABILITY GATE (mcp-configuration.md OQ-CAP2), last in the config gate and
+	// therefore below the shape errors above: `required_capabilities` is a string list
+	// before it is a set of names, and reporting an unmet name for a value that is not
+	// even a list would be reporting the second fault first.
+	//
+	// Here rather than beside checkProviderCredentials — the pre-flight this one most
+	// resembles — because the two answer questions of different scope. That one asks
+	// "does the environment this launch COMPOSES carry the credential", which needs the
+	// channel, so it runs once per backend arm below the dispatch. This one asks "does
+	// anything this config or its selected packs DECLARE satisfy the name", which is
+	// answerable from the merged config and the selection's declarations, both readable
+	// before staging; running it inside the config gate is what puts it above the
+	// backend dispatch, so the refusal is the same on all four backends. DP-B30
+	// (declaration-parity.md) recorded the alternative as a known defect in advance:
+	// the delivery this replaces sits below the macos-user return, so a check written
+	// there would silently not refuse on exactly one backend.
+	if o.refuseUnmetCapabilitiesResult(src, missing, capErr) {
+		return nil, false
+	}
+	return cfg, true
+}
+
+// configCheck is one pass of the config gate's validation, before anything is printed.
+type configCheck struct {
+	errors, warnings []string
+	missing          []string
+	capErr           error
+}
+
+// failed reports whether the pass refuses the launch: a validation error, an unmet capability, or a
+// capability check that itself failed.
+func (c configCheck) failed() bool {
+	return len(c.errors) > 0 || len(c.missing) > 0 || c.capErr != nil
+}
+
+// fetchedPackRefreshMayHelp is the config gate's refresh guard. It is true only for a host launch
+// that has not refreshed yet, and only when the failure may come from a fetched pack's manifest
+// (fetchedPackFailureLikely), so a config typo never reaches the network.
+func (o *Options) fetchedPackRefreshMayHelp(c configCheck) bool {
+	return !o.DryRun && !o.inContainer() && !(o.Sealed && o.selectionNarrowed()) && !config.InJail() &&
+		!o.packsRefreshed && fetchedPackFailureLikely(c.errors, c.capErr, c.missing)
+}
+
+// checkConfig runs one pass of the config gate's validation: the cache's clean verdict or the
+// receipt's, else the schema, cross-field and pack-switch checks, then the unmet capabilities.
+// reuseHit is a receipt match: its clean verdict stands and nothing is validated.
+func (o *Options) checkConfig(cfg *jsonx.OrderedMap, src *config.Sources, reuseKey string, reuseWarnings []string, reuseHit bool) configCheck {
 	sealedNarrowed := o.Sealed && o.selectionNarrowed()
 	var resolver config.LoopholeResolver
 	if !sealedNarrowed {
@@ -155,39 +222,7 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 	case cacheable && o.receiptEligibleConfig() && len(configErrors) == 0 && len(missing) == 0 && capErr == nil:
 		o.configReceiptKey, o.configFullRan = cacheKey, true
 	}
-
-	for _, msg := range configWarnings {
-		out.printf("  [yellow]⚠ %s[/yellow]", configMessageText(msg))
-	}
-	o.warnWorkspaceEmptyListResets(out)
-	if len(configErrors) > 0 {
-		out.print("[bold red]Invalid jail config:[/bold red]")
-		for _, msg := range configErrors {
-			out.print("  • " + configMessageText(msg))
-		}
-		out.print("\n[dim]Run `yolo check` for a full preflight before restarting.[/dim]")
-		return nil, false
-	}
-	// THE CAPABILITY GATE (mcp-configuration.md OQ-CAP2), last in the config gate and
-	// therefore below the shape errors above: `required_capabilities` is a string list
-	// before it is a set of names, and reporting an unmet name for a value that is not
-	// even a list would be reporting the second fault first.
-	//
-	// Here rather than beside checkProviderCredentials — the pre-flight this one most
-	// resembles — because the two answer questions of different scope. That one asks
-	// "does the environment this launch COMPOSES carry the credential", which needs the
-	// channel, so it runs once per backend arm below the dispatch. This one asks "does
-	// anything this config or its selected packs DECLARE satisfy the name", which is
-	// answerable from the merged config and the selection's declarations, both readable
-	// before staging; running it inside the config gate is what puts it above the
-	// backend dispatch, so the refusal is the same on all four backends. DP-B30
-	// (declaration-parity.md) recorded the alternative as a known defect in advance:
-	// the delivery this replaces sits below the macos-user return, so a check written
-	// there would silently not refuse on exactly one backend.
-	if o.refuseUnmetCapabilitiesResult(src, missing, capErr) {
-		return nil, false
-	}
-	return cfg, true
+	return configCheck{errors: configErrors, warnings: configWarnings, missing: missing, capErr: capErr}
 }
 
 type cachedLoopholeResolver struct {

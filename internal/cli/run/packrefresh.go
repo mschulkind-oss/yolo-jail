@@ -8,6 +8,7 @@ package run
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/configmigrate"
@@ -41,18 +42,31 @@ func RefreshConfiguredPacks(say, warn func(string)) {
 	refreshConfiguredPacks(say, warn, nil, nil)
 }
 
+// packRefreshOutcomesMoved reports whether a refresh moved any git pack to a commit it was not at
+// before: a pack delivered for the first time, or one whose resolved commit differs from the one
+// it was at. A pack that failed, a local working-tree copy, and an unchanged pack do not count.
+func packRefreshOutcomesMoved(outcomes []packsrc.Outcome) bool {
+	for _, o := range outcomes {
+		if o.Err == nil && o.Commit != "" && (o.First || (o.Prev != "" && o.Prev != o.Commit)) {
+			return true
+		}
+	}
+	return false
+}
+
 // refreshConfiguredPacks is RefreshConfiguredPacks with the git step bracketed by
 // during: called just before the refresh runs (it can fetch over the network, for
 // up to LaunchFetchTimeout per mirror) with the refresh's lock-wait notice, it
-// returns the function that closes the bracket. nil brackets nothing.
-func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during func() (waiting func(string), tail packsrc.TailOpener, end func())) {
+// returns the function that closes the bracket. nil brackets nothing. It reports whether any
+// git pack moved (packRefreshOutcomesMoved).
+func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during func() (waiting func(string), tail packsrc.TailOpener, end func())) (moved bool) {
 	if config.InJail() {
-		return
+		return false
 	}
 	// Silent loader warnings: stagePacks prints them, once, with the rest of the launch.
 	entries, err := config.LoadPacks(func(string) {})
 	if err != nil {
-		return // the config error is the launch's to report, where it reports the others
+		return false // the config error is the launch's to report, where it reports the others
 	}
 	// Before anything reads a pin: a pack renamed since the last launch finds its records under
 	// its new handle (docs/reference/pack-system.md#pack-identity), so the refresh below neither re-resolves
@@ -65,16 +79,12 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 			continue
 		}
 		seen[e.Name] = true
-		if e.Embedded() || e.IsLocal() {
-			continue
+		if isFetchedGitPack(e) {
+			git = append(git, e.RefreshSpec(false))
 		}
-		if addr, err := e.PackAddress(); err != nil || addr.IsLocal() {
-			continue // a bad address is reported by resolution, by name
-		}
-		git = append(git, e.RefreshSpec(false))
 	}
 	if len(git) == 0 {
-		return
+		return false
 	}
 	lockPath := packsrc.LockPath(paths.UserConfigPath())
 	if launchStore().LaunchFrozenHeld(git, lockPath) {
@@ -82,7 +92,7 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 		if perfLog != nil {
 			perfLog.SpanWith("launch.pack_refresh_outcome", fastpathAttr("noop")).End()
 		}
-		return
+		return false
 	}
 	waiting, end := say, func() {}
 	var tail packsrc.TailOpener
@@ -108,6 +118,60 @@ func refreshConfiguredPacks(say, warn func(string), perfLog *perf.Log, during fu
 	if err != nil {
 		warn("packs: could not record the refreshed packs in the lockfile: " + err.Error())
 	}
+	return packRefreshOutcomesMoved(outcomes)
+}
+
+// isFetchedGitPack reports whether a launch-time refresh fetches this pack: a git pack, neither
+// embedded nor a local path. A bad address is not one: resolution reports it, by name.
+func isFetchedGitPack(e config.PackEntry) bool {
+	if e.Embedded() || e.IsLocal() {
+		return false
+	}
+	addr, err := e.PackAddress()
+	return err == nil && !addr.IsLocal()
+}
+
+// configuredFetchedPackNames is the name of every configured pack isFetchedGitPack accepts.
+func configuredFetchedPackNames() []string {
+	entries, err := config.LoadPacks(func(string) {})
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if isFetchedGitPack(e) {
+			names = append(names, e.Name)
+		}
+	}
+	return names
+}
+
+// fetchedPackFailureLikely is whether a failed config check may come from a fetched pack's manifest:
+// some configured pack is fetched, and either a capability is unmet (a newer pack may provide it) or a
+// message names a fetched pack or a manifest file. A config typo that names neither is not one.
+func fetchedPackFailureLikely(configErrors []string, capErr error, missing []string) bool {
+	names := configuredFetchedPackNames()
+	if len(names) == 0 {
+		return false
+	}
+	if len(missing) > 0 {
+		return true
+	}
+	texts := configErrors
+	if capErr != nil {
+		texts = append(append([]string(nil), configErrors...), capErr.Error())
+	}
+	for _, text := range texts {
+		if strings.Contains(text, "pack.json") || strings.Contains(text, "pack.toml") {
+			return true
+		}
+		for _, name := range names {
+			if strings.Contains(text, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sayOutcomes prints what a launch's refresh did: each pack's disclosure and warning, and, for a pack with a
@@ -152,11 +216,27 @@ func launchStore() *packsrc.Store { return packsrc.LaunchStore(paths.PacksDir())
 // A narrowed sealed build jail (o.Sealed && o.selectionNarrowed()) also skips it: the build
 // act has already pinned its target pack(s) and must not reach the network or emit
 // launch.refresh_configured_packs.
+//
+// A launch whose config gate already refreshed (o.packsRefreshed) skips it too: one launch
+// refreshes once.
 func (o *Options) refreshPacks() {
-	if o.DryRun || (o.Sealed && o.selectionNarrowed()) {
+	if o.packsRefreshed || o.DryRun || (o.Sealed && o.selectionNarrowed()) {
 		return
 	}
-	refreshConfiguredPacks(
+	o.runRefreshPacks()
+}
+
+// refreshPacksReturningUpdated is the config gate's refresh, for a launch whose config failed
+// validation: it runs the refresh once, marks the launch refreshed so refreshPacks does not repeat
+// it, and reports whether any git pack moved (packRefreshOutcomesMoved).
+func (o *Options) refreshPacksReturningUpdated() bool {
+	o.packsRefreshed = true
+	return o.runRefreshPacks()
+}
+
+// runRefreshPacks is the refresh itself, with its progress line and its launch.refresh_configured_packs span.
+func (o *Options) runRefreshPacks() bool {
+	return refreshConfiguredPacks(
 		func(line string) { o.pr(o.Stderr).print(line) },
 		func(line string) { o.pr(o.Stderr).print("[yellow]Warning: " + line + "[/yellow]") },
 		o.Perf,
