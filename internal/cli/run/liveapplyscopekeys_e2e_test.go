@@ -104,7 +104,7 @@ func namedRepoApply(t *testing.T, answerWith string, live bool, step error) (rc 
 		}
 		return []liveScopeFile{{Path: "/scope/1", LiveScope: live, File: brokerscope.File{Source: "github"}}}, nil
 	})
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, _ []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		replaced = repos
 		return step
 	})
@@ -182,7 +182,7 @@ func TestANamedRepoWhoseSourceCannotBeReadWaitsForRestart(t *testing.T) {
 		return nil, errors.New("scope files cannot be read")
 	})
 	var replaced []string
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, _ []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		replaced = repos
 		return nil
 	})

@@ -800,6 +800,9 @@ type Options struct {
 	// (attachskewbriefing.go, SK-D15): set by attachExisting just before refreshJailBriefings
 	// and cleared after it, so no other briefing, a fresh launch's included, can carry it.
 	attachSkewNotice *jailcontent.AttachSkew
+	// attachLive is the running jail's live access facts for an attach's briefing refresh, set
+	// for that refresh only; nil everywhere else (a static refresh).
+	attachLive *briefingLive
 	// attachEffective is the running jail's effective config (attacheffective.go, ZRL-D12), set by
 	// attachExisting just before the briefing refresh and cleared after it. Nil on a fresh launch
 	// and for a jail with no trusted record.

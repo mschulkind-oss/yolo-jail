@@ -156,7 +156,7 @@ func TestRunApplyStepsRefreshesOnlyMechanicsIndexAndMapForSuccessfulMount(t *tes
 		t.Fatal(err)
 	}
 	o.approvedScopes = map[string][]config.ScopeRepo{"gb": {{Repo: "new/repo"}}}
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		return nil
 	})
 	scope := applyChange{kind: changeScope, key: "brokered", outcome: outcomeAppliedNow,
@@ -404,7 +404,7 @@ func TestRunApplyStepsRefreshesIdenticalMechanicsAndSuccessfulMountDespiteKeyFol
 	// A successful live-scope operation also regenerates the index when its baseline fold,
 	// and an unrelated key fold, both fail.
 	o.approvedScopes = map[string][]config.ScopeRepo{"github-broker": {{Repo: "org/new"}}}
-	swapSeam(t, &replaceScopeReposSeam, func(context.Context, string, brokerscope.File, []string, []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		return nil
 	})
 	beforeScopeIndex, err := os.Stat(indexPath)

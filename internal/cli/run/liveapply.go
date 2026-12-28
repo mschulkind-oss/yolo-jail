@@ -56,10 +56,10 @@ var (
 		}
 		return out, err
 	}
-	replaceScopeReposSeam = brokerscope.ReplaceScopeContext
-	// replaceScopeRootsSeam is the /2 write of repositories, defaults and grants in one source
-	// transaction (c5), used only when the composed defaults must change.
-	replaceScopeRootsSeam         = brokerscope.ReplaceScopeRootsContext
+	replaceScopeAccessSeam = brokerscope.ReplaceAccessScopeContext
+	// replaceScopeAccessRootsSeam is the /2 write of repositories, defaults, grants and approved
+	// remotes in one source transaction (c5), used only when defaults must change.
+	replaceScopeAccessRootsSeam   = brokerscope.ReplaceAccessScopeRootsContext
 	invalidateCtxMountRecordSeam  = invalidateCtxMountRecord
 	ctxMountsLiveSeam             = (*Options).ctxMountsLive
 	ctxMountRecordInvalidatedSeam = ctxMountRecordInvalidated
@@ -215,19 +215,28 @@ func (o *Options) probeJailForApply(cname, rt string) (cid string, known bool, f
 
 // applyRun is one apply's inputs, kept from the plan to the steps.
 type applyRun struct {
-	cfg      *jsonx.OrderedMap
-	rt       string
-	cname    string
-	envLines []string
-	mode     applyMode
-	current  *jsonx.OrderedMap
-	have     []liveCtxMount
+	// scopeWritten is set once any scope file replacement succeeded (even if a later one failed):
+	// only then is the running jail's computed briefing stale.
+	scopeWritten bool
+	cfg          *jsonx.OrderedMap
+	rt           string
+	cname        string
+	envLines     []string
+	mode         applyMode
+	current      *jsonx.OrderedMap
+	have         []liveCtxMount
 }
 
 // liveApply is §3.2's steps 3 to 8, which an interactive attach runs too: the plan, the
 // launch's gate with the plan printed above its question, the record (the gate's), each live
 // step, the fold into the effective-config record, the result, and the exit.
+// liveApply is the apply's exit code; liveApplyExecution also reports a failed briefing refresh.
 func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []string, mode applyMode) int {
+	rc, _, _ := o.liveApplyExecution(cfg, rt, cname, envLines, mode)
+	return rc
+}
+
+func (o *Options) liveApplyExecution(cfg *jsonx.OrderedMap, rt, cname string, envLines []string, mode applyMode) (int, bool, error) {
 	run := &applyRun{cfg: cfg, rt: rt, cname: cname, envLines: envLines, mode: mode}
 	var plan []applyChange
 	moved := false
@@ -259,9 +268,9 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 	}
 	if !gateOK {
 		if mode.attach {
-			return 0
+			return 0, false, nil
 		}
-		return 1
+		return 1, false, nil
 	}
 	// The gate passed: its in-memory Git scope approval is what resolveApprovedSkillImports and the
 	// import authority read (skillImportAuthority). An attach sets it only when its own gate approved
@@ -286,9 +295,9 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 			moved = true
 		case applyStopNotRunning, applyStopUnknown, applyStopStarted:
 			if mode.attach {
-				return 0
+				return 0, false, nil
 			}
-			return 3
+			return 3, false, nil
 		}
 	}
 	if moved {
@@ -297,10 +306,10 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 		if mode.attach {
 			out.print("[dim]This session starts with the jail as it is. Run `yolo config apply` again " +
 				"on the host to apply the config as it is now.[/dim]")
-			return 0
+			return 0, false, nil
 		}
 		out.print("[dim]Run `yolo config apply` again to see and apply the config as it is now.[/dim]")
-		return 1
+		return 1, false, nil
 	}
 	if len(plan) == 0 {
 		if !mode.attach {
@@ -314,9 +323,17 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 				})
 			}
 		}
-		return 0
+		return 0, false, nil
 	}
 	result := o.runApplySteps(run, plan)
+	// A scope written by this apply changes what the running jail's computed briefings read, so
+	// they recompose now, under the launch lock this function holds (the source locks were released
+	// by the steps above). Producer or snapshot failure publishes nothing and fails the apply.
+	var briefingRefreshed bool
+	var briefingErr error
+	if briefingRefreshDue(run) {
+		briefingRefreshed, briefingErr = refreshBriefingsAfterScopeApplySeam(o, run)
+	}
 	if o.Workspace != "" {
 		var live, pending []string
 		for _, c := range result {
@@ -363,12 +380,16 @@ func (o *Options) liveApply(cfg *jsonx.OrderedMap, rt, cname string, envLines []
 			rc = 3
 		}
 	}
+	if briefingErr != nil {
+		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", richtext.Escape(briefingErr.Error()))
+		rc = 1
+	}
 	if restartOwed && mode.running && !mode.unknown {
 		out.print("[dim]A restart ends every session of this jail, so yolo never does it for you: when " +
 			"they are done, run `yolo stop`, then `yolo`. Pending changes are not all live; the next " +
 			"launch rechecks the config and approvals and may ask again.[/dim]")
 	}
-	return rc
+	return rc, briefingRefreshed, briefingErr
 }
 
 // applyPlan gathers the plan's inputs (applyPlanInput) and builds it. scope is the gate's own
@@ -673,6 +694,7 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 		// The grants go with the repositories, from the same gate (docs/reference/git-broker.md
 		// ID-10).
 		grants := o.approvedGrants[c.scope.label]
+		remotes := o.approvedRemotes[c.scope.label]
 		// The composed defaults the gate approved travel with the repositories, in the same
 		// source transaction, disjoint from them by construction (AR-D4, c5).
 		defaults := composeDefaultReadOnlyRoots(callBrokerDeclaration(run.cfg, c.scope.label), repos, o.approvedDefaultRoots[c.scope.label])
@@ -686,17 +708,18 @@ func (o *Options) applyStep(run *applyRun, c *applyChange, deadline time.Time) e
 				// roots and asks are one atomic replacement, proven consumed by its daemon.
 				err = o.applySnapshotScope(ctx, callBrokerDeclaration(run.cfg, c.scope.label), c.scope.label, f)
 			} else if precheck != nil {
-				err = brokerscope.ReplaceScopeRootsCheckedContext(ctx, f.Path, f.File, repos, defaults, grants, precheck)
+				err = brokerscope.ReplaceAccessScopeRootsCheckedContext(ctx, f.Path, f.File, repos, defaults, grants, remotes, precheck)
 			} else if len(defaults) == 0 && len(f.File.DefaultReadOnlyRoots) == 0 {
-				// No default on either side: the legacy write, unchanged (the disjoint pair is
-				// only ever written when a default is in play).
-				err = replaceScopeReposSeam(ctx, f.Path, f.File, repos, grants)
+				// No default on either side: write repositories, grants and approved remote names
+				// from this invocation's gate as one replacement.
+				err = replaceScopeAccessSeam(ctx, f.Path, f.File, repos, grants, remotes)
 			} else {
-				err = replaceScopeRootsSeam(ctx, f.Path, f.File, repos, defaults, grants)
+				err = replaceScopeAccessRootsSeam(ctx, f.Path, f.File, repos, defaults, grants, remotes)
 			}
 			if err != nil {
 				return err
 			}
+			run.scopeWritten = true
 		}
 		return nil
 	case changeBrokerOn:
@@ -828,18 +851,19 @@ const attachPendingNotice = "This workspace's config has changes this jail does 
 // there when stdin is a terminal, the launch gate's own predicate (LA-D13), or the attach
 // carried the launch's --accept-config-changes: then it is the command's sequence, and an N
 // starts the session anyway. Otherwise it asks nothing and prints one notice when something is
-// pending. Nothing here can fail the attach (LA-D14).
-func (o *Options) applyAtAttach(cname, rt string, cfg *jsonx.OrderedMap, envLines []string) {
+// pending. Approval/pending paths remain non-fatal; only a post-replacement briefing failure is.
+func (o *Options) applyAtAttach(cname, rt string, cfg *jsonx.OrderedMap, envLines []string) (bool, error) {
 	if rt == "macos-user" { // parity: NotApplicable — macos-user has no attach: every invocation is a fresh launch, which runs the gate
-		return
+		return false, nil
 	}
 	if o.IsTTYStdin() || o.AcceptConfigChanges {
-		o.liveApply(cfg, rt, cname, envLines, applyMode{running: true, attach: true})
-		return
+		_, refreshed, err := o.liveApplyExecution(cfg, rt, cname, envLines, applyMode{running: true, attach: true})
+		return refreshed, err
 	}
 	if o.configChangesPending(rt, cname, cfg, envLines) {
 		o.pr(o.Stderr).print("[yellow]" + attachPendingNotice + "[/yellow]")
 	}
+	return false, nil
 }
 
 // configChangesPending is the non-interactive attach's cheap check, with no side effect: the

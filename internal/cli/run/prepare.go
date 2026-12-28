@@ -55,7 +55,14 @@ func hasGoBinary() bool {
 // §5.1). Deriving it here told an attached agent a class no process in its jail held.
 func (o *Options) refreshJailBriefings(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
 	io ioprio.Priority, factSheets ...*jailcontent.FactSheet) (string, error) {
-	return o.refreshJailBriefingsMode(cname, cfg, rt, staged, io, false, factSheets...)
+	return o.refreshJailBriefingsMode(cname, cfg, rt, staged, io, false, nil, factSheets...)
+}
+
+// refreshJailBriefingsWithAccess is the live refresh: the same composition, but computed
+// producers are evaluated with the running jail's applied access facts (briefingLive).
+func (o *Options) refreshJailBriefingsWithAccess(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
+	io ioprio.Priority, live *briefingLive, factSheets ...*jailcontent.FactSheet) (string, error) {
+	return o.refreshJailBriefingsMode(cname, cfg, rt, staged, io, false, live, factSheets...)
 }
 
 // refreshLegacyJailBriefings refreshes the old attach briefing and compatible skills without
@@ -64,11 +71,11 @@ func (o *Options) refreshJailBriefings(cname string, cfg *jsonx.OrderedMap, rt s
 // one they are left out, since the config on disk may hold edits nobody approved.
 func (o *Options) refreshLegacyJailBriefings(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
 	io ioprio.Priority) (string, error) {
-	return o.refreshJailBriefingsMode(cname, cfg, rt, staged, io, true)
+	return o.refreshJailBriefingsMode(cname, cfg, rt, staged, io, true, nil)
 }
 
 func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, rt string, staged stagedPacks,
-	io ioprio.Priority, preserveLegacyMechanics bool, factSheets ...*jailcontent.FactSheet) (string, error) {
+	io ioprio.Priority, preserveLegacyMechanics bool, live *briefingLive, factSheets ...*jailcontent.FactSheet) (string, error) {
 	inputsSp := o.Perf.Span("launch.refresh_jail_briefings.inputs")
 	// Dry-run composition may use READY cached registrations only. Static name
 	// collisions were checked over all declarations before this delivery pass.
@@ -544,8 +551,26 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		stampPtr = &expectedStamp
 	}
 	provenance := config.BriefingProvenance(cfg)
-	briefingsWritten := 0
-	briefingsChanged := 0
+	if live == nil {
+		live = o.attachLive
+	}
+	var eval *briefingEval
+	if live != nil {
+		var warnings []string
+		var err error
+		eval, warnings, err = newBriefingEval(loadedPacks, live)
+		if err != nil {
+			briefingsSp.End()
+			return "", err
+		}
+		defer eval.close()
+		for _, w := range warnings {
+			o.pr(o.Stderr).print(w)
+		}
+	}
+	// Compose EVERY destination and verify its stamp before any file is written (computed
+	// producers can fail, and a failure must publish nothing).
+	var pending []pendingBriefing
 	for _, d := range dests {
 		// `d.Agent` is the identity this destination declared for itself,
 		// and prose that named an audience reaches it only if that audience names this
@@ -563,33 +588,36 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 				hostFile = o.readHostBriefing(src, hostOverlay, d.Into)
 			}
 		}
+		destPacks := packBriefings
+		if eval != nil {
+			var err error
+			destPacks, err = eval.packBriefingsFor(loadedPacks, d.Agent)
+			if err != nil {
+				briefingsSp.End()
+				return "", err
+			}
+		}
 		content := jailcontent.ComposeBriefingFile(jailcontent.BriefingParts{
 			HostFile: hostFile, Extra: extra, Base: briefingBodyFor(d.Agent),
-			Sections:   jailcontent.PackBriefingSections(packBriefings, d.Agent),
+			Sections:   jailcontent.PackBriefingSections(destPacks, d.Agent),
 			Provenance: provenance,
 			Stamp:      stampPtr,
 		})
-		o.noteBriefingSize(d, content, packBriefings)
 		stagingPath := filepath.Join(staging, briefingStagingName(d.Into))
-		written, err := jailcontent.WriteBriefing(stagingPath, content)
-		if err != nil {
-			briefingsSp.End()
-			return "", err
-		}
-		if written {
-			briefingsChanged++
-		}
-		// Verify the written briefing carries the expected stamp for this launch (US-D6).
+		// Verify the composed briefing carries the expected stamp for this launch (US-D6), in memory.
 		if stampPtr != nil {
-			if written, rerr := os.ReadFile(stagingPath); rerr != nil {
-				briefingsSp.End()
-				return "", fmt.Errorf("verifying briefing %s: %w", stagingPath, rerr)
-			} else if verr := jailcontent.VerifyBriefingStamp(string(written), expectedStamp); verr != nil {
+			if verr := jailcontent.VerifyBriefingStamp(content, expectedStamp); verr != nil {
 				briefingsSp.End()
 				return "", fmt.Errorf("briefing %s: %w", stagingPath, verr)
 			}
 		}
-		briefingsWritten++
+		pending = append(pending, pendingBriefing{d: d, path: stagingPath, content: content, packs: destPacks})
+	}
+	briefingsWritten := len(pending)
+	briefingsChanged, perr := o.publishJailBriefingBatch(pending)
+	if perr != nil {
+		briefingsSp.End()
+		return "", perr
 	}
 	// changed=false is an attach whose briefings already held these bytes: no file was rewritten.
 	briefingsSp.EndWith(

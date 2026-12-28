@@ -224,7 +224,7 @@ func TestApplyHoldingTheLockNamesItsPhase(t *testing.T) {
 	})
 	var phase string
 	var seen bool
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		h, ok := readLockHolder(launchLockPath("yolo-ws"))
 		phase, seen = h.Phase, ok
 		return nil

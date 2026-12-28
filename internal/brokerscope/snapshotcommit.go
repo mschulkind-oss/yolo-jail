@@ -19,7 +19,13 @@ import (
 // write. Nothing is written when build or preparation fails; the old snapshot then stays
 // the only authority.
 func ReplacePolicyContext(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error)) error {
-	return commitPolicy(ctx, path, expect, build, true)
+	return commitPolicy(ctx, path, expect, build, true, false, nil)
+}
+
+// ReplaceAccessPolicyContext replaces a snapshot while also committing the gate's approved remote
+// names with the mirrored policy roots. This keeps live briefing facts aligned with snapshot scopes.
+func ReplaceAccessPolicyContext(ctx context.Context, path string, expect File, remotes []ApprovedRemote, build func(File) (PolicySnapshot, error)) error {
+	return commitPolicy(ctx, path, expect, build, true, true, remotes)
 }
 
 // CommitFirstPolicy gives a launch's scope file its first policy snapshot, sequence 1, in the
@@ -28,12 +34,12 @@ func ReplacePolicyContext(ctx context.Context, path string, expect File, build f
 // snapshot, so a jail launched without one (or a snapshot that a replacement owns) is never
 // first-committed over. Nothing is written when build or preparation fails.
 func CommitFirstPolicy(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error)) error {
-	return commitPolicy(ctx, path, expect, build, false)
+	return commitPolicy(ctx, path, expect, build, false, false, nil)
 }
 
 // commitPolicy is the one locked commit both entry points share. replace is true for a
 // replacement of an existing snapshot, false for the first commit of a file that has none.
-func commitPolicy(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error), replace bool) error {
+func commitPolicy(ctx context.Context, path string, expect File, build func(File) (PolicySnapshot, error), replace bool, setRemotes bool, remotes []ApprovedRemote) error {
 	if ctx == nil {
 		return errors.New("policy replacement requires a context")
 	}
@@ -77,6 +83,9 @@ func commitPolicy(ctx context.Context, path string, expect File, build func(File
 			return err
 		}
 		f.PolicySnapshot, f.Repos, f.DefaultReadOnlyRoots = ref, policyRoots(p), slices.Clone(p.DefaultReadOnlyRoots)
+		if setRemotes {
+			f.ApprovedRemotes = remotesWithin(f.Form, remotes, f.Repos)
+		}
 		got, err := write(f)
 		if err != nil {
 			return err

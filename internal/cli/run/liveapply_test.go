@@ -858,11 +858,12 @@ func TestConfigApplyReplacesTheLiveScope(t *testing.T) {
 		return []liveScopeFile{f}, nil
 	})
 	var replaced []string
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, path string, _ brokerscope.File, repos []string, _ []brokerscope.Grant) error {
+	var remotes []brokerscope.ApprovedRemote
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, path string, _ brokerscope.File, repos []string, _ []brokerscope.Grant, approved []brokerscope.ApprovedRemote) error {
 		if path != "/scope/1" {
 			t.Errorf("replaced %s", path)
 		}
-		replaced = repos
+		replaced, remotes = repos, approved
 		return nil
 	})
 	rc := o.liveApply(withUserReadGrant(gbOn()), "podman", "yolo-ws", nil, applyMode{running: true})
@@ -871,6 +872,9 @@ func TestConfigApplyReplacesTheLiveScope(t *testing.T) {
 	}
 	if len(replaced) != 1 || replaced[0] != "o/r" {
 		t.Errorf("the live file's repos became %v, want the approved [o/r]", replaced)
+	}
+	if len(remotes) != 1 || remotes[0].Name != "origin" || remotes[0].Repo != replaced[0] {
+		t.Errorf("the live replacement lost its approved remote association: %v", remotes)
 	}
 	if !strings.Contains(buf.String(), "gb repository scope") || !strings.Contains(buf.String(), "applied now") {
 		t.Errorf("no applied-now scope line:\n%s", buf.String())
@@ -897,7 +901,7 @@ func TestConfigApplyReplacesACaseOnlyRemoteURLChange(t *testing.T) {
 		return []liveScopeFile{f}, nil
 	})
 	var replaced []string
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, _ []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		replaced = repos
 		return nil
 	})
@@ -936,7 +940,7 @@ func TestConfigApplyReplacesGrants(t *testing.T) {
 	})
 	var replaced []brokerscope.Grant
 	called := false
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, grants []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, grants []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		called, replaced = true, grants
 		return nil
 	})
@@ -985,7 +989,7 @@ func TestConfigApplyRemovesAGrantTheGateNoLongerApproves(t *testing.T) {
 	})
 	var replaced []brokerscope.Grant
 	called := false
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, grants []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, grants []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		called, replaced = true, grants
 		return nil
 	})
@@ -1021,7 +1025,7 @@ func TestConfigApplyScopeOnAnOldBrokerWaits(t *testing.T) {
 	swapSeam(t, &liveScopeFilesSeam, func(_ context.Context, _, _, _ string) ([]liveScopeFile, error) {
 		return []liveScopeFile{{Path: "/scope/1", File: brokerscope.File{Repos: nil}}}, nil
 	})
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		t.Error("an old broker's file was rewritten")
 		return nil
 	})

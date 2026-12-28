@@ -357,11 +357,21 @@ func attachBriefingAccess(ctx context.Context, known map[string]BriefingAccessSo
 			in.Dispositions[source] = BriefingBrokerDisposition{WhyNot: whyNotBrokerDown}
 			continue
 		}
-		// A container jail has one scope file per source; were there more, the first by path.
-		f := snap.Files[0].File
-		in.Scopes = append(in.Scopes, ApprovedAccessScope{Source: source, Form: f.Form,
-			LaunchID: f.LaunchID, RemoteHost: known[source].Brokered.RemoteHost,
-			Repositories: f.Repos, Remotes: f.ApprovedRemotes, Grants: f.Grants, AllowedKinds: briefingGrantKinds(source)})
+		// Usually a container has one scope file per source. During a partial multi-file live
+		// replacement there can be several matching files, and each is applied state: project
+		// their union rather than silently letting path order choose the truth.
+		scope := ApprovedAccessScope{Source: source, RemoteHost: known[source].Brokered.RemoteHost,
+			AllowedKinds: briefingGrantKinds(source)}
+		for _, file := range snap.Files {
+			f := file.File
+			if scope.Form == "" {
+				scope.Form, scope.LaunchID = f.Form, f.LaunchID
+			}
+			scope.Repositories = append(scope.Repositories, f.Repos...)
+			scope.Remotes = append(scope.Remotes, f.ApprovedRemotes...)
+			scope.Grants = append(scope.Grants, f.Grants...)
+		}
+		in.Scopes = append(in.Scopes, scope)
 		in.Dispositions[source] = BriefingBrokerDisposition{Running: true}
 		in.Working[source] = snap.Working
 	}

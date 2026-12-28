@@ -114,7 +114,7 @@ func TestScopedBrokerApplyNativeMetadataAndLegacyWithdrawal(t *testing.T) {
 				return []liveScopeFile{{File: live, LiveScope: true}}, nil
 			})
 			writes := 0
-			swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, grants []brokerscope.Grant) error {
+			swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, repos []string, grants []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 				writes++
 				if len(repos) != 0 || len(grants) != 0 {
 					return errors.New("latent write addition reached live native authority")
@@ -164,7 +164,7 @@ func TestScopedBrokerApplyMixedNativeMetadataAndLegacyRead(t *testing.T) {
 		return []liveScopeFile{{File: brokerscope.File{Source: source, LaunchID: "fixture"}, LiveScope: true}}, nil
 	})
 	var effects []string
-	swapSeam(t, &replaceScopeReposSeam, func(_ context.Context, _ string, file brokerscope.File, repos []string, grants []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, file brokerscope.File, repos []string, grants []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		effects = append(effects, file.Source)
 		if file.Source != "github" || len(repos) != 1 || !brokerscope.HoldsRead(grants) {
 			return errors.New("unsupported metadata reached runtime or normal read was lost")
@@ -215,7 +215,7 @@ func TestScopedBrokerApplyFatalRequestPreservesMarkedApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	writes := 0
-	swapSeam(t, &replaceScopeReposSeam, func(context.Context, string, brokerscope.File, []string, []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		writes++
 		return nil
 	})
@@ -234,7 +234,7 @@ func TestScopedBrokerApplyFatalRequestPreservesMarkedApproval(t *testing.T) {
 func TestScopedBrokerApplyNativeMetadataCancellationHasNoEffects(t *testing.T) {
 	o, output := scopedNativeApplyFixture(t)
 	calls := 0
-	swapSeam(t, &replaceScopeReposSeam, func(context.Context, string, brokerscope.File, []string, []brokerscope.Grant) error {
+	swapSeam(t, &replaceScopeAccessSeam, func(_ context.Context, _ string, _ brokerscope.File, _ []string, _ []brokerscope.Grant, _ []brokerscope.ApprovedRemote) error {
 		calls++
 		return nil
 	})

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/luahook"
 	"github.com/mschulkind-oss/yolo-jail/internal/claudeview"
 	"github.com/mschulkind-oss/yolo-jail/internal/compat"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
@@ -4710,9 +4711,18 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	}
 	// THE ATTACH-TIME GATE (liveapply.go, docs/reference/live-config-apply.md "The attach-time gate"), lock still
 	// held: with a human at stdin, the config apply's own sequence; without one, one notice.
-	// It never fails the attach.
+	// A post-write briefing failure is fatal; ordinary decline/pending paths remain non-fatal.
 	sp = o.Perf.Span("attach.live_apply")
-	o.applyAtAttach(cname, rt, cfg, envLines)
+	refreshedInApply, applyErr := o.applyAtAttach(cname, rt, cfg, envLines)
+	if applyErr != nil {
+		// The apply already printed its attributed diagnostic. A failed computed briefing
+		// publishes nothing and stops the attach, with no ordinary fallback refresh, no session
+		// exec and no stop of the running jail.
+		sp.End()
+		discardPackTree(cname, o.packTree)
+		releaseLock()
+		return 1, false
+	}
 	sp.End()
 	// Going ahead. The host-side readers switch to the jail's own packs, and the skills and
 	// briefing staging the jail binds is refreshed from them, still under the lock: another
@@ -4727,7 +4737,17 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	}
 	var agentsPath string
 	var refreshErr error
-	if !view.unreadable {
+	// The running jail's live access facts, read only when a producer declares a read (an attach
+	// with none reads no source snapshot). A failed read refreshes nothing and fails the attach.
+	var access map[string]luahook.BriefingAccess
+	var accErr error
+	if !refreshedInApply {
+		access, accErr = attachAccessFactsSeam(o, cname, view.staged)
+		if accErr == nil {
+			o.attachLive = &briefingLive{access: access}
+		}
+	}
+	if !refreshedInApply && !view.unreadable && accErr == nil {
 		sp := o.Perf.Span("launch.refresh_jail_briefings")
 		// The briefing's I/O priority is the one this jail's processes hold, from its frozen
 		// environment, never the current config's (refreshJailBriefings says why). So is its
@@ -4763,13 +4783,17 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 		o.attachSkewNotice, o.attachEffective = nil, nil
 		sp.End()
 	}
+	o.attachLive = nil
+	if accErr != nil {
+		refreshErr = accErr
+	}
 	discardPackTree(cname, o.packTree)
 	if refreshErr != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", refreshErr.Error())
 		releaseLock()
 		return 1, false
 	}
-	if rt == "container" && !view.unreadable && refreshErr == nil { // parity: HonoredBy — Apple Container has no bind for the refreshed briefing files, so each attach copies them into the workspace home (materializeAppleContainerBriefings); other backends take the refreshed files by their own mounts
+	if rt == "container" && !refreshedInApply && !view.unreadable && refreshErr == nil { // parity: HonoredBy — Apple Container has no bind for the refreshed briefing files, so each attach copies them into the workspace home (materializeAppleContainerBriefings); other backends take the refreshed files by their own mounts
 		if err := materializeAppleContainerBriefings(view.staged.packs, agentsPath, o.homeDir()); err != nil {
 			o.pr(o.Stderr).printf("[bold red]could not deliver the Apple Container briefing: %s — check that the workspace's .yolo/home is writable, then rerun `yolo`[/bold red]", richtext.Escape(err.Error()))
 			releaseLock()

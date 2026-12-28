@@ -187,7 +187,7 @@ func ReplaceRepos(path string, expect File, repos []string) error {
 // ReplaceReposContext is ReplaceRepos with context-bounded source lock acquisition. The file's
 // grants are left as they are.
 func ReplaceReposContext(ctx context.Context, path string, expect File, repos []string) error {
-	return replaceScope(ctx, path, expect, repos, nil, false, nil, nil, false)
+	return replaceScope(ctx, path, expect, repos, nil, false, nil, nil, false, false, nil)
 }
 
 // ReplaceScopeContext is ReplaceReposContext that also replaces the file's grants
@@ -195,13 +195,26 @@ func ReplaceReposContext(ctx context.Context, path string, expect File, repos []
 // repositories and the grants its gate approved together. A grant ValidGrant refuses is refused
 // with the file left as it was.
 func ReplaceScopeContext(ctx context.Context, path string, expect File, repos []string, grants []Grant) error {
-	return replaceScope(ctx, path, expect, repos, grants, true, nil, nil, false)
+	return replaceScope(ctx, path, expect, repos, grants, true, nil, nil, false, false, nil)
+}
+
+// ReplaceAccessScopeContext is ReplaceScopeContext that also replaces the file's approved remote
+// names, in the same source transaction. Live apply uses it so a newly approved remote reaches a
+// running broker; the remote names are kept only where they still name a repository in repos.
+func ReplaceAccessScopeContext(ctx context.Context, path string, expect File, repos []string, grants []Grant, remotes []ApprovedRemote) error {
+	return replaceScope(ctx, path, expect, repos, grants, true, nil, nil, false, true, remotes)
+}
+
+// ReplaceAccessScopeRootsContext is ReplaceScopeRootsContext plus the gate's approved remote-name
+// carrier. The roots, grants, repositories and remotes are committed under one source transaction.
+func ReplaceAccessScopeRootsContext(ctx context.Context, path string, expect File, repos, defaultReadOnlyRoots []string, grants []Grant, remotes []ApprovedRemote) error {
+	return replaceScope(ctx, path, expect, repos, grants, true, nil, defaultReadOnlyRoots, true, true, remotes)
 }
 
 // ReplaceScopeCheckedContext runs the apply's delivered-ask precheck under the
 // existing source transaction, immediately before any legacy source write.
 func ReplaceScopeCheckedContext(ctx context.Context, path string, expect File, repos []string, grants []Grant, precheck func(File) error) error {
-	return replaceScope(ctx, path, expect, repos, grants, true, precheck, nil, false)
+	return replaceScope(ctx, path, expect, repos, grants, true, precheck, nil, false, false, nil)
 }
 
 // ReplaceScopeRootsContext is ReplaceScopeContext that also replaces the file's default
@@ -209,16 +222,22 @@ func ReplaceScopeCheckedContext(ctx context.Context, path string, expect File, r
 // defaults clear them. The composed result is validated (validateDefaultReadOnlyRoots) before
 // the write, so a default never shadows or duplicates a workspace root.
 func ReplaceScopeRootsContext(ctx context.Context, path string, expect File, repos, defaultReadOnlyRoots []string, grants []Grant) error {
-	return replaceScope(ctx, path, expect, repos, grants, true, nil, defaultReadOnlyRoots, true)
+	return replaceScope(ctx, path, expect, repos, grants, true, nil, defaultReadOnlyRoots, true, false, nil)
 }
 
 // ReplaceScopeRootsCheckedContext is ReplaceScopeRootsContext with the delivered-ask precheck
 // run under the same source transaction, before any write.
 func ReplaceScopeRootsCheckedContext(ctx context.Context, path string, expect File, repos, defaultReadOnlyRoots []string, grants []Grant, precheck func(File) error) error {
-	return replaceScope(ctx, path, expect, repos, grants, true, precheck, defaultReadOnlyRoots, true)
+	return replaceScope(ctx, path, expect, repos, grants, true, precheck, defaultReadOnlyRoots, true, false, nil)
 }
 
-func replaceScope(ctx context.Context, path string, expect File, repos []string, grants []Grant, setGrants bool, precheck func(File) error, defaultReadOnlyRoots []string, setDefaults bool) error {
+// ReplaceAccessScopeRootsCheckedContext preserves the delivered-ask precheck while committing
+// approved remotes with the rest of a legacy access scope replacement.
+func ReplaceAccessScopeRootsCheckedContext(ctx context.Context, path string, expect File, repos, defaultReadOnlyRoots []string, grants []Grant, remotes []ApprovedRemote, precheck func(File) error) error {
+	return replaceScope(ctx, path, expect, repos, grants, true, precheck, defaultReadOnlyRoots, true, true, remotes)
+}
+
+func replaceScope(ctx context.Context, path string, expect File, repos []string, grants []Grant, setGrants bool, precheck func(File) error, defaultReadOnlyRoots []string, setDefaults bool, setRemotes bool, remotes []ApprovedRemote) error {
 	if ctx == nil {
 		return errors.New("scope replacement requires a context")
 	}
@@ -293,6 +312,9 @@ func replaceScope(ctx context.Context, path string, expect File, repos []string,
 			}
 		}
 		f.ApprovedRemotes = remotesWithin(f.Form, f.ApprovedRemotes, f.Repos)
+		if setRemotes {
+			f.ApprovedRemotes = remotesWithin(f.Form, remotes, f.Repos)
+		}
 		if setGrants {
 			f.Grants = append([]Grant(nil), grants...)
 		}

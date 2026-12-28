@@ -325,13 +325,13 @@ func workspaceAsksFromDelivered(d brokerscope.DeliveredAsks) (brokerscope.Worksp
 
 // replacePolicySeam is the snapshot write of applySnapshotScope; a test swaps it to make the scope
 // step fail while it runs with an error that is not an older-build refusal.
-var replacePolicySeam = brokerscope.ReplacePolicyContext
+var replacePolicySeam = brokerscope.ReplaceAccessPolicyContext
 
 // applySnapshotScope is the atomic apply of one snapshot scope file: under the source lock
 // it re-proves the consuming daemon, reads the committed snapshot as it is now, prepares the
 // approved replacement's sidecar and commits locator and roots in one scope write.
 func (o *Options) applySnapshotScope(ctx context.Context, decl *loopholedecl.CallBroker, loophole string, f liveScopeFile) error {
-	return replacePolicySeam(ctx, f.Path, f.File, func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
+	return replacePolicySeam(ctx, f.Path, f.File, o.approvedRemotes[loophole], func(live brokerscope.File) (brokerscope.PolicySnapshot, error) {
 		if err := verifySnapshotConsumer(live); err != nil {
 			return brokerscope.PolicySnapshot{}, &olderAskRefusal{errors.New("started under an older yolo build; cannot update live")}
 		}

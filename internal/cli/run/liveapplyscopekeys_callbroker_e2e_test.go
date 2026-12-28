@@ -102,7 +102,7 @@ func (c *callScopeApply) swapScopeFiles(writePath string) {
 // by foldApplied's scope-step link, not by the step's own refusal outcome.
 func failSnapshotWrite(t *testing.T) {
 	t.Helper()
-	swapSeam(t, &replacePolicySeam, func(context.Context, string, brokerscope.File, func(brokerscope.File) (brokerscope.PolicySnapshot, error)) error {
+	swapSeam(t, &replacePolicySeam, func(context.Context, string, brokerscope.File, []brokerscope.ApprovedRemote, func(brokerscope.File) (brokerscope.PolicySnapshot, error)) error {
 		return errors.New("write refused")
 	})
 }
