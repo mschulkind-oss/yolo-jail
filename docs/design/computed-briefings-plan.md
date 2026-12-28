@@ -4,29 +4,39 @@ date: 2026-12-08
 status: accepted
 stage: DECIDED
 planning-actions: none
-next: "Implement remaining tasks t3 (approved broker access facts), t4 (composition callers and fatal publication), and t5 (live scope refresh and delivery); t1 (5d40ff8b8) and t2 (8b86299c6) are landed"
+next: "Implement t5 (self-contained live scope refresh, jail batch composer, ReplaceAccessScopeContext, and attach propagation on 1cdc5acb5) and follow-on fresh-launch keeper/macos-user handoff from t4; t1 (5d40ff8b8), t2 (8b86299c6), t3 (cba0843cb), and t4's host batch split (1cdc5acb5) are landed"
 depends-on:
   - computed-briefings.md
   - ../reference/pack-system.md
   - ../reference/config/rulings.md
 tags: [briefing, packs, derive, plan]
-summary: "Current callers, exclusive component fences, landed vs. proposed interfaces, and remaining API contracts for computed briefings; t1 (5d40ff8b8) and t2 (8b86299c6) are landed on trunk, and t3–t5 remain."
+summary: "Current callers, exclusive component fences, landed vs. proposed interfaces, and remaining API contracts for computed briefings; t1 (5d40ff8b8), t2 (8b86299c6), t3 (cba0843cb), and t4's host batch split (1cdc5acb5) are landed on trunk, while t5 and t4's fresh-launch remainder remain."
 vantage:
   status-chip: true
 ---
 
 # Computed briefings: current-tree implementation handoff
 
-**Status:** 2026-12-16 (audited against `5b5a8ebdd`). Tasks `t1` (`5d40ff8b8`, manifest
-`derive`/`reads` declarations and virtual-source governance) and `t2` (`8b86299c6`, isolated
+**Status:** 2026-12-28 (audited against `1cdc5acb5`). Tasks `t1` (`5d40ff8b8`, manifest
+`derive`/`reads` declarations and virtual-source governance), `t2` (`8b86299c6`, isolated
 Lua briefing producer session, `packload.NewBriefingSession`, `packload.BriefingCtxFor`, and
-`yolo pack lint`/footprint inspection) are **built on trunk**. Tasks `t3` (approved broker
-access facts and snapshots), `t4` (host/jail composition callers, keeper handoff, and fatal
-publication), and `t5` (live `yolo config apply` refresh and delivery) remain unbuilt; their
-caller line references and operation controls below are refreshed against `5b5a8ebdd` and
-remain **unexecuted test recipes**, not runtime evidence. The two observable access-projection
-decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and [OQ-CBP2](computed-briefings.md#OQ-CBP2))
-are settled in the design as designer decisions (overturnable by the owner).
+`yolo pack lint`/footprint inspection), and `t3` (`cba0843cb`, `brokerscope.ApprovedRemote`,
+`File.ApprovedRemotes`, `brokerstore.ReadAccessSnapshot`, `loopholes.NearestSourceName`, and
+`internal/cli/run/briefingaccess.go` with `attachBriefingAccess`, `BriefingAccessSources`,
+`checkBriefingReads`, `briefingAccessFacts`, and `approvedAccessScopes`) are **built on trunk**.
+Task `t4` is **partially built on trunk**: `1cdc5acb5` landed host-side
+`ComposeHostBriefingBatch`/`RenderHostBriefingBatch` and the `applyHostBriefings` caller,
+while `t4` Steps 3–6 (jail batch composer/publisher, attach callers, fresh-launch
+`keeperPlan.Briefing`/`keeper.run()` handoff, `startLoopholesMatching` start-result
+collection, `macos-user` fresh-launch wiring, and host `KnownPacks` source-universe
+validation) did not land in `1cdc5acb5`. To keep `t5` buildable on `1cdc5acb5`, `t5` below
+owns the minimal missing jail-side prerequisites it directly calls (`brokerscope.ReplaceAccessScopeContext`,
+`composeJailBriefingBatch`/`publishJailBriefingBatch`, and `attachExisting` refresh/error
+wiring) alongside live `yolo config apply` refresh, while fresh-launch keeper handoff and
+the remaining `t4` work stay out of `t5`'s fence. All five access/failure rulings
+([OQ-CB1](computed-briefings.md#OQ-CB1)–[OQ-CB3](computed-briefings.md#OQ-CB3),
+[OQ-CBP1](computed-briefings.md#OQ-CBP1), [OQ-CBP2](computed-briefings.md#OQ-CBP2)) are
+settled (`DECIDED`; the last two as designer decisions overturnable by the owner).
 
 **Design:** [computed briefings](computed-briefings.md). **Precedence:** the design wins on
 behavior; the tree wins on cosmetic facts; the plan is advice and is the first thing to be wrong.
@@ -85,20 +95,23 @@ alongside its component. Shared files have an ordered owner, never two concurren
 | B (Lua registration and evaluation, built `8b86299c6`) | [`internal/agentcfg/luahook/derive.go`](../../internal/agentcfg/luahook/derive.go), [`briefing.go`](../../internal/agentcfg/luahook/briefing.go), [`briefing_test.go`](../../internal/agentcfg/luahook/briefing_test.go) | Landed: separate producer namespace and narrow `BriefingCtx`/`BriefingSession` evaluator using the existing sandbox. |
 | B *(built `8b86299c6`)* | [`internal/packload/derivebriefing.go`](../../internal/packload/derivebriefing.go), [`derivebriefing_test.go`](../../internal/packload/derivebriefing_test.go), [`footprint.go`](../../internal/packload/footprint.go) | Landed: strict producer pairing, one session per pack/batch, named-source filtering, contextual diagnostics, footprint disclosure. |
 | B *(built `8b86299c6`)* | [`internal/cli/pack.go`](../../internal/cli/pack.go), [`internal/cli/packbriefingderive_test.go`](../../internal/cli/packbriefingderive_test.go) | Landed: lint both pairing directions and list deliveries/reads. |
-| C — applied access facts | [`internal/config/scopeapproval.go`](../../internal/config/scopeapproval.go), [`internal/cli/run/brokeredscope.go`](../../internal/cli/run/brokeredscope.go), [`keeperplan.go`](../../internal/cli/run/keeperplan.go), [`keeper.go`](../../internal/cli/run/keeper.go) | Preserve the gate-approved carrier into launch and keeper, not display-label parsing. Coordinate carrier hunks with the config owner before writing. |
-| C | [`internal/brokerscope/file.go`](../../internal/brokerscope/file.go), [`live.go`](../../internal/brokerscope/live.go), [`internal/brokerstore/working.go`](../../internal/brokerstore/working.go); new tests in their packages | Applied remote-name persistence, explicit read diagnostics, bounded locked snapshots and backward reads. |
-| C | New `internal/cli/run/briefingaccess.go`, `briefingaccess_test.go`; [`loopholesruntime.go`](../../internal/cli/run/loopholesruntime.go) | Build core-owned facts from approved/live scope and actual start disposition, using the contracts below. |
-| D — composition and launch/attach | [`internal/cli/run/prepare.go`](../../internal/cli/run/prepare.go), [`packs.go`](../../internal/cli/run/packs.go), [`packtree.go`](../../internal/cli/run/packtree.go), [`run.go`](../../internal/cli/run/run.go) | Evaluate at composition, not static staging; batch before writes; preserve running pack tree and applied state on attach. |
-| D | [`internal/entrypoint/hostbriefing.go`](../../internal/entrypoint/hostbriefing.go), [`internal/cli/applyhostbriefings.go`](../../internal/cli/applyhostbriefings.go), [`internal/jailcontent/briefing.go`](../../internal/jailcontent/briefing.go) | Shared per-destination producer projection, host error propagation, no duplicate host evaluation, section/order parity. |
-| D | [`internal/cli/run/briefingparity_test.go`](../../internal/cli/run/briefingparity_test.go), [`jailbriefingaudience_test.go`](../../internal/cli/run/jailbriefingaudience_test.go), new `computedbriefing_test.go`; new host caller tests | Test real refresh/render and actual operation aborts, not only the evaluator. |
-| E — live apply and delivery verification | [`internal/cli/run/liveapply.go`](../../internal/cli/run/liveapply.go), [`mechanicsrecord.go`](../../internal/cli/run/mechanicsrecord.go), new `liveapplybriefing_test.go` | Refresh after successful scope replacement under launch lock; preserve exact applied facts and fail the operation on producer failure. |
-| E | New `integration/computedbriefing_test.go` | Pack fixture only: fresh launch, attach, scope apply, fatal operations; no interactive agent or API call. |
+| C — applied access facts *(built `cba0843cb`)* | [`internal/config/scopeapproval.go`](../../internal/config/scopeapproval.go), [`internal/cli/run/brokeredscope.go`](../../internal/cli/run/brokeredscope.go), [`keeperplan.go`](../../internal/cli/run/keeperplan.go), [`keeper.go`](../../internal/cli/run/keeper.go) | Landed: preserve the gate-approved carrier into launch and keeper, not display-label parsing. |
+| C *(built `cba0843cb`)* | [`internal/brokerscope/file.go`](../../internal/brokerscope/file.go), [`live.go`](../../internal/brokerscope/live.go), [`internal/brokerstore/working.go`](../../internal/brokerstore/working.go); tests in their packages | Landed: applied remote-name persistence, explicit read diagnostics, bounded locked snapshots and backward reads (live-apply new `ReplaceAccessScopeContext` to be added is carried by E/`t5`). |
+| C *(built `cba0843cb`)* | [`internal/cli/run/briefingaccess.go`](../../internal/cli/run/briefingaccess.go), `briefingaccess_test.go`; [`loopholesruntime.go`](../../internal/cli/run/loopholesruntime.go) | Landed: core-owned facts from approved/live scope and disposition projector. |
+| D — fresh-launch composition follow-on *(partially built `1cdc5acb5`)* | [`internal/cli/run/prepare.go`](../../internal/cli/run/prepare.go), [`packs.go`](../../internal/cli/run/packs.go), [`packtree.go`](../../internal/cli/run/packtree.go), [`run.go`](../../internal/cli/run/run.go) | Shared jail batch (`prepare.go`) and `attachExisting` refresh (`run.go`) are carried by E (`t5`); fresh-launch keeper handoff, `startLoopholesMatching` start results, and `macos-user` fresh-launch wiring remain D follow-on work after E. |
+| D *(host split built `1cdc5acb5`)* | [`internal/entrypoint/hostbriefing.go`](../../internal/entrypoint/hostbriefing.go), [`internal/cli/applyhostbriefings.go`](../../internal/cli/applyhostbriefings.go), [`internal/jailcontent/briefing.go`](../../internal/jailcontent/briefing.go) | Landed host `ComposeHostBriefingBatch`/`RenderHostBriefingBatch` and `applyHostBriefings`; host source-universe validation (new `KnownPacks` to be added) and CLI failure test remain D follow-on work. |
+| D | [`internal/cli/run/briefingparity_test.go`](../../internal/cli/run/briefingparity_test.go), [`jailbriefingaudience_test.go`](../../internal/cli/run/jailbriefingaudience_test.go), new `computedbriefing_test.go` (to be created); new host caller tests | Fresh-launch and host follow-on controls. |
+| E — live apply, jail batch, attach refresh, and delivery verification (`t5`) | [`internal/brokerscope/live.go`](../../internal/brokerscope/live.go), [`internal/cli/run/prepare.go`](../../internal/cli/run/prepare.go) (or new `internal/cli/run/briefingbatch.go` to be created), [`internal/cli/run/run.go`](../../internal/cli/run/run.go), [`internal/cli/run/liveapply.go`](../../internal/cli/run/liveapply.go), [`mechanicsrecord.go`](../../internal/cli/run/mechanicsrecord.go), new `internal/cli/run/liveapplybriefing_test.go` (to be created) | New `ReplaceAccessScopeContext` (to be added), shared jail batch composer/publisher, `attachExisting` refresh/error propagation, and post-replacement live-apply refresh under launch lock; preserve exact applied facts and fail the operation on producer failure. |
+| E | New `integration/computedbriefing_test.go` (to be created) | Pack fixture only: fresh launch, attach, scope apply, fatal operations; no interactive agent or API call. |
 | E | [Pack reference](../reference/pack-system.md), [briefing reference](../reference/agent-briefings.md), [live-apply design](live-config-apply.md) | Correct overlapping current claims and document new delivery/refresh/failure behavior. This plan remains until graduation. |
 
 The source containing a package is shown once in the map; new filenames are proposals, not
-existing files. A/B can prepare in disjoint worktrees after their handoffs. C can prepare its
-snapshot component independently of Lua. B's CLI changes follow A. D follows A/B/C; E follows D
-and owns the later live-apply hunks. No build unit may edit shipped personal finishing prose.
+existing files. A/B/C are landed (`5d40ff8b8`, `8b86299c6`, `cba0843cb`), and D's host batch
+split is landed (`1cdc5acb5`). On `1cdc5acb5`, E (`t5`) follows A/B/C directly—carrying new
+`ReplaceAccessScopeContext` (to be added), shared jail batch composition/publication, and
+`attachExisting` refresh/error hunks alongside live apply—and D's remaining fresh-launch
+follow-on work follows E on shared `prepare.go`/`run.go` hunks. No build unit may edit shipped
+personal finishing prose.
 
 ## Reuse before writing
 
@@ -652,7 +665,9 @@ func ReplaceAccessScopeContext(ctx context.Context, path string, before File,
   composition or fallback refresh, no rollback of approvals or already-replaced files.
 
 These are C/D/E's own new calls to build, not external global admission gates. Serialize
-`run.go` ownership D → E; E owns attach-apply error hunks after D's refresh changes. The exact
+`run.go` and `prepare.go` ownership E → D-remainder on `1cdc5acb5`: E (`t5`) owns shared jail
+batch composition and `attachExisting` apply/refresh hunks first, and D's remaining fresh-launch
+keeper/`macos-user` follow-on builds atop E. The exact
 internal helper factoring is cheap within those fences; the input provenance, result and
 publication/error boundaries above are not optional. Native macos-user may join a keeper that
 already holds services: its returned roster's declared service list is not proof of a live
@@ -1023,6 +1038,7 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ### Task t3: Approved facts and snapshots
 
+- **Status:** Built (`cba0843cb`; live-apply `ReplaceAccessScopeContext` carried by `t5`)
 - **Seat:** build
 - **After:** t1
 - **Waits on questions:** none
@@ -1059,6 +1075,7 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ### Task t4: Composition callers and fatal publication
 
+- **Status:** Partially built (`1cdc5acb5` landed host `ComposeHostBriefingBatch`/`RenderHostBriefingBatch` and `applyHostBriefings`; jail batch composition and attach callers are carried by `t5`; fresh-launch `keeperPlan.Briefing`/`keeper.run()` handoff, `startLoopholesMatching` start-result collection, `macos-user` fresh-launch wiring, and host `KnownPacks` source-universe validation remain unbuilt follow-on work)
 - **Seat:** build
 - **After:** t2, t3
 - **Waits on questions:** none
@@ -1218,9 +1235,9 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 ### Task t5: Live scope refresh and delivery
 
 - **Seat:** build
-- **After:** t4
+- **After:** t2, t3
 - **Waits on questions:** none
-- **Verify:** `go test -short -timeout 120s ./internal/cli/run -run 'Test.*(ComputedBriefing|LiveApplyBriefing|ConfigApply)'`
+- **Verify:** `go test -short -timeout 120s ./internal/brokerscope -run 'Test.*(Replace.*Scope|ApprovedRemote)' && go test -short -timeout 120s ./internal/cli/run -run 'Test.*(ComputedBriefing|LiveApplyBriefing|ConfigApply|RefreshJailBriefings)'`
 - **Criteria:**
   - **c1:** Scope-changing `configApply` and `applyAtAttach` recompose computed briefings once from the actual written scopes under the launch lock (with source locks released before Lua) using the running pack tree and applied mechanics.
   - **c2:** Unchanged, record-only, non-running, or unknown-runtime applies do not spuriously refresh; partial multi-file scope replacements compose only actual written state; working-set pushes alone do not trigger re-render.
@@ -1229,19 +1246,122 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 - **Settled, do not re-open:** scope-changing apply composes from what it wrote, under the launch
   lock; working-set push alone does not render; failed producer fails apply, without fallback.
-- **Preconditions:** live-apply fatal outcome/attach propagation handoff fixed; D batch caller
-  ready; use running pack tree/applied mechanics, never staging the requested pack selection.
+  [OQ-CB3](computed-briefings.md#OQ-CB3) (owner ruling) and [OQ-CBP2](computed-briefings.md#OQ-CBP2)
+  (designer decision) are settled (`DECIDED`); their "pending" entries in the design ledger track
+  unbuilt code, not open questions.
+- **Preconditions (verified on `1cdc5acb5`):**
+  - **Landed on base:** `t1` (`5d40ff8b8`), `t2` (`8b86299c6`: `luahook.BriefingSession`,
+    `luahook.BriefingAccess`, `packload.NewBriefingSession`, `packload.BriefingCtxFor`,
+    `packload.BriefingPairingWarnings`), `t3` (`cba0843cb`: `brokerscope.ApprovedRemote`,
+    `brokerscope.File.ApprovedRemotes`, `brokerstore.ReadAccessSnapshot`,
+    `loopholes.NearestSourceName`, `o.approvedRemotes`, and `internal/cli/run/briefingaccess.go`
+    with `ApprovedAccessScope`, `BriefingAccessSources`, `briefingSourcePacks`,
+    `checkBriefingReads`, `briefingAccessFacts`, and `attachBriefingAccess`), and `t4`'s host-only
+    commit (`1cdc5acb5`).
+  - **Not landed on `1cdc5acb5` (carried directly by `t5` below):** `t4` Steps 3–6 did not land
+    in `1cdc5acb5` (`composeJailBriefingBatch`, `publishJailBriefingBatch`, and `attachExisting`
+    computed-briefing wiring are absent), and `internal/brokerscope/live.go` currently narrows
+    existing `f.ApprovedRemotes` in `replaceScope` without a `ReplaceAccessScopeContext` helper
+    for newly approved remotes. `t5` implements these minimal jail-side prerequisites directly so
+    `c1`–`c4` are self-contained on `1cdc5acb5` without waiting on fresh-launch keeper handoff.
 - **Tests first:** through `configApply`/`applyAtAttach`, approve scope change and read new bytes
   without restart; unchanged/record-only/nonrunning/unknown runtime does not falsely refresh;
   partial multi-file replacement composes only actual state; postreplacement producer failure
   returns failure and publishes no text while reporting mutations already performed; source
-  lock released before Lua; launch lock serializes competing refresh; macos-user sessions use
-  their applied scopes rather than one requested config. The [operation recipes](#operationcaller-regression-recipes) specify exact fixtures and
-  failure controls; their implementation and RED executions are still owed.
-- **Change:** E's fence. Compose once after the applicable scope step group, before successful
-  operation completion. Do not silently map producer failure to pending/restart or omit it
-  from the void attach apply path. Preserve `foldApplied`'s truthful partial state.
-- **Fence:** no auto-restart, no rollback of completed approval/grants, no broker-triggered writes.
+  lock released before Lua; launch lock serializes competing refresh; macos-user sessions keep
+  their per-session applied scopes rather than composing one requested config. The
+  [operation recipes](#operationcaller-regression-recipes) specify exact fixtures and failure
+  controls; their implementation and RED executions are still owed.
+- **Change (self-contained deliverables on `1cdc5acb5`):**
+  1. **Scope replacement with approved remotes (`internal/brokerscope/live.go`, `internal/brokerscope/approvedremotes_test.go`):**
+     - Add `ReplaceAccessScopeContext(ctx context.Context, path string, expect File, repos []string, grants []Grant, remotes []ApprovedRemote) error`
+       (extending internal `replaceScope` with `setRemotes bool, remotes []ApprovedRemote` so when
+       `setRemotes` is true it sets `f.ApprovedRemotes = remotesWithin(f.Form, remotes, f.Repos)`
+       under the same source transaction and identity checks). Keep `ReplaceScopeContext`,
+       `ReplaceScopeRootsContext`, and `ReplaceScopeRootsCheckedContext` unchanged for existing
+       callers; if `changeScope` also writes `DefaultReadOnlyRoots` or uses `precheck`, pass
+       approved remotes through the same `replaceScope` path so live apply never drops newly
+       approved remote names.
+     - Pin new `ReplaceAccessScopeContext` (to be added) in `internal/brokerscope/approvedremotes_test.go`.
+  2. **Shared jail batch composer and publisher (`internal/cli/run/prepare.go` or new `internal/cli/run/briefingbatch.go`):**
+     - Implement `composeJailBriefingBatch` and `publishJailBriefingBatch` (and wire a narrow
+       `refreshJailBriefingsWithAccess` / optional access-facts path in `refreshJailBriefingsMode`
+       so existing static fresh-launch callers of `refreshJailBriefings` continue compiling
+       untouched while live-apply and attach callers evaluate producers):
+       - Open one `packload.NewBriefingSession(p)` per pack in `staged.packs` (`defer sess.Close()`),
+         emit `packload.BriefingPairingWarnings(p, sess)`, and validate every declared producer's
+         reads via `BriefingAccessSources(briefingSourcePacks(staged.packs))` and
+         `checkBriefingReads`.
+       - For each deduplicated destination `d` from `briefingDestinations(staged.packs)`, merge
+         physical and `s.Virtual` `GovernedSources(packdecl.KindBriefing)` in byte-wise `Rel`
+         order matching `d.Agent` audience identically to `jailcontent.PackBriefingSections`,
+         evaluate each `s.Virtual` producer once with `packload.BriefingCtxFor(s.By, notch, d.Agent, access)`
+         (`"guest"` for `macos-user`, `"jail"` otherwise), right-trim trailing whitespace, and
+         fail fast with pack/script/line attribution and `yolo pack lint`.
+       - Compose every destination via `jailcontent.ComposeBriefingFile` and verify `expectedStamp`
+         in memory for **all** destinations before `publishJailBriefingBatch` writes any file via
+         `jailcontent.WriteBriefing` (preserving bind-mounted inodes) or calls
+         `o.noteHandoffConsumed()`.
+  3. **Live-apply per-file tracking, post-replacement refresh, and fatal outcome (`internal/cli/run/liveapply.go`):**
+     - Update `applyStep` (`liveapply.go:657`) to return `(scopeFilesChanged bool, err error)`. In
+       `case changeScope`, pass `o.approvedRemotes[c.scope.label]` through a seam defaulting to
+       new `brokerscope.ReplaceAccessScopeContext` (to be added; preserving `PolicySnapshot`, `precheck`, and
+       `DefaultReadOnlyRoots` branches) and set `scopeFilesChanged = true` as soon as any single
+       file replacement succeeds, even if a later file in `c.scope.files` fails.
+     - Update `runApplySteps` (`liveapply.go:487`) to OR `scopeFilesChanged` across steps and
+       return `(res []applyChange, scopeFilesChanged bool)`.
+     - Factor `liveApplyExecution(cfg, rt, cname, envLines, mode) (rc int, briefingErr error)` from
+       `liveApply` (`liveapply.go:230`), keeping `liveApply(...) int` as the wrapper:
+       - Keep `foldApplied` and authenticated mechanics updates running on the actual `result`
+         **before** briefing refresh so `foldApplied` preserves its truthful partial state when a
+         later scope file failed.
+       - Refresh briefings **once** only when `scopeFilesChanged && mode.recordOnly == "" && mode.running && !mode.unknown && rt != "macos-user"`:
+         under the already-held launch lock (`o.holdLaunchLock(cname)` in `liveApply`, or caller's
+         lock in `attachExisting`), load the running pack tree via `runningJailPackView` (never
+         staging the requested pack selection), read authenticated applied mechanics via
+         `readMechanicsApplied` + `applyLiveMountsToMechanics` (falling back to legacy mode when
+         absent), read fresh live applied scopes via `attachBriefingAccess` (which acquires and
+         releases each broker source lock inside `brokerstore.ReadAccessSnapshot` **before** Lua
+         runs; note that on multi-file partial replacement `ReadAccessSnapshot` returns all
+         matching on-disk files so the snapshot observes actual written state), and run
+         `composeJailBriefingBatch` + `publishJailBriefingBatch` (plus
+         `materializeAppleContainerBriefings` on `rt == "container"` only after publication).
+       - On `rt == "macos-user"`, there is no container, no `runningJailPackView`, and no attach:
+         `changeScope` replaces each live session's own scope file(s) with its own launch identity
+         and approved remotes, and `configApply` does not falsely compose a shared container
+         briefing from requested config.
+       - On non-nil `briefingErr`: publish no partial text, do not roll back approvals or completed
+         scope mutations, print the attributed diagnostic (`script`, `line`, `yolo pack lint`),
+         and return `rc = 1` from `liveApply`/`configApply` (explicitly overriding pending `rc = 3`
+         so producer/snapshot failure is never downgraded to pending/restart).
+  4. **Attach-apply fatal propagation and attach refresh wiring (`internal/cli/run/liveapply.go`, `internal/cli/run/run.go`):**
+     - Change `applyAtAttach` (`liveapply.go:832`) to return `error` (returning `briefingErr` only;
+       decline, moved-config, no-TTY notice, and pending-only continue returning `nil`).
+     - At `attachExisting` (`run.go:4711`): check `if err := o.applyAtAttach(cname, rt, cfg, envLines); err != nil` —
+       report the attributed diagnostic if not already printed, call
+       `discardPackTree(cname, o.packTree)` and `releaseLock()`, and `return 1, false` immediately
+       with **no** ordinary fallback refresh, **no** session exec, and **no** stop/rm of the
+       running jail.
+     - At `attachExisting` (`run.go:4724–4766`): wire `attachBriefingAccess` into both normal
+       (`refreshJailBriefings`) and legacy (`refreshLegacyJailBriefings`) attach refresh paths so
+       that attaching after `configApply` (or after `applyAtAttach` with no scope change / `n` /
+       no-TTY) composes computed prose from `view.staged.packs` and live applied scopes, preserves
+       the matching unreadable-scope exception (`running = false`,
+       `why_not = "its scope could not be read"`), and aborts fatally (`releaseLock()`,
+       `return 1, false`) on producer or snapshot failure without stopping the running jail. When
+       `applyAtAttach` already refreshed briefings in the same attach invocation, avoid a redundant
+       second evaluation of the same state (and never run a fallback refresh after a failed apply).
+  5. **Caller-driven tests (new `internal/cli/run/liveapplybriefing_test.go` to be created, `internal/cli/run/jailbriefingaudience_test.go`):**
+     - Materialize `TestLiveApplyBriefingPartialScopeFailureReturnsFatalOne` (plus positive and
+       all-success twins), `TestLiveApplyBriefingFatalErrorStopsAttach` (plus positive, decline,
+       pending-only, and no-TTY rows), lock-ordering checks (source transaction released before
+       Lua; launch lock held across replacement and evaluation), no-spurious-refresh cases
+       (unchanged, record-only, non-running, unknown runtime, all-file failure), and `macos-user`
+       per-session applied-scope replacement isolation.
+- **Fence:** no fresh-launch `keeperPlan.Briefing`/`keeper.run()` handoff, no
+  `startLoopholesMatching` start-result plumbing, no `macos-user` fresh-launch wiring, no host
+  `KnownPacks` validation (those remain follow-on work from `t4`), no auto-restart, no rollback
+  of completed approval/grants, no broker-triggered writes.
 - **Commit:** `feat(briefing): refresh computed prose after live scope apply`.
 
 ## Ships with and proportional verification
@@ -1304,14 +1424,21 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ## Readiness closure
 
-Audited against `5b5a8ebdd`: `t1` (`5d40ff8b8`) landed `packdecl.Contribution.Derive`/`Reads`
+Audited against `1cdc5acb5`: `t1` (`5d40ff8b8`) landed `packdecl.Contribution.Derive`/`Reads`
 and virtual-source governance in `packload`; `t2` (`8b86299c6`) landed
 `luahook.BriefingSession`, `packload.NewBriefingSession`, `packload.BriefingCtxFor`, and
-`yolo pack lint`/footprint support. The remaining feature gap is `t3` (approved broker access
-carrier, snapshots, and source-universe validation), `t4` (host/jail/keeper composition callers
-and fatal publication), and `t5` (live `yolo config apply` refresh). The old seed's static map
-did not cover the keeper boundary, applied remote-name carrier, live kind eligibility, or
-incremental-publication failure.
+`yolo pack lint`/footprint support; `t3` (`cba0843cb`) landed `brokerscope.ApprovedRemote`,
+`File.ApprovedRemotes`, `brokerstore.ReadAccessSnapshot`, `loopholes.NearestSourceName`, and
+`internal/cli/run/briefingaccess.go` (`attachBriefingAccess`, `BriefingAccessSources`,
+`checkBriefingReads`, `briefingAccessFacts`, `approvedAccessScopes`); and `t4` partially landed
+host-side `ComposeHostBriefingBatch`/`RenderHostBriefingBatch` and `applyHostBriefings` in
+`1cdc5acb5`. The remaining feature gap on trunk is `t5` (self-contained live `yolo config apply`
+refresh, `ReplaceAccessScopeContext`, shared jail batch composition/publication, and attach
+refresh/propagation) plus the unlanded fresh-launch remainder of `t4` (`keeperPlan.Briefing`/
+`keeper.run()` handoff and unwind, `startLoopholesMatching` start-result collection, `macos-user`
+fresh-launch access wiring, and host `KnownPacks` source-universe validation). The old seed's
+static map did not cover the keeper boundary, applied remote-name carrier, live kind eligibility,
+or incremental-publication failure.
 
 The two observable access-projection decisions ([OQ-CBP1](computed-briefings.md#OQ-CBP1) and
 [OQ-CBP2](computed-briefings.md#OQ-CBP2)) are recorded in the behavioral authority. This plan

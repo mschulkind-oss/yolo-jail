@@ -3,7 +3,7 @@ title: "A briefing that knows what this jail may push: computed pack prose"
 date: 2026-12-08
 status: accepted
 stage: DECIDED
-next: "Build t3-t5 from computed-briefings-plan.md; t1-t2 are foundation only, with no production composition caller yet"
+next: "Build t5 (self-contained live scope refresh, jail batch composer, and attach propagation) and the remaining fresh-launch keeper/macos-user handoff from t4 in computed-briefings-plan.md; t1-t3 and t4's host batch split (1cdc5acb5) are landed"
 tags: [briefing, packs, derive, lua, broker, grants, git, design]
 summary: "Core supplies approved facts directly; producers see named facts, not full config, and producer failures abort the composition and invoking operation."
 vantage:
@@ -12,15 +12,21 @@ vantage:
 
 # A briefing that knows what this jail may push: computed pack prose
 
-**Status:** 2026-12-17 (audited against `f4d04cd47`, `DECIDED`, partially built). Tasks `t1`
-(`5d40ff8b8`, manifest `derive`/`reads` declarations and virtual-source governance) and `t2`
+**Status:** 2026-12-28 (audited against `1cdc5acb5`, `DECIDED`, partially built). Tasks `t1`
+(`5d40ff8b8`, manifest `derive`/`reads` declarations and virtual-source governance), `t2`
 (`8b86299c6`, isolated Lua briefing producer sessions, `packload.NewBriefingSession`, and
-`yolo pack lint`/footprint inspection) are built on trunk. They are construction foundations,
-not end-to-end delivery: no production briefing composer calls a producer yet. Tasks `t3`–`t5`
-(approved broker access facts, host/jail composition callers and fatal publication, and live
-`yolo config apply` refresh) remain unbuilt. The three owner rulings (2026-10-27) and two designer
-access-projection decisions (2026-12-08, overturnable by the owner) are recorded. The system facts
-in [§2](#2-what-exists-today) were checked against `f4d04cd47`.
+`yolo pack lint`/footprint inspection), and `t3` (`cba0843cb`, approved broker access facts,
+`File.ApprovedRemotes`, `brokerstore.ReadAccessSnapshot`, `attachBriefingAccess`, and
+source-universe validation) are built on trunk. Task `t4` is partially built: `1cdc5acb5`
+wired host-side `ComposeHostBriefingBatch`/`RenderHostBriefingBatch` and `applyHostBriefings`,
+while jail batch composition, attach callers, fresh-launch keeper handoff, and `macos-user`
+fresh-launch wiring did not land in `1cdc5acb5`. Task `t5` (live `yolo config apply` refresh,
+carrying the jail batch composer, `ReplaceAccessScopeContext`, and attach callers on
+`1cdc5acb5`) and `t4`'s fresh-launch remainder remain unbuilt. The three owner rulings
+(2026-10-27) and two designer access-projection decisions (2026-12-08, overturnable by the
+owner) are all settled (`DECIDED`; "pending" in the Decision Ledger means code pending, not
+an open question). The system facts in [§2](#2-what-exists-today) were checked against
+`f4d04cd47` and updated for `1cdc5acb5`.
 
 > **In short.** A pack's briefing producer reads approved core facts directly through named,
 > declared inputs. Producers see named facts, not the effective config; a pack may later use its
@@ -36,9 +42,10 @@ push.
 
 **The shape.** A **briefing producer** in a pack's `derive.lua` reads approved core facts only
 through named, declared inputs and composes its Markdown into the pack's section. The accepted
-contract composes it at each briefing trigger. Today only declaration, sandboxed registration,
-evaluation, lint and footprint support are present; the access snapshot and composition callers
-are still proposed.
+contract composes it at each briefing trigger. Today declaration, sandboxed registration,
+evaluation, lint and footprint support (`t1`/`t2`), approved access snapshots (`t3`), and the
+host batch composer (`1cdc5acb5`) are present; the jail batch composer, attach/live-apply
+callers, and fresh-launch keeper handoff remain unbuilt.
 
 **Cost.** Another Lua registration on the `yolo` table and another host-side caller of the derive
 VM, plus composition that reads the broker's scope files and working set. A producer error aborts
@@ -118,8 +125,9 @@ before it reads. Four reasons carry it:
   [`managedmcpsignin.go`](../../internal/agentcfg/luahook/managedmcpsignin.go)), and
   (landed in `t2`, `8b86299c6`) `yolo.briefing(name, fn)` in
   [`briefing.go`](../../internal/agentcfg/luahook/briefing.go) (evaluated by
-  [`derivebriefing.go`](../../internal/packload/derivebriefing.go) and inspected by
-  `yolo pack lint`, not yet wired into host or jail composition callers). The helpers on
+  [`derivebriefing.go`](../../internal/packload/derivebriefing.go), inspected by
+  `yolo pack lint`, and wired into host batch composition in `1cdc5acb5`, not yet wired into
+  jail launch, attach, or live-apply composition callers). The helpers on
   `yolo` are `yolo.model_for`, `yolo.sha256`, and `yolo.canonical_json`
   ([`pack-system.md`](../reference/pack-system.md#the-derive-slot)).
 - The inputs are **"closed and core-owned: a pack projects from these into its tool's dialect,
@@ -514,24 +522,25 @@ No `if` reaches the agent: each one reads a single instruction.
 
 ## 10. What I would build, in order
 
-1. **Build the producer foundation — built in `t1`/`t2`.** The manifest field, virtual slot,
-   sandboxed registration and evaluation, narrow `ctx.notch`/`ctx.agent`/declared-reads context,
-   strict return handling, lint and footprint are present. This milestone is reusable but not
-   user-visible at session composition: neither notch invokes producers yet.
-2. **Build the access table at launch and attach — `t3`/`t4`.** Preserve the approved source
-   carrier, add normalized remote-name facts and broker start disposition, then wire the real
-   jail and host composers with batch-before-publication error handling. This is the first
-   milestone that fulfills the maintainer's permission-aware case.
+1. **Build the producer foundation — built in `t1`/`t2` (`5d40ff8b8`, `8b86299c6`).** The manifest
+   field, virtual slot, sandboxed registration and evaluation, narrow `ctx.notch`/`ctx.agent`/
+   declared-reads context, strict return handling, lint and footprint are present.
+2. **Build the access table and composition callers — `t3` built (`cba0843cb`), `t4` partially
+   built (`1cdc5acb5`, host batch only).** Preserve the approved source carrier, add normalized
+   remote-name facts and broker start disposition (`t3`), then wire the real host (`1cdc5acb5`),
+   attach/jail-batch (carried by `t5`), and fresh-launch keeper/`macos-user` composers with
+   batch-before-publication error handling.
 3. **Re-compose at `yolo config apply` — `t5`.** Refresh under the launch lock after successful
-   scope replacement, so the next session sees changed grants without a restart. It is part of
-   the first operational delivery, not an optional later enhancement.
+   scope replacement (carrying `ReplaceAccessScopeContext`, the shared jail batch composer, and
+   attach refresh/propagation on `1cdc5acb5`), so the next session sees changed grants without a
+   restart. It is part of the first operational delivery, not an optional later enhancement.
 
 ## Decision Ledger
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
-| <a id="OQ-CB1"></a>[OQ-CB1](#decision-ledger) | Core supplies approved facts directly through named, declared reads; no pack-published proxy API | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Partial (`t1` `5d40ff8b8`, `t2` `8b86299c6`; `t3`–`t5` pending) |
-| <a id="OQ-CB2"></a>[OQ-CB2](#decision-ledger) | Producers receive named facts, not the whole effective config; pack-owned typed settings may be added when a real need appears | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Partial (`t2` `8b86299c6`; `t3`–`t5` pending) |
-| <a id="OQ-CB3"></a>[OQ-CB3](#decision-ledger) | Producer Lua error, timeout, invalid return, or oversized return is fatal to its composition and invoking operation; no stale, partial, or fallback briefing is delivered | 2026-10-27 | [§3.6 Failure modes](#36-failure-modes) | Partial (`t2` `8b86299c6`; `t4`–`t5` pending) |
-| <a id="OQ-CBP1"></a>[OQ-CBP1](#decision-ledger) | *(Designer decision; owner may overturn)* Remote-name projection uses normalized unanimity: expose `remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity` to one repository identity; omit ambiguous remote names from `remotes` while keeping all concrete approved identities in `repos` | 2026-12-08 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Pending (`t3`) |
-| <a id="OQ-CBP2"></a>[OQ-CBP2](#decision-ledger) | *(Designer decision; owner may overturn)* Outside the explicit attach unreadable-scope exception, access snapshot, scope-discovery, and working-store read failures are fatal to the invoking composition and operation; never publish incomplete facts | 2026-12-08 | [§3.6 Failure modes](#36-failure-modes) | Pending (`t3`–`t5`) |
+| <a id="OQ-CB1"></a>[OQ-CB1](#decision-ledger) | Core supplies approved facts directly through named, declared reads; no pack-published proxy API | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Partial (`t1` `5d40ff8b8`, `t2` `8b86299c6`, `t3` `cba0843cb`, `t4` host `1cdc5acb5`; `t5` and `t4` fresh-launch remainder pending) |
+| <a id="OQ-CB2"></a>[OQ-CB2](#decision-ledger) | Producers receive named facts, not the whole effective config; pack-owned typed settings may be added when a real need appears | 2026-10-27 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Partial (`t2` `8b86299c6`, `t3` `cba0843cb`, `t4` host `1cdc5acb5`; `t5` and `t4` fresh-launch remainder pending) |
+| <a id="OQ-CB3"></a>[OQ-CB3](#decision-ledger) | Producer Lua error, timeout, invalid return, or oversized return is fatal to its composition and invoking operation; no stale, partial, or fallback briefing is delivered | 2026-10-27 | [§3.6 Failure modes](#36-failure-modes) | Partial (`t2` `8b86299c6`, `t4` host `1cdc5acb5`; `t5` and `t4` fresh-launch remainder pending — settled ruling, code pending) |
+| <a id="OQ-CBP1"></a>[OQ-CBP1](#decision-ledger) | *(Designer decision; owner may overturn)* Remote-name projection uses normalized unanimity: expose `remotes[name]` only when all approved URLs for `name` normalize via `gitproto.Identity` to one repository identity; omit ambiguous remote names from `remotes` while keeping all concrete approved identities in `repos` | 2026-12-08 | [§3.2 What a producer reads](#32-what-a-producer-reads) | Built (`t3` `cba0843cb`; live-apply `ReplaceAccessScopeContext` pending in `t5`) |
+| <a id="OQ-CBP2"></a>[OQ-CBP2](#decision-ledger) | *(Designer decision; owner may overturn)* Outside the explicit attach unreadable-scope exception, access snapshot, scope-discovery, and working-store read failures are fatal to the invoking composition and operation; never publish incomplete facts | 2026-12-08 | [§3.6 Failure modes](#36-failure-modes) | Partial (`t3` `cba0843cb` snapshot/attach projection; `t5` and `t4` fresh-launch callers pending — settled decision, code pending) |
