@@ -46,6 +46,10 @@ var gateGOARCH = []string{"amd64", "arm64"}
 var unanalyzedFiles = map[string]string{
 	"internal/cli/packtreeboot_other.go": "`!linux && !darwin` is the empty boot-identity fallback " +
 		"for unsupported hosts; yolo only ships and lints Linux and Darwin.",
+	"internal/cli/stores/fsstat_other.go": "`!linux && !darwin` is the unsupported-OS filesystem-stat " +
+		"fallback for store headroom accounting; yolo only ships and lints Linux and Darwin.",
+	"internal/packsrc/skillpayload_clone_other.go": "`!linux && !darwin` is the non-reflink fallback " +
+		"for skill payload copy; yolo only ships and lints Linux and Darwin.",
 	"internal/approvalqueue/decider/proc_other.go": "`!unix` is the completeness arm of the " +
 		"decider's process-group primitives (proc_unix.go): the non-unix fallback, not a target. yolo " +
 		"only builds for linux and darwin, both of which select proc_unix.go, so a lint pass over it " +

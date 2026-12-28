@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/mcpauth"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
 const (
@@ -79,7 +80,7 @@ type WakeListener struct {
 // ListenWake binds the wake socket in a fresh 0700 directory with a random caller token. log takes
 // token-free lines.
 func ListenWake(log func(string)) (*WakeListener, error) {
-	dir, err := os.MkdirTemp("", "yolo-mcp-wake-")
+	dir, err := paths.MkdirTemp("yolo-mcp-wake-")
 	if err != nil {
 		return nil, err
 	}
