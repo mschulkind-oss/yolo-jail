@@ -906,6 +906,13 @@ func recordApproval(workspace string, wsConfig *jsonx.OrderedMap, resolved map[s
 	if err := mcpGrants.persist(workspace); err != nil {
 		return err
 	}
+	artGrants, err := compareArtifactGrants(workspace, wsConfig)
+	if err != nil {
+		return err
+	}
+	if err := artGrants.persist(workspace); err != nil {
+		return err
+	}
 	return writeSnapshot(ApprovalSnapshotPath(workspace), currentJSON)
 }
 

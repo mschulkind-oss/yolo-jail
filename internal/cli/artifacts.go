@@ -52,6 +52,7 @@ type artifactsCLIOptions struct {
 	Artifacts  []config.ArtifactConfig
 	ConsumerID string
 	JailID     string
+	Workspace  string
 	// BrokerEndpoint is the endpoint file of the jail's artifact broker, "" when this process has
 	// none: list and ensure then ask it instead of reading the config and the store here.
 	BrokerEndpoint string
@@ -91,6 +92,7 @@ func loadArtifactsCLIOptions() (artifactsCLIOptions, error) {
 	opts := artifactsCLIOptions{
 		Tiers:      tiers,
 		ConsumerID: cwd,
+		Workspace:  cwd,
 	}
 	cfg, err := config.LoadConfig(cwd, false, nil)
 	if err != nil {
@@ -377,6 +379,14 @@ func artifactsEnsure(args []string, out, errw io.Writer, opts artifactsCLIOption
 		return brokerArtifactsEnsure(out, errw, opts.BrokerEndpoint, req, jsonOut)
 	}
 
+	// Approved is resolved on the host from the user ceiling, the workspace request, and the
+	// host-only approval record; it is never read from TOML. A jail never resolves it itself.
+	if !config.InJail() {
+		if err := config.ResolveArtifactApprovals(opts.Workspace, opts.Artifacts); err != nil {
+			fmt.Fprintf(errw, "yolo artifacts ensure: %v (failing closed: private artifacts stay unapproved)\n", err)
+			return 1
+		}
+	}
 	var matched *config.ArtifactConfig
 	for i := range opts.Artifacts {
 		a := &opts.Artifacts[i]
@@ -389,8 +399,12 @@ func artifactsEnsure(args []string, out, errw io.Writer, opts artifactsCLIOption
 		fmt.Fprintf(errw, "yolo artifacts ensure: artifact %q not found in [[artifacts]]; declare it in config or run `yolo artifacts list`\n", ref)
 		return 1
 	}
-	if matched.NeedsApproval {
-		fmt.Fprintf(errw, "yolo artifacts ensure: artifact %q is private and requires host approval via `yolo request` / `yolo allow`\n", ref)
+	if matched.NeedsApproval && !matched.Approved {
+		key := config.ArtifactGrantKey(matched.Ref, matched.URL)
+		fmt.Fprintf(errw, "yolo artifacts ensure: artifact %q is private and not approved for this workspace (default-off).\n"+
+			"  request it:  yolo request artifacts %s\n"+
+			"  allow it:    yolo allow artifacts on_request %s   (host)\n"+
+			"  then apply:  yolo config apply   (host)\n", ref, key, key)
 		return 1
 	}
 
@@ -424,6 +438,7 @@ func artifactsEnsure(args []string, out, errw io.Writer, opts artifactsCLIOption
 		Format:   matched.Format,
 		TierHint: matched.TierHint,
 		JailID:   opts.JailID,
+		Approved: matched.Approved,
 	})
 	if err != nil {
 		fmt.Fprintf(errw, "yolo artifacts ensure: %v\n", err)

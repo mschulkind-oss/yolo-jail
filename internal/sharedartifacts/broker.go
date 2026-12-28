@@ -403,8 +403,9 @@ func (b *Broker) handleEnsure(w http.ResponseWriter, r *http.Request) {
 	}
 	if needsApproval && !matched.Approved {
 		writeBrokerJSON(w, http.StatusForbidden, brokerErrorResponse{
-			Error:   "approval_required",
-			Message: fmt.Sprintf("artifact %q is private and requires host approval via `yolo request` / `yolo allow`", ref),
+			Error: "approval_required",
+			Message: fmt.Sprintf("artifact %q is private and not approved for this workspace (default-off). "+
+				"Request it with `yolo request artifacts %s`, have the host run `yolo allow artifacts on_request %s`, then `yolo config apply`.", ref, ref, ref),
 		})
 		return
 	}

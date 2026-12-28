@@ -113,6 +113,9 @@ func requestRunIn(workspace string, args []string, out, errw io.Writer) int {
 	if positionals[0] == "mcp_servers" {
 		return requestMCPServersRun(workspace, positionals[1:], local, dryRun, out, errw)
 	}
+	if positionals[0] == "artifacts" {
+		return requestArtifactsRun(workspace, positionals[1:], local, dryRun, out, errw)
+	}
 	// `repos` is the repository form, read ahead of every source and pack (GW-D77).
 	if isReposWord(positionals[0]) {
 		return requestReposRun(workspace, positionals, local, ask, dryRun, out, errw)

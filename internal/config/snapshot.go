@@ -589,6 +589,10 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	if err != nil {
 		return false, nil, err
 	}
+	artGrants, err := compareArtifactGrants(workspace, config)
+	if err != nil {
+		return false, nil, err
+	}
 
 	if preparation != nil && preparation.previous != nil && scope.grantsInPlay() {
 		grants.out = compareLoopholeGrants(scope, preparation.previous.grants)
@@ -616,6 +620,9 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		if err := mcpGrants.persist(workspace); err != nil {
 			return err
 		}
+		if err := artGrants.persist(workspace); err != nil {
+			return err
+		}
 		if err := writeSnapshot(snapshotPath, currentJSON); err != nil {
 			return err
 		}
@@ -637,7 +644,7 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 		}
 	}
 
-	if !configChanged && !sc.changed && !grants.out.changed && !authGrants.changed && !mcpGrants.changed {
+	if !configChanged && !sc.changed && !grants.out.changed && !authGrants.changed && !mcpGrants.changed && !artGrants.changed {
 		// Nothing to ask. Record whatever part had no record yet — silently, and together,
 		// which is the only branch that writes without a human: an empty config's part, an
 		// empty scope's, and the sources of a scope whose repositories are unchanged and come
@@ -663,7 +670,10 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 			if err := authGrants.persist(workspace); err != nil {
 				return err
 			}
-			return mcpGrants.persist(workspace)
+			if err := mcpGrants.persist(workspace); err != nil {
+				return err
+			}
+			return artGrants.persist(workspace)
 		}
 		if preparation != nil {
 			if preparation.previous == nil {
@@ -701,7 +711,7 @@ func prepareConfigAndScope(workspace string, config *jsonx.OrderedMap, resolved 
 	report := ChangeReport{ConfigChanged: configChanged, DiffLines: diffLines,
 		ScopeChanged: sc.changed, ScopeBlock: append(append([]string(nil), sc.block...), brokeredSkippedGateLines(scope)...), ScopeCounts: sc.counts, EntryEdits: sc.entryEdits,
 		ConfigFiles: configFiles, ScopeChanges: scopeChangesWithSkipped(sc, scope), ScopeLabels: sc.labels, ScopePacks: sc.packs, NonRepoScope: sc.nonRepo, Workspace: workspaceOrCwd(workspace),
-		GrantsChanged: grants.out.changed || authGrants.changed || mcpGrants.changed, GrantBlock: append(append(grants.out.shownBlock(), authGrants.shownBlock()...), mcpGrants.shownBlock()...), GrantCounts: append(append(grants.out.counts, authGrants.counts...), mcpGrants.counts...)}
+		GrantsChanged: grants.out.changed || authGrants.changed || mcpGrants.changed || artGrants.changed, GrantBlock: append(append(append(grants.out.shownBlock(), authGrants.shownBlock()...), mcpGrants.shownBlock()...), artGrants.shownBlock()...), GrantCounts: append(append(append(grants.out.counts, authGrants.counts...), mcpGrants.counts...), artGrants.counts...)}
 	report.EntryEdits = append(report.EntryEdits, grants.out.requestEdits...)
 	if configChanged {
 		// RC-D24: approving this diff approves every writable mount in it, so it is shown loud.

@@ -296,6 +296,10 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 			// Core's own ceiling ([allow.mcp_servers], mcpservergrants.go): validateMCPServerGrantsConfig judges it.
 			continue
 		}
+		if name == artifactsGrantName {
+			// Core's own private-artifact ceiling ([allow.artifacts], artifactgrants.go): validateArtifactGrantsConfig judges it.
+			continue
+		}
 		if name == allowMountsName {
 			// Core's own ceiling (RC-D24, mountsrequest.go), not a broker's or a pack's: judged
 			// by its own validator, so a broker's resolution never reports it as undeclared.
@@ -517,6 +521,10 @@ func ResolveReadableAllowance(input ReadableAllowanceInput) (ReadableAllowancePl
 		}
 		if name == mcpServersName {
 			// [requests].mcp_servers is the workspace's MCP server request (mcpservergrants.go).
+			continue
+		}
+		if name == artifactsGrantName {
+			// [requests].artifacts is the workspace's private artifact request (artifactgrants.go).
 			continue
 		}
 		if name == httpProxyConfigKey {
@@ -2487,7 +2495,7 @@ func AllowPackNudges(user *jsonx.OrderedMap, userSrc *Sources, facts AllowPackFa
 	}
 	sort.Strings(known)
 	for _, name := range allow.Keys() {
-		if name == allowMountsName || name == authServicesName || name == mcpServersName || isReadableTableOff(readableValue(allow, name)) {
+		if name == allowMountsName || name == authServicesName || name == mcpServersName || name == artifactsGrantName || isReadableTableOff(readableValue(allow, name)) {
 			continue
 		}
 		pack, isKnown := facts.Names[name]

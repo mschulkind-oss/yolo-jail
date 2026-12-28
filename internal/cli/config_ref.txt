@@ -165,6 +165,12 @@
     on_request = ["write"]` lets a project request a writable mount.  Edit with
     [bold]yolo allow <source> [always|on_request] <capability>[/bold], on the host; it offers
     this workspace's approval of the change through `yolo config apply`.
+    [bold]allow.artifacts[/bold] (table, [bold]USER SCOPE ONLY[/bold]): the ceiling for private shared
+    artifacts, with `always`, `on_request`, and `never` lists of artifact keys (`ref`, or `url`
+    when the artifact has no ref).  Each key must be non-empty and free of ASCII control
+    characters.  `on_request` lets a project ask for the artifact with `requests.artifacts`; a
+    workspace gets it only once you approve it on the host.  `never` refuses it outright.
+    Edit with `yolo allow artifacts <always|on_request|never> <key>`, on the host.
 
   [bold]requests[/bold] — (table, [bold]WORKSPACE SCOPE[/bold]): what this project asks for within what your
     `allow` table permits: `[requests.git]` `push = ["main"]`, `push_tags`,
@@ -184,6 +190,11 @@
     file, runs `yolo check`, and names the host step (`yolo config apply`).
     [bold]requests.mcp_servers[/bold] (a list) asks for a default-off sign-in-once MCP
     server (see [bold]mcp_servers[/bold]); `yolo request mcp_servers <server>` writes it.
+    [bold]requests.artifacts[/bold] (a list) asks for a default-off private shared artifact, one
+    that needs host credentials, local host files, or an authenticated endpoint; each entry is
+    the artifact's `ref` (or `url`, when it has no ref).  `yolo request artifacts <key>` writes
+    it.  The human then approves it on the host with `yolo allow artifacts on_request <key>` and
+    `yolo config apply`.  A public artifact needs no request.
 
   [bold]requests.github.working_set[/bold] / [bold]requests.github.all[/bold] — (tables, [bold]WORKSPACE SCOPE[/bold]): the GitHub
     write cells: comment_prs, comment_issues, edit_prs, edit_issues, approve_prs, merge_prs, each

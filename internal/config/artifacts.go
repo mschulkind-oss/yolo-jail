@@ -40,6 +40,9 @@ type ArtifactConfig struct {
 	AllowFullCopy bool                          `json:"allow_full_copy,omitempty"`
 	TrustClass    sharedartifacts.TrustClass    `json:"trust_class"`
 	NeedsApproval bool                          `json:"needs_approval"`
+	// Approved is never parsed from TOML: ResolveArtifactApprovals sets it from the user ceiling,
+	// the workspace requests, and the host-only approval record.
+	Approved bool `json:"-"`
 }
 
 var knownArtifactCatalogKeys = set("name", "url", "requires_auth", "credential_ref", "headers")

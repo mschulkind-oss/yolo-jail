@@ -142,6 +142,9 @@ func allowRunW(args []string, out, errw io.Writer) int {
 	if len(positionals) > 0 && positionals[0] == "mcp_servers" {
 		return allowMCPServersRun(positionals[1:], dryRun, out, errw)
 	}
+	if len(positionals) > 0 && positionals[0] == "artifacts" {
+		return allowArtifactsRun(positionals[1:], dryRun, out, errw)
+	}
 	list := "always"
 	var source, capability string
 	switch len(positionals) {
