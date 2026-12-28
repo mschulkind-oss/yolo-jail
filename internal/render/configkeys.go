@@ -113,7 +113,7 @@ var hostConfigKeys = map[string]keyCensusEntry{
 		"with default-off per-workspace grants"},
 	"artifact_catalogs": {KeyHonored, "declared artifact catalogs validated by internal/config/artifacts.go and read by `yolo artifacts` on the host"},
 	"artifacts":         {KeyHonored, "declared shared data artifacts validated by internal/config/artifacts.go and materialized by `yolo artifacts` on the host"},
-	"storage":           {KeyHonored, "user-scope artifact tier roots validated by config.ValidateArtifactTierRoot (internal/config/storage.go); inert in a jail, with no host consumer in this tree yet"},
+	"storage":           {KeyHonored, "user-scope artifact tier roots validated by config.ValidateArtifactTierRoot (internal/config/storage.go) and loaded by config.LoadSharedArtifactTiers (internal/config/storage.go), whose host consumer is loadArtifactsCLIOptions (internal/cli/artifacts.go) behind `yolo artifacts`; inert in a jail"},
 	"mcp_servers": {KeyHonored, "composed into every agent's MCP files by `yolo host apply` " +
 		"(composeHostInputs), over the selected packs' `mcp` entries, less an entry naming a path " +
 		"only a jail has, which it names"},
@@ -299,7 +299,7 @@ var hostYoloAccountConfigKeys = map[string]keyCensusEntry{
 	"aws_ec2_fences":          {KeyHonored, "user-scope aws-broker EC2/SSM tag fences are enforced on the host for brokered guest calls over loopback-TLS"},
 	"artifact_catalogs":       {KeyHonored, "declared artifact catalogs validated by internal/config/artifacts.go and read by `yolo artifacts` on the host"},
 	"artifacts":               {KeyHonored, "declared shared data artifacts validated by internal/config/artifacts.go and materialized by `yolo artifacts` on the host"},
-	"storage":                 {KeyHonored, "user-scope artifact tier roots validated by config.ValidateArtifactTierRoot (internal/config/storage.go); inert in a jail, with no host consumer in this tree yet"},
+	"storage":                 {KeyHonored, "user-scope artifact tier roots validated by config.ValidateArtifactTierRoot (internal/config/storage.go) and loaded by config.LoadSharedArtifactTiers (internal/config/storage.go), whose host consumer is loadArtifactsCLIOptions (internal/cli/artifacts.go) behind `yolo artifacts`; inert in a jail"},
 	"mcp_servers":             {KeyHonored, "BuildRunPlan hands the section to the darwin bootstrap, which renders it into each agent's MCP files"},
 	"mise_store":              {KeyNotApplicable, "misestorecutover.go refuses an explicit mise_store on seatbelt-yolo-account (STR-D4), so no value is ever read"},
 	"scratch_dir":             {KeyNotApplicable, "container-only mount; macos-user warns when scratch_dir is set and mounts nothing"},

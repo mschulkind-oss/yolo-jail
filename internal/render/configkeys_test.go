@@ -177,3 +177,26 @@ func TestHostYoloAccountFieldsKindsMatchHostFields(t *testing.T) {
 		t.Errorf("workspace_readonly = %v, want KeyNotApplicable under Unconfined", d)
 	}
 }
+
+// The storage reasons cite the loader and its host consumer, and claim no absent consumer:
+// config.LoadSharedArtifactTiers is read by `yolo artifacts` (loadArtifactsCLIOptions).
+func TestStorageReasonsCiteSharedArtifactTiersLoader(t *testing.T) {
+	for name, fs := range map[string]FieldSet{
+		"HostFields":            HostFields(),
+		"HostYoloAccountFields": HostYoloAccountFields(),
+	} {
+		d, reason := fs.ConfigKey("storage")
+		if d != KeyHonored {
+			t.Errorf("%s.ConfigKey(storage) = %v, want KeyHonored", name, d)
+		}
+		if !strings.Contains(reason, "config.LoadSharedArtifactTiers") {
+			t.Errorf("%s storage reason does not cite config.LoadSharedArtifactTiers: %q", name, reason)
+		}
+		if !strings.Contains(reason, "loadArtifactsCLIOptions") {
+			t.Errorf("%s storage reason does not name its host consumer loadArtifactsCLIOptions: %q", name, reason)
+		}
+		if strings.Contains(reason, "no host consumer") {
+			t.Errorf("%s storage reason claims no host consumer: %q", name, reason)
+		}
+	}
+}

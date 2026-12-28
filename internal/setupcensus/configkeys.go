@@ -552,7 +552,7 @@ var configKeys = map[string]Entry{
 	},
 	"artifact_catalogs": everywhere(honored("validated by config.validateArtifactCatalogs (internal/config/artifacts.go) and served by `yolo artifacts` / internal/sharedartifacts"), "`artifact_catalogs`"),
 	"artifacts":         everywhere(honored("validated by config.validateArtifacts (internal/config/artifacts.go) and materialized by `yolo artifacts` / internal/sharedartifacts"), "`artifacts`"),
-	"storage":           everywhere(honored("user-scope artifact tier roots validated by config.validateStorage (internal/config/storage.go) and read from the user config alone; a jail reads them as inert and no host consumer reads them in this tree yet"), "`storage`"),
+	"storage":           everywhere(honored("user-scope artifact tier roots validated by config.validateStorage (internal/config/storage.go) and read from the user config alone by config.LoadSharedArtifactTiers (internal/config/storage.go), whose host consumer is loadArtifactsCLIOptions (internal/cli/artifacts.go) behind `yolo artifacts`; a jail reads them as inert"), "`storage`"),
 	"mcp_servers": {
 		PodmanLinux: honored("LoadMCPServers (entrypoint mcp.go) composes them per agent at " +
 			"boot from the launch's payload (assembleRunCmd), and loadMCPTables (entrypoint " +
