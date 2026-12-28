@@ -59,7 +59,7 @@ func TestPatchBranchForkMergesItsBranchAndRefusesAConflict(t *testing.T) {
 		patchFixtureBin + `"`
 	buildJSON := strings.ReplaceAll(strings.ReplaceAll(build, `\`, `\\`), `"`, `\"`)
 	writeManifest(fork, `{"name":"`+patchFixtureForkPack+`","contributes":[{"kind":"program","bin":"`+patchFixtureBin+
-		`","via":"source","fork_of":"`+patchFixtureBasePack+`","source":"git+file://`+up.dir+`?ref=main",`+
+		`","via":"source","fork_of":"`+patchFixtureBasePack+`","source":"git+file://`+up.dir+`",`+
 		`"patch_branch":"git+file://`+patchBranch.dir+`?ref=mine","build":"`+buildJSON+`","produces":[".local/bin/`+patchFixtureBin+`"]}]}`)
 	packHome(t, `{"packs": [{"source": "file://`+basePack+`", "name": "`+patchFixtureBasePack+`"}, `+
 		`{"source": "file://`+fork+`", "name": "`+patchFixtureForkPack+`"}]}`)

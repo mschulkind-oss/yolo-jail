@@ -122,7 +122,10 @@ func TestAForkBuildIsHandedNoneOfTheUsersMiseTools(t *testing.T) {
 	write(filepath.Join(base, "install.sh"), "#!/bin/bash\nexit 1\n")
 	write(filepath.Join(base, "pack.json"), `{"name":"`+basePack+`","contributes":[{"kind":"program","bin":"`+
 		bin+`","via":"installer","url":"file:///ctx/packs/`+basePack+`/install.sh"}]}`)
-	build := `test -f ` + miseFixtureConfig + ` && ! grep -q ` + miseFixtureTool + ` ` + miseFixtureConfig +
+	// Container fork builds run capture-run with a unique per-build HOME (/workspace/home-<id>),
+	// while the jail entrypoint renders the global mise config into /home/agent/.config/mise/config.toml.
+	const forkMiseConfig = `"/home/agent/.config/mise/config.toml"`
+	build := `test -f ` + forkMiseConfig + ` && ! grep -q ` + miseFixtureTool + ` ` + forkMiseConfig +
 		` && mkdir -p "$HOME/.local/bin" && printf '#!/bin/sh\necho misefixture\n' > "$HOME/.local/bin/` + bin +
 		`" && chmod +x "$HOME/.local/bin/` + bin + `"`
 	buildJSON := strings.ReplaceAll(strings.ReplaceAll(build, `\`, `\\`), `"`, `\"`)

@@ -91,7 +91,7 @@ func TestPatchedExtensionIsBuiltMountedReadOnlyAndHeldAtAConflict(t *testing.T) 
 	// THE CONTRIBUTING PACK: the patched extension, the list entry that makes the agent load it, and
 	// a surface of its own for the agent, under the agent's home directory and fed by a host read.
 	writeManifest(ext, `{"name":"`+patchTreeExtPack+`","contributes":[`+
-		`{"kind":"files","into":"`+patchTreeInto+`","source":"git+file://`+up.dir+`?ref=main",`+
+		`{"kind":"files","into":"`+patchTreeInto+`","source":"git+file://`+up.dir+`",`+
 		`"patches":"patches","build":"true","produces":["f.txt"]},`+
 		`{"kind":"config-list","surface":"`+patchTreeAgentBin+`/settings","path":"/packages",`+
 		`"add":["~/`+patchTreeInto+`"]},`+
@@ -139,7 +139,7 @@ echo "AUTOMODE=$(tr -d ' \n' < "$HOME/` + patchTreeAutomode + `")"`
 		`"~/` + patchTreeInto + `"`,
 		`AUTOMODE={"autoMode":true}`,
 		"This launch uses these patched extensions:",
-		"extension " + owner + ": ~/" + patchTreeInto + ", a patched extension of git+file://" + up.dir + "?ref=main + 1 patch",
+		"extension " + owner + ": ~/" + patchTreeInto + ", a patched extension of git+file://" + up.dir + " + 1 patch",
 		"built extension " + owner + ": v1.1.0 (" + v11[:8] + ") + 1 patch; this jail runs it",
 	} {
 		if !strings.Contains(out, w) {

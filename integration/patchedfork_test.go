@@ -124,7 +124,7 @@ func TestPatchedForkFollowsItsUpstreamAndHoldsAtAConflict(t *testing.T) {
 		patchFixtureBin + `"`
 	buildJSON := strings.ReplaceAll(strings.ReplaceAll(build, `\`, `\\`), `"`, `\"`)
 	writeManifest(fork, `{"name":"`+patchFixtureForkPack+`","contributes":[{"kind":"program","bin":"`+patchFixtureBin+
-		`","via":"source","fork_of":"`+patchFixtureBasePack+`","source":"git+file://`+up.dir+`?ref=main",`+
+		`","via":"source","fork_of":"`+patchFixtureBasePack+`","source":"git+file://`+up.dir+`",`+
 		`"patches":"patches","build":"`+buildJSON+`","produces":[".local/bin/`+patchFixtureBin+`"]}]}`)
 	packHome(t, `{"agent_updates": {"*": true}, "packs": [{"source": "file://`+basePack+`", "name": "`+patchFixtureBasePack+`"}, `+
 		`{"source": "file://`+fork+`", "name": "`+patchFixtureForkPack+`"}]}`)

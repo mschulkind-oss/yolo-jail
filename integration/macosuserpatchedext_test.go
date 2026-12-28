@@ -110,7 +110,7 @@ func newMacExtFixture(t *testing.T, ten11, build string, produces []string) *mac
 		`{"kind":"config","config":[{"agent":"`+macExtAgentBin+`","name":"settings","codec":"json",`+
 		`"path":"~/`+macExtSettings+`"}]}]}`)
 	// THE CONTRIBUTING PACK: the patched extension and the list entry that makes the agent load it.
-	files := `{"kind":"files","into":"` + macExtInto + `","source":"git+file://` + up.dir + `?ref=main","patches":"patches"`
+	files := `{"kind":"files","into":"` + macExtInto + `","source":"git+file://` + up.dir + `","patches":"patches"`
 	if build != "" {
 		files += `,"build":` + jsonString(t, build)
 	}
