@@ -27,17 +27,14 @@ func goodPatchBranchExtension() Contribution {
 }
 
 func TestAPatchBranchValidatesOnAForkAndAnExtension(t *testing.T) {
-	for _, follow := range []string{"", "head", "release"} {
-		c := goodPatchBranchFork()
-		c.Follow = follow
-		if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
-			t.Errorf("a patch branch fork following %q is refused:\n%s", follow, strings.Join(probs, "\n"))
-		}
-		if !c.IsPatchedFork() {
-			t.Error("a fork with a patch branch does not read as a patched fork")
-		}
+	c := goodPatchBranchFork()
+	if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
+		t.Errorf("a patch branch fork is refused:\n%s", strings.Join(probs, "\n"))
 	}
-	c := goodPatchBranchExtension()
+	if !c.IsPatchedFork() {
+		t.Error("a fork with a patch branch does not read as a patched fork")
+	}
+	c = goodPatchBranchExtension()
 	if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
 		t.Errorf("a patch branch extension is refused:\n%s", strings.Join(probs, "\n"))
 	}

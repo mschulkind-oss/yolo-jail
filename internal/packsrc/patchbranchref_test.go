@@ -46,7 +46,7 @@ func newFetchedOnlyFixture(t *testing.T) *fetchedOnlyFixture {
 }
 
 func (f *fetchedOnlyFixture) want(ref string) PatchedWant {
-	return PatchedWant{Owner: "forkpack/tool", Source: f.source("main"), PatchBranch: "git+file://" + f.machine + "?ref=" + ref}
+	return PatchedWant{Owner: "forkpack/tool", Source: f.source("main"), Follow: "release", PatchBranch: "git+file://" + f.machine + "?ref=" + ref}
 }
 
 func hasRef(t *testing.T, repo, ref string) bool {

@@ -18,14 +18,17 @@ func goodPatchedFork() Contribution {
 }
 
 func TestAPatchedForkValidates(t *testing.T) {
-	for _, follow := range []string{"", "release", "head", "release:pi-coding-agent@"} {
-		c := goodPatchedFork()
-		c.Follow = follow
-		if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
-			t.Errorf("a patched fork following %q is refused:\n%s", follow, strings.Join(probs, "\n"))
-		}
-	}
 	c := goodPatchedFork()
+	if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
+		t.Errorf("a patched fork is refused:\n%s", strings.Join(probs, "\n"))
+	}
+	c = goodPatchedFork()
+	c.Source = func() string { v, _, _ := strings.Cut(c.Source, "?"); return v }()
+	c.TagPrefix = "pi-coding-agent@"
+	if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
+		t.Errorf("a patched fork with tag_prefix is refused:\n%s", strings.Join(probs, "\n"))
+	}
+	c = goodPatchedFork()
 	c.Patches = "forks/pi/patches"
 	if probs := validateContribution("contributes[0]", c); len(probs) > 0 {
 		t.Errorf("a nested series directory is refused:\n%s", strings.Join(probs, "\n"))
@@ -38,18 +41,30 @@ func TestAPatchedForkValidates(t *testing.T) {
 	}
 }
 
+func TestAnExplicitlyEmptyRetiredFollowIsRefused(t *testing.T) {
+	_, problems := Decode([]byte(`{"name":"p","contributes":[{"kind":"program","bin":"x","via":"source","fork_of":"base","source":"git+https://example.com/x","build":"make","produces":[".local/bin/x"],"patches":"patches","follow":""}]}`))
+	if joined := strings.Join(problems, "\n"); !strings.Contains(joined, "follow\" is retired") {
+		t.Fatalf("empty follow was not retired: %s", joined)
+	}
+}
+
 func TestPatchedForkRefusals(t *testing.T) {
 	cases := []struct {
 		name string
 		edit func(*Contribution)
 		want []string
 	}{
-		{"follow without patches", func(c *Contribution) { c.Patches, c.Follow = "", "head" },
-			[]string{`"follow" works only with "patches"`, "yolo pack update", "Add a \"patches\" directory"}},
-		{"a follow outside the grammar", func(c *Contribution) { c.Follow = "latest" },
-			[]string{"follow", `"release"`, `"head"`}},
-		{"an empty release prefix", func(c *Contribution) { c.Follow = "release:" },
-			[]string{"empty prefix"}},
+		{"retired follow", func(c *Contribution) { c.Follow = "head" },
+			[]string{"retired", "remove it", "?ref=<branch>"}},
+		{"explicitly empty tag prefix with ref", func(c *Contribution) { c.TagPrefixSet = true },
+			[]string{"cannot be combined"}},
+		{"tag prefix with ref", func(c *Contribution) { c.TagPrefix = "pkg@" },
+			[]string{"cannot be combined", "remove ?ref="}},
+		{"invalid tag prefix", func(c *Contribution) {
+			c.Source = func() string { v, _, _ := strings.Cut(c.Source, "?"); return v }()
+			c.TagPrefix = "bad prefix"
+		},
+			[]string{"tag_prefix", "tag prefix"}},
 		{"an absolute series", func(c *Contribution) { c.Patches = "/srv/patches" },
 			[]string{"must be relative"}},
 		{"an escaping series", func(c *Contribution) { c.Patches = "../patches" },
@@ -147,9 +162,9 @@ func TestAPatchedForkRecipeCarriesTheSeriesDigest(t *testing.T) {
 // reader of the program can tell a patched fork from a plain one.
 func TestTheRewrittenBaseProgramProjectsAPatchedFork(t *testing.T) {
 	base := goodPatchedFork()
-	base.ForkOf, base.ForkedBy, base.Follow = "", "pi-fork", "head"
+	base.ForkOf, base.ForkedBy, base.Source, base.TagPrefix = "", "pi-fork", "git+https://example.com/pi", "pkg@"
 	in := (&Manifest{Contributes: []Contribution{base}}).InstallContributions()[0]
-	if !in.IsPatchedFork() || in.Patches != "patches" || in.Follow != "head" {
+	if !in.IsPatchedFork() || in.Patches != "patches" || in.TagPrefix != "pkg@" {
 		t.Errorf("the projection lost the patched fork: %+v", in)
 	}
 }

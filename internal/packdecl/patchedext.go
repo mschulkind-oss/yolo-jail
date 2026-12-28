@@ -148,7 +148,7 @@ func TreeRecipe(build string, produces []string, subdir, series string) string {
 // the subdirectory read off the source address as ForkSourceRecipe reads it.
 func TreeSourceRecipe(source, build string, produces []string, series string) string {
 	sub := ""
-	if a, err := packsrc.Parse(source); err == nil {
+	if a, err := packsrc.ParsePatchedSource(source); err == nil {
 		sub = a.Path
 	}
 	return TreeRecipe(build, produces, sub, series)
@@ -188,7 +188,7 @@ func patchedExtensionProblems(label string, c Contribution) []string {
 		problems = append(problems, label+": "+what+" needs \"source\" — the UPSTREAM's git address, "+
 			"with ?ref= a branch to follow or a tag or a full commit to hold at, e.g. "+
 			"git+https://github.com/<upstream>/<extension>?ref=main")
-	} else if why := ForkSourceProblem(c.Source); why != "" {
+	} else if why := PatchedSourceProblem(c.Source); why != "" {
 		problems = append(problems, fmt.Sprintf("%s.source %q: %s", label, c.Source, why))
 	}
 	if c.Into == "" {
@@ -257,10 +257,11 @@ func unmodifiedExtensionProblems(label string, c Contribution) []string {
 		if _, err := packsrc.ParseNpm(c.Source); err != nil {
 			problems = append(problems, fmt.Sprintf("%s.source: %v", label, err))
 		}
-		if c.Follow != "" {
-			problems = append(problems, fmt.Sprintf("%s: \"follow\" is a git source's — an npm source "+
-				"follows its spec: no spec or a dist-tag follows that tag, a range its highest version, "+
-				"and an exact version holds there (%s@1.2.3)", label, c.Source))
+		if c.Follow != "" && !c.FollowSet {
+			problems = append(problems, retiredFollowProblem(label))
+		}
+		if c.TagPrefix != "" || c.TagPrefixSet {
+			problems = append(problems, label+": tag_prefix is not valid on an npm source")
 		}
 		if c.Build != "" {
 			problems = append(problems, fmt.Sprintf("%s: an npm source takes no \"build\" — its tree is "+
@@ -276,10 +277,11 @@ func unmodifiedExtensionProblems(label string, c Contribution) []string {
 				"whenever yolo fetches the pack's repository — name the branch to follow (?ref=main), or a tag or a "+
 				"full commit to hold at", label, c.Source))
 		}
-		if c.Follow != "" {
-			if _, err := packsrc.ParseFollow(c.Follow); err != nil {
-				problems = append(problems, fmt.Sprintf("%s.follow: %v", label, err))
-			}
+		if c.Follow != "" && !c.FollowSet {
+			problems = append(problems, retiredFollowProblem(label))
+		}
+		if c.TagPrefix != "" || c.TagPrefixSet {
+			problems = append(problems, label+": tag_prefix is valid only on a patched contribution; remove patches or omit tag_prefix")
 		}
 		if strings.ContainsAny(c.Build, "\r\n\x00") {
 			problems = append(problems, label+".build: must be ONE command line — a newline makes it a "+

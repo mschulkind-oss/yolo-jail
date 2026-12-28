@@ -45,7 +45,7 @@ func newCheckoutFixture(t *testing.T) *checkoutFixture {
 }
 
 func (f *checkoutFixture) want() PatchedWant {
-	return PatchedWant{Owner: "forkpack/tool", Source: f.source("main"), PatchBranch: "git+file://" + f.machine + "?ref=mine"}
+	return PatchedWant{Owner: "forkpack/tool", Source: f.source("main"), Follow: "release", PatchBranch: "git+file://" + f.machine + "?ref=mine"}
 }
 
 // push commits on the pusher's mine and pushes it, returning the new tip.

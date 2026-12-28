@@ -46,9 +46,9 @@ import (
 type PatchedWant struct {
 	// Owner is the owner key: "<pack>/<bin>" for a patched fork.
 	Owner string
-	// Source is the upstream address as the manifest writes it, Follow the follow rule as written
-	// ("" for the default).
-	Source, Follow string
+	// Source is the upstream address as the manifest writes it; TagPrefix qualifies omitted-ref
+	// release tags. Follow is retained only for old check fixtures/records.
+	Source, Follow, TagPrefix string
 	// Base is the series' base commit (Series.Base); "" for a patch branch, whose base the check resolves.
 	Base string
 	// PatchBranch is a PATCH BRANCH's address as written (patchbranch.go), "" for a patch series: the check fetches
@@ -73,7 +73,7 @@ func (w PatchedWant) Inputs() (CheckInputs, Addr, FollowRule, error) {
 		}
 		return CheckInputs{Repo: n.Repo(), Ref: n.Ref()}, Addr{}, FollowRule{}, nil
 	}
-	a, err := Parse(w.Source)
+	a, err := ParsePatchedSource(w.Source)
 	if err != nil {
 		return CheckInputs{}, Addr{}, FollowRule{}, err
 	}
@@ -81,7 +81,15 @@ func (w PatchedWant) Inputs() (CheckInputs, Addr, FollowRule, error) {
 		return CheckInputs{}, Addr{}, FollowRule{}, fmt.Errorf("%s is a directory, which has no "+
 			"upstream revision to follow", w.Source)
 	}
-	f, err := ParseFollow(w.Follow)
+	var f FollowRule
+	if w.Follow != "" { // compatibility for old in-process records/tests; manifests reject this key
+		f, err = ParseFollow(w.Follow)
+	} else {
+		f, err = ParseTagPrefix(w.TagPrefix)
+		if err == nil && a.Ref != "" {
+			f.Kind = FollowHead
+		}
+	}
 	if err != nil {
 		return CheckInputs{}, Addr{}, FollowRule{}, err
 	}
@@ -97,7 +105,10 @@ func (w PatchedWant) Inputs() (CheckInputs, Addr, FollowRule, error) {
 				"directory, and this check was handed none — a yolo bug; report it with this line, and meanwhile "+
 				"write the repository's absolute address (git+file:///abs/path?ref=%s)", w.PatchBranch, c.Ref)
 		}
-		in := CheckInputs{Repo: a.Repo, Subdir: a.Path, Ref: a.Ref, Follow: f.String(), PatchBranch: w.PatchBranch}
+		in := CheckInputs{Repo: a.Repo, Subdir: a.Path, Ref: a.Ref, TagPrefix: w.TagPrefix, PatchBranch: w.PatchBranch}
+		if w.Follow != "" {
+			in.Follow = f.String()
+		}
 		if IsRelativeLocator(w.PatchBranch) {
 			in.PatchBranchRepo = w.PatchBranchRepoIdentity
 			if in.PatchBranchRepo == "" {
@@ -109,7 +120,11 @@ func (w PatchedWant) Inputs() (CheckInputs, Addr, FollowRule, error) {
 		}
 		return in, a, f, nil
 	}
-	return CheckInputs{Repo: a.Repo, Subdir: a.Path, Ref: a.Ref, Follow: f.String(), Base: w.Base}, a, f, nil
+	in := CheckInputs{Repo: a.Repo, Subdir: a.Path, Ref: a.Ref, TagPrefix: w.TagPrefix, Base: w.Base}
+	if w.Follow != "" {
+		in.Follow = f.String()
+	}
+	return in, a, f, nil
 }
 
 // CheckOptions tunes CheckPatched.
@@ -402,7 +417,7 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		if held {
 			hctx = check.Ctx
 		}
-		outcome, _, herr := s.hostCoalescedObserved(hctx, a.Repo, a.Ref, fetchMode{probeTags: true, keepTags: true}, waiting, func() int64 { return s.stampAt(a) },
+		outcome, _, herr := s.hostCoalescedObserved(hctx, a.Repo, a.Ref, fetchMode{probeTags: true, keepTags: true, replaceTags: a.Ref == ""}, waiting, func() int64 { return s.stampAt(a) },
 			func() (int64, bool, error) {
 				hl, lerr := lockStore.lockMirrors([]string{a.Repo}, waiting)
 				if lerr != nil {
@@ -414,7 +429,7 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 				if held {
 					hb = budget{ctx: check.Ctx, d: check.Limit}
 				}
-				hostStep = s.fetchStep(hb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, probeTags: true}, now)
+				hostStep = s.fetchStep(hb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, replaceTags: a.Ref == "", probeTags: true}, now)
 				hostFetched = true
 				observed := s.stampAt(a)
 				return observed, hostStep.fetched || hostStep.probed, errors.Join(hostStep.fetchErr, hostStep.probeErr)
@@ -457,7 +472,7 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		// A peer's stamp answers with no fetch at all: the step is empty, and the ref is classified afresh.
 		step = hostStep
 	} else {
-		step = s.fetchStep(fb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, probeTags: true}, now)
+		step = s.fetchStep(fb, a.Repo, []Addr{a}, fetchMode{always: force, keepTags: true, replaceTags: a.Ref == "", probeTags: true}, now)
 	}
 	found.Fetched = step.fetched
 	if err := errors.Join(step.fetchErr, step.probeErr); err != nil {
@@ -466,6 +481,73 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	if !mirrorExists(mirror) {
 		unlock()
 		found.Problem = "this machine has never fetched " + a.Repo + ", and " + fetchFailed(found.FetchErr)
+		return found
+	}
+	// An omitted ref has no branch to classify. It follows repository-global stable tags.
+	if a.Ref == "" {
+		if patchBranch == nil && base != "" {
+			why, fetchErr := s.ensureBase(fb, mirror, a, base, found.FetchErr, nil)
+			if fetchErr != "" {
+				found.FetchErr = fetchErr
+			}
+			if why != "" {
+				unlock()
+				found.Problem = why
+				return found
+			}
+		}
+		found.BaseOnBranch = base != ""
+		versions, err := s.allVersionsContaining(mirror, base, follow)
+		if err != nil {
+			unlock()
+			found.Problem = "could not list " + a.Repo + "'s version tags: " + oneLine(err)
+			return found
+		}
+		if len(versions) == 0 {
+			all, allErr := s.allVersionsContaining(mirror, "", follow)
+			unlock()
+			if allErr != nil {
+				found.Problem = "could not list " + a.Repo + "'s version tags: " + oneLine(allErr)
+				return found
+			}
+			found.RefKind = "release"
+			if len(all) == 0 {
+				found.NoVersion = noVersionNote(a, follow)
+			}
+			return found
+		}
+		found.RefKind, found.Tip = "release", versions[0].commit
+		if patchBranch != nil {
+			unlock()
+			resolved, why, fetchErr, lockHeld := s.resolvePatchBranch(b, *patchBranch, plan, a.Repo, found.Tip, now, once, waiting, coalescer, nil)
+			if lockHeld != nil {
+				return lockFailed(lockHeld)
+			}
+			if fetchErr != "" {
+				found.FetchErr = fetchErr
+			}
+			if why != "" {
+				found.Problem = why
+				return found
+			}
+			found.PatchBranch, base = resolved, resolved.Base
+			runlock, err := s.rlockMirrors([]string{a.Repo}, waiting)
+			if err != nil {
+				return lockFailed(err)
+			}
+			defer runlock()
+			versions, err = s.allVersionsContaining(mirror, base, follow)
+			if err != nil {
+				found.Problem = "could not list " + a.Repo + "'s version tags: " + oneLine(err)
+				return found
+			}
+		} else {
+			unlock()
+		}
+		found.List = walkList(FollowRule{Kind: FollowRelease, Prefix: follow.Prefix}, "", versions)
+		if len(versions) > 0 {
+			found.Tip = versions[0].commit
+		}
 		return found
 	}
 	// THE SERIES' BASE IS LOOKED UP WITH THE REF, in its git start, when ensureBase is what asks
@@ -612,6 +694,18 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 		defer runlock()
 	}
 	found.RefKind = "branch"
+	if follow.Kind == FollowHead {
+		found.List = []ListEntry{{Commit: tip, Tip: true}}
+		if base != "" {
+			on, err := s.isAncestor(mirror, base, tip)
+			if err != nil {
+				found.Problem = "could not ask " + a.Repo + "'s mirror whether " + name + " contains the series' base: " + oneLine(err)
+				return found
+			}
+			found.BaseOnBranch = on
+		}
+		return found
+	}
 	var versions []taggedVersion
 	switch {
 	case base != "" && patchBranch == nil:
@@ -671,8 +765,11 @@ func noVersionNote(a Addr, follow FollowRule) string {
 	if follow.Prefix != "" {
 		reads = "a tag named `" + follow.Prefix + "` and a semantic version"
 	}
-	return "?ref=" + a.Ref + " of " + a.Repo + " carries no version tag that `follow: \"" + follow.String() +
-		"\"` reads (" + reads + ", never a pre-release)"
+	where := a.Repo
+	if a.Ref != "" {
+		where += "?ref=" + a.Ref
+	}
+	return where + " carries no stable release tag (" + reads + ", never a pre-release)"
 }
 
 // ensureBase makes the series' base present in the mirror, fetching it by its id when no branch or
@@ -792,6 +889,47 @@ type taggedVersion struct {
 func (s *Store) versionsContaining(mirror, branch, base string, follow FollowRule) ([]taggedVersion, error) {
 	vs, _, err := s.listVersions(mirror, branch, base, follow, false)
 	return vs, err
+}
+
+// allVersionsContaining lists stable release tags across the whole repository, optionally
+// restricted to tags whose commits contain the patch series' base.
+func (s *Store) allVersionsContaining(mirror, base string, follow FollowRule) ([]taggedVersion, error) {
+	args := []string{"for-each-ref"}
+	if base != "" {
+		args = append(args, "--contains="+base)
+	}
+	args = append(args, "--format=%(refname) %(objectname) %(*objectname)", "refs/tags")
+	out, err := s.run(mirror, args...)
+	if err != nil {
+		return nil, err
+	}
+	var versions []taggedVersion
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		tag, ok := strings.CutPrefix(fields[0], "refs/tags/")
+		if !ok {
+			continue
+		}
+		version, ok := follow.TagVersion(tag)
+		if !ok || version.Pre != "" {
+			continue
+		}
+		commit := fields[1]
+		if len(fields) >= 3 && fields[2] != "" {
+			commit = fields[2]
+		}
+		versions = append(versions, taggedVersion{tag: tag, commit: commit, v: version})
+	}
+	sort.SliceStable(versions, func(i, j int) bool {
+		if c := versions[i].v.Compare(versions[j].v); c != 0 {
+			return c > 0
+		}
+		return versions[i].tag > versions[j].tag
+	})
+	return versions, nil
 }
 
 // versionsContainingOnBranch is versionsContaining with base set, and whether branch's commit
@@ -992,7 +1130,8 @@ func (r *CheckRecord) Candidates(in CheckInputs) []ListEntry {
 // ref and follow rule. The series' base is not part of it: a re-exported series is the series' row
 // of §6.1, a candidate at the commit the follow rule names, not a new rule.
 func sameFollowed(a, b CheckInputs) bool {
-	return a.Repo == b.Repo && a.Subdir == b.Subdir && a.Ref == b.Ref && a.Follow == b.Follow
+	return a.Repo == b.Repo && a.Subdir == b.Subdir && a.Ref == b.Ref &&
+		a.Follow == b.Follow && a.TagPrefix == b.TagPrefix
 }
 
 // Answers reports whether the record's last finished check is a check of in.

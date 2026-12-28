@@ -1836,9 +1836,11 @@ func (a *advance) failedOrWalkBack(pf *packsrc.PatchFailure, edited bool) advanc
 // OQ-PBR2): YOLO_ALLOW_OLDER_UPSTREAM covers this key, the act is a foreground one — never the
 // background advance or a shared lane, which read no hatch — and the followed ref is a branch, not a
 // tag or commit the user named.
+func movingReleaseRef(kind string) bool { return kind == "branch" || kind == "release" }
+
 func (a *advance) walkBackOn() bool {
 	if a.f.Upstream || a.o.background || a.o.sharedOwned || a.o.checkOnly || a.rec == nil || a.rec.Check == nil ||
-		a.rec.Check.RefKind != "branch" {
+		!movingReleaseRef(a.rec.Check.RefKind) {
 		return false
 	}
 	return patchrecovery.Read(os.Getenv, patchrecovery.AllowOlderUpstreamEnv).Covers(recoverySubject(a.f))
@@ -1863,7 +1865,7 @@ func walkBackAsked(f packload.Fork, pf *packsrc.PatchFailure) bool {
 		return false
 	}
 	rec, err := (&packsrc.Store{Dir: paths.PacksDir()}).LoadCheckRecord(f.Key())
-	return err == nil && rec.Check != nil && rec.Check.RefKind == "branch"
+	return err == nil && rec.Check != nil && movingReleaseRef(rec.Check.RefKind)
 }
 
 // walkBackList is what a walk-back would try now, newest first: the walk's list — with a build of
@@ -1898,7 +1900,7 @@ func (a *advance) walkBackList() []packsrc.ListEntry {
 // act reads it, the ref is a branch, the failure is not the series' own at its base, and the
 // walk-back has something left to try.
 func (a *advance) walkBackWouldTry() bool {
-	if a.f.Upstream || a.o.background || a.o.sharedOwned || a.rec == nil || a.rec.Check == nil || a.rec.Check.RefKind != "branch" ||
+	if a.f.Upstream || a.o.background || a.o.sharedOwned || a.rec == nil || a.rec.Check == nil || !movingReleaseRef(a.rec.Check.RefKind) ||
 		a.patchFailure != nil && (a.patchFailure.Kind == "base" || a.patchFailure.Cause != "") {
 		return false
 	}
@@ -2235,7 +2237,7 @@ func (a *advance) noFit(edited bool, newest string) advanceResult {
 // is a branch that contains it (§6.4). A tag or a commit hold gets none, since the user named it.
 func (a *advance) baseFallback() bool {
 	c := a.rec.Check
-	return c != nil && c.RefKind == "branch" && c.BaseOnBranch
+	return c != nil && movingReleaseRef(c.RefKind) && c.BaseOnBranch
 }
 
 // pendingOf is the walk's list as the advance walks it (§6.1, §6.2): every entry with a conflict

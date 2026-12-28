@@ -52,6 +52,28 @@ func TestTheCheckListsTheVersionsThatContainTheBase(t *testing.T) {
 	mustNotExist(t, filepath.Join(u.store.Dir, "trees"), "a check checked a commit out")
 }
 
+func TestOmittedPatchedSourceRefFollowsGlobalReleaseTagsAndHonorsPrefix(t *testing.T) {
+	u := newPatchedUpstream(t)
+	gitIn(t, u.repo, "checkout", "-b", "side")
+	if err := os.WriteFile(filepath.Join(u.repo, "side.txt"), []byte("side"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, u.repo, "add", "side.txt")
+	gitIn(t, u.repo, "commit", "-m", "side")
+	gitIn(t, u.repo, "tag", "pkg@2.0.0")
+	gitIn(t, u.repo, "checkout", "main")
+
+	plain := "git+file://" + u.repo
+	w := PatchedWant{Owner: "forkpack/tool", Source: plain, TagPrefix: "pkg@", Base: u.series(t).Base}
+	res := u.check(t, w, true)
+	if got := listLabels(res.Record.Check.List); got != "pkg@2.0.0" {
+		t.Fatalf("global prefixed releases = %q, want pkg@2.0.0: %+v", got, res.Record.Check)
+	}
+	if _, err := ParsePatchedSource(plain); err != nil {
+		t.Fatalf("omitted-ref patched source did not parse: %v", err)
+	}
+}
+
 // UNDER head the branch's tip comes first, then the versions; under release:<prefix> only that
 // prefix's tags count.
 func TestTheFollowRuleHeadAndPrefix(t *testing.T) {
@@ -61,8 +83,8 @@ func TestTheFollowRuleHeadAndPrefix(t *testing.T) {
 	tip := u.release(t, "", map[int]string{14: "fourteen", 20: "twenty", 25: "tip"})
 
 	res := u.check(t, u.want(t, "main", "head"), false)
-	if got := listLabels(res.Record.Check.List); got != shortCommit(tip)+"* v1.1.0 v1.0.0" {
-		t.Errorf("under head the list = %q, want the tip then the versions", got)
+	if got := listLabels(res.Record.Check.List); got != shortCommit(tip)+"*" {
+		t.Errorf("under head the list = %q, want the tip only", got)
 	}
 	u.now = u.now.Add(2 * time.Hour)
 	res = u.check(t, u.want(t, "main", "release:agent@"), false)
@@ -476,8 +498,8 @@ func TestACheckStoppedInItsGitLeavesAnEditDue(t *testing.T) {
 	if got := mid.Candidates(mustInputs(t, rel)); got != nil {
 		t.Errorf("mid-check the release rule's candidates are %q, the head rule's list", listLabels(got))
 	}
-	if got := listLabels(mid.Candidates(mustInputs(t, head))); !strings.HasSuffix(got, "* v1.1.0 v1.0.0") {
-		t.Errorf("mid-check the head rule's own list = %q, want it intact", got)
+	if got := listLabels(mid.Candidates(mustInputs(t, head))); !strings.HasSuffix(got, "*") {
+		t.Errorf("mid-check the head rule's own list = %q, want its tip intact", got)
 	}
 	release()
 	res := <-done
@@ -632,12 +654,11 @@ func TestABranchWithNoVersionTagIsAnEmptyListThatSaysWhy(t *testing.T) {
 	res := u.check(t, u.want(t, "main", ""), true)
 	f := res.Record.Check
 	if len(f.List) != 0 || f.Problem != "" || !f.BaseOnBranch ||
-		!strings.Contains(f.NoVersion, "carries no version tag that `follow: \"release\"` reads") {
+		!strings.Contains(f.NoVersion, "carries no stable release tag") {
 		t.Errorf("a tagless branch under release = %+v, want an empty list with the note, the base on it", f)
 	}
 	line := f.NoVersionLine("the series' base 1234abcd")
-	for _, w := range []string{f.NoVersion + ", so what runs stays at the series' base 1234abcd until a tag appears or " +
-		"`follow` changes", "`follow: \"head\"` follows the branch's commits"} {
+	for _, w := range []string{f.NoVersion + ", so what runs stays at the series' base 1234abcd until a matching release tag appears", "?ref=<branch> to follow a branch's HEAD"} {
 		if !strings.Contains(line, w) {
 			t.Errorf("the note's line lacks %q:\n%s", w, line)
 		}
@@ -650,7 +671,7 @@ func TestABranchWithNoVersionTagIsAnEmptyListThatSaysWhy(t *testing.T) {
 	u.release(t, "v2.0.0", map[int]string{14: "fourteen", 20: "twenty", 21: "x"})
 	res = u.check(t, u.want(t, "main", "release:agent@"), true)
 	if f := res.Record.Check; f.Problem != "" || len(f.List) != 0 ||
-		!strings.Contains(f.NoVersion, "`follow: \"release:agent@\"` reads (a tag named `agent@`") {
+		!strings.Contains(f.NoVersion, "a tag named `agent@` and a semantic version") {
 		t.Errorf("release:agent@ over v-tags = %+v, want the note naming the prefix", f)
 	}
 	// THE FIRST VERSION TAG ENDS THE NOTE: the release rule lists it.

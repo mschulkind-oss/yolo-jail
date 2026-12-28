@@ -36,7 +36,6 @@ func TestAnUnmodifiedExtensionValidates(t *testing.T) {
 		{"git, with a build and produces", goodUnmodifiedGit, func(c *Contribution) {
 			c.Build, c.Produces = "npm ci && npm run build", []string{"dist/index.js"}
 		}},
-		{"git, following releases", goodUnmodifiedGit, func(c *Contribution) { c.Follow = "release" }},
 		{"git, with no fallback", goodUnmodifiedGit, func(c *Contribution) { c.Fallback = "" }},
 		{"npm, latest", goodUnmodifiedNpm, func(*Contribution) {}},
 		{"npm, an exact version", goodUnmodifiedNpm, func(c *Contribution) { c.Source = "npm:pi-web-access@1.4.2" }},
@@ -87,10 +86,13 @@ func TestUnmodifiedExtensionRefusals(t *testing.T) {
 		{"?ref=HEAD", goodUnmodifiedGit, func(c *Contribution) {
 			c.Source = "git+https://github.com/o/r?ref=HEAD"
 		}, []string{"?ref=HEAD moves"}},
-		{"a bad follow", goodUnmodifiedGit, func(c *Contribution) { c.Follow = "newest" }, []string{"not a follow rule"}},
+		{"retired git follow", goodUnmodifiedGit, func(c *Contribution) { c.Follow = "newest" }, []string{"retired", "remove it"}},
+		{"tag prefix on unpatched", goodUnmodifiedGit, func(c *Contribution) { c.TagPrefix = "pkg@" }, []string{"valid only on a patched"}},
 		{"a two-line build", goodUnmodifiedGit, func(c *Contribution) { c.Build = "a\nb" }, []string{"ONE command line"}},
 		{"an npm follow", goodUnmodifiedNpm, func(c *Contribution) { c.Follow = "head" },
-			[]string{`"follow" is a git source's`}},
+			[]string{"retired", "remove it"}},
+		{"an npm tag prefix", goodUnmodifiedNpm, func(c *Contribution) { c.TagPrefix = "pkg@" },
+			[]string{"not valid on an npm source"}},
 		{"an npm build", goodUnmodifiedNpm, func(c *Contribution) { c.Build = "npm run build" },
 			[]string{`an npm source takes no "build"`}},
 		{"an npm name in capitals", goodUnmodifiedNpm, func(c *Contribution) { c.Source = "npm:Pi-Web" },

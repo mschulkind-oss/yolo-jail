@@ -80,7 +80,7 @@ func newTreeFixture(t *testing.T, produces string) *treeFixture {
 		writeFile(t, filepath.Join(fx.treeDir, "patches", filepath.Base(p)), string(data))
 	}
 	writeFile(t, filepath.Join(fx.treeDir, "pack.json"), `{"name":"treepack","contributes":[{"kind":"files",`+
-		`"into":".tool/ext/tool-ext","source":"git+file://`+fx.repo+`?ref=main","patches":"patches",`+
+		`"into":".tool/ext/tool-ext","source":"git+file://`+fx.repo+`","patches":"patches",`+
 		`"build":"true","produces":[`+produces+`]}]}`)
 	writeFile(t, filepath.Join(fx.home, ".config", "yolo-jail", "config.jsonc"), `{"packs":[`+
 		`{"source":"file://`+fx.treeDir+`","name":"treepack"}]}`)

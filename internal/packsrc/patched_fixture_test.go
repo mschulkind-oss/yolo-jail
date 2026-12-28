@@ -87,6 +87,9 @@ func (u *patchedUpstream) series(t *testing.T) *Series {
 
 // want is the check request for the fixture's series at ref under follow.
 func (u *patchedUpstream) want(t *testing.T, ref, follow string) PatchedWant {
+	if follow == "" {
+		follow = "release" // legacy-rule fixture; new manifests derive head from a branch ref
+	}
 	return PatchedWant{Owner: "forkpack/tool", Source: u.source(ref), Follow: follow, Base: u.series(t).Base}
 }
 

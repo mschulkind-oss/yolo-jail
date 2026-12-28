@@ -92,7 +92,7 @@ func TestTheSeriesCheckLeavesAPlainForkAlone(t *testing.T) {
 	writeFile(t, f.manifest, `{"name":"forkpack","contributes":[{"kind":"program","bin":"other","via":"source",`+
 		`"fork_of":"basepack","source":"git+file://`+f.repo+`?ref=main","build":"sh build.sh","produces":[".local/bin/other"]},`+
 		`{"kind":"program","bin":"tool","via":"source","fork_of":"basepack","source":"git+file://`+f.repo+
-		`?ref=main","patches":"patches","build":"sh build.sh","produces":[".local/bin/tool"]}]}`)
+		`","patches":"patches","build":"sh build.sh","produces":[".local/bin/tool"]}]}`)
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)
 	if rc != 0 || !strings.Contains(out, "fork forkpack/tool: upstream v1.1.0") || strings.Contains(out+errw, "forkpack/other") {
 		t.Errorf("the check of a pack holding a plain fork: rc=%d\n%s\n%s", rc, out, errw)

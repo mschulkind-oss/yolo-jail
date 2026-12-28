@@ -821,6 +821,9 @@ type fetchMode struct {
 	// forced fetch leaves them moved, which is how install moves to a re-pointed tag; a patched
 	// fork's check never follows a re-pointed tag (PF-D4), forced or not.
 	keepTags bool
+	// replaceTags lets an omitted-ref release source treat the remote tag namespace as moving
+	// rather than preserving old tag targets for exact ?ref=tag pins.
+	replaceTags bool
 	// probeTags makes the launch's probe ask for refs/tags/* too, so a tag the mirror does not hold yet
 	// counts as the remote having moved. A patched fork's check follows release tags, which a branch tip
 	// alone does not show (a re-pointed tag is not a move: PF-D4). A pack's own fetch leaves it off.
@@ -909,7 +912,7 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 	if !r.needFetch {
 		return r
 	}
-	restore := !mode.always || mode.keepTags
+	restore := (!mode.always || mode.keepTags) && !mode.replaceTags
 	var tags map[string]string
 	var tagsErr error
 	if existed && restore {

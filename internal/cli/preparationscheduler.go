@@ -47,9 +47,9 @@ func preparationInputIdentity(f packload.Fork, rt, platform string) (string, err
 		return "", err
 	}
 	identity := struct {
-		Key, Pack, Owner, Follow, Recipe, Runtime, Platform string
-		Platforms                                           []string
-	}{f.Key(), f.Pack, f.Owner, f.Follow, run.PatchedRecipe(f, series.Digest), rt, platform, f.Platforms}
+		Key, Pack, Owner, TagPrefix, Recipe, Runtime, Platform string
+		Platforms                                              []string
+	}{f.Key(), f.Pack, f.Owner, f.TagPrefix, run.PatchedRecipe(f, series.Digest), rt, platform, f.Platforms}
 	b, err := json.Marshal(identity)
 	if err != nil {
 		return "", err

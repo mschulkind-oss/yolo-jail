@@ -26,7 +26,10 @@ func TestAPatchedExtensionValidates(t *testing.T) {
 		{"as written", func(*Contribution) {}},
 		{"with no build", func(c *Contribution) { c.Build = "" }},
 		{"with produces", func(c *Contribution) { c.Produces = []string{"dist/pi-extension.js", "package.json"} }},
-		{"following head", func(c *Contribution) { c.Follow = "head" }},
+		{"following release tags", func(c *Contribution) {
+			c.Source = func() string { v, _, _ := strings.Cut(c.Source, "?"); return v }()
+			c.TagPrefix = "pkg@"
+		}},
 		{"held at a tag", func(c *Contribution) { c.Source = "git+https://github.com/upstream/pi-subagents?ref=v0.75.0" }},
 	} {
 		c := goodPatchedExtension()
@@ -74,8 +77,11 @@ func TestPatchedExtensionRefusals(t *testing.T) {
 			[]string{"relative to the built tree"}},
 		{"a duplicate produces", func(c *Contribution) { c.Produces = []string{"a.js", "a.js"} },
 			[]string{"already listed at [0]"}},
-		{"a follow outside the grammar", func(c *Contribution) { c.Follow = "latest" },
-			[]string{"follow"}},
+		{"retired follow", func(c *Contribution) { c.Follow = "latest" },
+			[]string{"retired", "remove it"}},
+		{"tag prefix with ref", func(c *Contribution) { c.TagPrefix = "pkg@" },
+			[]string{"cannot be combined"}},
+
 		{"an escaping series", func(c *Contribution) { c.Patches = "../patches" },
 			[]string{`no ".."`}},
 		{"into on PATH", func(c *Contribution) { c.Into = ".local/bin/ext" },

@@ -86,7 +86,8 @@ func patchedForkFields(c Contribution) []struct {
 		set  bool
 	}{
 		{"patches", c.Patches != ""},
-		{"follow", c.Follow != ""},
+		{"follow", c.Follow != "" || c.FollowSet},
+		{"tag_prefix", c.TagPrefix != "" || c.TagPrefixSet},
 		{"patch_branch", c.PatchBranch != ""},
 	}
 }
@@ -220,6 +221,10 @@ func forkProblems(label string, c Contribution) []string {
 	if c.Source == "" {
 		problems = append(problems, label+": a fork (via \"source\") needs \"source\" — a git "+
 			"address pinned by ref, e.g. git+https://github.com/you/fork?ref=main")
+	} else if c.IsPatchedFork() {
+		if why := PatchedSourceProblem(c.Source); why != "" {
+			problems = append(problems, fmt.Sprintf("%s.source %q: %s", label, c.Source, why))
+		}
 	} else if why := ForkSourceProblem(c.Source); why != "" {
 		problems = append(problems, fmt.Sprintf("%s.source %q: %s", label, c.Source, why))
 	}
@@ -286,16 +291,26 @@ func inputPathProblems(field string, inputs []string) []string {
 // pack-relative path, `follow` is in its grammar and only beside `patches`, and a patched fork's
 // ref is not `HEAD`. What the directory holds is read at each check, never here, so a broken
 // series is the fork's reason at launch rather than a pack this build refuses to load.
+func retiredFollowProblem(label string) string {
+	return fmt.Sprintf("%s.follow: \"follow\" is retired; remove it. Omit ?ref= "+
+		"(optionally with tag_prefix) to follow release tags, or use ?ref=<branch> to follow a branch", label)
+}
+
 func patchedForkProblems(label string, c Contribution) []string {
 	var problems []string
-	if c.Follow != "" && c.Patches == "" && c.PatchBranch == "" {
-		problems = append(problems, fmt.Sprintf("%s: \"follow\" works only with \"patches\" or \"patch_branch\". Add a \"patches\" "+
-			"directory with a `git format-patch --base` series, or a \"patch_branch\", or remove "+
-			"\"follow\". To move a fork that has no patches, run `yolo pack update`.", label))
+	if c.Follow != "" && !c.FollowSet {
+		problems = append(problems, retiredFollowProblem(label))
 	}
-	if c.Follow != "" {
-		if _, err := packsrc.ParseFollow(c.Follow); err != nil {
-			problems = append(problems, fmt.Sprintf("%s.follow: %v", label, err))
+	if (c.TagPrefix != "" || c.TagPrefixSet) && c.Patches == "" && c.PatchBranch == "" {
+		problems = append(problems, fmt.Sprintf("%s.tag_prefix: valid only on a patched contribution; add patches/patch_branch or remove tag_prefix", label))
+	}
+	if c.TagPrefix != "" || c.TagPrefixSet {
+		if _, err := packsrc.ParseTagPrefix(c.TagPrefix); err != nil {
+			problems = append(problems, fmt.Sprintf("%s.tag_prefix: %v", label, err))
+		}
+		if a, err := packsrc.ParsePatchedSource(c.Source); err == nil && a.Ref != "" {
+			problems = append(problems, fmt.Sprintf("%s.tag_prefix: cannot be combined with source ?ref=%s; "+
+				"remove ?ref= to follow release tags, or remove tag_prefix", label, a.Ref))
 		}
 	}
 	if c.PatchBranch != "" {
@@ -309,7 +324,7 @@ func patchedForkProblems(label string, c Contribution) []string {
 			problems = append(problems, fmt.Sprintf("%s.patches %q: %s", label, c.Patches, why))
 		}
 	}
-	if a, err := packsrc.Parse(c.Source); err == nil && a.Ref == "HEAD" {
+	if a, err := packsrc.ParsePatchedSource(c.Source); err == nil && a.Ref == "HEAD" {
 		problems = append(problems, fmt.Sprintf("%s.source %q: a patched fork's ?ref= names a branch "+
 			"to follow, or a tag or a full commit to hold at, and HEAD is none of them — it moves "+
 			"with its branch whenever yolo fetches the pack's repository, so it would read as held while it "+
@@ -396,6 +411,19 @@ func PatchesDirProblem(p string) string {
 		if seg == ".." {
 			return "must stay inside the pack (no \"..\")"
 		}
+	}
+	return ""
+}
+
+// PatchedSourceProblem validates the source grammar unique to patched contributions, where an
+// omitted ref means repository-global stable release tags.
+func PatchedSourceProblem(source string) string {
+	a, err := packsrc.ParsePatchedSource(source)
+	if err != nil {
+		return err.Error()
+	}
+	if a.Kind != packsrc.KindGit {
+		return "a fork builds a REVISION, and a patched extension builds a git revision — name a git repository"
 	}
 	return ""
 }
@@ -560,7 +588,7 @@ func PatchedForkRecipe(build string, produces []string, subdir, series string, i
 // build on one spelling of the same three facts.
 func ForkSourceRecipe(source, build string, produces, inputs []string) string {
 	sub := ""
-	if a, err := packsrc.Parse(source); err == nil {
+	if a, err := packsrc.ParsePatchedSource(source); err == nil {
 		sub = a.Path
 	}
 	return ForkRecipe(build, produces, sub, inputs)
@@ -594,7 +622,7 @@ func (in Install) PatchedSourceRecipe(series string) string {
 // spells it, the subdirectory read off the source address as ForkSourceRecipe reads it.
 func ForkSourcePatchedRecipe(source, build string, produces []string, series string, inputs []string) string {
 	sub := ""
-	if a, err := packsrc.Parse(source); err == nil {
+	if a, err := packsrc.ParsePatchedSource(source); err == nil {
 		sub = a.Path
 	}
 	return PatchedForkRecipe(build, produces, sub, series, inputs)

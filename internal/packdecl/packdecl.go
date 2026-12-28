@@ -485,12 +485,11 @@ type Install struct {
 	Produces    []string     `json:"produces,omitempty"`
 	Inputs      []string     `json:"inputs,omitempty"`
 	BuildCaches []BuildCache `json:"build_caches,omitempty"`
-	// Patches and Follow are a PATCHED FORK's (docs/reference/patched-forks.md): the pack-relative
-	// series directory, relative to the FORK pack's root (ForkedBy's), and the follow rule as
-	// written ("" meaning the default, "release"). Both empty for a plain fork. The Contribution
-	// fields of the same names carry the grammar.
-	Patches string `json:"patches,omitempty"`
-	Follow  string `json:"follow,omitempty"`
+	// Patches and TagPrefix are a PATCHED FORK's series directory and optional release-tag prefix.
+	// Follow is retained only for manifests from the retired source-rule field. All are empty for a plain fork.
+	Patches   string `json:"patches,omitempty"`
+	Follow    string `json:"follow,omitempty"` // retained to reject the retired manifest key
+	TagPrefix string `json:"tag_prefix,omitempty"`
 	// PatchBranch is a PATCH BRANCH fork's (docs/reference/patched-forks.md §3.5): the patch branch repository and branch
 	// as the fork writes it, in place of Patches. The Contribution field of the same name carries the
 	// grammar.
@@ -814,6 +813,7 @@ func decodeStrictClean(clean []byte) (*Manifest, []string) {
 	if err := dec.Decode(&m); err != nil {
 		return nil, []string{ManifestName + ": " + err.Error() + unknownFieldHint(err)}
 	}
+	m.markRetiredFollowFields(clean)
 	problems := append(m.retiredFieldProblems(), m.installHintProblems()...)
 	m.setLegacyOrigin()
 	m.projectMCPAuth()
@@ -857,9 +857,32 @@ func unknownFieldHint(err error) string {
 // Caught by running a nested jail against the previous baked image. The asymmetry is right in
 // both directions: an author must hear that their declaration is retired, and a jail must still
 // boot when the two ends of the version boundary disagree about which fields exist.
+func (m *Manifest) markRetiredFollowFields(clean []byte) {
+	var raw struct {
+		Contributes []map[string]json.RawMessage `json:"contributes"`
+	}
+	if json.Unmarshal(clean, &raw) != nil {
+		return
+	}
+	for i, fields := range raw.Contributes {
+		if i >= len(m.Contributes) {
+			continue
+		}
+		if _, present := fields["follow"]; present {
+			m.Contributes[i].FollowSet = true
+		}
+		if _, present := fields["tag_prefix"]; present {
+			m.Contributes[i].TagPrefixSet = true
+		}
+	}
+}
+
 func (m *Manifest) retiredFieldProblems() []string {
 	var problems []string
 	for i, c := range m.Contributes {
+		if c.Follow != "" || c.FollowSet {
+			problems = append(problems, retiredFollowProblem(fmt.Sprintf("contributes[%d]", i)))
+		}
 		if c.Tier != "" {
 			problems = append(problems, fmt.Sprintf(
 				"contributes[%d]: \"tier\" moved to the top of the manifest. Remove it here, "+

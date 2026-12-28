@@ -62,7 +62,7 @@ func CheckRepo(source string) string {
 	if n, err := ParseNpm(source); err == nil {
 		return n.Repo()
 	}
-	if a, err := Parse(source); err == nil {
+	if a, err := ParsePatchedSource(source); err == nil {
 		return a.Repo
 	}
 	return ""

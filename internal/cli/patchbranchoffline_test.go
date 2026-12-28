@@ -19,7 +19,7 @@ func TestOfflineLintSaysItDidNotResolveThePatchBranchsRef(t *testing.T) {
 	fx.writePatchBranchManifest(t, "git+file://"+fx.patchBranch+"?ref=no-such-branch")
 	rc, out := lintPack(t, fx.forkDir)
 	want := "fork forkpack/tool: ref not resolved (offline) — `yolo pack lint --online " +
-		shquote.QuoteDisplay(fx.forkDir) + "` checks it (the patch branch's ?ref=no-such-branch, the upstream's ?ref=main)"
+		shquote.QuoteDisplay(fx.forkDir) + "` checks it (the patch branch's ?ref=no-such-branch)"
 	if rc != 0 || !strings.Contains(out, "✓ pack ok") || !strings.Contains(out, want) {
 		t.Fatalf("offline lint: rc=%d, want a pass that says %q\n%s", rc, want, out)
 	}

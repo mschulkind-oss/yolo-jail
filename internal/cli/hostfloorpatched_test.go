@@ -195,7 +195,7 @@ func TestHostLaunchOfAPatchedForkRunsTheGoodBuildItsAdvanceMakes(t *testing.T) {
 	}
 	for _, w := range []string{"built fork forkpack/tool: " + label + "; `yolo host` runs it",
 		"yolo host: fork forkpack: tool (in place of pack basepack's) is a patched fork of git+file://" + fx.repo +
-			"?ref=main + 2 patches (series ", ", at v1.1.0 (" + shortSHA(v11) + ")",
+			" + 2 patches (series ", ", at v1.1.0 (" + shortSHA(v11) + ")",
 		"yolo host: starting tool (yolo's copy"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the first launch lacks %q:\n%s", w, out)

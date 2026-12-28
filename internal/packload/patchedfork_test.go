@@ -93,7 +93,7 @@ func TestAPatchedForkFootprintNamesTheSeries(t *testing.T) {
 	if claim == nil {
 		t.Fatal("no program claim")
 	}
-	for _, w := range []string{"1 patch in patches (series ", "following head", "example.invalid/upstream/pi"} {
+	for _, w := range []string{"1 patch in patches (series ", "following branch main", "example.invalid/upstream/pi"} {
 		if !strings.Contains(claim.Detail, w) {
 			t.Errorf("the claim's detail lacks %q: %s", w, claim.Detail)
 		}

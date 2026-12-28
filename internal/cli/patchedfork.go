@@ -602,7 +602,7 @@ func goodLabel(g *packsrc.GoodBuild) string {
 func mustRepo(source string) string { return packsrc.CheckRepo(source) }
 
 func subdirOf(source string) string {
-	a, err := packsrc.Parse(source)
+	a, err := packsrc.ParsePatchedSource(source)
 	if err != nil {
 		return ""
 	}
@@ -630,13 +630,27 @@ func patchedForkStatusLines(f packload.Fork) []string {
 	}
 	switch {
 	case refKind == "tag" || refKind == "commit":
-		head += "held at that " + refKind
+		if a, err := packsrc.ParsePatchedSource(f.Source); err == nil {
+			head += "pinned to " + a.Ref
+		} else {
+			head += "pinned to that " + refKind
+		}
 	case refKind == packsrc.RefKindNpmVersion:
-		head += "held at that version"
+		head += "pinned to that version"
 	case f.Npm():
 		head += "following the registry's answer for its spec"
 	default:
-		head += "following " + followLabel(f.Follow)
+		a, _ := packsrc.ParsePatchedSource(f.Source)
+		switch {
+		case a.Ref == "" && f.TagPrefix != "":
+			head += "following release tags (prefix " + f.TagPrefix + ")"
+		case a.Ref == "":
+			head += "following release tags"
+		case refKind == "branch":
+			head += "following branch " + a.Ref
+		default:
+			head += "following branch " + a.Ref
+		}
 	}
 	if serr == nil && series.Unresolved() {
 		return []string{head, "[dim]  patch branch: " + richtext.Escape(f.PatchBranch) + ", not fetched on this machine yet — " +
@@ -767,8 +781,13 @@ func patchedRefKind(f packload.Fork, rec *packsrc.CheckRecord, in packsrc.CheckI
 	if rec.Answers(in) && rec.Check.RefKind != "" {
 		return rec.Check.RefKind
 	}
-	if a, err := packsrc.Parse(f.Source); err == nil && isFullCommitID(a.Ref) {
-		return "commit"
+	if a, err := packsrc.ParsePatchedSource(f.Source); err == nil {
+		if isFullCommitID(a.Ref) {
+			return "commit"
+		}
+		if packsrc.IsFixedRef(a.Ref) {
+			return "tag"
+		}
 	}
 	return ""
 }
@@ -884,8 +903,8 @@ func changedInputs(was, now packsrc.CheckInputs) string {
 	if was.Repo != now.Repo || was.Subdir != now.Subdir || was.Ref != now.Ref {
 		what = append(what, "source")
 	}
-	if was.Follow != now.Follow {
-		what = append(what, "follow rule")
+	if was.Follow != now.Follow || was.TagPrefix != now.TagPrefix {
+		what = append(what, "release rule")
 	}
 	if was.Base != now.Base {
 		what = append(what, "series base")
@@ -894,14 +913,6 @@ func changedInputs(was, now packsrc.CheckInputs) string {
 		return "upstream"
 	}
 	return strings.Join(what, " and ")
-}
-
-// followLabel is a follow rule as written, the default named.
-func followLabel(follow string) string {
-	if follow == "" {
-		return packsrc.DefaultFollow + " (the default)"
-	}
-	return follow
 }
 
 // explicitRereadSnapshot binds `yolo pack update`'s replay again to fresh, the check record another

@@ -143,7 +143,7 @@ func PatchedTrees(packs []*Pack) []Fork {
 				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
 				Root:        p.Root, Patches: c.Patches, PatchBranch: c.PatchBranch,
 				PatchBranchDir:          patchBranchDirOf(p, c.ExtensionName()),
-				PatchBranchRepoIdentity: patchBranchRepositoryOf(p, c.ExtensionName()), Follow: follow,
+				PatchBranchRepoIdentity: patchBranchRepositoryOf(p, c.ExtensionName()), Follow: follow, TagPrefix: c.TagPrefix,
 				Into: c.Into, Fallback: c.Fallback,
 				PackBases: forkBaseClosure(packs, p),
 			}
@@ -357,11 +357,9 @@ func (c Claim) IsBuiltTree() bool {
 func unmodifiedTreeClaimDetail(c packdecl.Contribution) string {
 	detail := unmodifiedTreeClaimDetailPrefix + c.Source
 	if !packsrc.IsNpmSource(c.Source) {
-		rule := c.Follow
-		if rule == "" {
-			rule = "head"
+		if a, err := packsrc.Parse(c.Source); err == nil {
+			detail += ", following branch " + a.Ref
 		}
-		detail += ", following " + rule
 	}
 	detail += ", " + BuildLineQuote(c.TreeBuild())
 	if c.Fallback != "" {
@@ -375,9 +373,11 @@ func unmodifiedTreeClaimDetail(c packdecl.Contribution) string {
 // reads — the follow rule and the build line, so two extensions that differ in any of them render
 // as two lines. The landing is the claim's Target.
 func patchedTreeClaimDetail(root string, c packdecl.Contribution) string {
-	rule := c.Follow
-	if follow, err := packsrc.ParseFollow(c.Follow); err == nil {
-		rule = follow.String()
+	rule := "following release tags"
+	if c.TagPrefix != "" {
+		rule = "following release tags (prefix " + c.TagPrefix + ")"
+	} else if a, err := packsrc.ParsePatchedSource(c.Source); err == nil && a.Ref != "" {
+		rule = "following branch " + a.Ref
 	}
 	series := "the series in " + c.Patches
 	if c.PatchBranch != "" {
@@ -390,5 +390,5 @@ func patchedTreeClaimDetail(root string, c packdecl.Contribution) string {
 	if strings.TrimSpace(c.Build) != "" {
 		build = BuildLineQuote(c.Build)
 	}
-	return patchedTreeClaimDetailPrefix + c.Source + " + " + series + ", following " + rule + ", " + build
+	return patchedTreeClaimDetailPrefix + c.Source + " + " + series + ", " + rule + ", " + build
 }

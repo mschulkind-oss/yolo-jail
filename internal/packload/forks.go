@@ -62,10 +62,12 @@ func forkClaimDetail(root string, c packdecl.Contribution) string {
 	if !c.IsPatchedFork() {
 		return forkClaimDetailPrefix + c.Source + ", " + BuildLineQuote(c.Build)
 	}
-	follow, err := packsrc.ParseFollow(c.Follow)
-	rule := c.Follow
-	if err == nil {
-		rule = follow.String()
+	rule := "following release tags"
+	if a, err := packsrc.ParsePatchedSource(c.Source); err == nil && a.Ref != "" {
+		rule = "following branch " + a.Ref
+	}
+	if c.TagPrefix != "" {
+		rule = "following release tags (prefix " + c.TagPrefix + ")"
 	}
 	series := "the series in " + c.Patches
 	if c.PatchBranch != "" {
@@ -74,7 +76,7 @@ func forkClaimDetail(root string, c packdecl.Contribution) string {
 		series = fmt.Sprintf("%d %s in %s (series %s)", s.Len(), plural(s.Len(), "patch", "patches"),
 			c.Patches, s.ShortDigest())
 	}
-	return patchedForkClaimDetailPrefix + c.Source + " + " + series + ", following " + rule +
+	return patchedForkClaimDetailPrefix + c.Source + " + " + series + ", " + rule +
 		", " + BuildLineQuote(c.Build)
 }
 
@@ -100,7 +102,7 @@ type Fork struct {
 	Root string
 	// Patches and Follow are a PATCHED fork's (docs/reference/patched-forks.md): the series directory,
 	// relative to Root, and the follow rule as written. Both "" for a plain fork.
-	Patches, Follow string
+	Patches, Follow, TagPrefix string
 	// PatchBranch is a PATCH BRANCH's address (docs/reference/patched-forks.md §3.5), in Patches' place: the fork is
 	// patched, its series the patch branch's commit as the last check resolved it. "" otherwise.
 	PatchBranch string
@@ -355,7 +357,7 @@ func (f Fork) ReadSeriesFrom(store *packsrc.Store) (*packsrc.Series, error) {
 // CheckWant is the check request for a patched fork whose series s was read: its owner key, its
 // upstream and follow rule, and the series' base.
 func (f Fork) CheckWant(s *packsrc.Series) packsrc.PatchedWant {
-	w := packsrc.PatchedWant{Owner: f.Key(), Source: f.Source, Follow: f.Follow, PatchBranch: f.PatchBranch,
+	w := packsrc.PatchedWant{Owner: f.Key(), Source: f.Source, Follow: f.Follow, TagPrefix: f.TagPrefix, PatchBranch: f.PatchBranch,
 		PatchBranchDir: f.PatchBranchDir, PatchBranchRepoIdentity: f.PatchBranchRepoIdentity}
 	if s != nil && f.PatchBranch == "" {
 		w.Base = s.Base // a patch branch's base is the check's to resolve
@@ -382,7 +384,7 @@ func Forks(packs []*Pack) []Fork {
 				Inputs:      append([]string(nil), c.Inputs...),
 				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
 				Platforms:   append([]string(nil), c.Platforms...),
-				Root:        p.Root, Patches: c.Patches, Follow: c.Follow, PatchBranch: c.PatchBranch,
+				Root:        p.Root, Patches: c.Patches, Follow: c.Follow, TagPrefix: c.TagPrefix, PatchBranch: c.PatchBranch,
 				PatchBranchDir:          patchBranchDirOf(p, c.ExtensionName()),
 				PatchBranchRepoIdentity: patchBranchRepositoryOf(p, c.ExtensionName()),
 				PackBases:               slices.Clone(bases),
@@ -700,7 +702,7 @@ func forkedProgram(base, fork packdecl.Contribution, forkPack string) packdecl.C
 	// A patched fork's series directory and follow rule, so the rewritten program says it is one
 	// (Install.IsPatchedFork). The directory stays relative to the FORK pack's root, which
 	// ForkedBy names.
-	out.Patches, out.Follow, out.PatchBranch = fork.Patches, fork.Follow, fork.PatchBranch
+	out.Patches, out.Follow, out.TagPrefix, out.PatchBranch = fork.Patches, fork.Follow, fork.TagPrefix, fork.PatchBranch
 	out.ForkOf, out.ForkedBy = "", forkPack
 	return out
 }

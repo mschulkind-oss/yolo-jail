@@ -57,9 +57,9 @@ func preparationForkIdentity(f packload.Fork, commit, runtime, platform string) 
 		series = loaded.Digest
 	}
 	identity := struct {
-		Key, Pack, Base, Source, Follow, Build, Recipe, Series, Commit, Runtime, Platform string
-		Produces, Platforms                                                               []string
-	}{f.Key(), f.Pack, f.Base, f.Source, f.Follow, f.Build,
+		Key, Pack, Base, Source, TagPrefix, Build, Recipe, Series, Commit, Runtime, Platform string
+		Produces, Platforms                                                                  []string
+	}{f.Key(), f.Pack, f.Base, f.Source, f.TagPrefix, f.Build,
 		packdecl.ForkSourceRecipe(f.Source, f.Build, f.Produces, f.Inputs), series, commit, runtime, platform,
 		f.Produces, f.Platforms}
 	if f.Patched() {

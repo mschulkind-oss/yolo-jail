@@ -28,8 +28,8 @@ type Feature struct {
 // Nothing older is backfilled: every build that has `yolo features` reads everything shipped
 // before the command, so a yolo without the command is the answer "older than all of these".
 var namedFeatures = []Feature{
-	{Name: "patch-series", Summary: "`patches` (and `follow`) on a `program` with `via: \"source\"`: " +
-		"a patched fork that follows its upstream while the series applies"},
+	{Name: "patch-series", Summary: "`patches` on a `program` with `via: \"source\"`: " +
+		"a patched fork whose source ref selects branch HEAD, exact pins, or release tags"},
 	{Name: "patched-extensions", Summary: "`patches` on a `files` entry: a patched pi " +
 		"extension, built on the host and mounted read-only at `into`"},
 	{Name: "registered-files-slots", Summary: "`register` (and `expects`) on a `files` slot: each " +

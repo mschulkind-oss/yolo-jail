@@ -63,7 +63,7 @@ func TestEveryNamedFeatureIsReadable(t *testing.T) {
 		case "patch-series":
 			_, problems := Decode([]byte(`{"name":"pi-mine","contributes":[{"kind":"program","bin":"pi",
 			  "via":"source","fork_of":"pi","source":"git+https://example.com/pi?ref=main","build":"make",
-			  "produces":[".local/bin/pi"],"patches":"patches","follow":"head"}]}`))
+			  "produces":[".local/bin/pi"],"patches":"patches"}]}`))
 			if len(problems) != 0 {
 				t.Errorf("patch-series: a patched fork does not decode: %v", problems)
 			}

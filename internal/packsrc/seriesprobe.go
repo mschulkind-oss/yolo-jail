@@ -98,6 +98,10 @@ func (s *Store) taglessBranch(mirror, ref string, follow FollowRule) bool {
 	if follow.Kind != FollowRelease {
 		return false
 	}
+	if ref == "" {
+		versions, err := s.allVersionsContaining(mirror, "", follow)
+		return err == nil && len(versions) == 0
+	}
 	kind, name, _, err := s.classifyRef(mirror, ref)
 	if err != nil || kind != refBranch {
 		return false

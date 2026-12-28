@@ -42,7 +42,7 @@ func (f *patchBranchFixture) patchBranchSource() string {
 }
 
 func (f *patchBranchFixture) patchBranchWant(ref string) PatchedWant {
-	return PatchedWant{Owner: "forkpack/tool", Source: f.source(ref), PatchBranch: f.patchBranchSource()}
+	return PatchedWant{Owner: "forkpack/tool", Source: f.source(ref), Follow: "release", PatchBranch: f.patchBranchSource()}
 }
 
 // checkedPatchBranch runs a forced check and returns the patch branch's series as the record now names it.

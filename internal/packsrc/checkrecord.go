@@ -241,11 +241,12 @@ func (r *CheckRecord) ApplyErrAtLastCheck() *ApplyError {
 // before its interval (§4.2): the repository, subdirectory, ref and follow rule, and the commit the
 // series names as its base, since the walk's list holds only versions that contain it.
 type CheckInputs struct {
-	Repo   string `json:"repo"`
-	Subdir string `json:"subdir,omitempty"`
-	Ref    string `json:"ref"`
-	Follow string `json:"follow"`
-	Base   string `json:"base"`
+	Repo      string `json:"repo"`
+	Subdir    string `json:"subdir,omitempty"`
+	Ref       string `json:"ref"`
+	Follow    string `json:"follow,omitempty"` // legacy compatibility; new reads derive it from Ref
+	TagPrefix string `json:"tag_prefix,omitempty"`
+	Base      string `json:"base"`
 	// PatchBranch is a PATCH BRANCH's address as written (patchbranch.go), "" for a patch series: an edit to it makes
 	// a check due at once, as an edit to the ref does. A patch branch's Base is "": the check resolves it.
 	PatchBranch string `json:"patch_branch,omitempty"`
@@ -298,8 +299,8 @@ type CheckFound struct {
 // rule follows nothing here (PF-D60): the note, that what runs stays at what at names until a tag
 // appears or `follow` changes, and the spelling that follows the branch's commits instead.
 func (f *CheckFound) NoVersionLine(at string) string {
-	return f.NoVersion + ", so what runs stays at " + at + " until a tag appears or `follow` changes — " +
-		"`follow: \"head\"` follows the branch's commits"
+	return f.NoVersion + ", so what runs stays at " + at + " until a matching release tag appears; use " +
+		"source ?ref=<branch> to follow a branch's HEAD instead"
 }
 
 // ListEntry is one entry of the walk's list.

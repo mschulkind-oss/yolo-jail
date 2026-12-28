@@ -434,7 +434,7 @@ func floorForkBuild(p hostfloor.Program, commit string) forkBuild {
 func floorFork(p hostfloor.Program) packload.Fork {
 	in := p.Install
 	return packload.Fork{Pack: in.ForkedBy, Base: p.Pack, Bin: in.Bin, Source: in.Source, Build: in.Build,
-		Produces: in.Produces, Platforms: in.Platforms, Patches: in.Patches, Follow: in.Follow, PatchBranch: in.PatchBranch,
+		Produces: in.Produces, Platforms: in.Platforms, Patches: in.Patches, Follow: in.Follow, TagPrefix: in.TagPrefix, PatchBranch: in.PatchBranch,
 		Root: in.ForkRoot, PatchBranchDir: in.ForkPatchBranchDir,
 		PatchBranchRepoIdentity: in.ForkPatchBranchRepoIdentity}
 }

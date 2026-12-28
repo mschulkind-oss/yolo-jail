@@ -254,8 +254,8 @@ func TestAnUnmodifiedGitExtensionIsCheckedAndWalkedWithNoSeries(t *testing.T) {
 	if c.Problem != "" || c.RefKind != "branch" || c.BaseOnBranch {
 		t.Fatalf("an unmodified extension's check: %+v", c)
 	}
-	if got := listLabels(c.List); got != shortCommit(tip)+"* v1.1.0 v1.0.0" {
-		t.Errorf("the walk's list = %q, want the tip then every version", got)
+	if got := listLabels(c.List); got != shortCommit(tip)+"*" {
+		t.Errorf("the walk's list = %q, want the branch HEAD only", got)
 	}
 	var exported string
 	walk := u.store.WalkSeries(mustAddr(t, u.source("main")).Repo, "", EmptySeries(), c.List, WalkOptions{OnFit: func(tree string) error {

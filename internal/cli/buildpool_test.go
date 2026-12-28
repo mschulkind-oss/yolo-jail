@@ -49,7 +49,7 @@ func newTreesFixture(t *testing.T, n int) *treesFixture {
 	}
 	var contribs []string
 	for i := 1; i <= n; i++ {
-		contribs = append(contribs, fmt.Sprintf(`{"kind":"files","into":".tool/ext/ext-%d","source":"git+file://%s?ref=main",`+
+		contribs = append(contribs, fmt.Sprintf(`{"kind":"files","into":".tool/ext/ext-%d","source":"git+file://%s",`+
 			`"patches":"patches","build":"true","produces":["f.txt"]}`, i, fx.repo))
 	}
 	writeFile(t, filepath.Join(dir, "pack.json"), `{"name":"treespack","contributes":[`+strings.Join(contribs, ",")+`]}`)

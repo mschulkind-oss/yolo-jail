@@ -57,7 +57,7 @@ replace = true
 }
 
 func TestGroupedPatchedForkKeepsLegacyInstallAndPatchFields(t *testing.T) {
-	legacy, problems := Decode([]byte(`{"contributes":[{"kind":"program","bin":"fixture-tool","via":"source","fork_of":"base","source":"git+https://example.com/fixture-fork?ref=main","build":"make install","produces":[".local/bin/fixture-tool"],"patches":"patches","follow":"head"}]}`))
+	legacy, problems := Decode([]byte(`{"contributes":[{"kind":"program","bin":"fixture-tool","via":"source","fork_of":"base","source":"git+https://example.com/fixture-fork?ref=main","build":"make install","produces":[".local/bin/fixture-tool"],"patches":"patches"}]}`))
 	if len(problems) != 0 {
 		t.Fatalf("valid legacy fork fixture rejected: %v", problems)
 	}
@@ -69,7 +69,6 @@ source = "git+https://example.com/fixture-fork?ref=main"
 build = "make install"
 produces = [".local/bin/fixture-tool"]
 patches = "patches"
-follow = "head"
 `
 	for readerName, decode := range map[string]func([]byte) (*Manifest, []string, []string){
 		"use":      DecodeTOMLForUse,

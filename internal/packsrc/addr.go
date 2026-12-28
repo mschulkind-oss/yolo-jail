@@ -79,6 +79,13 @@ func Parse(raw string) (Addr, error) {
 	return parseAddress(raw, false)
 }
 
+// ParsePatchedSource parses a patched fork or extension source. Unlike ordinary pack
+// addresses, an omitted ref is meaningful here: it selects the repository-wide latest
+// stable release tag.
+func ParsePatchedSource(raw string) (Addr, error) {
+	return parseAddress(raw, true)
+}
+
 // ParsePackAddress parses the same source grammar as Parse but permits a git address
 // with no ref. Store.Refresh resolves that omission to the remote's advertised HEAD
 // once and records the branch and commit in the lockfile. Callers handling old patch
@@ -121,7 +128,7 @@ func BuildSource(raw string) string {
 		// repository and not its ref: a spec moved from ^1 to 1.4.2 finds the build already there.
 		return n.Repo()
 	}
-	a, err := Parse(raw)
+	a, err := ParsePatchedSource(raw)
 	if err != nil || a.Kind != KindGit {
 		return raw
 	}

@@ -54,7 +54,7 @@ func withPatchBranch(t *testing.T, base *patchedAdvanceFixture) *patchBranchAdva
 func (fx *patchBranchAdvanceFixture) writePatchBranchManifest(t *testing.T, patchBranch string) {
 	t.Helper()
 	writeFile(t, fx.manifest, `{"name":"forkpack","contributes":[{"kind":"program","bin":"tool","via":"source",`+
-		`"fork_of":"basepack","source":"git+file://`+fx.repo+`?ref=main","patch_branch":"`+patchBranch+`",`+
+		`"fork_of":"basepack","source":"git+file://`+fx.repo+`","patch_branch":"`+patchBranch+`",`+
 		`"build":"sh build.sh","produces":[".local/bin/tool"]}]}`)
 }
 

@@ -530,7 +530,7 @@ func TestPackLintWarnsOfAnExtensionLoadedTwice(t *testing.T) {
 // does not offer "run it again" as the next step for a value only an edit fixes.
 func TestPackLintOnlineSaysABadFollowOrSourceOnce(t *testing.T) {
 	for _, c := range []struct{ name, from, to, said string }{
-		{"follow", `"patches":"patches"`, `"patches":"patches","follow":"bogus"`, "is not a follow rule"},
+		{"follow", `"patches":"patches"`, `"patches":"patches","follow":"bogus"`, "\"follow\" is retired"},
 		{"source", "git+https://example.invalid/up/tool?ref=main", "git+https://", "missing host/repository"},
 	} {
 		dir := lintSeriesPack(t, "forkpack", false, func(dir string) {

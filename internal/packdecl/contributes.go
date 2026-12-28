@@ -111,7 +111,7 @@ type Contribution struct {
 	// BuildCaches declares host-side CircleCI-style keyed directory snapshots for buildable
 	// `program` and `files` contributions (`CBC-D2`). Excluded from SourceRecipe and PackTreeRecipe.
 	BuildCaches []BuildCache `json:"build_caches,omitempty"`
-	// ON `files`, `source`, `patches`, `follow`, `build` and `produces` make a PATCHED EXTENSION
+	// ON `files`, `source`, `patches`, optional `tag_prefix`, `build` and `produces` make a PATCHED EXTENSION
 	// (docs/reference/pi-extensions.md, PPX-D1; patchedext.go): `source` and `patches` in place of
 	// `from`, `build` optional, and `produces` paths relative to the built tree rather than the
 	// home. Beside `patches` only: without a series they are refused there as everywhere else.
@@ -131,21 +131,18 @@ type Contribution struct {
 	// pack. Export one from a fork's checkout with
 	// `git format-patch --base=$(git merge-base <upstream>/main HEAD) -o patches <upstream>/main..HEAD`.
 	Patches string `json:"patches,omitempty"`
-	// Follow says which commit of a BRANCH `?ref=` a patched fork takes (PF-D3, PF-D24):
-	// "release", the default, takes the newest tag merged into the branch whose name is a
-	// semantic version, optionally `v`-led; "release:<prefix>" takes the same among tags named
-	// <prefix> followed by a semantic version (a monorepo's per-package tags); "head" takes the
-	// branch's newest commit. A tag or full-commit ref holds the fork there whatever this says.
-	// Refused without `patches`: a plain fork's pin moves only by `yolo pack update` (FP-D18),
-	// and following an upstream is the patched mode's opt-in, not a dial on a plain fork.
-	Follow string `json:"follow,omitempty"`
+	// Follow is retained only so strict manifest decoding can reject the retired key.
+	Follow    string `json:"follow,omitempty"`
+	FollowSet bool   `json:"-"`
+	// TagPrefix selects <tag_prefix><semver> release tags when a patched source omits ?ref=.
+	TagPrefix    string `json:"tag_prefix,omitempty"`
+	TagPrefixSet bool   `json:"-"`
 	// PatchBranch is a PATCH BRANCH (docs/reference/patched-forks.md §3.5, OQ-PFK6): a git repository and a branch,
 	// written as a source address with `?ref=` (`git+https://github.com/you/pi?ref=patches`,
 	// `git+file:///abs/path?ref=patches` for a local repository, or a path relative to the pack's own
 	// directory, `../..?ref=patches`, bounded by the pack's git repository: packsrc.ParseFrom), whose commit graph is merged against
 	// the upstream candidate instead of replaying a `patches` series. It opts in to the patched
-	// mode exactly as `patches` does, on a fork's program and on a `files` extension, and `follow`
-	// reads beside it as beside a series.
+	// mode exactly as `patches` does, on a fork's program and on a `files` extension.
 	//
 	// THE BRANCH'S ANCESTRY MUST INCLUDE THE UPSTREAM'S: the patch branch is a branch of the upstream (or
 	// of a fork of it) that merges the upstream in, never a rebased copy, so its merge base with the
@@ -1769,7 +1766,7 @@ func (m *Manifest) InstallContributions() []Install {
 			in.BuildCaches = CloneBuildCaches(c.BuildCaches)
 			// A patched fork's series directory and follow rule ride along, so every reader of
 			// the program can tell a patched fork from a plain one (Install.IsPatchedFork).
-			in.Patches, in.Follow, in.PatchBranch = c.Patches, c.Follow, c.PatchBranch
+			in.Patches, in.Follow, in.TagPrefix, in.PatchBranch = c.Patches, c.Follow, c.TagPrefix, c.PatchBranch
 		case ViaPack:
 			// A PACK-TREE program (packtree.go): its source directory, its program file and its
 			// build line, and the two paths its store entry holds, synthesized from the bin. No

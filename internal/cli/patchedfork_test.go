@@ -251,12 +251,21 @@ func (f *patchedFixture) writeUserConfig(t *testing.T, extra string) {
 
 func (f *patchedFixture) writeManifest(t *testing.T, ref, follow string) {
 	t.Helper()
+	source := "git+file://" + f.repo + "?ref=" + ref
 	extra := ""
-	if follow != "" {
-		extra = `,"follow":"` + follow + `"`
+	switch {
+	case follow == "release" || follow == "":
+		if ref == "main" { // the legacy default is now an omitted-ref release source
+			source = "git+file://" + f.repo
+		}
+	case strings.HasPrefix(follow, "release:"):
+		source = "git+file://" + f.repo
+		extra = `,"tag_prefix":"` + strings.TrimPrefix(follow, "release:") + `"`
+	case follow == "head":
+		// A source branch is the branch-HEAD rule.
 	}
 	writeFile(t, f.manifest, `{"name":"forkpack","contributes":[{"kind":"program","bin":"tool","via":"source",`+
-		`"fork_of":"basepack","source":"git+file://`+f.repo+`?ref=`+ref+`","patches":"patches"`+extra+`,`+
+		`"fork_of":"basepack","source":"`+source+`","patches":"patches"`+extra+`,`+
 		`"build":"sh build.sh","produces":[".local/bin/tool"]}]}`)
 }
 

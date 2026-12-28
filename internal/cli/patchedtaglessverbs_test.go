@@ -23,7 +23,7 @@ func TestTheSeriesCheckOnATaglessUpstreamSaysWhy(t *testing.T) {
 	f.commitMsg(t, "untagged one", "", map[int]string{14: "fourteen"})
 	tmp := inAJail(t, f.packs)
 	stays := "so what runs stays at this machine's good build, or with none the series' base " + shortSHA(f.base) +
-		", until a tag appears or `follow` changes — `follow: \"head\"` follows the branch's commits"
+		", until a matching release tag appears; use source ?ref=<branch> to follow a branch's HEAD instead"
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)
 	if rc != 0 || !strings.Contains(out, "the series' base "+shortSHA(f.base)+" (no version of the branch contains it) "+
 		"takes the series") || !strings.Contains(out, stays) {
@@ -46,12 +46,12 @@ func TestTheTaglessNoteIsSaidAgainWhenFollowChanges(t *testing.T) {
 		t.Fatalf("the head's first advance handed nothing\n%s", out)
 	}
 	fx.writeManifest(t, "main", "")
-	if _, out, _ := fx.launch(t, "podman"); !strings.Contains(out, "`follow: \"release\"` reads") {
+	if _, out, _ := fx.launch(t, "podman"); !strings.Contains(out, "carries no stable release tag") {
 		t.Fatalf("the turn to release did not say the note:\n%s", out)
 	}
 	fx.later(10 * time.Minute)
 	fx.writeManifest(t, "main", "release:agent@")
-	if _, out, _ := fx.launch(t, "podman"); !strings.Contains(out, "`follow: \"release:agent@\"` reads") {
+	if _, out, _ := fx.launch(t, "podman"); !strings.Contains(out, "a tag named `agent@` and a semantic version") {
 		t.Errorf("the turn to release:agent@ did not say its note:\n%s", out)
 	}
 }

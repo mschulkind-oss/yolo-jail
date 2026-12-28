@@ -27,7 +27,7 @@ func (r *CheckRecord) BaseLag(in CheckInputs, series string) *BaseLag {
 		// A PATCH BRANCH'S LAG is its merge base's: the newest upstream commit the branch already holds.
 		base = r.Check.PatchBranch.Base
 	}
-	if !r.Answers(in) || r.Check.RefKind != "branch" || base == "" {
+	if !r.Answers(in) || (r.Check.RefKind != "branch" && r.Check.RefKind != "release") || base == "" {
 		return nil
 	}
 	lag := &BaseLag{Base: ListEntry{Commit: base}, PatchBranch: in.PatchBranch != ""}

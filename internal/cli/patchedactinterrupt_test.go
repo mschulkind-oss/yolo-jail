@@ -82,7 +82,7 @@ func addSecondPatchedFork(t *testing.T, fx *patchedAdvanceFixture) {
 		writeFile(t, filepath.Join(second, "patches", e.Name()), mustRead(t, filepath.Join(fx.forkDir, "patches", e.Name())))
 	}
 	writeFile(t, filepath.Join(second, "pack.json"), `{"name":"forkpack2","contributes":[{"kind":"program","bin":"tool2",`+
-		`"via":"source","fork_of":"basepack2","source":"git+file://`+fx.repo+`?ref=main","patches":"patches",`+
+		`"via":"source","fork_of":"basepack2","source":"git+file://`+fx.repo+`","patches":"patches",`+
 		`"build":"sh build.sh","produces":[".local/bin/tool2"]}]}`)
 	writeFile(t, filepath.Join(fx.packs, "basepack2", "pack.json"),
 		`{"name":"basepack2","contributes":[{"kind":"program","bin":"tool2","via":"npm","package":"tool2"}]}`)
@@ -231,7 +231,7 @@ func forkAndTreeFixture(t *testing.T, fx *patchedAdvanceFixture, listed string) 
 		writeFile(t, filepath.Join(tfx.treeDir, "patches", e.Name()), mustRead(t, filepath.Join(fx.forkDir, "patches", e.Name())))
 	}
 	writeFile(t, filepath.Join(tfx.treeDir, "pack.json"), `{"name":"treepack","contributes":[{"kind":"files",`+
-		`"into":".tool/ext/tool-ext","source":"git+file://`+fx.repo+`?ref=main","patches":"patches",`+
+		`"into":".tool/ext/tool-ext","source":"git+file://`+fx.repo+`","patches":"patches",`+
 		`"build":"true","produces":["f.txt"]}`+listed+`]}`)
 	asLinuxTreeHost(t)
 	forkJail, treeJail := fx.buildJail(t), tfx.buildJail(t)

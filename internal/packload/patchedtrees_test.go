@@ -181,7 +181,7 @@ func TestAnUnmodifiedExtensionsFootprintClaimIsMarkedForReview(t *testing.T) {
 	}{
 		{"git", packdecl.Contribution{Kind: packdecl.KindFiles, Into: treeInto,
 			Source: "git+https://github.com/upstream/pi-subagents?ref=main"},
-			[]string{"git+https://github.com/upstream/pi-subagents?ref=main", "following head", "npm install --omit=dev"}},
+			[]string{"git+https://github.com/upstream/pi-subagents?ref=main", "following branch main", "npm install --omit=dev"}},
 		{"npm, with a fallback", packdecl.Contribution{Kind: packdecl.KindFiles, Into: treeInto,
 			Source: "npm:pi-web-access@^1.4.0", Fallback: "npm:pi-web-access"},
 			[]string{"npm:pi-web-access@^1.4.0", "npm install 'pi-web-access@<version>'", "falling back to npm:pi-web-access"}},

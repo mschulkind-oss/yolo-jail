@@ -43,11 +43,22 @@ type FollowRule struct {
 	Prefix string
 }
 
-// DefaultFollow is `follow` when a patched fork declares none: the newest version tag (PF-D24,
-// OQ-PFK2 decided A on 2026-10-04).
 const DefaultFollow = "release"
 
-// ParseFollow parses a `follow` value; "" is DefaultFollow.
+// ParseTagPrefix validates a release-tag prefix. The prefix is followed directly by a
+// semantic version; therefore an empty prefix is the ordinary unprefixed rule and is valid.
+func ParseTagPrefix(prefix string) (FollowRule, error) {
+	for _, r := range prefix {
+		if r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) {
+			return FollowRule{}, fmt.Errorf("tag prefix %q holds a character no git tag name can, "+
+				"so it could never match a tag", prefix)
+		}
+	}
+	return FollowRule{Kind: FollowRelease, Prefix: prefix}, nil
+}
+
+// ParseFollow is retained only for old check records and callers. Manifest validation no
+// longer accepts follow; patched-source behavior is derived from the source ref.
 func ParseFollow(s string) (FollowRule, error) {
 	switch {
 	case s == "" || s == "release":
@@ -57,20 +68,11 @@ func ParseFollow(s string) (FollowRule, error) {
 	case strings.HasPrefix(s, "release:"):
 		prefix := strings.TrimPrefix(s, "release:")
 		if prefix == "" {
-			return FollowRule{}, fmt.Errorf("%q names an empty prefix — write \"release\" for tags that "+
-				"are a version alone (1.2.3 or v1.2.3)", s)
+			return FollowRule{}, fmt.Errorf("%q names an empty prefix", s)
 		}
-		for _, r := range prefix {
-			if r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) {
-				return FollowRule{}, fmt.Errorf("%q: the prefix %q holds a character no git tag name "+
-					"can, so it could never match a tag", s, prefix)
-			}
-		}
-		return FollowRule{Kind: FollowRelease, Prefix: prefix}, nil
+		return ParseTagPrefix(prefix)
 	}
-	return FollowRule{}, fmt.Errorf("%q is not a follow rule — write \"release\" (the newest version "+
-		"tag, the default), \"release:<prefix>\" (the newest version among tags named "+
-		"<prefix><version>) or \"head\" (the branch's newest commit)", s)
+	return FollowRule{}, fmt.Errorf("%q is not a legacy follow rule", s)
 }
 
 // String is the rule as a manifest spells it.

@@ -270,7 +270,7 @@ func TestReadSeriesTakesTheBaseFromACoverLetter(t *testing.T) {
 			if s.Digest == SeriesDigest(s.Members) {
 				t.Error("the digest leaves the cover letter, and the base it names, out")
 			}
-			res := u.check(t, PatchedWant{Owner: "forkpack/tool", Source: u.source("main"), Base: s.Base}, true)
+			res := u.check(t, PatchedWant{Owner: "forkpack/tool", Source: u.source("main"), Follow: "release", Base: s.Base}, true)
 			w := u.store.WalkSeries(mustAddr(t, u.source("main")).Repo, "", s, res.Record.Check.List, WalkOptions{})
 			if w.Err != nil || w.Base != nil || w.Fit != 0 {
 				t.Errorf("the --cover-letter series does not replay: %+v (base %v)", w, w.Base)
