@@ -1348,6 +1348,19 @@
     Example (~/.config/yolo-jail/config.toml):
       scratch_dir = "/mnt/nvme2/yolo-scratch"
 
+  [bold]storage[/bold] (table): Shared-artifact tier roots on this machine.
+    Only `artifacts_fast_root` and `artifacts_cold_root` are read: absolute host
+    folders for the fast and cold tiers of the shared artifact store.  Set with
+    `yolo config set --user storage.artifacts_fast_root /path/to/dir` (unset with
+    `yolo config unset --user storage.artifacts_fast_root`).  User config ONLY and
+    refused in workspace, workspace-local, per-workspace, pack, or assembled config.
+    Read on the host only: inside a jail the roots are inert and the default root
+    is used.  Each path must be absolute (leading `~` allowed), must not be empty,
+    and must not resolve into the global cache.
+    Example (~/.config/yolo-jail/config.toml):
+      [storage]
+      artifacts_fast_root = "/mnt/nvme2/yolo-artifacts"
+
   [bold]writable_home_dirs[/bold] (array of strings): Extra $HOME paths made writable.
     Each entry is a path relative to /home/agent (no leading /, no "..").  The
     jail's home is mounted read-only except for the dirs yolo manages; an agent

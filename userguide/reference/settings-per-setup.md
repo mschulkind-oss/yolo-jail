@@ -302,6 +302,7 @@ This block is what the jail can see of your machine's filesystem, and what it ma
 | `cache_relocations` — move a jail cache to other storage | works — a provisioning failure refuses the launch | expected to work, never measured[^vm-share] | `absent, warns` — not built[^cachegap] | works, `~/.cache` only — not yet tried on a Mac[^mureloc] | fresh launch |
 | `mise_store` — select the shared jail tool store (`/mise`) | works on rootless Podman; refuses on rootful Podman | refuses — unset `mise_store` or use Linux rootless Podman | refuses — unset `mise_store` or use Linux rootless Podman | refuses — unset `mise_store` or use Linux rootless Podman | fresh launch |
 | `scratch_dir` — mount a dedicated Tier-2 local scratch dir (`/scratch`, `$YOLO_SCRATCH_DIR`) | works | expected to work[^vm-share] | works — unverified on Apple silicon[^achw] | `absent, warns` — no container mount namespace | fresh launch |
+| `storage` — user-scope artifact tier roots (`artifacts_fast_root`, `artifacts_cold_root`) | works — read by the host artifact store | works — read by the host artifact store | works — read by the host artifact store | works — read by the host artifact store | fresh launch |
 | `workspace_sets` — share one session store across named workspaces (user config only) | works | works | works | works | fresh launch |
 | `host_files` modes `readonly` / `once` / `copy` | works | works | works | works[^dac] | fresh launch |
 | `host_files` mode `capture` — keep your local edits | works | works | works | works — needs a workspace ACL[^acl] | fresh launch |

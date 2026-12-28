@@ -238,6 +238,7 @@ func validateConfigWithEditContext(config *jsonx.OrderedMap, workspace string, r
 	validateCacheRelocations(config, workspace, errs, warns, edit)
 	validateMiseStore(config, workspace, errs, warns, edit)
 	validateScratchDir(config, workspace, errs, warns, edit)
+	validateStorage(config, workspace, errs, warns, edit)
 	if !validationOptions.SealedBuild {
 		if edit == nil {
 			validateWritableHomeDirsWithMemo(config, workspace, errs, memo)

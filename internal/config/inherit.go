@@ -259,6 +259,8 @@ var inheritCensus = map[string]keyDisposition{
 	// `scratch_dir`: same class as mise_store — a host path mounted at /scratch inside a container.
 	// A nested jail must never inherit a rw host grant whose path is absent in the container.
 	"scratch_dir": {reason: "host path absent in the container, and a rw host grant a nested jail must not inherit"},
+	// `storage`: user-scope artifact tier roots are host paths the host artifact broker reads; absent in the container.
+	"storage": {reason: "host paths absent in the container, and a rw host grant a nested jail must not inherit"},
 	// `host_files`: the misread grant. "The host home" rebinds to the jail's own
 	// disposable home, so the same words name a different object — the one exclusion here
 	// that is about MEANING rather than a missing referent.

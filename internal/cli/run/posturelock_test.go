@@ -404,6 +404,8 @@ var lockedFieldSets = map[string]string{
 	"HostFields key:artifact_catalogs": "KeyHonored",
 	// why: host-side shared artifact declarations served over loopback-TLS RO mounts; no confinement boundary change
 	"HostFields key:artifacts": "KeyHonored",
+	// why: user-scope artifact tier roots read by the host artifact store; never reach a jail
+	"HostFields key:storage": "KeyHonored",
 	// why: user-scope OAuth service registrations with host-only custody; no jail-side credential exposure
 	"HostFields key:auth_services":       "KeyHonored",
 	"HostFields key:briefing_provenance": "KeyHonored",
@@ -509,6 +511,8 @@ var lockedFieldSets = map[string]string{
 	"HostYoloAccountFields key:artifact_catalogs": "KeyHonored",
 	// why: host-side shared artifact declarations served over loopback-TLS RO mounts; no confinement boundary change
 	"HostYoloAccountFields key:artifacts": "KeyHonored",
+	// why: user-scope artifact tier roots read by the host artifact store; never reach a jail
+	"HostYoloAccountFields key:storage": "KeyHonored",
 	// why: user-scope OAuth service registrations with host-only custody; no jail-side credential exposure
 	"HostYoloAccountFields key:auth_services":       "KeyHonored",
 	"HostYoloAccountFields key:briefing_provenance": "KeyHonored",
@@ -617,6 +621,8 @@ var lockedCensus = map[string]string{
 	"artifact_catalogs": "Honored Honored Honored Honored",
 	// why: shared artifacts are delivered read-only across all four setups
 	"artifacts": "Honored Honored Honored Honored",
+	// why: user-scope artifact tier roots are read by the host artifact store on every setup
+	"storage": "Honored Honored Honored Honored",
 	// why: user-scope OAuth service registrations have host-only custody across all four setups
 	"auth_services": "Honored Honored Honored Honored",
 	// why: pack-free HTTP auth proxies (PFHP-D1..PFHP-D6) are validated and served across setups; Apple Container

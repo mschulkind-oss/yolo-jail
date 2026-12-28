@@ -315,3 +315,16 @@ func TestSharedArtifactKeysTimingMatrix(t *testing.T) {
 		}
 	}
 }
+
+// [storage] tier roots are user-scope only (SDA-D5): a workspace cannot carry them, so the
+// row is UserScopeOnly on every backend, and a user-scope storage change waits for the restart.
+func TestStorageTierRootsTiming(t *testing.T) {
+	row, err := Classify("storage", Context{Backend: Podman, UserScopeOnly: true})
+	if err != nil || row.Outcome != UserScopeOnly {
+		t.Errorf("storage with UserScopeOnly = %+v, %v; want UserScopeOnly", row, err)
+	}
+	row, err = Classify("storage", Context{Backend: Podman})
+	if err != nil || row.Outcome != AtNextRestart {
+		t.Errorf("storage on podman = %+v, %v; want at next restart", row, err)
+	}
+}

@@ -61,7 +61,7 @@ var auditBuckets = map[string]AuditBucket{
 	"writable_home_dirs": BucketRestartOnly, "ephemeral_storage": BucketRestartOnly, "ephemeral_storage_size": BucketRestartOnly,
 	"scratch_dir": BucketRestartOnly, "share_host_fonts": BucketRestartOnly, "cache_relocations": BucketRestartOnly,
 	"mise_store": BucketRestartOnly, "macos_user_shared_tmp": BucketRestartOnly, "host_files": BucketRestartOnly,
-	"http_proxy": BucketRestartOnly, "packs": BucketRestartOnly, "include_if_found": BucketRestartOnly,
+	"storage": BucketRestartOnly, "http_proxy": BucketRestartOnly, "packs": BucketRestartOnly, "include_if_found": BucketRestartOnly,
 	"shipped_skill_prefix": BucketRestartOnly, "host_import_exclusions": BucketRestartOnly,
 
 	// 6. Host-only or user-scope policy and CLI verbs.
@@ -106,6 +106,7 @@ var restartReasons = map[string]string{
 
 	"repos":             "a running broker takes a named repository live only when it proved live scope (GW-D76, ZRL-D13); otherwise the next restart",
 	"loopholes":         "a loophole's bind, device, or interception is fixed when the container starts; a single-hop loopback broker starts and stops live only through `yolo config apply` on a podman jail that proved its live broker mount; otherwise the next restart",
+	"storage":           "the [storage] artifact tier roots are read when the host artifact store opens; a running jail never reads them",
 	"artifacts":         "shared artifacts go live through the keeper doorway (SDA-D3, ZRL-D2); until then, the next restart",
 	"artifact_catalogs": "shared artifact catalogs go live through the keeper doorway (SDA-D3, ZRL-D2); until then, the next restart",
 	"aws_ec2_fences":    "a running broker reads this from user config on every EC2 or SSM call, but only a jail whose broker can reach that config is covered; otherwise the next restart",

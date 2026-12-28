@@ -111,6 +111,10 @@ func SchemaKeys() []SchemaKey {
 	}
 	// Named setups (setups.go): `setups.*.*` takes any field so setup.Decode, not the walk,
 	// refuses an unknown one with its own next step.
+	// [storage] (storage.go): user scope only; validateStorage refuses an unknown artifact tier key.
+	for _, path := range []string{"storage", "storage.artifacts_fast_root", "storage.artifacts_cold_root"} {
+		add(path)
+	}
 	for _, path := range []string{"setups.*", "setups.*.*", "setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin"} {
 		add(path)
 	}
@@ -787,7 +791,7 @@ func fieldSensitivePath(path string) bool {
 
 func legacySchemaType(path string) SchemaType {
 	switch path {
-	case "setup", "mise_store", "mcp_sign_in_store", "scratch_dir", "ephemeral_storage", "ephemeral_storage_size", "agents_md_extra", "on_request", "promotion_target", "shipped_skill_prefix",
+	case "setup", "mise_store", "storage.artifacts_fast_root", "storage.artifacts_cold_root", "mcp_sign_in_store", "scratch_dir", "ephemeral_storage", "ephemeral_storage_size", "agents_md_extra", "on_request", "promotion_target", "shipped_skill_prefix",
 		"setups.*.confinement", "setups.*.run_as", "setups.*.provider", "setups.*.provider_bin",
 		"envs.*.description", "envs.*.setup", "envs.*.network", "envs.*.workdir", "envs.*.scratch_root",
 		"envs.*.packs.*", "envs.*.packages.*", "envs.*.loopholes.*", "envs.*.shims.*", "envs.*.profile.*", "envs.*.env.*",
@@ -800,7 +804,7 @@ func legacySchemaType(path string) SchemaType {
 		return SchemaTypeMixed
 	case "stores", "stores.budgets":
 		return SchemaTypeObject
-	case "setups", "setups.*", "envs", "envs.*", "envs.*.env", "workspace_sets", "workspace_sets.*":
+	case "setups", "setups.*", "envs", "envs.*", "envs.*.env", "workspace_sets", "workspace_sets.*", "storage":
 		return SchemaTypeObject
 	case "workspace_sets.*.workspaces.*":
 		return SchemaTypeString

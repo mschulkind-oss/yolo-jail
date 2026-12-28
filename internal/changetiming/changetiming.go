@@ -121,6 +121,8 @@ var schemaRows = map[string]Outcome{
 	"macos_user_shared_tmp": AtNextRestart,
 	"skill_imports":         AtNextRestart, "workspace_skill_imports": AtNextRestart,
 	"artifact_catalogs": AtNextRestart, "artifacts": AtNextRestart,
+	// [storage] tier roots are user-scope only (docs/design/shared-data-artifacts.md SDA-D5).
+	"storage":           AtNextRestart,
 	"mcp_sign_in_store": AtNextRestart,
 	"auth_services":     AtNextRestart, "aws_ec2_fences": AtNextRestart, "http_proxy": AtNextRestart,
 	// Scoped broker policy (docs/reference/scoped-broker-policy/README.md): a broker reads these at its next call

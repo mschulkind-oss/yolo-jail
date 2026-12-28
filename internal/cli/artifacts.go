@@ -81,6 +81,13 @@ func loadArtifactsCLIOptions() (artifactsCLIOptions, error) {
 	tiers := sharedartifacts.TierConfig{
 		DefaultRoot: paths.SharedArtifactsDir(),
 	}
+	userTiers, err := config.LoadSharedArtifactTiers(func(msg string) {
+		fmt.Fprintf(os.Stderr, "yolo artifacts: %s\n", msg)
+	})
+	if err != nil {
+		return artifactsCLIOptions{}, err
+	}
+	tiers = userTiers
 	opts := artifactsCLIOptions{
 		Tiers:      tiers,
 		ConsumerID: cwd,
