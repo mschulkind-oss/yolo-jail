@@ -859,7 +859,7 @@ func TestTheChildBuildJailRunsTheSealedBuildJail(t *testing.T) {
 		t.Errorf("the child exited %d, want the build jail's 7", rc)
 	}
 	if seen.Workspace != "/staging/ws" || !seen.Sealed || !slices.Equal(seen.OnlyPacks, []string{"forkpack", "basepack"}) ||
-		!slices.Equal(seen.Args, forkBuildJailArgv(b.Fork.Build)) || seen.CapturesDir() != "" || !seen.NeverAttach {
+		!slices.Equal(seen.Args, forkBuildJailArgv(b.Fork.Build, b.id())) || seen.CapturesDir() != "" || !seen.NeverAttach {
 		t.Errorf("the child ran the build jail with %+v", seen)
 	}
 }

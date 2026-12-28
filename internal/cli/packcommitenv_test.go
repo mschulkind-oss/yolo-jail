@@ -42,7 +42,7 @@ func TestThePackCommitReachesContainerAndChildBuildLines(t *testing.T) {
 	b := forkBuild{Fork: f, Commit: digest, Platform: "linux/amd64"}
 	export := "export YOLO_PACK_COMMIT=" + packCommitSHA
 
-	jail := forkBuildJailArgv(b.buildLineFor(""))
+	jail := forkBuildJailArgv(b.buildLineFor(""), "test-id")
 	if !strings.Contains(jail[len(jail)-1], export+"\nmake") {
 		t.Errorf("container build argv lacks the export before the build: %q", jail[len(jail)-1])
 	}

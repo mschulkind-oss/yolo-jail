@@ -129,7 +129,13 @@ func TestCaptureOfAForkBuildsItSealedAndRecordsTheBuild(t *testing.T) {
 		t.Errorf("the build jail ran with Sealed=%v OnlyPacks=%v, want the seal and the fork's two packs",
 			seen.Sealed, seen.OnlyPacks)
 	}
-	if !slices.Equal(seen.Args, forkBuildJailArgv("make install")) {
+	// The build's id is in its home's name (containerForkBuildHome), so the argv is rebuilt for that id.
+	homeArg := slices.IndexFunc(seen.Args, func(a string) bool { return strings.HasPrefix(a, "--home=") })
+	if homeArg < 0 || !strings.HasPrefix(seen.Args[homeArg], "--home="+containerWorkspace+"/home-") {
+		t.Fatalf("build jail argv %q names no per-build home under %s", seen.Args, containerWorkspace)
+	}
+	id := strings.TrimPrefix(seen.Args[homeArg], "--home="+containerWorkspace+"/home-")
+	if !slices.Equal(seen.Args, forkBuildJailArgv("make install", id)) {
 		t.Errorf("build jail argv = %q", seen.Args)
 	}
 	if seen.CapturesDir() != "" || !seen.NeverAttach {
@@ -723,12 +729,51 @@ func TestAPatchedForkIsNeverServedAPlainForksBuild(t *testing.T) {
 	}
 }
 
+// A container fork or tree build captures a home of its own under /workspace, not /home/agent, so a
+// literal "/home/agent" in the build's sources is no reference to the capture home (containerForkBuildHome).
+func TestForkBuildAndTreeBuildJailArgvCaptureTheContainerForkBuildHome(t *testing.T) {
+	want := "--home=" + containerForkBuildHome("test-id")
+	if argv := forkBuildJailArgv("make", "test-id"); !slices.Contains(argv, want) || slices.ContainsFunc(argv, func(a string) bool {
+		return strings.HasPrefix(a, "--surface-root-of=")
+	}) {
+		t.Errorf("forkBuildJailArgv = %v, want %q and no --surface-root-of", argv, want)
+	}
+	if argv := treeBuildJailArgv("make", "ext", "test-id"); !slices.Contains(argv, want) {
+		t.Errorf("treeBuildJailArgv missing %q: %v", want, argv)
+	}
+}
+
+// A tree's build home is the container's per-build home: a literal /home/agent path in a tree's file is
+// admitted, and a reference to the build's own home is refused.
+func TestATreeAdmitsALiteralHomeAgentPathAndRefusesAReferenceToItsBuildHome(t *testing.T) {
+	home := containerForkBuildHome("test-id")
+	reserved := packdecl.TreeReservedDir("tool-ext")
+	f := packload.Fork{Pack: "treepack", Bin: "tool-ext", Into: ".pi/extensions/tool-ext"}
+	m := &capture.Manifest{Home: home, RefScan: capture.RefScanFull,
+		Entries: []capture.ManifestEntry{
+			{Path: reserved, Kind: capture.KindDir},
+			{Path: reserved + "/index.js", Kind: capture.KindFile},
+		}}
+	if why := treeAdmitProblem(m, f, containerWorkspace); why != "" {
+		t.Errorf("a tree with a literal /home/agent path was refused: %q", why)
+	}
+	for _, ref := range []capture.AbsoluteRef{
+		{Path: reserved + "/index.js", Kind: capture.RefFileContent, Value: home + "/.npm-global"},
+		{Path: reserved + "/link", Kind: capture.RefSymlinkTarget, Value: home + "/.npm-global"},
+	} {
+		m.AbsoluteRefs = []capture.AbsoluteRef{ref}
+		if why := treeAdmitProblem(m, f, containerWorkspace); !strings.Contains(why, "names the build jail's home") {
+			t.Errorf("a tree naming its build home via %s was admitted: %q", ref.Kind, why)
+		}
+	}
+}
+
 func TestForkBuildAndTreeBuildJailArgvSetStagingTMPDIR(t *testing.T) {
 	want := "TMPDIR=" + path.Join(containerWorkspace, "tmp")
-	if argv := forkBuildJailArgv("make"); !slices.Contains(argv, want) {
+	if argv := forkBuildJailArgv("make", "test-id"); !slices.Contains(argv, want) {
 		t.Errorf("forkBuildJailArgv missing %q: %v", want, argv)
 	}
-	if argv := treeBuildJailArgv("make", "ext"); !slices.Contains(argv, want) {
+	if argv := treeBuildJailArgv("make", "ext", "test-id"); !slices.Contains(argv, want) {
 		t.Errorf("treeBuildJailArgv missing %q: %v", want, argv)
 	}
 }
@@ -737,10 +782,10 @@ func TestForkBuildAndTreeBuildJailArgvSetStagingTMPDIR(t *testing.T) {
 // process group on exit (--end-process-group): without it a build that crashed while a grandchild
 // held stdout open hung the jail's capture until the grandchild exited.
 func TestBuildJailArgvEndsTheProcessGroup(t *testing.T) {
-	if argv := forkBuildJailArgv("make"); !slices.Contains(argv, "--end-process-group") {
+	if argv := forkBuildJailArgv("make", "test-id"); !slices.Contains(argv, "--end-process-group") {
 		t.Errorf("forkBuildJailArgv missing --end-process-group: %v", argv)
 	}
-	if argv := treeBuildJailArgv("make", "ext"); !slices.Contains(argv, "--end-process-group") {
+	if argv := treeBuildJailArgv("make", "ext", "test-id"); !slices.Contains(argv, "--end-process-group") {
 		t.Errorf("treeBuildJailArgv missing --end-process-group: %v", argv)
 	}
 }

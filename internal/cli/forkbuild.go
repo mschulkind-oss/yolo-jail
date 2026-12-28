@@ -1260,6 +1260,11 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			}
 		}
 	}()
+	if mode.runtime != "macos-user" {
+		if err := prepareContainerForkBuildHome(staging, b.id()); err != nil {
+			return nil, fmt.Errorf("fork build: %w", err)
+		}
+	}
 	src := filepath.Join(staging, forkSourceLeaf)
 	tree := ""
 	sourceSp := advanceSpan(f, "source") // the series replayed into src/, or the source checked out
@@ -2079,18 +2084,44 @@ func copySourceTreeSkipping(ctx context.Context, src, dst string, skip map[strin
 	})
 }
 
+// containerForkBuildHome is the HOME a container fork or tree build's jail captures: a directory of
+// its own under /workspace, named for the build id — the container counterpart of macos-user's
+// per-build staging home (macosuser.CaptureStagingHome). Because it is not /home/agent, a literal
+// "/home/agent" in the build's sources is no reference to the capture home, and what the scanner
+// reports is a reference the build itself made to its $HOME.
+func containerForkBuildHome(id string) string {
+	if id == "" {
+		id = "build"
+	}
+	return path.Join(containerWorkspace, "home-"+id)
+}
+
+// prepareContainerForkBuildHome creates the build's home in the host workspace, which /workspace
+// binds: capture.Run requires its home to exist before the build runs. id must be one path component.
+func prepareContainerForkBuildHome(workspace, id string) error {
+	if id == "" {
+		id = "build"
+	}
+	if strings.ContainsAny(id, "/\x00") || id == "." || id == ".." {
+		return fmt.Errorf("fork build id %q is not a single path component", id)
+	}
+	return os.MkdirAll(filepath.Join(workspace, "home-"+id), 0o755)
+}
+
 // forkBuildJailArgv is the build jail's command: capture-run around the fork's build command line,
-// with capture's --out, --surface-root and full reference scan, as captureJailArgv has them. The
-// build is ONE command line (packdecl), run by bash in the checkout, after the image's identity is
-// written beside out/ — the toolchain record (OQ-FP2), which never goes in the manifest.
-func forkBuildJailArgv(build string) []string {
+// with capture's --out, its --home (containerForkBuildHome(id)) and full reference scan, as
+// captureJailArgv has them. The home is under the workspace bind, so the capture's moves are renames
+// without a --surface-root-of. The build is ONE command line (packdecl), run by bash in the checkout,
+// after the image's identity is written beside out/ — the toolchain record (OQ-FP2), which never goes
+// in the manifest.
+func forkBuildJailArgv(build, id string) []string {
 	script := "cat " + jailImageIdentityPath + " > " +
 		shquote.Quote(path.Join(containerWorkspace, forkToolchainLeaf)) + " 2>/dev/null || true\n" +
 		"cd " + shquote.Quote(path.Join(containerWorkspace, forkSourceLeaf)) + " && " + build
 	return []string{
 		"yolo", "internal", "capture-run",
 		"--out=" + path.Join(containerWorkspace, captureOutLeaf),
-		"--surface-root-of=" + containerWorkspace,
+		"--home=" + containerForkBuildHome(id),
 		"--scan-content-refs",
 		"--end-process-group",
 		"--line-status=" + path.Join(containerWorkspace, capture.InstallerStatusLeaf),
@@ -2118,13 +2149,21 @@ func forkBuildRunJail(workspace string, b forkBuild, s captureStreams, color boo
 		rt = on[0].runtime
 	}
 	line := b.buildLineFor(rt)
-	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: b.id(), nodeFloor: b.Fork.NodeFloor,
+	id := b.id()
+	seal := &captureSeal{only: sealPacks(b.Fork), tree: sealTree(b.Fork), build: line, id: id, nodeFloor: b.Fork.NodeFloor,
 		parentImagePackages: b.parentImagePackages}
+	argv := buildJailArgv(b.Fork, line, id)
+	if rt != "macos-user" {
+		if err := prepareContainerForkBuildHome(workspace, id); err != nil {
+			fmt.Fprintf(s.errw, "fork build: %v\n", err)
+			return 1
+		}
+	}
 	if s.perf != nil {
 		act := captureAct{runtime: rt, perf: s.perf, parentSpan: s.parentSpan}
-		return runCaptureJail(workspace, b.Fork.Bin, buildJailArgv(b.Fork, line), seal, s, color, act)
+		return runCaptureJail(workspace, b.Fork.Bin, argv, seal, s, color, act)
 	}
-	return runCaptureJail(workspace, b.Fork.Bin, buildJailArgv(b.Fork, line), seal, s, color, on...)
+	return runCaptureJail(workspace, b.Fork.Bin, argv, seal, s, color, on...)
 }
 
 // sealPacks are the packs a build jail's selection is narrowed to: a fork and its base, or a
@@ -2155,11 +2194,11 @@ func sealTree(f packload.Fork) string {
 
 // buildJailArgv is f's build jail command around build, its build line (forkBuild.buildLine): a
 // fork's (forkBuildJailArgv) or a tree's (treeBuildJailArgv).
-func buildJailArgv(f packload.Fork, build string) []string {
+func buildJailArgv(f packload.Fork, build, id string) []string {
 	if f.IsTree() {
-		return treeBuildJailArgv(build, f.Bin)
+		return treeBuildJailArgv(build, f.Bin, id)
 	}
-	return forkBuildJailArgv(build)
+	return forkBuildJailArgv(build, id)
 }
 
 // treeBuildJailArgv is a PATCHED EXTENSION's build jail command (docs/reference/pi-extensions.md
@@ -2174,7 +2213,7 @@ func buildJailArgv(f packload.Fork, build string) []string {
 // of its own inside it: a build line ending in a `# comment`, which a fork's build takes, would
 // otherwise comment out the subshell's close and the final copy, and bash would refuse the script.
 // A build line holds no newline (packdecl refuses one), so it cannot close the subshell early.
-func treeBuildJailArgv(build, name string) []string {
+func treeBuildJailArgv(build, name, id string) []string {
 	src := path.Join(containerWorkspace, forkSourceLeaf)
 	toolchain := shquote.Quote(path.Join(containerWorkspace, forkToolchainLeaf))
 	script := "{ cat " + jailImageIdentityPath + " 2>/dev/null; printf ' node %s npm %s' " +
@@ -2189,7 +2228,7 @@ func treeBuildJailArgv(build, name string) []string {
 	return []string{
 		"yolo", "internal", "capture-run",
 		"--out=" + path.Join(containerWorkspace, captureOutLeaf),
-		"--surface-root-of=" + containerWorkspace,
+		"--home=" + containerForkBuildHome(id),
 		"--scan-content-refs",
 		"--end-process-group",
 		"--line-status=" + path.Join(containerWorkspace, capture.InstallerStatusLeaf),

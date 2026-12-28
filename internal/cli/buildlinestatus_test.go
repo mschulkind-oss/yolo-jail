@@ -48,7 +48,7 @@ func TestAContainerBuildJailRecordsItsLinesStatusInItsWorkspace(t *testing.T) {
 	if len(fx.seen) == 0 || !slices.Contains(fx.seen[0].Args, want) {
 		t.Errorf("the tree's build jail argv lacks %q: %d jails seen", want, len(fx.seen))
 	}
-	if argv := forkBuildJailArgv("make"); !slices.Contains(argv, want) {
+	if argv := forkBuildJailArgv("make", "test-id"); !slices.Contains(argv, want) {
 		t.Errorf("a fork's build jail argv lacks %q: %q", want, argv)
 	}
 }

@@ -391,7 +391,7 @@ func TestATreesBuildJailScript(t *testing.T) {
 		t.Skip("bash not found")
 	}
 	for _, build := range []string{"", "npm ci && npm run build", "npm ci --ignore-scripts # no lifecycle scripts"} {
-		argv := treeBuildJailArgv(build, "tool ext")
+		argv := treeBuildJailArgv(build, "tool ext", "test-id")
 		script := argv[len(argv)-1]
 		if out, err := exec.Command("bash", "-n", "-c", script).CombinedOutput(); err != nil {
 			t.Errorf("build %q: the script does not parse: %v\n%s\n%s", build, err, out, script)
@@ -413,7 +413,7 @@ func TestATreesFinalCopyRunsAfterACommentedBuildLine(t *testing.T) {
 	}
 	ws, home := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(ws, forkSourceLeaf, "index.js"), "x")
-	argv := treeBuildJailArgv("touch built # and nothing else", "tool-ext")
+	argv := treeBuildJailArgv("touch built # and nothing else", "tool-ext", "test-id")
 	// The temp workspace is pasted into a shell script, so it is quoted: a TMPDIR with a space
 	// (macOS's, or a CI runner's) would otherwise split it.
 	script := strings.ReplaceAll(argv[len(argv)-1], containerWorkspace, shquote.Quote(ws))

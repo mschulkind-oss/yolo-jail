@@ -168,7 +168,7 @@ func TestTheBuildActBuildsAPackTreeProgramFromItsStagedTree(t *testing.T) {
 	if !seen.Sealed || !slices.Equal(seen.OnlyPacks, []string{"fx"}) {
 		t.Errorf("the build jail ran with Sealed=%v OnlyPacks=%v, want the seal and the pack alone", seen.Sealed, seen.OnlyPacks)
 	}
-	if !slices.Equal(seen.Args, forkBuildJailArgv(packTreePlacementScript("x", "x", build, ""))) {
+	if !slices.Equal(seen.Args, forkBuildJailArgv(packTreePlacementScript("x", "x", build, ""), b.id())) {
 		t.Errorf("build jail argv = %q, want the placement script around the pack's build", seen.Args)
 	}
 	for _, p := range manifestPaths(t, entry.Root) {

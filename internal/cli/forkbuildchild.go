@@ -596,9 +596,9 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 			"[--node-floor=VER] [--runtime=RUNTIME] --only=PACK... [--color] -- BUILD")
 		return 2
 	}
-	argv := forkBuildJailArgv(build)
+	argv := forkBuildJailArgv(build, buildID)
 	if tree != "" {
-		argv = treeBuildJailArgv(build, tree)
+		argv = treeBuildJailArgv(build, tree, buildID)
 	}
 	s := captureStreams{out: out, errw: errw}
 	if jailStreams {
