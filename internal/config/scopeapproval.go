@@ -387,24 +387,6 @@ func remoteLabel(names []string) string {
 	return "remote " + strings.Join(quoted, ", ")
 }
 
-// labelOfKeys is a recorded source set for display, as labels spells a current one.
-func labelOfKeys(keys []string) string {
-	var remotes, files []string
-	for _, k := range keys {
-		switch {
-		case strings.HasPrefix(k, remoteSourcePrefix):
-			remotes = append(remotes, strings.TrimPrefix(k, remoteSourcePrefix))
-		case strings.HasPrefix(k, fileSourcePrefix):
-			files = append(files, termsafe.Visible(strings.TrimPrefix(k, fileSourcePrefix)))
-		}
-	}
-	var out []string
-	if len(remotes) > 0 {
-		out = append(out, remoteLabel(remotes))
-	}
-	return strings.Join(append(out, files...), ", ")
-}
-
 // filesOfKeys is the files in a recorded source set.
 func filesOfKeys(keys []string) []string {
 	var out []string

@@ -896,7 +896,6 @@ func (o *Options) markFetchedCheckoutsUsed() {
 	}
 	store := &packsrc.Store{Dir: paths.PacksDir()}
 	var addrs []packsrc.Addr
-	var entries []config.PackEntry
 	for _, e := range sp.entries {
 		if e.Local != "" || e.Embedded() || e.IsLocal() {
 			continue
@@ -906,7 +905,6 @@ func (o *Options) markFetchedCheckoutsUsed() {
 			continue
 		}
 		addrs = append(addrs, a)
-		entries = append(entries, e)
 	}
 	if len(addrs) == 0 {
 		return

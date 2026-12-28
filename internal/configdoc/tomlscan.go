@@ -10,13 +10,6 @@ func lineStart(data []byte, offset int) int {
 	return offset
 }
 
-func lineEnd(data []byte, offset int) int {
-	for offset < len(data) && data[offset] != '\n' && data[offset] != '\r' {
-		offset++
-	}
-	return offset
-}
-
 func skipTOMLSpace(data []byte, offset int) int {
 	for offset < len(data) && (data[offset] == ' ' || data[offset] == '\t' || data[offset] == '\r' || data[offset] == '\n') {
 		offset++

@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
-	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 )
 
@@ -79,16 +78,12 @@ func loadArtifactsCLIOptions() (artifactsCLIOptions, error) {
 	if err != nil {
 		cwd = "."
 	}
-	tiers := sharedartifacts.TierConfig{
-		DefaultRoot: paths.SharedArtifactsDir(),
-	}
-	userTiers, err := config.LoadSharedArtifactTiers(func(msg string) {
+	tiers, err := config.LoadSharedArtifactTiers(func(msg string) {
 		fmt.Fprintf(os.Stderr, "yolo artifacts: %s\n", msg)
 	})
 	if err != nil {
 		return artifactsCLIOptions{}, err
 	}
-	tiers = userTiers
 	opts := artifactsCLIOptions{
 		Tiers:      tiers,
 		ConsumerID: cwd,

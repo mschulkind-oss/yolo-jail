@@ -261,10 +261,9 @@ func replayLines(e *Env, lines []bootCacheLine) {
 // ---- capturing what a generation prints ---------------------------------------------------
 
 type bootCapture struct {
-	mu                 sync.Mutex
-	lines              []bootCacheLine
-	origErr, origLog   io.Writer
-	partialW, partialN string
+	mu               sync.Mutex
+	lines            []bootCacheLine
+	origErr, origLog io.Writer
 }
 
 type captureWriter struct {
