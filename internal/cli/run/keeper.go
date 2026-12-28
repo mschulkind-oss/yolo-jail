@@ -356,6 +356,7 @@ func keeperOptions(plan *keeperPlan, seams KeeperSeams, sink *keeperSink) *Optio
 	o.approvedHTTPBindings = cloneHTTPBindings(plan.ApprovedHTTPBindings)
 	o.privateClientEntrypoints = slices.Clone(plan.PrivateClientEntrypoints)
 	o.approvedGrants = plan.ApprovedGrants
+	o.approvedRemotes = plan.ApprovedRemotes
 	o.approvedLoopholeGrants = plan.ApprovedLoopholeGrants
 	o.readWithoutScope = plan.ReadWithoutScope
 	// The keeper starts daemons before spawning the jail. The launch already assembled

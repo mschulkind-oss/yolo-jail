@@ -38,6 +38,7 @@ package loopholes
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -320,6 +321,19 @@ func nearestCapability(want string, served []string) string {
 		return ""
 	}
 	return best
+}
+
+// NearestSourceName suggests the name in known a mistyped broker source most likely meant, or
+// "". A swap of two neighboring letters (`gti` for `git`) is one slip, which plain edit
+// distance counts as two, so it is asked first; the rest is nearestCapability's budget.
+func NearestSourceName(want string, known []string) string {
+	for i := 0; i+1 < len(want); i++ {
+		swapped := want[:i] + want[i+1:i+2] + want[i:i+1] + want[i+2:]
+		if swapped != want && slices.Contains(known, swapped) {
+			return swapped
+		}
+	}
+	return nearestCapability(want, known)
 }
 
 // editDistance is plain Levenshtein over runes, two rows at a time. Small inputs

@@ -988,6 +988,22 @@ func (s *ScopeCheck) ReadWithoutScope() map[string]string {
 	return out
 }
 
+// ApprovedRemotes is each in-play source's remote names with the entry each named, by loophole
+// name, from the gate's one read (WW-P2). Meaningful only once the gate passed. nil when no
+// scope is in play.
+func (s *ScopeCheck) ApprovedRemotes() map[string][]brokerscope.ApprovedRemote {
+	if !s.inPlay() {
+		return nil
+	}
+	out := map[string][]brokerscope.ApprovedRemote{}
+	for _, src := range s.Sources {
+		for _, r := range src.Read.Remotes {
+			out[src.Label] = append(out[src.Label], brokerscope.ApprovedRemote(r))
+		}
+	}
+	return out
+}
+
 // ApprovedGrants is the grants a gate over this check approves, by loophole name: each in-play
 // source's grants as the gate's one read found them (WW-P2). Meaningful only once the gate
 // passed (ApproveConfigAndScope returned ok), as its approved repositories are; nil when no

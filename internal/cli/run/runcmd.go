@@ -504,6 +504,9 @@ type Options struct {
 	// (config.ScopeCheck.ApprovedGrants; docs/reference/git-broker.md ID-10), set beside
 	// approvedScopes and written to the same scope files.
 	approvedGrants map[string][]brokerscope.Grant
+	// approvedRemotes are the same gate's remote names per brokered loophole
+	// (config.ScopeCheck.ApprovedRemotes), written to the scope files for the briefing.
+	approvedRemotes map[string][]brokerscope.ApprovedRemote
 	// skillImportGatePassed distinguishes an in-memory Git scope approval this run's own gate
 	// made (a fresh launch, or a config apply or attach that approved a skill_imports change)
 	// from an attach that approved none, which reads the saved approval record and never

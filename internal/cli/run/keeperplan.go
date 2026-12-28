@@ -117,6 +117,8 @@ type keeperPlan struct {
 	// ApprovedGrants are the user grants the same gate approved, per brokered loophole
 	// (Options.approvedGrants), which the keeper writes into the same scope files.
 	ApprovedGrants map[string][]brokerscope.Grant `json:"approved_grants,omitempty"`
+	// ApprovedRemotes are the same gate's remote names (Options.approvedRemotes).
+	ApprovedRemotes map[string][]brokerscope.ApprovedRemote `json:"approved_remotes,omitempty"`
 	// ApprovedLoopholeGrants are each grant-declaring loophole's standing per kind as the same
 	// gate approved it (Options.approvedLoopholeGrants), which the keeper writes into each one's
 	// grant file (docs/reference/loophole-grants.md §4.6). Absent, the keeper's grant files

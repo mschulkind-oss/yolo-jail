@@ -2,6 +2,7 @@ package brokerscope
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -94,6 +95,76 @@ func liveFiles(ctx context.Context, source string, keep func(File) bool, strict 
 		return nil
 	})
 	return out, err
+}
+
+// UnreadableScopeError is a scope file that may be this jail's and could not be read, as
+// distinct from scope discovery itself failing.
+type UnreadableScopeError struct{ Err error }
+
+func (e *UnreadableScopeError) Error() string { return e.Err.Error() }
+func (e *UnreadableScopeError) Unwrap() error { return e.Err }
+
+// ReadLiveScopesLocked is LiveFiles for a caller that ALREADY holds source's transaction
+// lock: it acquires nothing. Unlike LiveFiles it does not silently drop a scope file it cannot
+// read: the files it could read are returned together with an error naming the first one it
+// could not (an *UnreadableScopeError), unless that file's own container and workspace say it
+// belongs to another jail. Any other error is discovery failing, with no files.
+func ReadLiveScopesLocked(source, container, workspace string) ([]LiveFile, error) {
+	if source == "" || strings.ContainsAny(source, "/\\.") {
+		return nil, errors.New("scope file: bad source")
+	}
+	dir := filepath.Dir(paths.BrokerScopeFile(source, "x"))
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []LiveFile
+	var unread error
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		var f File
+		var err error
+		if !e.Type().IsRegular() {
+			err = fmt.Errorf("scope file %s is not a regular file", p)
+		} else {
+			f, err = ReadFile(p)
+		}
+		if err != nil {
+			if unread == nil && !belongsElsewhere(p, container, workspace) {
+				unread = &UnreadableScopeError{err}
+			}
+			continue
+		}
+		if f.Source != source || f.Container != container || f.Workspace != workspace ||
+			!processAlive(f.PID) || !processAlive(f.BrokerPID) {
+			continue
+		}
+		out = append(out, LiveFile{Path: p, File: f})
+	}
+	return out, unread
+}
+
+// belongsElsewhere reports whether a scope file that failed to read still says, legibly, that
+// it is another jail's. A file that says nothing legible may be this jail's.
+func belongsElsewhere(path, container, workspace string) bool {
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	data, err := readCapped(path, 1<<20)
+	if err != nil {
+		return false
+	}
+	var id struct{ Container, Workspace string }
+	if json.Unmarshal(data, &id) != nil || id.Container == "" || id.Workspace == "" {
+		return false
+	}
+	return id.Container != container || id.Workspace != workspace
 }
 
 // processAlive is kill(pid, 0) answering anything but ESRCH: a process this user may not
@@ -221,6 +292,7 @@ func replaceScope(ctx context.Context, path string, expect File, repos []string,
 				return err
 			}
 		}
+		f.ApprovedRemotes = remotesWithin(f.Form, f.ApprovedRemotes, f.Repos)
 		if setGrants {
 			f.Grants = append([]Grant(nil), grants...)
 		}

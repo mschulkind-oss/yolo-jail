@@ -133,6 +133,11 @@ type File struct {
 	// them (grant.go; docs/reference/git-broker.md ID-10). Absent from a file an older build
 	// wrote, which reads as holding none.
 	Grants []Grant `json:"grants,omitempty"`
+	// ApprovedRemotes associates each remote name with the scope entry the gate approved it
+	// for, so a briefing can say which repository `origin` is without rereading the
+	// workspace's git config. It carries no authority: a broker never reads it. Absent from a
+	// file an older build wrote, which reads as no remote names.
+	ApprovedRemotes []ApprovedRemote `json:"approved_remotes,omitempty"`
 	// ConfigFile and LocalFile are the names, never paths, of the workspace's config file and
 	// local file as the loader reads them (`yolo-jail.jsonc` or the `yolo-jail.json` a project
 	// keeps, and its local file), so the broker's out-of-scope refusal names the exact file to
@@ -145,6 +150,13 @@ type File struct {
 	// BindBroker writes it; a file a broker of an older build bound lacks it, and a scope
 	// change there waits for the next restart.
 	LiveScope bool `json:"live_scope,omitempty"`
+}
+
+// ApprovedRemote is one remote name and the approved scope entry it named at the gate: a URL
+// in the remote-url form, `owner/repo` otherwise. A name with several URLs has several.
+type ApprovedRemote struct {
+	Name string `json:"name"`
+	Repo string `json:"repo"`
 }
 
 // NewLaunchID draws a random launch id.
@@ -374,6 +386,21 @@ func ValidateCurrentWithMatcher(path string, expected File, repo string, matcher
 			"This jail picks that up on its next command")
 	}
 	return errors.New("this repository is not on the list this workspace may use, so nothing ran. Restart the jail after the human approves the repository")
+}
+
+// remotesWithin keeps the remote associations whose entry is still one of repos.
+func remotesWithin(form string, remotes []ApprovedRemote, repos []string) []ApprovedRemote {
+	held := map[string]bool{}
+	for _, r := range repos {
+		held[EntryKey(form, r)] = true
+	}
+	var out []ApprovedRemote
+	for _, r := range remotes {
+		if held[EntryKey(form, r.Repo)] {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // BindBroker records a fresh host broker lifetime under the same lock used by decisions.

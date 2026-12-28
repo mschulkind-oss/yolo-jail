@@ -309,12 +309,14 @@ func (o *Options) writeScopeFiles(cname string, brokered []*loopholes.Loophole) 
 		// The grants the same gate approved (docs/reference/git-broker.md ID-10), and none
 		// where it approved no scope: the same fail-closed rule as the repositories.
 		var grants []brokerscope.Grant
+		var remotes []brokerscope.ApprovedRemote
 		if approved {
 			grants = o.approvedGrants[lp.Name]
+			remotes = o.approvedRemotes[lp.Name]
 		}
 		path, err := brokerscope.Write(brokerscope.File{Source: lp.Brokered.Source, LaunchID: id, JailLaunchID: o.launchID(),
 			PID: os.Getpid(), Container: cname, Workspace: o.Workspace, Form: form, Repos: repos,
-			Grants: grants, ConfigFile: configName, LocalFile: localName})
+			Grants: grants, ApprovedRemotes: remotes, ConfigFile: configName, LocalFile: localName})
 		if err != nil {
 			out.print("[yellow]" + lp.Name + ": cannot write this launch's scope file: " + err.Error() +
 				" — the loophole will not start[/yellow]")

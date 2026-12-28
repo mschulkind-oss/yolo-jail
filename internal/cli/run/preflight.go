@@ -671,6 +671,7 @@ func (o *Options) runConfigGate(merged *jsonx.OrderedMap, rt string, h *gateHook
 			executable := *scope
 			executable.Sources = scope.ExecutableSources()
 			o.recordApprovedScopes(scope.ExecutableApprovedScopes(approved), executable.ApprovedGrants(), executable.ReadWithoutScope(), executable.ApprovedDefaultRootDetails())
+			o.approvedRemotes = executable.ApprovedRemotes()
 		}
 		o.recordApprovedLoopholeGrants(scope.ApprovedLoopholeGrants())
 		o.workspaceMounts = approvedMounts
