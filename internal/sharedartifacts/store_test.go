@@ -142,15 +142,22 @@ func TestStorePrivateSourceRefusedAndTierHints(t *testing.T) {
 	})
 	store.RetryDelays = nil
 
-	// Private URL is refused naming yolo request / yolo allow.
+	// Private URL is refused naming all three next-step commands, keyed by the ref when set.
 	_, err := store.Ensure(context.Background(), EnsureRequest{
+		Ref:    "corp/dataset@1",
 		URL:    "file:///host/secret/dataset.tar.gz",
 		SHA256: validDigestA,
 		Format: FormatRaw,
 	})
-	if err == nil || !strings.Contains(err.Error(), "yolo request / yolo allow") {
-		t.Fatalf("expected private approval refusal, got %v", err)
-	}
+	assertPrivateRefusalNamesNextSteps(t, err, "corp/dataset@1")
+
+	// Without a ref the grant key is the URL, and the refusal names that.
+	_, err = store.Ensure(context.Background(), EnsureRequest{
+		URL:    "file:///host/secret/dataset.tar.gz",
+		SHA256: validDigestA,
+		Format: FormatRaw,
+	})
+	assertPrivateRefusalNamesNextSteps(t, err, "file:///host/secret/dataset.tar.gz")
 
 	// Arbitrary path in tier_hint is rejected (SDA-D5).
 	_, err = store.Ensure(context.Background(), EnsureRequest{
@@ -301,5 +308,54 @@ func TestStoreFetchCancellation(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+// assertPrivateRefusalNamesNextSteps pins the private refusal: it names the exact request, allow
+// and apply commands for the grant key.
+func assertPrivateRefusalNamesNextSteps(t *testing.T, err error, key string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("private artifact %q was not refused", key)
+	}
+	for _, want := range []string{
+		"yolo request artifacts " + key,
+		"yolo allow artifacts on_request " + key,
+		"yolo config apply",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("private refusal lacks %q: %v", want, err)
+		}
+	}
+}
+
+// TestStoreEnsurePrivateSucceedsWhenApproved pins that a private URL materializes once the
+// caller carries Approved: true, and that the artifact lands in the CAS.
+func TestStoreEnsurePrivateSucceedsWhenApproved(t *testing.T) {
+	tmp := t.TempDir()
+	tiers := TierConfig{DefaultRoot: filepath.Join(tmp, "default")}
+	store := NewStore(tiers)
+	store.RetryDelays = nil
+	payload := []byte("private-approved-payload")
+	digest := sha256Hex(payload)
+	store.Fetch = func(_ context.Context, _ string, dst io.Writer) error {
+		_, err := dst.Write(payload)
+		return err
+	}
+	res, err := store.Ensure(context.Background(), EnsureRequest{
+		Ref:      "corp/dataset@1",
+		URL:      "file:///host/secret/dataset.bin",
+		SHA256:   digest,
+		Format:   FormatRaw,
+		Approved: true,
+	})
+	if err != nil {
+		t.Fatalf("approved private Ensure: %v", err)
+	}
+	if _, err := os.Stat(res.Path); err != nil {
+		t.Fatalf("materialized artifact missing at %q: %v", res.Path, err)
+	}
+	if res.Digest != digest || res.TrustClass != TrustPrivate {
+		t.Fatalf("result = %+v, want digest %s private", res, digest)
 	}
 }

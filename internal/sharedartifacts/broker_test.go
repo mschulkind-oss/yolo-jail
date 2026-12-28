@@ -124,8 +124,14 @@ func TestBrokerEnsureTrustGateAndPinProtection(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("private unapproved status = %d, want 403: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "yolo request") {
-		t.Errorf("expected refusal to name yolo request / yolo allow, got: %s", rec.Body.String())
+	for _, want := range []string{
+		"yolo request artifacts private-weights",
+		"yolo allow artifacts on_request private-weights",
+		"yolo config apply",
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("refusal lacks %q, got: %s", want, rec.Body.String())
+		}
 	}
 
 	// 2. Public artifact succeeds with zero approval and pins to jail-1.

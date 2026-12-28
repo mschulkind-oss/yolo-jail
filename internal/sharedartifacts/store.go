@@ -182,10 +182,15 @@ func (s *Store) Ensure(ctx context.Context, req EnsureRequest) (EnsureResult, er
 		}
 		trust = cls.Class
 		if cls.NeedsApproval && !req.Approved {
+			// The key is the grant key the request and allow verbs take: the ref when set, else the URL.
+			key := strings.TrimSpace(req.Ref)
+			if key == "" {
+				key = strings.TrimSpace(req.URL)
+			}
 			return EnsureResult{}, fmt.Errorf("artifact %q is private (%s) and not approved for this workspace (default-off).\n"+
 				"  request it:  yolo request artifacts %s\n"+
 				"  allow it:    yolo allow artifacts on_request %s   (host)\n"+
-				"  then apply:  yolo config apply   (host)", req.URL, cls.Reason, req.URL, req.URL)
+				"  then apply:  yolo config apply   (host)", key, cls.Reason, key, key)
 		}
 	}
 
