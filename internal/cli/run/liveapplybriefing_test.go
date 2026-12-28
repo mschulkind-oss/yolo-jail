@@ -314,11 +314,8 @@ func TestAttachFailsWhenTheBriefingAccessReadFails(t *testing.T) {
 // own scope file, preserving its launch identity, and publishes no shared briefing.
 func TestConfigApplyMacosUserPreservesPerSessionScopesWithoutRefresh(t *testing.T) {
 	o, buf, _ := brokeredFixtureOn(t, true, "*")
-	body, err := jsonx.DumpsSnapshot(gbOn())
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeWorkspaceConfig(t, o.Workspace, string(body))
+	writeUserConfigOf(t, withUserReadGrant(jsonx.NewOrderedMap()))
+	writeWorkspaceConfig(t, o.Workspace, "{}")
 	if _, err := config.WriteWorkspaceBootBaseline(o.Workspace, "seatbelt-yolo-account", jsonx.NewOrderedMap()); err != nil {
 		t.Fatal(err)
 	}

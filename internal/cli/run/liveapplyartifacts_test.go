@@ -242,7 +242,23 @@ func TestTheKeeperSpawnsTheArtifactBrokerWithItsOwnCommand(t *testing.T) {
 		}
 	})
 
-	client := sharedartifacts.NewLoopbackTLSClient(l.endpointFile(name), time.Minute)
+	// On macOS, podman runs in a VM so startSharedArtifacts advertises host.containers.internal
+	// even with network.mode=host, while the broker still listens on 127.0.0.1. Rewrite only the
+	// advertised host to 127.0.0.1 in a temp copy so this host-side test can dial the real TLS
+	// endpoint without changing the pinned cert or bearer token.
+	dialEndpoint := l.endpointFile(name)
+	rawEP, err := os.ReadFile(dialEndpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(string(rawEP), "host.containers.internal:") {
+		dialEndpoint = filepath.Join(t.TempDir(), "dial.endpoint")
+		rewritten := "127.0.0.1:" + strings.TrimPrefix(string(rawEP), "host.containers.internal:")
+		if err := os.WriteFile(dialEndpoint, []byte(rewritten), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := sharedartifacts.NewLoopbackTLSClient(dialEndpoint, time.Minute)
 	defer client.CloseIdleConnections()
 	ask := func(method, route, body string) (int, string) {
 		t.Helper()
