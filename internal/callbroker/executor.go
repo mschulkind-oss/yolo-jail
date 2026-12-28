@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,10 +84,9 @@ func resolvePinnedProgramIdentity(role, token, expectedPack string, identities m
 		file.Close()
 		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s is not a regular executable", role)
 	}
-	h := sha256.New()
-	_, err = io.Copy(h, file)
+	digest, err := defaultFileDigestCache.sum(file, info)
 	closeErr := file.Close()
-	if err != nil || closeErr != nil || hex.EncodeToString(h.Sum(nil)) != identity.SHA256 {
+	if err != nil || closeErr != nil || digest != identity.SHA256 {
 		return loopholedecl.CallBrokerProgramIdentity{}, fmt.Errorf("selected %s checksum changed", role)
 	}
 	return identity, nil
@@ -159,11 +157,11 @@ func (p pinnedCLI) checksum() (string, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return "", errors.New("the host program can no longer be run, so nothing ran. Reinstall it on the host, then run the command again")
 	}
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	digest, err := defaultFileDigestCache.sum(f, info)
+	if err != nil {
 		return "", errors.New("yolo cannot check the host program, so nothing ran. Reinstall it on the host, then run the command again")
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return digest, nil
 }
 
 func (p pinnedCLI) unchanged() error {
