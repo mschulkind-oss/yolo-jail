@@ -172,14 +172,9 @@ func TestSupervisorLogRecordsPostBootDaemonGiveUp(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	doneFile := filepath.Join(t.TempDir(), "done.fifo")
-	if err := syscall.Mkfifo(doneFile, 0o600); err != nil {
-		t.Fatalf("mkfifo: %v", err)
-	}
-
 	specs := []Spec{{
 		Name:    "one-shot",
-		Cmd:     []string{"sh", "-c", `echo bye > "$1"; exit 7`, "_", doneFile},
+		Cmd:     []string{"sh", "-c", "exit 7"},
 		Restart: "no",
 	}}
 	stop := make(chan struct{})
@@ -189,10 +184,7 @@ func TestSupervisorLogRecordsPostBootDaemonGiveUp(t *testing.T) {
 		Run(specs, stop)
 	}()
 
-	if _, err := os.ReadFile(doneFile); err != nil {
-		t.Fatalf("read done fifo: %v", err)
-	}
-	// Poll yolo-jaild.log until the give-up line appears (bounded guard).
+	// Wait for the give-up line in yolo-jaild.log (bounded guard; no blocking FIFO).
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if b, err := os.ReadFile(SupervisorLogPath()); err == nil &&
