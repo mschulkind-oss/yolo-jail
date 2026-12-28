@@ -1234,7 +1234,7 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ### Task t5: Live scope refresh and delivery
 
-- **Seat:** build
+- **Seat:** tricky
 - **After:** t2, t3
 - **Waits on questions:** none
 - **Verify:** `go test -short -timeout 120s ./internal/brokerscope -run 'Test.*(Replace.*Scope|ApprovedRemote)' && go test -short -timeout 120s ./internal/cli/run -run 'Test.*(ComputedBriefing|LiveApplyBriefing|ConfigApply|RefreshJailBriefings)'`
@@ -1264,6 +1264,9 @@ conditions. Commit messages are proposals to use exactly once the respective uni
     existing `f.ApprovedRemotes` in `replaceScope` without a `ReplaceAccessScopeContext` helper
     for newly approved remotes. `t5` implements these minimal jail-side prerequisites directly so
     `c1`–`c4` are self-contained on `1cdc5acb5` without waiting on fresh-launch keeper handoff.
+- **Execution note:** Complete all four steps below before ending so `c1`–`c4` all hold together
+  (if a step's symbol is already present on the lane branch, verify its test command and continue
+  to the next step rather than stopping early).
 - **Tests first:** through `configApply`/`applyAtAttach`, approve scope change and read new bytes
   without restart; unchanged/record-only/nonrunning/unknown runtime does not falsely refresh;
   partial multi-file replacement composes only actual state; postreplacement producer failure
@@ -1272,22 +1275,24 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   their per-session applied scopes rather than composing one requested config. The
   [operation recipes](#operationcaller-regression-recipes) specify exact fixtures and failure
   controls; their implementation and RED executions are still owed.
-- **Change (self-contained deliverables on `1cdc5acb5`):**
-  1. **Scope replacement with approved remotes (`internal/brokerscope/live.go`, `internal/brokerscope/approvedremotes_test.go`):**
-     - Add `ReplaceAccessScopeContext(ctx context.Context, path string, expect File, repos []string, grants []Grant, remotes []ApprovedRemote) error`
-       (extending internal `replaceScope` with `setRemotes bool, remotes []ApprovedRemote` so when
+- **Change (ordered 4-step `tricky`-seat plan on `1cdc5acb5`):**
+  1. **Step 1 — Scope replacement with approved remotes (`internal/brokerscope/live.go`, `internal/brokerscope/approvedremotes_test.go`):**
+     - Add new `ReplaceAccessScopeContext(ctx context.Context, path string, expect File, repos []string, grants []Grant, remotes []ApprovedRemote) error` (to be added),
+       extending internal `replaceScope` with `setRemotes bool, remotes []ApprovedRemote` so when
        `setRemotes` is true it sets `f.ApprovedRemotes = remotesWithin(f.Form, remotes, f.Repos)`
-       under the same source transaction and identity checks). Keep `ReplaceScopeContext`,
+       under the same source transaction and identity checks. Keep `ReplaceScopeContext`,
        `ReplaceScopeRootsContext`, and `ReplaceScopeRootsCheckedContext` unchanged for existing
        callers; if `changeScope` also writes `DefaultReadOnlyRoots` or uses `precheck`, pass
        approved remotes through the same `replaceScope` path so live apply never drops newly
        approved remote names.
      - Pin new `ReplaceAccessScopeContext` (to be added) in `internal/brokerscope/approvedremotes_test.go`.
-  2. **Shared jail batch composer and publisher (`internal/cli/run/prepare.go` or new `internal/cli/run/briefingbatch.go`):**
-     - Implement `composeJailBriefingBatch` and `publishJailBriefingBatch` (and wire a narrow
-       `refreshJailBriefingsWithAccess` / optional access-facts path in `refreshJailBriefingsMode`
-       so existing static fresh-launch callers of `refreshJailBriefings` continue compiling
-       untouched while live-apply and attach callers evaluate producers):
+     - **Step check:** `go vet ./internal/brokerscope && go test -short -timeout 120s ./internal/brokerscope -run 'Test.*(Replace.*Scope|ApprovedRemote)'`
+  2. **Step 2 — Shared jail batch composer and publisher (`internal/cli/run/prepare.go`, optional new `internal/cli/run/briefingbatch.go` to be created, `internal/cli/run/jailbriefingaudience_test.go`):**
+     - Add new `composeJailBriefingBatch` and new `publishJailBriefingBatch` (to be added; plus a
+       narrow new `refreshJailBriefingsWithAccess` helper to be added, or an optional access-facts
+       path in `refreshJailBriefingsMode`, so existing static fresh-launch callers of
+       `refreshJailBriefings` compile untouched while live-apply and attach callers evaluate
+       producers):
        - Open one `packload.NewBriefingSession(p)` per pack in `staged.packs` (`defer sess.Close()`),
          emit `packload.BriefingPairingWarnings(p, sess)`, and validate every declared producer's
          reads via `BriefingAccessSources(briefingSourcePacks(staged.packs))` and
@@ -1302,62 +1307,72 @@ conditions. Commit messages are proposals to use exactly once the respective uni
          in memory for **all** destinations before `publishJailBriefingBatch` writes any file via
          `jailcontent.WriteBriefing` (preserving bind-mounted inodes) or calls
          `o.noteHandoffConsumed()`.
-  3. **Live-apply per-file tracking, post-replacement refresh, and fatal outcome (`internal/cli/run/liveapply.go`):**
+     - Add new `TestRefreshJailBriefingsInvokesDeclaredProducer` (to be added; plus late-destination
+       abort without partial write/inode change) in `internal/cli/run/jailbriefingaudience_test.go`.
+     - **Step check:** `go vet ./internal/cli/run && go test -short -timeout 120s ./internal/cli/run -run 'Test.*(RefreshJailBriefings|JailBriefing)'`
+  3. **Step 3 — Live-apply tracking, post-replacement refresh, and attach propagation (`internal/cli/run/liveapply.go`, `internal/cli/run/run.go`):**
      - Update `applyStep` (`liveapply.go:657`) to return `(scopeFilesChanged bool, err error)`. In
-       `case changeScope`, pass `o.approvedRemotes[c.scope.label]` through a seam defaulting to
-       new `brokerscope.ReplaceAccessScopeContext` (to be added; preserving `PolicySnapshot`, `precheck`, and
-       `DefaultReadOnlyRoots` branches) and set `scopeFilesChanged = true` as soon as any single
-       file replacement succeeds, even if a later file in `c.scope.files` fails.
-     - Update `runApplySteps` (`liveapply.go:487`) to OR `scopeFilesChanged` across steps and
-       return `(res []applyChange, scopeFilesChanged bool)`.
-     - Factor `liveApplyExecution(cfg, rt, cname, envLines, mode) (rc int, briefingErr error)` from
-       `liveApply` (`liveapply.go:230`), keeping `liveApply(...) int` as the wrapper:
-       - Keep `foldApplied` and authenticated mechanics updates running on the actual `result`
-         **before** briefing refresh so `foldApplied` preserves its truthful partial state when a
-         later scope file failed.
-       - Refresh briefings **once** only when `scopeFilesChanged && mode.recordOnly == "" && mode.running && !mode.unknown && rt != "macos-user"`:
-         under the already-held launch lock (`o.holdLaunchLock(cname)` in `liveApply`, or caller's
+       `case changeScope`, route non-snapshot legacy-format writes through a package seam
+       defaulting to new `brokerscope.ReplaceAccessScopeContext` (to be added) with
+       `o.approvedRemotes[c.scope.label]` (preserving `PolicySnapshot`, `precheck`, and
+       `DefaultReadOnlyRoots` branches), setting `scopeFilesChanged = true` as soon as any single
+       file replacement succeeds—even if a later file in `c.scope.files` returns an error.
+     - Update `runApplySteps` (`liveapply.go:487`) to capture `changed, err := o.applyStep(...)`
+       and update `scopeFilesChanged = scopeFilesChanged || changed` **before** the `if err != nil`
+       handling (`liveapply.go:532–570`), then keep `o.resolveApprovedSkillImports`,
+       `o.foldApplied`, and `o.updateMechanicsAfterApply` (`liveapply.go:591–593`) running on the
+       actual `res` so `foldApplied` preserves its truthful partial state; return
+       `(res []applyChange, scopeFilesChanged bool)`.
+     - Factor new `liveApplyExecution(cfg, rt, cname, envLines, mode) (rc int, refreshed bool, briefingErr error)` (to be added)
+       from `liveApply` (`liveapply.go:230`), keeping `liveApply(...) int` as the wrapper:
+       - Only when `scopeFilesChanged && mode.recordOnly == "" && mode.running && !mode.unknown && rt != "macos-user"`:
+         still under the held launch lock (`o.holdLaunchLock(cname)` in `liveApply`, or caller's
          lock in `attachExisting`), load the running pack tree via `runningJailPackView` (never
          staging the requested pack selection), read authenticated applied mechanics via
          `readMechanicsApplied` + `applyLiveMountsToMechanics` (falling back to legacy mode when
          absent), read fresh live applied scopes via `attachBriefingAccess` (which acquires and
          releases each broker source lock inside `brokerstore.ReadAccessSnapshot` **before** Lua
-         runs; note that on multi-file partial replacement `ReadAccessSnapshot` returns all
-         matching on-disk files so the snapshot observes actual written state), and run
-         `composeJailBriefingBatch` + `publishJailBriefingBatch` (plus
-         `materializeAppleContainerBriefings` on `rt == "container"` only after publication).
+         runs; on partial multi-file replacement `ReadAccessSnapshot` returns all matching on-disk
+         files so the snapshot observes actual written state), and run new
+         `composeJailBriefingBatch` + `publishJailBriefingBatch` (added in Step 2; plus
+         `materializeAppleContainerBriefings` on `rt == "container"` only after publication),
+         setting `refreshed = true` on success.
        - On `rt == "macos-user"`, there is no container, no `runningJailPackView`, and no attach:
          `changeScope` replaces each live session's own scope file(s) with its own launch identity
          and approved remotes, and `configApply` does not falsely compose a shared container
          briefing from requested config.
-       - On non-nil `briefingErr`: publish no partial text, do not roll back approvals or completed
-         scope mutations, print the attributed diagnostic (`script`, `line`, `yolo pack lint`),
-         and return `rc = 1` from `liveApply`/`configApply` (explicitly overriding pending `rc = 3`
-         so producer/snapshot failure is never downgraded to pending/restart).
-  4. **Attach-apply fatal propagation and attach refresh wiring (`internal/cli/run/liveapply.go`, `internal/cli/run/run.go`):**
-     - Change `applyAtAttach` (`liveapply.go:832`) to return `error` (returning `briefingErr` only;
-       decline, moved-config, no-TTY notice, and pending-only continue returning `nil`).
-     - At `attachExisting` (`run.go:4711`): check `if err := o.applyAtAttach(cname, rt, cfg, envLines); err != nil` —
-       report the attributed diagnostic if not already printed, call
+       - Print the `Config apply result:` block as usual so completed scope mutations and any
+         per-file error remain truthfully reported; on non-nil `briefingErr`, publish no partial
+         text, do not roll back approvals or completed scope mutations, print the attributed
+         diagnostic (`script`, `line`, `yolo pack lint`) to `o.Stderr`, and return `rc = 1` from
+         `liveApply`/`configApply` (explicitly overriding pending `rc = 3` so producer/snapshot
+         failure is never downgraded to pending/restart).
+     - Update `applyAtAttach` (`liveapply.go:832`) to return `(refreshed bool, err error)` (or an
+       error-bearing result whose `err` is non-nil only on `briefingErr`; decline, moved-config,
+       no-TTY notice, and pending-only continue returning `nil`).
+     - At `attachExisting` (`run.go:4711`): check `refreshedInApply, applyErr := o.applyAtAttach(cname, rt, cfg, envLines)`.
+       When `applyErr != nil`, print the attributed diagnostic if not already printed, call
        `discardPackTree(cname, o.packTree)` and `releaseLock()`, and `return 1, false` immediately
        with **no** ordinary fallback refresh, **no** session exec, and **no** stop/rm of the
        running jail.
-     - At `attachExisting` (`run.go:4724–4766`): wire `attachBriefingAccess` into both normal
-       (`refreshJailBriefings`) and legacy (`refreshLegacyJailBriefings`) attach refresh paths so
-       that attaching after `configApply` (or after `applyAtAttach` with no scope change / `n` /
-       no-TTY) composes computed prose from `view.staged.packs` and live applied scopes, preserves
-       the matching unreadable-scope exception (`running = false`,
-       `why_not = "its scope could not be read"`), and aborts fatally (`releaseLock()`,
-       `return 1, false`) on producer or snapshot failure without stopping the running jail. When
-       `applyAtAttach` already refreshed briefings in the same attach invocation, avoid a redundant
-       second evaluation of the same state (and never run a fallback refresh after a failed apply).
-  5. **Caller-driven tests (new `internal/cli/run/liveapplybriefing_test.go` to be created, `internal/cli/run/jailbriefingaudience_test.go`):**
+     - At `attachExisting` (`run.go:4724–4766`): when `!refreshedInApply` and `!view.unreadable`,
+       wire `attachBriefingAccess` into both normal (`refreshJailBriefings`) and legacy
+       (`refreshLegacyJailBriefings`) attach refresh paths so attaching after `configApply` (or
+       after `applyAtAttach` with no scope change / `n` / no-TTY) composes computed prose from
+       `view.staged.packs` and live applied scopes, preserves the matching unreadable-scope
+       exception (`running = false`, `why_not = "its scope could not be read"`), and aborts
+       fatally (`releaseLock()`, `return 1, false`) on producer or snapshot failure without
+       stopping the running jail.
+     - **Step check:** `go vet ./internal/cli/run && go test -short -timeout 120s ./internal/cli/run -run 'Test.*ConfigApply'`
+  4. **Step 4 — Caller-driven tests and full verification (new `internal/cli/run/liveapplybriefing_test.go` to be created):**
      - Materialize `TestLiveApplyBriefingPartialScopeFailureReturnsFatalOne` (plus positive and
        all-success twins), `TestLiveApplyBriefingFatalErrorStopsAttach` (plus positive, decline,
-       pending-only, and no-TTY rows), lock-ordering checks (source transaction released before
-       Lua; launch lock held across replacement and evaluation), no-spurious-refresh cases
-       (unchanged, record-only, non-running, unknown runtime, all-file failure), and `macos-user`
-       per-session applied-scope replacement isolation.
+       pending-only, and no-TTY rows), lock-ordering checks (observer acquires the same source
+       transaction with a bounded context at Lua evaluation entry; nonblocking workspace
+       launch-lock contender fails during replacement and evaluation and succeeds after return),
+       no-spurious-refresh cases (unchanged, record-only, non-running, unknown runtime, all-file
+       failure), and `macos-user` per-session applied-scope replacement isolation.
+     - Run the full task **Verify** command and confirm `c1`–`c4` all pass.
 - **Fence:** no fresh-launch `keeperPlan.Briefing`/`keeper.run()` handoff, no
   `startLoopholesMatching` start-result plumbing, no `macos-user` fresh-launch wiring, no host
   `KnownPacks` validation (those remain follow-on work from `t4`), no auto-restart, no rollback
