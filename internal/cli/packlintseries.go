@@ -228,30 +228,33 @@ func onlineVerdict(f packload.Fork, s *packsrc.Series, p packsrc.SeriesProbe) (p
 // refVerdict is what the ref and the follow rule found, for a check that recorded no problem.
 func refVerdict(f packload.Fork, s *packsrc.Series, p packsrc.SeriesProbe) (problems, warnings, notes []string) {
 	found := p.Found
-	in, _, follow, err := f.CheckWant(s).Inputs()
+	in, _, _, err := f.CheckWant(s).Inputs()
 	if err != nil {
 		return []string{err.Error()}, nil, nil
 	}
 	ref := "?ref=" + in.Ref
-	rule := "`follow: \"" + follow.String() + "\"`"
 	switch {
+	case in.Ref == "" && p.Tagless:
+		return nil, []string{in.Repo + " carries no stable release tag, so the series stays at its base " +
+			shortSHA(s.Base) + " until one appears; use source ?ref=<branch> to follow a branch's HEAD instead"}, nil
+	case in.Ref == "" && len(found.List) > 0:
+		return nil, nil, []string{"the source has no ?ref=, so it follows the repository's newest stable release tag, " +
+			found.List[0].Label()}
 	case found.RefKind == "tag" && len(found.List) > 0:
 		return nil, nil, []string{ref + " is a tag, which holds the series at " + found.List[0].Label()}
 	case found.RefKind == "commit" && len(found.List) > 0:
 		return nil, nil, []string{ref + " is a commit, which holds the series at " + found.List[0].Label()}
 	case p.Tagless:
-		// A TAGLESS BRANCH THE CHECK BUILDS AT ITS BASE: legal, and likely a forgotten rule.
-		return nil, []string{ref + " of " + in.Repo + " carries no version tag that " + rule + " reads, so the " +
-			"series stays at its base " + shortSHA(s.Base) + " until one appears — `follow: \"head\"` follows the " +
-			"branch's commits"}, nil
+		return nil, []string{ref + " of " + in.Repo + " carries no stable release tag, so the series stays at its base " +
+			shortSHA(s.Base) + " until one appears"}, nil
 	case len(found.List) > 0 && found.List[0].Tip:
-		return nil, nil, []string{ref + " is a branch, and " + rule + " follows its head, " + found.List[0].Label()}
+		return nil, nil, []string{ref + " is a branch, so the source follows its HEAD, " + found.List[0].Label()}
 	case len(found.List) > 0:
-		return nil, nil, []string{ref + " is a branch, and " + rule + " finds " + found.List[0].Label() +
+		return nil, nil, []string{ref + " is a branch, and the source finds " + found.List[0].Label() +
 			", the newest version containing the series' base"}
 	case found.BaseOnBranch:
-		return nil, nil, []string{ref + " is a branch, and no version " + rule + " reads contains the series' base " +
-			shortSHA(s.Base) + ", so a launch builds the series' base until a release after it"}
+		return nil, nil, []string{ref + " is a branch containing the series' base " + shortSHA(s.Base) +
+			", so a launch builds the series' base until the branch supplies a candidate"}
 	}
 	return []string{ref + " names nothing this series can be built at: the branch does not contain the series' " +
 		"base " + shortSHA(s.Base) + " — follow the branch the series was made on, or hold at a tag or a commit"}, nil, nil

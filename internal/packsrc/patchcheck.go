@@ -342,6 +342,17 @@ func (s *Store) CheckPatched(w PatchedWant, opts CheckOptions) CheckResult {
 	return res
 }
 
+// heldRelease reports whether an omitted-ref release check's prior tip is still present locally,
+// so a deadline-ended check can safely serve the admitted build rather than waiting indefinitely
+// for a mirror fetch lock.
+func (s *Store) heldRelease(repo string, prev *CheckFound) bool {
+	if prev == nil || prev.Tip == "" || !mirrorExists(s.mirrorPath(repo)) {
+		return false
+	}
+	sha, err := s.revParse(s.mirrorPath(repo), prev.Tip)
+	return err == nil && sha == prev.Tip
+}
+
 // launchCheckDue reports whether a launch's check of w is due and why. A settled fixed ref is never
 // due again; when throttle > 0, a clean check within throttle is skipped; when throttle <= 0 (the
 // unified LaunchCheckPolicy default), every fresh launch probes the upstream. A missing check,
@@ -388,7 +399,8 @@ func (s *Store) findCandidates(a Addr, follow FollowRule, base string, patchBran
 	}
 	// A MIRROR THE LAUNCH CAN ANSWER FROM WHAT IT HOLDS is checked under the launch's deadline (its lock wait,
 	// probe and fetch); one with no held copy keeps the store's own budget (LPC-D3).
-	held := check != nil && !force && s.heldCopy(a.Repo, []refreshItem{{addr: a}})
+	held := check != nil && !force && (s.heldCopy(a.Repo, []refreshItem{{addr: a}}) ||
+		(a.Ref == "" && prev != nil && s.heldRelease(a.Repo, prev)))
 	lockStore := s
 	if held {
 		c := *s

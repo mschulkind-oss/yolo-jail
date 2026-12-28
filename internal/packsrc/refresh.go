@@ -880,7 +880,7 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 			// NO FETCH ON ITS ACCOUNT: whether the ref moves is exactly what could not be read,
 			// and a fetch for a ref that may be a pinned tag is what the ref rule forbids. The
 			// failure is reported by the caller; the next launch asks again (no stamp was written).
-		case r.before[i].local == "":
+		case r.before[i].local == "" && (a.Ref != "" || !existed):
 			r.needFetch = true
 		case r.before[i].kind == refBranch:
 			branches = append(branches, i)
@@ -895,8 +895,9 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 		}
 		branches = due
 	}
-	if !r.needFetch && len(branches) > 0 {
-		// Probe the remote with one ls-remote; only a moved branch fetches.
+	probeReleaseTags := mode.probeTags && len(addrs) > 0 && addrs[0].Ref == ""
+	if !r.needFetch && (len(branches) > 0 || probeReleaseTags) {
+		// Probe the remote with one ls-remote; only a moved branch or newly seen release tag fetches.
 		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags)
 		r.probeErr, r.absent = err, absent
 		r.probed = true

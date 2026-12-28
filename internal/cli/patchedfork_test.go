@@ -1569,7 +1569,7 @@ func TestPackStatusBeforeAnyCheck(t *testing.T) {
 	}
 	newPatchedFixture(t, "head")
 	_, out, _ := packVerb(t, "status")
-	for _, w := range []string{"following head", "not checked on this machine yet", "yolo pack update"} {
+	for _, w := range []string{"following branch main", "not checked on this machine yet", "yolo pack update"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("status lacks %q:\n%s", w, out)
 		}
@@ -1618,7 +1618,7 @@ func TestPackStatusAfterAnEditNamesNoStaleCandidate(t *testing.T) {
 	}
 	f.writeManifest(t, "main", "head")
 	_, out, _ := packVerb(t, "status")
-	if !strings.Contains(out, "follow rule changed since the last check") ||
+	if !strings.Contains(out, "source changed since the last check") ||
 		!strings.Contains(out, "`yolo pack update` checks it now") {
 		t.Errorf("status after an edited follow does not say the record is the old rule's:\n%s", out)
 	}
@@ -1643,17 +1643,17 @@ func TestPackUpdateOnATaglessUpstreamReplaysTheBaseAndSaysWhy(t *testing.T) {
 	if rc != 0 {
 		t.Errorf("update rc=%d on a tagless branch, whose base builds:\n%s\n%s", rc, out, errw)
 	}
-	stays := "so what runs stays at the series' base " + shortSHA(f.base) + " until a tag appears or `follow` changes"
-	for _, w := range []string{"fork forkpack/tool: ?ref=main of ", "carries no version tag that `follow: \"release\"` reads",
-		stays, "`follow: \"head\"` follows the branch's commits",
+	stays := "so what runs stays at the series' base " + shortSHA(f.base) + " until a matching release tag appears"
+	for _, w := range []string{"fork forkpack/tool: file://" + f.repo, "carries no stable release tag",
+		stays, "source ?ref=<branch> to follow a branch's HEAD instead",
 		"the series' base " + shortSHA(f.base) + " (no version of the branch contains it) takes the series"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("update lacks %q:\n%s\n%s", w, out, errw)
 		}
 	}
 	_, out, _ = packVerb(t, "status")
-	for _, w := range []string{"carries no version tag that `follow: \"release\"` reads", stays,
-		"`follow: \"head\"` follows the branch's commits"} {
+	for _, w := range []string{"carries no stable release tag", stays,
+		"source ?ref=<branch> to follow a branch's HEAD instead"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("status lacks %q:\n%s", w, out)
 		}
@@ -1740,7 +1740,7 @@ func TestPackStatusSaysARefHolds(t *testing.T) {
 				t.Fatalf("update rc=%d\n%s\n%s", rc, out, errw)
 			}
 			_, out, _ := packVerb(t, "status")
-			for _, w := range []string{"held at that " + tc.kind, "its ?ref= names a " + tc.kind + ", so it follows nothing"} {
+			for _, w := range []string{"pinned to " + ref, "its ?ref= names a " + tc.kind + ", so it follows nothing"} {
 				if !strings.Contains(out, w) {
 					t.Errorf("status lacks %q:\n%s", w, out)
 				}

@@ -53,7 +53,7 @@ func TestALockWaitTimeoutKeepsThePriorListAndRunsTheGoodBuild(t *testing.T) {
 	if r.delivery.Key != first.delivery.Key || len(fx.builds) != 1 {
 		t.Fatalf("a lock-wait timeout handed %+v after %d builds, want the good build\n%s", r.delivery, len(fx.builds), out)
 	}
-	for _, want := range []string{"could not check origin main (waiting for the mirror lock timed out after 5s) — still running v1.1.0",
+	for _, want := range []string{"could not check its upstream (waiting for the mirror lock timed out after 5s) — still running v1.1.0",
 		packsrc.LockWaitNext} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the warning lacks %q:\n%s", want, out)

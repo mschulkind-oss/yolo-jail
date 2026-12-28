@@ -45,7 +45,7 @@ func TestAppleContainerCheckOnlyDoesNotStartBuildChildAndStopsBesideTheAdmittedT
 		return 0
 	}
 	pf.agentUpdates(t, `{"treepool":true}`)
-	pf.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	candidate := pf.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	pf.setNow(pf.now.Add(2 * time.Hour))
 	prev := appleContainerBuildCapability
 	appleContainerBuildCapability = func(context.Context) (bool, string) {
@@ -69,7 +69,7 @@ func TestAppleContainerCheckOnlyDoesNotStartBuildChildAndStopsBesideTheAdmittedT
 		t.Errorf("the prior admitted tree is not what a hatch would run: before=%+v after=%+v", first[poolKeyA], d)
 	}
 	if pf := d.PatchFailure; pf == nil || pf.Kind != packsrc.PatchFailureBuild || pf.Cause != packsrc.BuildCauseRuntime ||
-		!strings.Contains(pf.Detail, "yolo-another-session") || pf.Target.Tag != "v1.1.0" {
+		!strings.Contains(pf.Detail, "yolo-another-session") || pf.Target.Commit != candidate {
 		t.Errorf("the launch did not stop on the runtime's refusal of the candidate: %+v\n%s", d, out)
 	}
 	if !strings.Contains(out, "deferred") {
@@ -81,7 +81,7 @@ func TestAppleContainerCheckOnlyDoesNotStartBuildChildAndStopsBesideTheAdmittedT
 		}
 	}
 	block := d.PatchFailure.Render("extension "+poolKeyA, packsrc.RebaseRecipe{}, packsrc.PatchBypass{Key: poolKeyA}, false)
-	for _, want := range []string{"yolo could not build upstream v1.1.0", "Cause: Apple Container has running yolo jail(s): yolo-another-session",
+	for _, want := range []string{"yolo could not build upstream " + shortSHA(candidate), "Cause: Apple Container has running yolo jail(s): yolo-another-session",
 		"once `container ls` shows no running yolo jail, retry it:"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("the error block lacks %q:\n%s", want, block)
@@ -133,7 +133,7 @@ func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *te
 		t.Fatal("fixture has no previous admitted good build")
 	}
 	pf.agentUpdates(t, `{"treepool":true}`)
-	pf.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	candidate := pf.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	pf.setNow(pf.now.Add(2 * time.Hour))
 	var children atomic.Int32
 	pf.child = func(context.Context, forkBuild) int {
@@ -165,7 +165,7 @@ func TestAppleContainerFreshCheckRefusesPendingCandidateDespiteServingGood(t *te
 	if after.Good == nil || after.Good.Commit != before.Good.Commit || after.Good.Recipe != before.Good.Recipe {
 		t.Fatalf("check-only freshness damaged the old admitted good build: before=%+v after=%+v", before.Good, after.Good)
 	}
-	if after.Check == nil || len(after.Check.List) == 0 || after.Check.List[0].Tag != "v1.1.0" {
+	if after.Check == nil || len(after.Check.List) == 0 || after.Check.List[0].Commit != candidate {
 		t.Fatalf("freshness did not record the checked candidate as pending: %+v", after.Check)
 	}
 }

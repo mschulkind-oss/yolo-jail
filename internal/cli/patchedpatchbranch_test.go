@@ -319,7 +319,7 @@ func TestAMovedPatchBranchOnAPinnedUpstreamTagRebuilds(t *testing.T) {
 	}
 	fx := newPatchBranchAdvanceFixture(t)
 	v11 := fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
-	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "git+file://"+fx.repo+"\"", "git+file://"+fx.repo+"?ref=v1.1.0\"", 1))
 	first, out, _ := fx.launch(t, "podman")
 	if len(fx.builds) != 1 || first.delivery.Key == "" {
 		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)
@@ -343,7 +343,7 @@ func TestAMovedPatchBranchThatConflictsRefusesWithoutReusingOlderCapture(t *test
 	}
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
-	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "git+file://"+fx.repo+"\"", "git+file://"+fx.repo+"?ref=v1.1.0\"", 1))
 	first, out, _ := fx.launch(t, "podman")
 	if len(fx.builds) != 1 || first.delivery.Key == "" {
 		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)
@@ -364,7 +364,7 @@ func TestNextLaunchWithMovedSourcePinAdvancesInsteadOfReusingOldCapture(t *testi
 	fx := newPatchBranchAdvanceFixture(t)
 	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
 	v12 := fx.commit(t, "v1.2.0", map[int]string{14: "fourteen", 16: "sixteen"})
-	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "?ref=main", "?ref=v1.1.0", 1))
+	writeFile(t, fx.manifest, strings.Replace(readFileT(t, fx.manifest), "git+file://"+fx.repo+"\"", "git+file://"+fx.repo+"?ref=v1.1.0\"", 1))
 	first, out, _ := fx.launch(t, "podman")
 	if len(fx.builds) != 1 || first.delivery.Key == "" {
 		t.Fatalf("the first launch built %d (%+v)\n%s", len(fx.builds), first.delivery, out)

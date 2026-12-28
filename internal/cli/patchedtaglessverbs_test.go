@@ -71,7 +71,7 @@ func TestStatusOnATaglessUpstreamNamesTheGoodBuild(t *testing.T) {
 	fx.writeManifest(t, "main", "")
 	for _, verb := range []string{"update", "status"} {
 		_, out, errw := packVerb(t, verb)
-		if w := "so what runs stays at the good build " + shortSHA(tip) + " until a tag appears"; !strings.Contains(out, w) {
+		if w := "so what runs stays at the good build " + shortSHA(tip) + " until a matching release tag appears"; !strings.Contains(out, w) {
 			t.Errorf("%s lacks %q:\n%s\n%s", verb, w, out, errw)
 		}
 	}

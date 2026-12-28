@@ -95,7 +95,7 @@ func TestSeriesCheckInAJailGivesTheVerdictPackStatusGivesOnTheHost(t *testing.T)
 		t.Fatalf("check rc=%d, want 1 for a newest version that does not take the series\n%s\n%s", rc, out, errw)
 	}
 	for _, w := range []string{
-		"checking fork forkpack/tool's upstream git+file://" + f.repo + "?ref=main in a scratch copy",
+		"checking fork forkpack/tool's upstream git+file://" + f.repo + " in a scratch copy",
 		"fork forkpack/tool: upstream v1.2.0 (" + shortSHA(v12) + ") does not take the patch series —",
 		"  0001-ten.patch conflicts in f.txt\n",
 		"  " + packsrc.RecipeLead + "\n", "      git rebase " + v12 + "\n",
@@ -217,7 +217,7 @@ func TestSeriesCheckOfAnUpstreamItCannotFetchSaysSo(t *testing.T) {
 	f.repo = filepath.Join(t.TempDir(), "gone")
 	f.writeManifest(t, "main", "")
 	rc, out, errw := seriesVerb(t, "check", f.forkDir)
-	if rc != 1 || !strings.Contains(errw, "could not fetch git+file://"+f.repo+"?ref=main into a scratch copy") ||
+	if rc != 1 || !strings.Contains(errw, "could not fetch git+file://"+f.repo+" into a scratch copy") ||
 		!strings.Contains(errw, "then run `yolo pack series check "+shquote.QuoteDisplay(f.forkDir)+"` again") {
 		t.Errorf("rc=%d\n%s\n%s", rc, out, errw)
 	}

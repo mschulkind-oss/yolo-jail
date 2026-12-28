@@ -3,7 +3,7 @@ package cli
 // patchedtagless_test.go drives a PATCHED fork's advance over an upstream branch that carries no
 // version tag the default release rule reads (docs/reference/patched-forks.md PF-D60): the series' base
 // is built, as for a branch whose versions all predate it, and the launch says once that the series
-// stays there until a tag appears or `follow` changes.
+// stays there until a matching release tag appears.
 
 import (
 	"strings"
@@ -28,9 +28,9 @@ func TestATaglessUpstreamBuildsTheSeriesBaseAndSaysWhyOnce(t *testing.T) {
 	if r.delivery.Key == "" || len(fx.builds) != 1 {
 		t.Fatalf("a tagless upstream handed %+v after %d builds\n%s", r.delivery, len(fx.builds), out)
 	}
-	for _, w := range []string{"built fork forkpack/tool: " + shortSHA(fx.base) + " + 2 patches; this jail runs it — ?ref=main of ",
-		"carries no version tag that `follow: \"release\"` reads",
-		"so what runs stays at the series' base until a tag appears or `follow` changes — `follow: \"head\"` follows the branch's commits"} {
+	for _, w := range []string{"built fork forkpack/tool: " + shortSHA(fx.base) + " + 2 patches; this jail runs it — ",
+		"carries no stable release tag",
+		"so what runs stays at the series' base until a matching release tag appears; use source ?ref=<branch> to follow a branch's HEAD instead"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("the base's build line lacks %q:\n%s", w, out)
 		}
@@ -50,7 +50,7 @@ func TestATaglessUpstreamBuildsTheSeriesBaseAndSaysWhyOnce(t *testing.T) {
 	if len(fx.builds) != 1 || r2.delivery.Key != r.delivery.Key {
 		t.Errorf("the next launch built again or handed %+v\n%s", r2.delivery, out)
 	}
-	if strings.Contains(out, "carries no version tag") {
+	if strings.Contains(out, "carries no stable release tag") {
 		t.Errorf("a later check said the note again:\n%s", out)
 	}
 }
@@ -73,13 +73,13 @@ func TestATaglessUpstreamKeepsTheGoodBuildAndSaysSoOnce(t *testing.T) {
 	if len(fx.builds) != 1 || r.delivery.Key == "" {
 		t.Fatalf("the turn to release built again or handed nothing (%+v)\n%s", r.delivery, out)
 	}
-	want := "fork forkpack/tool: ?ref=main of "
-	stays := "so what runs stays at the good build " + shortSHA(tip) + " + 2 patches until a tag appears or `follow` changes"
+	want := "fork forkpack/tool: "
+	stays := "so what runs stays at the good build " + shortSHA(tip) + " + 2 patches until a matching release tag appears"
 	if !strings.Contains(out, want) || !strings.Contains(out, stays) {
 		t.Errorf("the turn to release does not say where the fork stays (%q):\n%s", stays, out)
 	}
 	fx.later(2 * time.Hour)
-	if _, out, _ = fx.launch(t, "podman"); strings.Contains(out, "carries no version tag") || len(fx.builds) != 1 {
+	if _, out, _ = fx.launch(t, "podman"); strings.Contains(out, "carries no stable release tag") || len(fx.builds) != 1 {
 		t.Errorf("a later check said the note again, or built (%d builds):\n%s", len(fx.builds), out)
 	}
 }
@@ -102,7 +102,7 @@ func TestATaglessUpstreamNamesTheGoodBuildsCommitWhenItsEntryIsGone(t *testing.T
 	}
 	fx.writeManifest(t, "main", "")
 	_, out, _ = fx.launch(t, "podman")
-	if stays := "so what runs stays at upstream " + shortSHA(tip) + " until a tag appears"; !strings.Contains(out, stays) {
+	if stays := "so what runs stays at upstream " + shortSHA(tip) + " until a matching release tag appears"; !strings.Contains(out, stays) {
 		t.Errorf("the turn to release with the good build gone does not say %q:\n%s", stays, out)
 	}
 	if len(fx.builds) != 2 {

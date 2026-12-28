@@ -34,7 +34,7 @@ func TestOfflineLintSaysItDidNotResolveASeriesUpstreamRef(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	fx := newPatchedAdvanceFixture(t, "")
+	fx := newPatchedAdvanceFixture(t, "head")
 	rc, out := lintPack(t, fx.forkDir)
 	if rc != 0 || !strings.Contains(out, "fork forkpack/tool: ref not resolved (offline)") ||
 		!strings.Contains(out, "(the upstream's ?ref=main)") {

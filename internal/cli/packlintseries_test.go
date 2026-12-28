@@ -281,7 +281,7 @@ func TestPackLintOnlineChecksTheUpstreamInAScratchMirror(t *testing.T) {
 		t.Fatalf("lint --online rc %d\n%s", rc, out)
 	}
 	for _, w := range []string{
-		"online: fork forkpack/tool: ?ref=main is a branch, and `follow: \"release\"` finds v1.1.0 (" + shortSHA(v11) + ")",
+		"online: fork forkpack/tool: the source has no ?ref=, so it follows the repository's newest stable release tag, v1.1.0 (" + shortSHA(v11) + ")",
 		"online: fork forkpack/tool: the series (2 patches, series ",
 		"replays at its base " + shortSHA(f.base),
 	} {
@@ -325,8 +325,8 @@ func TestPackLintOnlineReportsATaglessUpstream(t *testing.T) {
 	f.commitMsg(t, "untagged", "", map[int]string{14: "fourteen"})
 	// A launch builds the series' base there (PF-D60), so lint passes and warns, as the check agrees.
 	rc, out := lintArgs(t, "--online", f.forkDir)
-	if rc != 0 || !strings.Contains(out, "⚠ online: fork forkpack/tool: ?ref=main of ") ||
-		!strings.Contains(out, "carries no version tag") || !strings.Contains(out, "`follow: \"head\"`") {
+	if rc != 0 || !strings.Contains(out, "⚠ online: fork forkpack/tool: file://"+f.repo) ||
+		!strings.Contains(out, "carries no stable release tag") || !strings.Contains(out, "source ?ref=<branch>") {
 		t.Errorf("lint --online of a tagless upstream: rc %d, want 0 and a warning naming it:\n%s", rc, out)
 	}
 }
@@ -471,6 +471,7 @@ func TestPackLintOnlineRunsItsGitUnderTheInterrupt(t *testing.T) {
 // the check's words; one it builds at the base is a warning naming `follow: "head"`.
 func TestTheOnlineVerdictOnATaglessBranchFollowsTheCheck(t *testing.T) {
 	f, series := onlineVerdictFixture()
+	f.Source = strings.TrimSuffix(f.Source, "?ref=main")
 	asProblem := packsrc.SeriesProbe{Tagless: true, Replayed: true,
 		Found: packsrc.CheckFound{RefKind: "branch", Problem: "?ref=main of x carries no version tag"}}
 	problems, warnings, _ := onlineVerdict(f, series, asProblem)
@@ -480,9 +481,9 @@ func TestTheOnlineVerdictOnATaglessBranchFollowsTheCheck(t *testing.T) {
 	atBase := packsrc.SeriesProbe{Tagless: true, Replayed: true,
 		Found: packsrc.CheckFound{RefKind: "branch", BaseOnBranch: true}}
 	problems, warnings, _ = onlineVerdict(f, series, atBase)
-	if len(problems) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "carries no version tag") ||
-		!strings.Contains(warnings[0], "`follow: \"head\"`") {
-		t.Errorf("a tagless branch built at its base: problems %q, warnings %q, want one warning naming follow head",
+	if len(problems) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "carries no stable release tag") ||
+		!strings.Contains(warnings[0], "source ?ref=<branch>") {
+		t.Errorf("a tagless branch built at its base: problems %q, warnings %q, want one warning naming a branch source",
 			problems, warnings)
 	}
 }
@@ -560,7 +561,7 @@ func TestPackLintOnlineNamesATagACommitAndAHeadRule(t *testing.T) {
 	for _, c := range []struct{ ref, follow, want string }{
 		{"v1.0.0", "", "?ref=v1.0.0 is a tag, which holds the series at v1.0.0 (" + shortSHA(f.base) + ")"},
 		{f.base, "", "?ref=" + f.base + " is a commit, which holds the series at " + shortSHA(f.base)},
-		{"main", "head", "?ref=main is a branch, and `follow: \"head\"` follows its head, "},
+		{"main", "head", "?ref=main is a branch, so the source follows its HEAD, "},
 	} {
 		f.writeManifest(t, c.ref, c.follow)
 		if rc, out := lintArgs(t, "--online", f.forkDir); rc != 0 || !strings.Contains(out, "✓ online: fork forkpack/tool: "+c.want) {
