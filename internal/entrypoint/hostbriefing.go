@@ -71,6 +71,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/agentcfg/luahook"
 	"github.com/mschulkind-oss/yolo-jail/internal/configdoc"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
@@ -141,6 +142,9 @@ type HostBriefingRequest struct {
 
 // HostBriefingDestination is one composed destination: where it goes and which packs contribute.
 type HostBriefingDestination struct {
+	// Agent is the destination's agent audience: the `agent` of the first slot a selected pack
+	// exposes at this path. "" when anonymous. Producers evaluate for this audience.
+	Agent string
 	// Path is the absolute path in the user's home.
 	Path string
 	// Packs names the contributing packs in composition order — config order, since that is
@@ -237,26 +241,58 @@ type HostBriefingAdoption struct {
 // production reader in this file composes through that one function's body, so the adoption gate,
 // the render and the prune compose the same bytes.
 func ComposeHostBriefings(packs []*packload.Pack, homeDir, base string, provenance bool) []HostBriefingDestination {
-	return composeHostBriefings(packs, homeDir, base, "", provenance, nil, nil)
+	dests, _ := composeHostBriefings(packs, homeDir, base, "", provenance, nil, nil)
+	return dests
 }
 
 // ComposeHostBriefingsFor is the composition RenderHostBriefings writes for req: its base, its
 // provenance label and its ownership record, which decides whether an `after` file is yolo's own
-// output. The CLI reads it for the report lines naming each destination's `after` file.
+// output. The CLI reads it for the report lines naming each destination's `after` file. A producer
+// error yields no destinations here: callers that must refuse use ComposeHostBriefingBatch.
 func ComposeHostBriefingsFor(packs []*packload.Pack, homeDir string, req HostBriefingRequest) []HostBriefingDestination {
-	return composeHostBriefings(packs, homeDir, req.Base, req.Extra, req.Provenance, req.Manifest, req.Delivery)
+	dests, _ := ComposeHostBriefingBatch(packs, homeDir, req)
+	return dests
 }
 
 // composeHostBriefings is the one body every host composition runs. man is the briefing ownership
 // record, nil for none; delivery is the `describes` gate's input (HostBriefingRequest.Delivery).
+// A producer that fails, or a pack whose producers do not register, is an error: the composition
+// is then nil, never a partial set.
 func composeHostBriefings(packs []*packload.Pack, homeDir, base, extra string, provenance bool,
-	man *hostskills.Manifest, delivery HostDelivery) []HostBriefingDestination {
+	man *hostskills.Manifest, delivery HostDelivery) ([]HostBriefingDestination, error) {
 	var order []string
 	byPath := map[string]*HostBriefingDestination{}
 	sections := map[string][]jailcontent.BriefingSection{}
+	// agentOf is the first slot's audience per destination, fixed before any producer runs.
+	agentOf := map[string]string{}
 	for _, p := range packs {
 		if p == nil {
 			continue
+		}
+		for _, s := range p.Decl.Slots() {
+			if s.EffectiveAccepts() != packdecl.AcceptsBriefing || s.Into == "" {
+				continue
+			}
+			path := filepath.Join(homeDir, filepath.FromSlash(s.Into))
+			if _, seen := agentOf[path]; !seen {
+				agentOf[path] = s.Agent
+			}
+		}
+	}
+	var sessions []luahook.BriefingSession
+	defer func() {
+		for _, s := range sessions {
+			s.Close()
+		}
+	}()
+	for _, p := range packs {
+		if p == nil {
+			continue
+		}
+		// One producer session per pack: its derive.lua registrations run once for the composition.
+		sess, err := packload.NewBriefingSession(p)
+		if err != nil {
+			return nil, fmt.Errorf("pack %s: %w (run yolo pack lint)", p.Name, err)
 		}
 		// This pack's contributions to each destination, grouped, in first-appearance order.
 		var paths []string
@@ -299,6 +335,16 @@ func composeHostBriefings(packs []*packload.Pack, homeDir, base, extra string, p
 			if !withheldBorrowing(c, sources, kept) {
 				owner[path] = true
 			}
+			for i := range kept {
+				if !kept[i].Virtual {
+					continue
+				}
+				text, err := hostProduceBriefing(sess, c, p.Name, agentOf[path], path)
+				if err != nil {
+					return nil, err
+				}
+				kept[i].Text = text
+			}
 			carried[path] = append(carried[path], kept...)
 		}
 		for _, path := range paths {
@@ -310,7 +356,7 @@ func composeHostBriefings(packs []*packload.Pack, homeDir, base, extra string, p
 			}
 			d, seen := byPath[path]
 			if !seen {
-				d = &HostBriefingDestination{Path: path}
+				d = &HostBriefingDestination{Path: path, Agent: agentOf[path]}
 				byPath[path] = d
 				order = append(order, path)
 			}
@@ -344,7 +390,30 @@ func composeHostBriefings(packs []*packload.Pack, homeDir, base, extra string, p
 		}
 		out = append(out, *d)
 	}
-	return out
+	return out, nil
+}
+
+// hostProduceBriefing runs one declared producer for one destination on the host. The host has no
+// broker, so every declared access source is projected as not running, with no remotes or repos.
+// The output is right-trimmed. A failure is attributed to the pack and names yolo pack lint.
+func hostProduceBriefing(sess luahook.BriefingSession, c packdecl.Contribution, pack, agent, path string) (string, error) {
+	if sess == nil {
+		return "", fmt.Errorf("pack %s: briefing producer %q for %s has no registered derive.lua (run yolo pack lint)",
+			pack, c.Derive, path)
+	}
+	facts := make(map[string]luahook.BriefingAccess, len(c.Reads.Access))
+	for _, r := range c.Reads.Access {
+		facts[r.Access] = luahook.BriefingAccess{WhyNot: "on the host, the agent uses your own login"}
+	}
+	ctx, err := packload.BriefingCtxFor(c, "host", agent, facts)
+	if err != nil {
+		return "", fmt.Errorf("pack %s: %w (run yolo pack lint)", pack, err)
+	}
+	out, err := sess.Eval(c.Derive, ctx)
+	if err != nil {
+		return "", fmt.Errorf("pack %s: %w (run yolo pack lint)", pack, err)
+	}
+	return strings.TrimRight(out, " \t\r\n"), nil
 }
 
 // HostDelivery is, per pack name, the kinds of that pack's OWN contributions some host verb
@@ -1034,8 +1103,26 @@ func moveRefused(legacy, target, why string) (*HostRenderResult, error) {
 // place for it to drift.
 func RenderHostBriefings(packs []*packload.Pack, homeDir string, req HostBriefingRequest,
 	observe bool) ([]HostRenderResult, error) {
+	batch, err := ComposeHostBriefingBatch(packs, homeDir, req)
+	if err != nil {
+		return nil, err
+	}
+	return RenderHostBriefingBatch(batch, req, observe)
+}
+
+// ComposeHostBriefingBatch composes every destination the selected packs name before anything is
+// written. A composition error aborts the batch, so a caller never renders a partial set.
+func ComposeHostBriefingBatch(packs []*packload.Pack, homeDir string,
+	req HostBriefingRequest) ([]HostBriefingDestination, error) {
+	return composeHostBriefings(packs, homeDir, req.Base, req.Extra, req.Provenance, req.Manifest, req.Delivery)
+}
+
+// RenderHostBriefingBatch writes an already composed batch (from ComposeHostBriefingBatch)
+// without recomposing it.
+func RenderHostBriefingBatch(dests []HostBriefingDestination, req HostBriefingRequest,
+	observe bool) ([]HostRenderResult, error) {
 	var out []HostRenderResult
-	for _, d := range ComposeHostBriefingsFor(packs, homeDir, req) {
+	for _, d := range dests {
 		id := hostBriefingSurfaceID(d)
 		if d.Content == "" {
 			out = append(out, HostRenderResult{Surface: id, Path: d.Path,
@@ -1142,9 +1229,13 @@ func PruneHostBriefings(candidates []*packload.Pack, active map[string]bool, hom
 		}
 	}
 	// Liveness is "does anything compose here", which the label cannot change — so the flag's
-	// value is irrelevant and false is passed rather than threaded.
-	for _, d := range composeHostBriefings(activePacks, homeDir, req.Base, req.Extra, false, req.Manifest,
-		req.Delivery) {
+	dests, err := composeHostBriefings(activePacks, homeDir, req.Base, req.Extra, false, req.Manifest,
+		req.Delivery)
+	if err != nil {
+		// A producer that fails leaves the composition unknown: retire nothing on that reading.
+		return nil, err
+	}
+	for _, d := range dests {
 		if d.Content != "" {
 			live[d.Path] = true
 		}

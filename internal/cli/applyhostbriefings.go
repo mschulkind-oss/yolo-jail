@@ -286,8 +286,12 @@ func applyHostBriefings(pr richtext.Printer, out io.Writer, stdin io.Reader,
 	// The composition the render below writes — same packs, same request, the record not yet
 	// touched by it — read for what became of each destination's `after` file, which the render's
 	// results do not carry (reportBriefingOverlays).
-	composedDests := entrypoint.ComposeHostBriefingsFor(loaded, home, req)
-	bres, berr := entrypoint.RenderHostBriefings(loaded, home, req, !write)
+	composedDests, cerr := entrypoint.ComposeHostBriefingBatch(loaded, home, req)
+	if cerr != nil {
+		pr.Printf("  [red]briefing   refused[/red] — %v", cerr)
+		return 1
+	}
+	bres, berr := entrypoint.RenderHostBriefingBatch(composedDests, req, !write)
 	written := map[string]entrypoint.HostRenderResult{}
 	for _, r := range bres {
 		// The broken-link rule's report half, as for a config surface (apply.go): a blocker
