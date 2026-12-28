@@ -1059,16 +1059,28 @@ conditions. Commit messages are proposals to use exactly once the respective uni
 
 ### Task t4: Composition callers and fatal publication
 
-- **Seat:** tricky
+- **Seat:** build
 - **After:** t2, t3
 - **Waits on questions:** none
-- **Verify:** `go test -short -timeout 120s ./internal/cli/run ./internal/entrypoint ./internal/jailcontent ./internal/cli`
+- **Verify:** `go test -short -timeout 120s ./internal/entrypoint ./internal/jailcontent ./internal/cli -run 'Test.*Briefing' && go test -short -timeout 120s ./internal/cli/run -run 'Test(ComputedBriefing|RefreshJailBriefings|RenderHostBriefings|BriefingParity|JailBriefing)'`
 - **Criteria:**
   - **c1:** All briefing producers evaluate to completion in a batch before any destination file is published, called once per admitted deduplicated destination across fresh launch (`Run`/`keeper.run`), normal and legacy attach, and `yolo host apply` (`applyHost`).
   - **c2:** Producer or snapshot failure aborts the invoking operation with no partial or stale briefing publication: fresh launch starts no agent and unwinds owned services, attach aborts without stopping the running jail, and `yolo host apply` leaves prior files untouched ([OQ-CB3](computed-briefings.md#OQ-CB3), [OQ-CBP2](computed-briefings.md#OQ-CBP2)).
   - **c3:** Attach loads running pack sources through `runningJailPackView`/`loadPackTree` and evaluates against live applied access rather than newly requested config; host composition projects `access` as false with no broker.
   - **c4:** Permanent caller-red controls in `internal/cli/run`, `internal/entrypoint`, `internal/jailcontent`, and `internal/cli` pin request transfer, marker-time publication, and fatal error propagation.
 
+- **Execution protocol (six build-seat steps, one commit per step):**
+  - **What one run does:** find the first step below whose **Done when** check is not yet true.
+    Implement that step, run its narrowed **Run** command (never an unnarrowed module run,
+    which lane policy refuses), and commit it. Continue to the next step if there is room, or
+    stop cleanly after any finished step; name the last finished step and the next step in the
+    report, and claim only the criteria that hold.
+  - **What is not a reason to stop:** no single run needs to finish all six steps, and no step
+    needs a different seat. Do **not** raise `OBSTACLE: seat` just because later steps remain;
+    raise an obstacle only when a step contradicts the tree, naming the step, function, and
+    contradiction.
+  - **Every step leaves a working build:** it compiles, passes its targeted **Run** command and
+    `go vet`, and needs no later step. Leave whole-module runs to the landing gate.
 - **Settled, do not re-open:** one call per admitted deduplicated destination; host has no
   broker; fresh launch starts no agent on failure; attach failure leaves existing jail running.
 - **Preconditions:** **t2** landed (`luahook.BriefingCtx`, `luahook.BriefingSession`,
@@ -1084,24 +1096,8 @@ conditions. Commit messages are proposals to use exactly once the respective uni
   `unwindUnstarted(1)` teardown) and D's half of C4 (`composeJailBriefingBatch`,
   `publishJailBriefingBatch`, `ComposeHostBriefingBatch`, `RenderHostBriefingBatch`) are
   **t4's own deliverables**, not preexisting preconditions.
-- **Tests first:** materialize the two full caller-red controls
-  (`TestRefreshJailBriefingsInvokesDeclaredProducer` in `internal/cli/run/jailbriefingaudience_test.go`
-  and `TestRenderHostBriefingsRejectsProducerBeforeAnyWrite` in `internal/cli/run/briefingparity_test.go`),
-  plus late-destination failure leaving prior bytes/inodes/ownership record/handoff untouched,
-  diagnostics naming pack script/line/`yolo pack lint`, host `ctx.notch == "host"` with `running = false`,
-  guest/jail notch, static/computed ordering and provenance parity, missing-declaration warning,
-  and surplus-registration refusal.
-- **Permanent operation controls:** materialize the [operation recipes](#operationcaller-regression-recipes)
-  at `Run`, `keeper.run`, both attach refresh paths, `macos-user`, and `applyHost`:
-  `TestComputedBriefingHostApplyPropagatesRenderFailure` in new `internal/cli/packbriefingapply_test.go` (to be created),
-  unit coverage in new `internal/entrypoint/hostbriefingderive_test.go` (to be created),
-  `TestComputedBriefingKeeperFinalPublicationAndUnwind` in new `internal/cli/run/keeperbriefing_test.go` (to be created),
-  and `TestComputedBriefingRunPublishesAfterActualStart`, `TestComputedBriefingRunFailureUnwindsBeforeMain`,
-  `TestComputedBriefingAttachUsesRunningTreeAndFreshScope`, `TestComputedBriefingAttachFailureLeavesLiveJail`,
-  native `macos-user` rows, and [OQ-CBP1](computed-briefings.md#OQ-CBP1)/[OQ-CBP2](computed-briefings.md#OQ-CBP2) rows in new `internal/cli/run/computedbriefing_test.go` (to be created).
-  Verify the specified single-call production deletions turn red and restore byte-exact source.
-- **Change (ordered 4-step plan inside D's fence):**
-  1. **Host batch composition & CLI propagation (`internal/entrypoint/hostbriefing.go`, `internal/cli/applyhostbriefings.go`, `internal/cli/apply.go`):**
+- **Change (six ordered build-seat steps inside D's fence):**
+  1. **Step 1 — Host batch composition & render (`internal/entrypoint/hostbriefing.go`, new `internal/entrypoint/hostbriefingderive_test.go` to be created, `internal/cli/run/briefingparity_test.go`):**
      - Add `Agent string` to `HostBriefingDestination` (from the first slot with
        `s.EffectiveAccepts() == packdecl.AcceptsBriefing && s.Into != ""`; `""` when anonymous)
        and optional `KnownPacks []*packload.Pack` to `HostBriefingRequest`.
@@ -1119,14 +1115,26 @@ conditions. Commit messages are proposals to use exactly once the respective uni
      - Add new `entrypoint.RenderHostBriefingBatch` (to be added) holding the render loop
        without recomposing; delegate `RenderHostBriefings` to `ComposeHostBriefingBatch` then
        `RenderHostBriefingBatch` (keeping broken-link refusal posture unchanged).
+     - Add unit tests in new `internal/entrypoint/hostbriefingderive_test.go` (to be created)
+       and `TestRenderHostBriefingsRejectsProducerBeforeAnyWrite` in
+       `internal/cli/run/briefingparity_test.go`.
+     - **Run:** `go vet ./internal/entrypoint && go test -short -timeout 120s ./internal/entrypoint -run 'Test.*Briefing' && go test -short -timeout 120s ./internal/cli/run -run '^Test(RenderHostBriefingsRejectsProducerBeforeAnyWrite|BriefingParity)'`
+     - **Done when:** `internal/entrypoint/hostbriefing.go` exports `ComposeHostBriefingBatch` and `RenderHostBriefingBatch` and `TestRenderHostBriefingsRejectsProducerBeforeAnyWrite` passes.
+  2. **Step 2 — Host CLI single-batch propagation (`internal/cli/applyhostbriefings.go`, `internal/cli/apply.go`, new `internal/cli/packbriefingapply_test.go` to be created):**
      - In `applyHostBriefings` (`internal/cli/applyhostbriefings.go:289–340`): set
        `req.KnownPacks = candidates`, replace the double call (`ComposeHostBriefingsFor` +
-       `RenderHostBriefings`) with one `ComposeHostBriefingBatch` call, on error print
+       `RenderHostBriefings`) with one call to
+       new `entrypoint.ComposeHostBriefingBatch` (to be added in Step 1); on error print
        `  [red]briefing   refused[/red] — %v` and return `1` immediately (no render, no prune,
-       no `man.Save`, in both write and observe modes), and on success pass that batch to
-       `RenderHostBriefingBatch` and `reportBriefingOverlays`. Confirm `applyHostSurveyed`
-       (`internal/cli/apply.go:534–538, 1124–1127`) propagates nonzero `brc` to exit `1`.
-  2. **Per-source broker start results, shared jail batch, attach & `macos-user` (`internal/cli/run/brokeredscope.go`, `loopholesruntime.go`, `packloopholes.go`, `prepare.go`, optional new `internal/cli/run/briefingbatch.go` to be created, `run.go`):**
+       no `man.Save`, in both write and observe modes); on success pass that batch to
+       new `entrypoint.RenderHostBriefingBatch` (to be added in Step 1) and
+       `reportBriefingOverlays`. Confirm `applyHostSurveyed` (`internal/cli/apply.go:534–538, 1124–1127`)
+       propagates nonzero `brc` to exit `1`.
+     - Add `TestComputedBriefingHostApplyPropagatesRenderFailure` and its positive twin in new
+       `internal/cli/packbriefingapply_test.go` (to be created; see [Host command/render propagation](#host-commandrender-propagation--d)).
+     - **Run:** `go vet ./internal/cli && go test -short -timeout 120s ./internal/cli -run 'Test.*(HostBriefing|ComputedBriefingHostApply|ApplyHost.*Briefing)'`
+     - **Done when:** `internal/cli/applyhostbriefings.go` calls `ComposeHostBriefingBatch` and `TestComputedBriefingHostApplyPropagatesRenderFailure` passes.
+  3. **Step 3 — Per-source broker start results & shared jail batch (`internal/cli/run/brokeredscope.go`, `loopholesruntime.go`, `packloopholes.go`, `prepare.go`, optional new `internal/cli/run/briefingbatch.go` to be created, `jailbriefingaudience_test.go`):**
      - Return `[]BriefingBrokerStartResult` from `writeScopeFiles` (`brokeredscope.go:234`)
        for skipped/unwritable brokered scopes; collect placement, scope-write, and spawn
        refusal/skip reasons across concurrent workers in `startLoopholesMatching`
@@ -1147,6 +1155,11 @@ conditions. Commit messages are proposals to use exactly once the respective uni
        `expectedStamp` for EVERY destination before `publishJailBriefingBatch` calls
        `jailcontent.WriteBriefing` (preserving inodes) or `o.noteHandoffConsumed()`. Never
        precompute producer prose in `stagePacks` or `quietPackBriefings`.
+     - Add `TestRefreshJailBriefingsInvokesDeclaredProducer` and late-destination failure tests
+       in `internal/cli/run/jailbriefingaudience_test.go`.
+     - **Run:** `go vet ./internal/cli/run && go test -short -timeout 120s ./internal/cli/run -run 'Test.*(Briefing|BrokeredScope|StartLoopholes)'`
+     - **Done when:** `composeJailBriefingBatch` and `publishJailBriefingBatch` exist and `TestRefreshJailBriefingsInvokesDeclaredProducer` passes.
+  4. **Step 4 — Attach & `macos-user` callers (`internal/cli/run/run.go`, `prepare.go`, new `internal/cli/run/computedbriefing_test.go` to be created):**
      - At `attachExisting` (`run.go:4724–4766`): for both normal (`refreshJailBriefings`) and
        legacy (`refreshLegacyJailBriefings`) paths, compute live applied access from
        `view.staged.packs` (`runningJailPackView`/`loadPackTree`) via `attachBriefingAccess`;
@@ -1158,7 +1171,12 @@ conditions. Commit messages are proposals to use exactly once the respective uni
        + `brokerstore.ReadAccessSnapshot` working entries for each running source (or
        `attachBriefingAccess` when joining a shared keeper); on fatal error unwind only owned
        local handles (never tearing down a shared keeper) and return `1` before `MacosUserRun`.
-  3. **Keeper fresh-launch briefing handoff & unwind (`internal/cli/run/keeperplan.go`, `keeperspawn.go`, `keeper.go`, `prepare.go`, `run.go`):**
+     - Add `TestComputedBriefingAttachUsesRunningTreeAndFreshScope`,
+       `TestComputedBriefingAttachFailureLeavesLiveJail`, and native `macos-user` rows in new
+       `internal/cli/run/computedbriefing_test.go` (to be created).
+     - **Run:** `go vet ./internal/cli/run && go test -short -timeout 120s ./internal/cli/run -run 'Test(ComputedBriefingAttach|ComputedBriefingMacos|RefreshJailBriefings)'`
+     - **Done when:** `attachExisting` calls `attachBriefingAccess` for both normal and legacy refresh paths and `TestComputedBriefingAttachUsesRunningTreeAndFreshScope` passes.
+  5. **Step 5 — Keeper fresh-launch briefing handoff & unwind (`internal/cli/run/keeperplan.go`, `keeperspawn.go`, `keeper.go`, `prepare.go`, `run.go`, new `internal/cli/run/keeperbriefing_test.go` to be created):**
      - Add `JailBriefingDestination`, `JailBriefingRequest`, and new optional
        `Briefing *JailBriefingRequest` (`json:"briefing,omitempty"`) on `keeperPlan`; populate
        it in `keeperPlanFor` (`keeperspawn.go:240–284`) for non-sealed container launches
@@ -1179,11 +1197,23 @@ conditions. Commit messages are proposals to use exactly once the respective uni
        and consume handoff only after publication succeeds. On any snapshot or producer error,
        print the attributed diagnostic (script, line, `yolo pack lint`) to `o.Stderr` and
        return `k.unwindUnstarted(1)`.
-  4. **Permanent controls & verification:** implement all host, keeper, fresh-`Run`, attach,
-     `macos-user`, [OQ-CBP1](computed-briefings.md#OQ-CBP1), and [OQ-CBP2](computed-briefings.md#OQ-CBP2) tests listed above, update `briefingparity_test.go` for
-     virtual computed sources, and run the single-call deletion verification.
+     - Add `TestComputedBriefingKeeperFinalPublicationAndUnwind` in new
+       `internal/cli/run/keeperbriefing_test.go` (to be created).
+     - **Run:** `go vet ./internal/cli/run && go test -short -timeout 120s ./internal/cli/run -run 'TestComputedBriefingKeeper'`
+     - **Done when:** `keeperPlan` defines `Briefing` and `TestComputedBriefingKeeperFinalPublicationAndUnwind` passes.
+  6. **Step 6 — End-to-end `Run` controls, access-projection rows & deletion verification (new `internal/cli/run/computedbriefing_test.go` to be created in Step 4, `internal/cli/run/briefingparity_test.go`):**
+     - Materialize `TestComputedBriefingRunPublishesAfterActualStart`,
+       `TestComputedBriefingRunFailureUnwindsBeforeMain`, and the
+       [OQ-CBP1](computed-briefings.md#OQ-CBP1) / [OQ-CBP2](computed-briefings.md#OQ-CBP2)
+       operation rows in new `internal/cli/run/computedbriefing_test.go` (to be created in Step 4;
+       see [operation recipes](#operationcaller-regression-recipes)), and update
+       `internal/cli/run/briefingparity_test.go` for virtual computed sources.
+     - Verify the specified single-call production deletions turn red and restore byte-exact
+       source.
+     - **Run:** `go test -short -timeout 120s ./internal/entrypoint ./internal/jailcontent ./internal/cli -run 'Test.*Briefing' && go test -short -timeout 120s ./internal/cli/run -run 'Test(ComputedBriefing|RefreshJailBriefings|RenderHostBriefings|BriefingParity|JailBriefing)'`
+     - **Done when:** all six steps' tests pass and `c1`–`c4` hold.
 - **Fence:** no E live-apply hunks, no changing skills failure policy, no host grant query.
-- **Commit:** `feat(briefing): compose producers before publishing destinations`.
+- **Commit:** `feat(briefing): compose producers before publishing destinations` (one small commit per step; final step closes `c1`–`c4`).
 
 ### Task t5: Live scope refresh and delivery
 
