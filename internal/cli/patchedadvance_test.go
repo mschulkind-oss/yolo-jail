@@ -848,8 +848,9 @@ func TestTheWiredTriggerRunsAPatchedForksAdvance(t *testing.T) {
 // jail forkBuildRunJail would run in this process.
 func TestTheChildBuildJailRunsTheSealedBuildJail(t *testing.T) {
 	forkBuildHome(t)
+	ws := t.TempDir()
 	b := forkBuild{Fork: packload.Fork{Pack: "forkpack", Base: "basepack", Bin: "probetool", Build: "make install && echo 'x y'"}}
-	argv := forkBuildChildArgv("/staging/ws", b, false, "")
+	argv := forkBuildChildArgv(ws, b, false, "")
 	if argv[0] != "internal" || argv[1] != forkBuildJailVerb || argv[len(argv)-1] != b.Fork.Build {
 		t.Fatalf("argv = %q", argv)
 	}
@@ -858,7 +859,7 @@ func TestTheChildBuildJailRunsTheSealedBuildJail(t *testing.T) {
 	if rc := runInternal(argv[1:]); rc != 7 {
 		t.Errorf("the child exited %d, want the build jail's 7", rc)
 	}
-	if seen.Workspace != "/staging/ws" || !seen.Sealed || !slices.Equal(seen.OnlyPacks, []string{"forkpack", "basepack"}) ||
+	if seen.Workspace != ws || !seen.Sealed || !slices.Equal(seen.OnlyPacks, []string{"forkpack", "basepack"}) ||
 		!slices.Equal(seen.Args, forkBuildJailArgv(b.Fork.Build, b.id())) || seen.CapturesDir() != "" || !seen.NeverAttach {
 		t.Errorf("the child ran the build jail with %+v", seen)
 	}
