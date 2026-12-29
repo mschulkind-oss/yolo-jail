@@ -85,14 +85,6 @@ type Reclaimer struct {
 // prune-wired reclaimer's Command names unless it needs a flag of its own.
 const pruneApply = "yolo prune --apply"
 
-// setupsPruneCommand and unifiedHomePruneCommand are the opt-in age prunes the
-// two workspace-state rows name. <days> is the user's own cutoff, so the
-// command is a template, not something yolo runs by itself.
-const (
-	setupsPruneCommand      = "yolo prune --workspace-setups-age <days> --apply"
-	unifiedHomePruneCommand = "yolo prune --workspace-unified-home-age <days> --apply"
-)
-
 // none is the reclaimer of every store nothing reclaims — the class §5.5 exists
 // to surface.
 func none() Reclaimer { return Reclaimer{} }
@@ -1387,7 +1379,7 @@ func workspaceSetupStores(o Options) []Store {
 				Verdict:   VerdictHuman,
 				Sizing:    SizingUnknown,
 				Reason:    durable.Printable(durable.Reason(err, ws)),
-				Reclaimer: Reclaimer{Func: "PruneWorkspaceSetups", Command: setupsPruneCommand, Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
+				Reclaimer: Reclaimer{Detail: "per-setup homes and state; yolo never reclaims it"},
 			})
 			continue
 		}
@@ -1402,9 +1394,9 @@ func workspaceSetupStores(o Options) []Store {
 			Count:      len(setups),
 			CountLabel: "setups",
 			Verdict:    VerdictHuman,
-			Reclaimer:  Reclaimer{Func: "PruneWorkspaceSetups", Command: setupsPruneCommand, Detail: "per-setup homes and state; opt-in `yolo prune --workspace-setups-age <days> --apply`"},
+			Reclaimer:  Reclaimer{Detail: "per-setup homes and state; yolo never reclaims it"},
 			Note: "workspace " + richtext.Escape(ws) + "; per-setup homes and state. Default `yolo prune` only dedups " +
-				"and sweeps allowlisted agent logs; pass `--workspace-setups-age <days> --apply` to prune old setup files.",
+				"and sweeps allowlisted agent logs; yolo never removes old setup files, so remove the ones you no longer need by hand.",
 		}
 		foldWalkResult(&s, res, o)
 		out = append(out, s)
@@ -1433,7 +1425,7 @@ func workspaceUnifiedHomeStores(o Options) []Store {
 				Verdict:   VerdictHuman,
 				Sizing:    SizingUnknown,
 				Reason:    durable.Printable(durable.Reason(err, ws)),
-				Reclaimer: Reclaimer{Func: "PruneWorkspaceUnifiedHome", Command: unifiedHomePruneCommand, Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
+				Reclaimer: Reclaimer{Detail: "shared workspace agent home; yolo never reclaims it"},
 			})
 			continue
 		}
@@ -1445,9 +1437,9 @@ func workspaceUnifiedHomeStores(o Options) []Store {
 			Name:      filepath.Base(ws) + "/.yolo/unified-home",
 			Path:      dir,
 			Verdict:   VerdictHuman,
-			Reclaimer: Reclaimer{Func: "PruneWorkspaceUnifiedHome", Command: unifiedHomePruneCommand, Detail: "shared workspace agent home; opt-in `yolo prune --workspace-unified-home-age <days> --apply`"},
+			Reclaimer: Reclaimer{Detail: "shared workspace agent home; yolo never reclaims it"},
 			Note: "workspace " + richtext.Escape(ws) + "; shared across container setups. Default `yolo prune` only sweeps " +
-				"allowlisted agent logs; pass `--workspace-unified-home-age <days> --apply` to prune old files (Claude transcripts preserved).",
+				"allowlisted agent logs; yolo never removes old files here, so remove the ones you no longer need by hand (Claude transcripts are yours to keep).",
 		}
 		foldWalkResult(&s, res, o)
 		out = append(out, s)

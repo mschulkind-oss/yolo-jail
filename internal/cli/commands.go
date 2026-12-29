@@ -320,17 +320,6 @@ Flags:
   --go-cache-max <size>    Ceiling for the Go build-cache LRU trim (e.g. 20G,
                            20GiB, 20GB, or bytes; default 20 GiB). Implies
                            --go-cache.
-  --workspace-durable-age <days>
-                           Opt-in: prune files in .yolo/durable older than
-                           <days> days. Never runs by default.
-  --workspace-setups-age <days>
-                           Opt-in: prune files in .yolo/setups older than
-                           <days> days (home.fresh-* and prism preserved).
-                           Never runs by default.
-  --workspace-unified-home-age <days>
-                           Opt-in: prune files in .yolo/unified-home older than
-                           <days> days (Claude transcripts preserved).
-                           Never runs by default.
 ` + outputFormatUsage + `
   --help, -h               Show this help. Answered before the disk is scanned,
                            so asking what prune does costs nothing.
@@ -377,9 +366,6 @@ func runPrune(args []string) int {
 	if !validatePruneGoCacheFlag(args, os.Stderr) {
 		return 2
 	}
-	if !validatePruneWorkspaceAgeFlags(args, os.Stderr) {
-		return 2
-	}
 	writeVersionHeader(os.Stderr)
 	return prune.Run(pruneOptions(args))
 }
@@ -388,23 +374,40 @@ func runPrune(args []string) int {
 // prune` no longer has, naming what replaced it. Returns 0 when there is
 // nothing to refuse.
 //
-// Only `--keep-images` is listed, and the entry stays for one release for the
-// same reason removeRetiredGeneratedDirs and the retired config keys do: the
-// people who need the message are the ones with the old flag in a script or in
-// muscle memory, and they find out either here or by wondering why their number
-// stopped mattering.
+// The entries stay for one release for the same reason removeRetiredGeneratedDirs
+// and the retired config keys do: the people who need the message are the ones
+// with the old flag in a script or in muscle memory, and they find out either
+// here or by wondering why their number stopped mattering.
 func refuseRemovedPruneFlags(args []string, out io.Writer) int {
 	for _, a := range args {
-		if a != "--keep-images" && !strings.HasPrefix(a, "--keep-images=") {
-			continue
+		if a == "--keep-images" || strings.HasPrefix(a, "--keep-images=") {
+			fmt.Fprintln(out, "yolo prune: --keep-images was removed. yolo now keeps each workspace's "+
+				"current image and every image a running jail uses, and removes the older ones.")
+			fmt.Fprintln(out, "Drop the flag. To keep an image, launch its workspace once. "+
+				"`yolo prune` without --apply shows which images it would remove.")
+			return 2
 		}
-		fmt.Fprintln(out, "yolo prune: --keep-images was removed. yolo now keeps each workspace's "+
-			"current image and every image a running jail uses, and removes the older ones.")
-		fmt.Fprintln(out, "Drop the flag. To keep an image, launch its workspace once. "+
-			"`yolo prune` without --apply shows which images it would remove.")
-		return 2
+		for _, flag := range removedWorkspaceAgeFlags {
+			if a != flag && !strings.HasPrefix(a, flag+"=") {
+				continue
+			}
+			fmt.Fprintf(out, "yolo prune: %s was removed. Age-sweeping files inside a workspace's "+
+				".yolo/durable, .yolo/setups, or .yolo/unified-home can corrupt its worktrees and lose "+
+				"user data, so yolo prune no longer does it.\n", flag)
+			fmt.Fprintln(out, "Inspect the directory with `ls`, then remove the specific entries you no "+
+				"longer need by hand.")
+			return 2
+		}
 	}
 	return 0
+}
+
+// removedWorkspaceAgeFlags are the per-workspace state age sweeps that were removed
+// from `yolo prune`; refuseRemovedPruneFlags names them.
+var removedWorkspaceAgeFlags = []string{
+	"--workspace-durable-age",
+	"--workspace-setups-age",
+	"--workspace-unified-home-age",
 }
 
 // pruneKnownFlags is prune's whole flag surface, read off pruneOptions' own scan plus the two the
@@ -414,43 +417,7 @@ var pruneKnownFlags = []string{
 	"--image-cache-keep", "--nix-gc", "--nix-gc-max", "--no-build-roots",
 	"--no-containers", "--no-hardlink", "--no-image-cache", "--no-image-roots", "--no-images",
 	"--no-shadowed-home", "--no-embedded-packs", "--purge-heavy-caches", "--session-strays",
-	"--workspace-durable-age", "--workspace-setups-age", "--workspace-unified-home-age",
 	"--format", "--json", "--help", "-h", "prune",
-}
-
-// validatePruneWorkspaceAgeFlags refuses a missing, non-integer, or non-positive
-// --workspace-{durable,setups,unified-home}-age value before prune scans the disk.
-func validatePruneWorkspaceAgeFlags(args []string, errw io.Writer) bool {
-	flags := []string{
-		"--workspace-durable-age",
-		"--workspace-setups-age",
-		"--workspace-unified-home-age",
-	}
-	for i := 1; i < len(args); i++ {
-		a := args[i]
-		for _, flag := range flags {
-			var raw string
-			switch {
-			case a == flag:
-				if i+1 >= len(args) {
-					fmt.Fprintf(errw, "yolo prune: %s needs a positive number of days (e.g. `%s 30`). Run `yolo prune --help`.\n", flag, flag)
-					return false
-				}
-				i++
-				raw = args[i]
-			case strings.HasPrefix(a, flag+"="):
-				raw = strings.TrimPrefix(a, flag+"=")
-			default:
-				continue
-			}
-			n, err := strconv.Atoi(strings.TrimSpace(raw))
-			if err != nil || n <= 0 {
-				fmt.Fprintf(errw, "yolo prune: invalid %s %q: must be a positive integer number of days.\n", flag, raw)
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // validatePruneGoCacheFlag refuses a missing or malformed --go-cache-max value before
@@ -586,24 +553,6 @@ func pruneOptions(args []string) prune.Options {
 			opts.GoCache = true
 			if n, err := prune.ParseByteSize(strings.TrimPrefix(a, "--go-cache-max=")); err == nil {
 				opts.GoCacheMaxBytes = n
-			}
-		case a == "--workspace-durable-age":
-			opts.WorkspaceDurableAge = nextInt(opts.WorkspaceDurableAge)
-		case strings.HasPrefix(a, "--workspace-durable-age="):
-			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(a, "--workspace-durable-age="))); err == nil {
-				opts.WorkspaceDurableAge = n
-			}
-		case a == "--workspace-setups-age":
-			opts.WorkspaceSetupsAge = nextInt(opts.WorkspaceSetupsAge)
-		case strings.HasPrefix(a, "--workspace-setups-age="):
-			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(a, "--workspace-setups-age="))); err == nil {
-				opts.WorkspaceSetupsAge = n
-			}
-		case a == "--workspace-unified-home-age":
-			opts.WorkspaceUnifiedHomeAge = nextInt(opts.WorkspaceUnifiedHomeAge)
-		case strings.HasPrefix(a, "--workspace-unified-home-age="):
-			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(a, "--workspace-unified-home-age="))); err == nil {
-				opts.WorkspaceUnifiedHomeAge = n
 			}
 		}
 	}
