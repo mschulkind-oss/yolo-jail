@@ -565,14 +565,23 @@ func ec2Write(answer callbroker.Answer, input callbroker.CLIInput, canon []strin
 	return answer
 }
 
+func isFileURI(s string) bool {
+	return strings.HasPrefix(s, "file://") || strings.HasPrefix(s, "fileb://")
+}
+
 func rejectControlOrFileURI(arg string) error {
 	for i := 0; i < len(arg); i++ {
 		if arg[i] < 0x20 && arg[i] != '\n' && arg[i] != '\t' {
 			return fmt.Errorf("control characters are not permitted in arguments")
 		}
 	}
-	if strings.HasPrefix(arg, "file://") || strings.HasPrefix(arg, "fileb://") {
+	if isFileURI(arg) {
 		return fmt.Errorf("file:// and fileb:// URIs are not permitted from the jail (host filesystem paths cannot be read by aws-broker)")
+	}
+	if strings.HasPrefix(arg, "--") {
+		if _, val, hasEq := strings.Cut(arg[2:], "="); hasEq && isFileURI(val) {
+			return fmt.Errorf("file:// and fileb:// URIs are not permitted from the jail (host filesystem paths cannot be read by aws-broker)")
+		}
 	}
 	return nil
 }
@@ -616,9 +625,14 @@ func validateEC2ReadArgs(sub string, args []string) error {
 			return err
 		}
 		if strings.HasPrefix(arg, "--") {
-			name, _, _ := strings.Cut(arg[2:], "=")
+			name, val, hasEq := strings.Cut(arg[2:], "=")
 			if !allowed[name] {
 				return fmt.Errorf("flag --%s is not allowed on ec2 %s", safe(name), sub)
+			}
+			if hasEq {
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 		} else if strings.HasPrefix(arg, "-") {
 			return fmt.Errorf("short flag %s is not allowed on ec2 %s", safe(arg), sub)
@@ -665,6 +679,11 @@ func validateEC2RunInstancesArgs(args []string) error {
 		if !allowed[name] {
 			return fmt.Errorf("flag --%s is not allowed on ec2 run-instances", safe(name))
 		}
+		if hasEq {
+			if err := rejectControlOrFileURI(val); err != nil {
+				return err
+			}
+		}
 		switch name {
 		case "image-id":
 			if !hasEq {
@@ -673,6 +692,9 @@ func validateEC2RunInstancesArgs(args []string) error {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 			if !ec2ImageIDRE.MatchString(val) {
 				return fmt.Errorf("--image-id must be an AMI ID (`ami-...`)")
@@ -685,6 +707,9 @@ func validateEC2RunInstancesArgs(args []string) error {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 			if !ec2InstanceTypeRE.MatchString(val) {
 				return fmt.Errorf("--instance-type must be a valid EC2 instance type")
@@ -697,6 +722,9 @@ func validateEC2RunInstancesArgs(args []string) error {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 			// AWS supports N or MIN:MAX; only positive integer N is allowed from the jail.
 			n, err := strconv.Atoi(val)
@@ -710,6 +738,9 @@ func validateEC2RunInstancesArgs(args []string) error {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 			if !ec2SubnetIDRE.MatchString(val) {
 				return fmt.Errorf("--subnet-id must be a subnet ID (`subnet-...`)")
@@ -726,6 +757,9 @@ func validateEC2RunInstancesArgs(args []string) error {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 			if !ec2ClientTokenRE.MatchString(val) {
 				return fmt.Errorf("--client-token must be 1 to 64 characters from A-Z, a-z, 0-9, '_' or '-'")
@@ -741,6 +775,9 @@ func validateEC2RunInstancesArgs(args []string) error {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 			if strings.Contains(val, "file://") || strings.Contains(val, "fileb://") {
 				return fmt.Errorf("--iam-instance-profile must not be a file:// URI")
@@ -786,6 +823,11 @@ func validateEC2ModifyInstanceAttributeArgs(args []string) (string, error) {
 		if !allowed[name] {
 			return "", fmt.Errorf("flag --%s is not allowed on modify-instance-attribute (only --instance-type, --user-data, --ebs-optimized)", safe(name))
 		}
+		if hasEq {
+			if err := rejectControlOrFileURI(val); err != nil {
+				return "", err
+			}
+		}
 		switch name {
 		case "instance-id":
 			if !hasEq {
@@ -794,6 +836,9 @@ func validateEC2ModifyInstanceAttributeArgs(args []string) (string, error) {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return "", err
+				}
 			}
 			if !ec2InstanceIDRE.MatchString(val) {
 				return "", fmt.Errorf("--instance-id must be an instance ID (`i-...`)")
@@ -824,6 +869,11 @@ func validateEC2CreateTagsArgs(args []string) ([]string, error) {
 			return nil, fmt.Errorf("unexpected positional argument %s", safe(arg))
 		}
 		name, val, hasEq := strings.Cut(arg[2:], "=")
+		if hasEq {
+			if err := rejectControlOrFileURI(val); err != nil {
+				return nil, err
+			}
+		}
 		switch name {
 		case "resources":
 			if hasEq {
@@ -856,6 +906,9 @@ func validateEC2CreateTagsArgs(args []string) ([]string, error) {
 		case "output", "query":
 			if !hasEq && i+1 < len(args) {
 				i++
+				if err := rejectControlOrFileURI(args[i]); err != nil {
+					return nil, err
+				}
 			}
 		default:
 			return nil, fmt.Errorf("flag --%s is not allowed on create-tags", safe(name))
@@ -902,6 +955,11 @@ func validateEC2CreateImageArgs(args []string) (string, string, error) {
 		if !allowed[name] {
 			return "", "", fmt.Errorf("flag --%s is not allowed on create-image", safe(name))
 		}
+		if hasEq {
+			if err := rejectControlOrFileURI(val); err != nil {
+				return "", "", err
+			}
+		}
 		switch name {
 		case "instance-id":
 			if !hasEq {
@@ -910,6 +968,9 @@ func validateEC2CreateImageArgs(args []string) (string, string, error) {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return "", "", err
+				}
 			}
 			if !ec2InstanceIDRE.MatchString(val) {
 				return "", "", fmt.Errorf("--instance-id must be an instance ID (`i-...`)")
@@ -922,6 +983,9 @@ func validateEC2CreateImageArgs(args []string) (string, string, error) {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return "", "", err
+				}
 			}
 			if val == "" || strings.HasPrefix(val, "-") {
 				return "", "", fmt.Errorf("--name must be non-empty")
@@ -954,9 +1018,14 @@ func validateSSMReadArgs(sub string, args []string) error {
 			return err
 		}
 		if strings.HasPrefix(arg, "--") {
-			name, _, _ := strings.Cut(arg[2:], "=")
+			name, val, hasEq := strings.Cut(arg[2:], "=")
 			if !allowed[name] {
 				return fmt.Errorf("flag --%s is not allowed on ssm %s", safe(name), sub)
+			}
+			if hasEq {
+				if err := rejectControlOrFileURI(val); err != nil {
+					return err
+				}
 			}
 		} else if strings.HasPrefix(arg, "-") {
 			return fmt.Errorf("short flag %s is not allowed on ssm %s", safe(arg), sub)
@@ -993,6 +1062,11 @@ func validateSSMSendCommandArgs(args []string) ([]string, string, error) {
 		if !allowed[name] {
 			return nil, "", fmt.Errorf("flag --%s is not allowed on ssm send-command (use --instance-ids, never --targets)", safe(name))
 		}
+		if hasEq {
+			if err := rejectControlOrFileURI(val); err != nil {
+				return nil, "", err
+			}
+		}
 		switch name {
 		case "instance-ids":
 			if hasEq {
@@ -1021,6 +1095,9 @@ func validateSSMSendCommandArgs(args []string) ([]string, string, error) {
 				}
 				i++
 				val = args[i]
+				if err := rejectControlOrFileURI(val); err != nil {
+					return nil, "", err
+				}
 			}
 			if !ssmDocumentNameRE.MatchString(val) {
 				return nil, "", fmt.Errorf("invalid --document-name")
@@ -1066,8 +1143,16 @@ func validateSSMStartSessionArgs(args []string) (string, string, error) {
 		if !allowed[name] {
 			return "", "", fmt.Errorf("flag --%s is not allowed on ssm start-session", safe(name))
 		}
+		if hasEq {
+			if err := rejectControlOrFileURI(val); err != nil {
+				return "", "", err
+			}
+		}
 		readOne := func() (string, error) {
 			if hasEq {
+				if err := rejectControlOrFileURI(val); err != nil {
+					return "", err
+				}
 				return val, nil
 			}
 			if i+1 >= len(args) {

@@ -658,3 +658,72 @@ func TestClassifyEC2RunInstancesIAMInstanceProfile(t *testing.T) {
 		}
 	})
 }
+
+func TestClassifyEC2AndSSMRejectFileURIsInEqualsAndSpaceSeparatedArgs(t *testing.T) {
+	roots := []string{"ec2://bench"}
+	cases := []struct {
+		name string
+		argv []string
+	}{
+		// validateEC2ReadArgs
+		{"ec2 describe-instances --filters=file://", []string{"ec2", "describe-instances", "--filters=file:///etc/passwd"}},
+		{"ec2 describe-instances --query=file://", []string{"ec2", "describe-instances", "--query=file:///etc/passwd"}},
+		{"ec2 describe-instances --query=fileb://", []string{"ec2", "describe-instances", "--query=fileb:///etc/passwd"}},
+		{"ec2 describe-instances --output=file://", []string{"ec2", "describe-instances", "--output=file:///etc/passwd"}},
+
+		// validateEC2RunInstancesArgs
+		{"ec2 run-instances --user-data=file://", []string{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--user-data=file:///etc/passwd"}},
+		{"ec2 run-instances --user-data=fileb://", []string{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--user-data=fileb:///etc/passwd"}},
+		{"ec2 run-instances --metadata-options=file://", []string{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--metadata-options=file:///etc/passwd"}},
+		{"ec2 run-instances --query=file://", []string{"ec2", "run-instances", "--image-id", "ami-0123456789abcdef0", "--instance-type", "c7i.4xlarge", "--query=file:///etc/passwd"}},
+
+		// validateEC2ModifyInstanceAttributeArgs
+		{"ec2 modify-instance-attribute --user-data=file://", []string{"ec2", "modify-instance-attribute", "--instance-id", "i-0123456789abcdef0", "--user-data=file:///etc/passwd"}},
+		{"ec2 modify-instance-attribute --user-data=fileb://", []string{"ec2", "modify-instance-attribute", "--instance-id", "i-0123456789abcdef0", "--user-data=fileb:///etc/passwd"}},
+		{"ec2 modify-instance-attribute --query=file://", []string{"ec2", "modify-instance-attribute", "--instance-id", "i-0123456789abcdef0", "--ebs-optimized", "--query=file:///etc/passwd"}},
+
+		// validateEC2CreateTagsArgs
+		{"ec2 create-tags --tags=file://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags=file:///etc/passwd"}},
+		{"ec2 create-tags --tags=fileb://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags=fileb:///etc/passwd"}},
+		{"ec2 create-tags --output=file://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags", "Key=k,Value=v", "--output=file:///etc/passwd"}},
+		{"ec2 create-tags --query=file://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags", "Key=k,Value=v", "--query=file:///etc/passwd"}},
+		{"ec2 create-tags space --output file://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags", "Key=k,Value=v", "--output", "file:///etc/passwd"}},
+		{"ec2 create-tags space --output fileb://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags", "Key=k,Value=v", "--output", "fileb:///etc/passwd"}},
+		{"ec2 create-tags space --query file://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags", "Key=k,Value=v", "--query", "file:///etc/passwd"}},
+		{"ec2 create-tags space --query fileb://", []string{"ec2", "create-tags", "--resources", "i-0123456789abcdef0", "--tags", "Key=k,Value=v", "--query", "fileb:///etc/passwd"}},
+
+		// validateEC2CreateImageArgs
+		{"ec2 create-image --description=file://", []string{"ec2", "create-image", "--instance-id", "i-0123456789abcdef0", "--name", "bench-img", "--description=file:///etc/passwd"}},
+		{"ec2 create-image --description=fileb://", []string{"ec2", "create-image", "--instance-id", "i-0123456789abcdef0", "--name", "bench-img", "--description=fileb:///etc/passwd"}},
+		{"ec2 create-image --name=file://", []string{"ec2", "create-image", "--instance-id", "i-0123456789abcdef0", "--name=file:///etc/passwd"}},
+		{"ec2 create-image space --name file://", []string{"ec2", "create-image", "--instance-id", "i-0123456789abcdef0", "--name", "file:///etc/passwd"}},
+		{"ec2 create-image space --name fileb://", []string{"ec2", "create-image", "--instance-id", "i-0123456789abcdef0", "--name", "fileb:///etc/passwd"}},
+
+		// validateSSMReadArgs
+		{"ssm list-command-invocations --query=file://", []string{"ssm", "list-command-invocations", "--query=file:///etc/passwd"}},
+		{"ssm list-command-invocations --output=fileb://", []string{"ssm", "list-command-invocations", "--output=fileb:///etc/passwd"}},
+
+		// validateSSMSendCommandArgs
+		{"ssm send-command --parameters=file://", []string{"ssm", "send-command", "--instance-ids", "i-0123456789abcdef0", "--document-name", "AWS-RunShellScript", "--parameters=file:///home/user/.aws/credentials"}},
+		{"ssm send-command --parameters=fileb://", []string{"ssm", "send-command", "--instance-ids", "i-0123456789abcdef0", "--document-name", "AWS-RunShellScript", "--parameters=fileb:///home/user/.aws/credentials"}},
+		{"ssm send-command --comment=file://", []string{"ssm", "send-command", "--instance-ids", "i-0123456789abcdef0", "--document-name", "AWS-RunShellScript", "--comment=file:///etc/passwd"}},
+
+		// validateSSMStartSessionArgs
+		{"ssm start-session --parameters=file://", []string{"ssm", "start-session", "--target", "i-0123456789abcdef0", "--parameters=file:///home/user/.aws/credentials"}},
+		{"ssm start-session --parameters=fileb://", []string{"ssm", "start-session", "--target", "i-0123456789abcdef0", "--parameters=fileb:///home/user/.aws/credentials"}},
+		{"ssm start-session --reason=file://", []string{"ssm", "start-session", "--target", "i-0123456789abcdef0", "--reason=file:///etc/passwd"}},
+		{"ssm start-session --reason=fileb://", []string{"ssm", "start-session", "--target", "i-0123456789abcdef0", "--reason=fileb:///etc/passwd"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ans := Classify(ec2Input(roots, tc.argv...))
+			if ans.Refused == nil || ans.Classification != nil {
+				t.Fatalf("argv=%q must be refused, got %+v", tc.argv, ans)
+			}
+			if !strings.Contains(ans.Refused.Reason, "file://") {
+				t.Fatalf("argv=%q refused for unexpected reason %q (want file:// refusal)", tc.argv, ans.Refused.Reason)
+			}
+		})
+	}
+}
