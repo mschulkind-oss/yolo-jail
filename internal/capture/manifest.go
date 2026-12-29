@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/updatehint"
 )
@@ -238,13 +240,74 @@ func WriteManifest(root string, m *Manifest) error {
 //
 // json.Valid, not Unmarshal: every listing of the store runs this per entry, and a manifest lists
 // every file of its tree, so building the struct tree only to discard it made a scan cost seconds.
+type manifestValidityEntry struct {
+	modTimeUnixNano int64
+	size            int64
+	valid           bool
+}
+
+var (
+	manifestValidityMu    sync.RWMutex
+	manifestValidityCache = make(map[string]manifestValidityEntry)
+
+	// manifestUsableReads counts how many times manifestUsable actually read and validated a manifest
+	// from disk (cache misses). Observed by tests to verify repeated checks hit the in-process cache.
+	manifestUsableReads atomic.Int64
+)
+
 func manifestUsable(root string) error {
-	b, err := os.ReadFile(ManifestPath(root))
+	path := ManifestPath(root)
+	info, err := os.Stat(path)
+	if err != nil {
+		manifestValidityMu.RLock()
+		_, cached := manifestValidityCache[path]
+		manifestValidityMu.RUnlock()
+		if cached {
+			manifestValidityMu.Lock()
+			delete(manifestValidityCache, path)
+			manifestValidityMu.Unlock()
+		}
+		return err
+	}
+	if info.IsDir() {
+		manifestUsableReads.Add(1)
+		_, err := os.ReadFile(path)
+		return err
+	}
+
+	modTime := info.ModTime().UnixNano()
+	size := info.Size()
+
+	manifestValidityMu.RLock()
+	entry, ok := manifestValidityCache[path]
+	manifestValidityMu.RUnlock()
+	if ok && entry.modTimeUnixNano == modTime && entry.size == size {
+		if entry.valid {
+			return nil
+		}
+		return fmt.Errorf("capture manifest %s: not a complete JSON object (%d bytes)", path, size)
+	}
+
+	manifestUsableReads.Add(1)
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	if trimmed := bytes.TrimSpace(b); len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(trimmed) {
-		return fmt.Errorf("capture manifest %s: not a complete JSON object (%d bytes)", ManifestPath(root), len(b))
+	trimmed := bytes.TrimSpace(b)
+	valid := len(trimmed) > 0 && trimmed[0] == '{' && json.Valid(trimmed)
+
+	if int64(len(b)) == size {
+		manifestValidityMu.Lock()
+		manifestValidityCache[path] = manifestValidityEntry{
+			modTimeUnixNano: modTime,
+			size:            size,
+			valid:           valid,
+		}
+		manifestValidityMu.Unlock()
+	}
+
+	if !valid {
+		return fmt.Errorf("capture manifest %s: not a complete JSON object (%d bytes)", path, len(b))
 	}
 	return nil
 }
