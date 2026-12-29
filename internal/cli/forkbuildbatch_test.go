@@ -437,3 +437,30 @@ func TestBuildGoBatchConcurrentOverlapCoalesces(t *testing.T) {
 		t.Fatalf("overlap ran %d jails, want 1", calls.Load())
 	}
 }
+
+func TestBuildGoBatchPreparesContainerHomeBeforeRunJail(t *testing.T) {
+	for _, rt := range []string{"podman", "macos-user"} {
+		t.Run(rt, func(t *testing.T) {
+			fx := newBatchPackFixture(t)
+			var calls atomic.Int32
+			base := fx.successfulJail(map[string]string{"alpha": "alpha-binary", "tool": "tool-binary"}, &calls)
+			var sawHome bool
+			mode := fx.mode(func(staging string, b forkBuild, streams captureStreams) int {
+				info, err := os.Stat(filepath.Join(staging, "home-"+b.id()))
+				sawHome = err == nil && info.IsDir()
+				return base(staging, b, streams)
+			})
+			mode.runtime = rt
+			results := buildGoBatch(fx.members, mode, fx.store, richtext.Printer{W: io.Discard}, io.Discard, io.Discard, false)
+			for i, r := range results {
+				if r.Err != nil || r.Entry == nil {
+					t.Fatalf("result %d = %+v", i, r)
+				}
+			}
+			wantHome := rt != "macos-user"
+			if sawHome != wantHome {
+				t.Fatalf("runtime %q: home-<id> prepared before runJail = %v, want %v", rt, sawHome, wantHome)
+			}
+		})
+	}
+}

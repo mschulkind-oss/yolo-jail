@@ -600,6 +600,12 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 	if tree != "" {
 		argv = treeBuildJailArgv(build, tree, buildID)
 	}
+	if rt != "macos-user" {
+		if err := prepareContainerForkBuildHome(workspace, buildID); err != nil {
+			fmt.Fprintf(errw, "fork-build-jail: %v\n", err)
+			return 1
+		}
+	}
 	s := captureStreams{out: out, errw: errw}
 	if jailStreams {
 		// Without them, the jail's lines go to this process's own streams, mixed with the launch's

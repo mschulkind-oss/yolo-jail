@@ -268,6 +268,17 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 		members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining),
 		members[remaining[0]].Build.Fork.PackCommit)
 
+	if mode.runtime != "macos-user" {
+		if err := prepareContainerForkBuildHome(prepared.staging, batch.id()); err != nil {
+			err = fmt.Errorf("fork build: %w", err)
+			setBatchIndexesError(results, remaining, err)
+			for _, i := range remaining {
+				recordBatchOutcome(members[i], mode, err)
+			}
+			return results
+		}
+	}
+
 	streams, tail, captured := batchCaptureStreams(mode, out, errw)
 	mode.run.phase(buildJailPhase)
 	runJail := mode.runJail

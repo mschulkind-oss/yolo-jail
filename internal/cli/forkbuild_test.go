@@ -743,6 +743,29 @@ func TestForkBuildAndTreeBuildJailArgvCaptureTheContainerForkBuildHome(t *testin
 	}
 }
 
+func TestRunForkBuildJailPreparesContainerHome(t *testing.T) {
+	for _, rt := range []string{"podman", "macos-user"} {
+		t.Run(rt, func(t *testing.T) {
+			ws := t.TempDir()
+			var sawHome bool
+			withFakeCaptureJail(t, func(o run.Options) int {
+				info, err := os.Stat(filepath.Join(o.Workspace, "home-test-batch-id"))
+				sawHome = err == nil && info.IsDir()
+				return 0
+			})
+			args := []string{"--workspace=" + ws, "--bin=tool", "--build-id=test-batch-id", "--runtime=" + rt, "--only=forkpack", "--", "make"}
+			var errw bytes.Buffer
+			if rc := runForkBuildJail(args, io.Discard, &errw); rc != 0 {
+				t.Fatalf("runForkBuildJail rc = %d: %s", rc, errw.String())
+			}
+			wantHome := rt != "macos-user"
+			if sawHome != wantHome {
+				t.Fatalf("runtime %q: home-test-batch-id prepared = %v, want %v", rt, sawHome, wantHome)
+			}
+		})
+	}
+}
+
 // A tree's build home is the container's per-build home: a literal /home/agent path in a tree's file is
 // admitted, and a reference to the build's own home is refused.
 func TestATreeAdmitsALiteralHomeAgentPathAndRefusesAReferenceToItsBuildHome(t *testing.T) {
