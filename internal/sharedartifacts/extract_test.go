@@ -337,3 +337,207 @@ func TestExtractArchiveTarZstRefusedInV1(t *testing.T) {
 		}
 	}
 }
+
+type zipSpec struct {
+	name    string
+	body    string
+	symlink bool
+	mode    os.FileMode
+}
+
+func writeZipFile(t *testing.T, p string, specs []zipSpec) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, s := range specs {
+		hdr := &zip.FileHeader{Name: s.name}
+		if s.symlink {
+			hdr.SetMode(os.ModeSymlink | 0o777)
+		} else if s.mode != 0 {
+			hdr.SetMode(s.mode)
+		} else {
+			hdr.SetMode(0o644)
+		}
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			t.Fatalf("zip CreateHeader(%s): %v", s.name, err)
+		}
+		if len(s.body) > 0 {
+			if _, err := w.Write([]byte(s.body)); err != nil {
+				t.Fatalf("zip Write(%s): %v", s.name, err)
+			}
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zip Close: %v", err)
+	}
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write %s: %v", p, err)
+	}
+}
+
+func TestExtractTarRejectsChainedSymlinkEscape(t *testing.T) {
+	t.Run("chained symlink and file write", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "chain.tar")
+		dest := filepath.Join(tmp, "dest")
+		escaped := filepath.Join(tmp, "escaped")
+		if err := os.WriteFile(p, buildTarBytes(t, []tarSpec{
+			{name: "a/b", typeflag: tar.TypeSymlink, linkname: ".."},
+			{name: "a/pwn", typeflag: tar.TypeSymlink, linkname: "b/../escaped"},
+			{name: "a/pwn", typeflag: tar.TypeReg, body: "pwned"},
+		}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ExtractArchive(p, dest, FormatTar, ExtractLimits{})
+		if err == nil {
+			t.Fatalf("expected error for chained symlink escape, got nil")
+		}
+		if _, statErr := os.Lstat(escaped); !os.IsNotExist(statErr) {
+			t.Fatalf("escaped file %s was created outside destDir (statErr=%v)", escaped, statErr)
+		}
+	})
+
+	t.Run("chained symlink without write", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "chain-sym.tar")
+		dest := filepath.Join(tmp, "dest")
+		if err := os.WriteFile(p, buildTarBytes(t, []tarSpec{
+			{name: "a/b", typeflag: tar.TypeSymlink, linkname: ".."},
+			{name: "a/pwn", typeflag: tar.TypeSymlink, linkname: "b/../escaped"},
+		}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ExtractArchive(p, dest, FormatTar, ExtractLimits{}); err == nil {
+			t.Fatalf("expected error for chained symlink escape without write, got nil")
+		}
+	})
+
+	t.Run("reverse order chained symlink", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "chain-rev.tar")
+		dest := filepath.Join(tmp, "dest")
+		if err := os.WriteFile(p, buildTarBytes(t, []tarSpec{
+			{name: "a/pwn", typeflag: tar.TypeSymlink, linkname: "b/../escaped"},
+			{name: "a/b", typeflag: tar.TypeSymlink, linkname: ".."},
+		}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ExtractArchive(p, dest, FormatTar, ExtractLimits{}); err == nil {
+			t.Fatalf("expected error for reverse-order chained symlink escape, got nil")
+		}
+	})
+
+	t.Run("regular file does not follow existing symlink", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "overwrite-sym.tar")
+		dest := filepath.Join(tmp, "dest")
+		if err := os.WriteFile(p, buildTarBytes(t, []tarSpec{
+			{name: "victim.txt", typeflag: tar.TypeReg, body: "original"},
+			{name: "alias.txt", typeflag: tar.TypeSymlink, linkname: "victim.txt"},
+			{name: "alias.txt", typeflag: tar.TypeReg, body: "new-content"},
+		}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ExtractArchive(p, dest, FormatTar, ExtractLimits{}); err != nil {
+			t.Fatalf("unexpected error replacing safe symlink with regular file: %v", err)
+		}
+		gotVictim, err := os.ReadFile(filepath.Join(dest, "victim.txt"))
+		if err != nil {
+			t.Fatalf("read victim.txt: %v", err)
+		}
+		if string(gotVictim) != "original" {
+			t.Fatalf("victim.txt was overwritten through symlink: got %q, want %q", gotVictim, "original")
+		}
+		st, err := os.Lstat(filepath.Join(dest, "alias.txt"))
+		if err != nil {
+			t.Fatalf("lstat alias.txt: %v", err)
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
+			t.Fatalf("alias.txt is still a symlink after regular file extraction")
+		}
+		gotAlias, err := os.ReadFile(filepath.Join(dest, "alias.txt"))
+		if err != nil || string(gotAlias) != "new-content" {
+			t.Fatalf("read alias.txt: got (%q, %v), want %q", gotAlias, err, "new-content")
+		}
+	})
+}
+
+func TestExtractZipRejectsChainedSymlinkEscape(t *testing.T) {
+	t.Run("chained symlink and file write", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "chain.zip")
+		dest := filepath.Join(tmp, "dest")
+		escaped := filepath.Join(tmp, "escaped")
+		writeZipFile(t, p, []zipSpec{
+			{name: "a/b", body: "..", symlink: true},
+			{name: "a/pwn", body: "b/../escaped", symlink: true},
+			{name: "a/pwn", body: "pwned"},
+		})
+		_, err := ExtractArchive(p, dest, FormatZip, ExtractLimits{})
+		if err == nil {
+			t.Fatalf("expected error for chained symlink escape, got nil")
+		}
+		if _, statErr := os.Lstat(escaped); !os.IsNotExist(statErr) {
+			t.Fatalf("escaped file %s was created outside destDir (statErr=%v)", escaped, statErr)
+		}
+	})
+
+	t.Run("chained symlink without write", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "chain-sym.zip")
+		dest := filepath.Join(tmp, "dest")
+		writeZipFile(t, p, []zipSpec{
+			{name: "a/b", body: "..", symlink: true},
+			{name: "a/pwn", body: "b/../escaped", symlink: true},
+		})
+		if _, err := ExtractArchive(p, dest, FormatZip, ExtractLimits{}); err == nil {
+			t.Fatalf("expected error for chained symlink escape without write, got nil")
+		}
+	})
+
+	t.Run("reverse order chained symlink", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "chain-rev.zip")
+		dest := filepath.Join(tmp, "dest")
+		writeZipFile(t, p, []zipSpec{
+			{name: "a/pwn", body: "b/../escaped", symlink: true},
+			{name: "a/b", body: "..", symlink: true},
+		})
+		if _, err := ExtractArchive(p, dest, FormatZip, ExtractLimits{}); err == nil {
+			t.Fatalf("expected error for reverse-order chained symlink escape, got nil")
+		}
+	})
+
+	t.Run("regular file does not follow existing symlink", func(t *testing.T) {
+		tmp := t.TempDir()
+		p := filepath.Join(tmp, "overwrite-sym.zip")
+		dest := filepath.Join(tmp, "dest")
+		writeZipFile(t, p, []zipSpec{
+			{name: "victim.txt", body: "original"},
+			{name: "alias.txt", body: "victim.txt", symlink: true},
+			{name: "alias.txt", body: "new-content"},
+		})
+		if _, err := ExtractArchive(p, dest, FormatZip, ExtractLimits{}); err != nil {
+			t.Fatalf("unexpected error replacing safe symlink with regular file: %v", err)
+		}
+		gotVictim, err := os.ReadFile(filepath.Join(dest, "victim.txt"))
+		if err != nil {
+			t.Fatalf("read victim.txt: %v", err)
+		}
+		if string(gotVictim) != "original" {
+			t.Fatalf("victim.txt was overwritten through symlink: got %q, want %q", gotVictim, "original")
+		}
+		st, err := os.Lstat(filepath.Join(dest, "alias.txt"))
+		if err != nil {
+			t.Fatalf("lstat alias.txt: %v", err)
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
+			t.Fatalf("alias.txt is still a symlink after regular file extraction")
+		}
+		gotAlias, err := os.ReadFile(filepath.Join(dest, "alias.txt"))
+		if err != nil || string(gotAlias) != "new-content" {
+			t.Fatalf("read alias.txt: got (%q, %v), want %q", gotAlias, err, "new-content")
+		}
+	})
+}
