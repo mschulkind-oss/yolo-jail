@@ -129,7 +129,7 @@ func Classify(argv []string, fieldRepo string, scope Scope) Decision {
 	// 2. Scope: which repositories the command touches, made explicit in the argv.
 	var sr scopeResult
 	switch {
-	case p.has("help"):
+	case p.boolEnabled("help"):
 		// `--help` prints gh's own help text and contacts no one, so it is run alone.
 		sr = scopeResult{argv: append(strings.Fields(p.cmd.path), "--help")}
 	case p.cmd.path == "api":
@@ -205,10 +205,10 @@ func Classify(argv []string, fieldRepo string, scope Scope) Decision {
 // isWatchCall reports whether a standing read-only parse is one of the two watch forms
 // (`run watch` or `pr checks --watch`), excluding `--help` (BB-D114).
 func isWatchCall(p *parsed) bool {
-	if p.has("help") {
+	if p.boolEnabled("help") {
 		return false
 	}
-	return p.cmd.path == "run watch" || (p.cmd.path == "pr checks" && p.has("watch"))
+	return p.cmd.path == "run watch" || (p.cmd.path == "pr checks" && p.boolEnabled("watch"))
 }
 
 // isWorkflowRunCommand reports whether path is a command a runs grant can cover: a dispatch, a
@@ -225,7 +225,7 @@ func inReadOnly(path string) bool {
 // isStandingRead reports whether the read-only set admits the command with the flags it
 // carries.
 func isStandingRead(p *parsed, sr scopeResult) bool {
-	if p.has("help") {
+	if p.boolEnabled("help") {
 		return true
 	}
 	r, ok := readOnly[p.cmd.path]
@@ -233,7 +233,7 @@ func isStandingRead(p *parsed, sr scopeResult) bool {
 		return false
 	}
 	for _, f := range r.require {
-		if !p.has(f) {
+		if !p.boolEnabled(f) {
 			return false
 		}
 	}

@@ -2,6 +2,7 @@ package ghbroker
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -204,6 +205,29 @@ func (p *parsed) has(long string) bool {
 		}
 	}
 	return false
+}
+
+// boolEnabled reports whether the boolean flag with this long name is effectively true.
+// A bare flag enables it; a flag with `=value` is evaluated with strconv.ParseBool,
+// failing closed to false on parse error. Repeated occurrences follow last-wins order.
+func (p *parsed) boolEnabled(long string) bool {
+	enabled := false
+	for _, u := range p.flags {
+		if u.flag.long != long {
+			continue
+		}
+		if !u.hasValue {
+			enabled = true
+			continue
+		}
+		b, err := strconv.ParseBool(u.value)
+		if err != nil {
+			enabled = false
+			continue
+		}
+		enabled = b
+	}
+	return enabled
 }
 
 // values returns every value the argv gave the flag with this long name, in order.

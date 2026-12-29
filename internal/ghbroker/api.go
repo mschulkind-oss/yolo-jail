@@ -159,12 +159,33 @@ func fillPlaceholders(s, fieldRepo string, ghFills bool) (string, string) {
 	return out, ""
 }
 
+// decodeAPISuffix percent-decodes each slash-separated segment of suffix once.
+func decodeAPISuffix(suffix string) (string, error) {
+	raw := strings.Split(suffix, "/")
+	dec := make([]string, len(raw))
+	for i, seg := range raw {
+		d, err := url.PathUnescape(seg)
+		if err != nil {
+			return "", err
+		}
+		dec[i] = d
+	}
+	return strings.Join(dec, "/"), nil
+}
+
 // apiWriteRefusal enforces GW-D55 hard refusals for `gh api` calls under repos/{o}/{r}: every
 // REST DELETE (OQ-GW16 Option A) and any write to settings, secrets, variables, deploy keys,
 // rulesets, branch protection, collaborators, or transfer.
 func apiWriteRefusal(path, method, suffix string) string {
+	if method == "GET" || method == "HEAD" {
+		return ""
+	}
+	decodedSuffix, err := decodeAPISuffix(suffix)
+	if err != nil {
+		return fmt.Sprintf("malformed percent-encoding in %q is never brokered (GW-D55); run it on the host outside the jail", path)
+	}
 	if method == "DELETE" {
-		rest := strings.Split(strings.ToLower(strings.Trim(suffix, "/")), "/")
+		rest := strings.Split(strings.ToLower(strings.Trim(decodedSuffix, "/")), "/")
 		if len(rest) == 3 && rest[0] == "pulls" && rest[2] == "requested_reviewers" {
 			return "REST DELETE is never brokered (GW-D55, OQ-GW16); use `gh pr edit <number> --remove-reviewer <login>` (an edit in the working set) or run `gh api -X DELETE " + path + "` on the host outside the jail"
 		}
@@ -173,10 +194,7 @@ func apiWriteRefusal(path, method, suffix string) string {
 		}
 		return fmt.Sprintf("REST DELETE on %q is never brokered (GW-D55); run `gh api -X DELETE %s` on the host outside the jail", path, path)
 	}
-	if method == "GET" || method == "HEAD" {
-		return ""
-	}
-	sub := strings.ToLower(strings.Trim(suffix, "/"))
+	sub := strings.ToLower(strings.Trim(decodedSuffix, "/"))
 	switch {
 	case sub == "" || sub == "properties/values" || sub == "automated-security-fixes" ||
 		sub == "vulnerability-alerts" || sub == "private-vulnerability-reporting":

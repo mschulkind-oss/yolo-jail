@@ -267,3 +267,47 @@ func TestServeLeavesTheHostGHNoPlaceholderToFill(t *testing.T) {
 		t.Fatal("a composed placeholder ran gh")
 	}
 }
+
+// GW-D55: percent-encoding characters in the suffix under repos/OWNER/REPO must not bypass
+// apiWriteRefusal, and malformed percent-encoding must fail closed.
+func TestAPIWriteRefusalPercentEncodedGWD55(t *testing.T) {
+	for _, c := range []struct {
+		argv   string
+		reason string
+	}{
+		{"api -X POST repos/o/r/%6Beys -f title=k", "deploy keys"},
+		{"api -X POST repos/o/r/%74ransfer -f new_owner=x", "transferring"},
+		{"api -X PUT repos/o/r/actions/%73ecrets/NAME -f encrypted_value=x", "secrets"},
+		{"api -X PUT repos/o/r/actions%2Fsecrets/NAME -f encrypted_value=x", "secrets"},
+		{"api -X PUT repos/o/r/branches/main/%70rotection -f required_status_checks=null", "branch protection"},
+		{"api -X PUT repos/o/r/branches/MS%2Fmain/%70rotection -f required_status_checks=null", "branch protection"},
+		{"api -X POST repos/o/r/%72ulesets -f name=r", "rulesets"},
+		{"api -X PUT repos/o/r/%63ollaborators/alice", "collaborators"},
+		{"api -X PATCH repos/o/r/%69nvitations/1 -f permissions=admin", "collaborators"},
+		{"api -X PATCH repos/o/r/actions/%76ariables/FOO -f value=bar", "variables"},
+		{"api -X PATCH repos/o/r/properties/%76alues -f properties=x", "settings"},
+		{"api -X PUT repos/o/r/environments/prod/%73ecrets/FOO -f encrypted_value=x", "secrets"},
+		{"api -X PATCH repos/o/r/environments/prod/%76ariables/FOO -f value=bar", "variables"},
+	} {
+		t.Run(c.argv, func(t *testing.T) {
+			d := Classify(splitArgv(c.argv), "", testScope)
+			if d.Outcome != OutcomeRefused || d.Argv != nil {
+				t.Fatalf("gh %s: outcome %q argv %q (%s), want refused", c.argv, d.Outcome, d.Argv, d.Reason)
+			}
+			if !strings.Contains(d.Reason, "GW-D55") || !strings.Contains(d.Reason, c.reason) {
+				t.Errorf("gh %s: reason %q, want GW-D55 and %q", c.argv, d.Reason, c.reason)
+			}
+		})
+	}
+
+	// Direct check: malformed percent-encoding fails closed in apiWriteRefusal.
+	if got := apiWriteRefusal("repos/o/r/%zz", "POST", "/%zz"); got == "" {
+		t.Fatal("apiWriteRefusal with malformed percent-encoding returned empty refusal, want fail-closed")
+	}
+
+	// Non-forbidden write remains windowed.
+	d := Classify(splitArgv("api -X POST repos/o/r/issues/5/comments -f body=hi"), "", testScope)
+	if d.Outcome != OutcomeWindowed || d.Set != SetReadWrite {
+		t.Fatalf("allowed api write: outcome %q set %q (%s), want windowed read-write", d.Outcome, d.Set, d.Reason)
+	}
+}

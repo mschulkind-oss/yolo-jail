@@ -259,7 +259,7 @@ func refusedFor(p *parsed) string {
 				excepted = true
 			}
 		}
-		if excepted || (r.unless != "" && p.has(r.unless)) {
+		if excepted || (r.unless != "" && p.boolEnabled(r.unless)) {
 			continue
 		}
 		return r.why

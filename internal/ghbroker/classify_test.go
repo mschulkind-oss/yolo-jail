@@ -636,3 +636,69 @@ func TestClassifyWatchForms(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyBooleanFlagValues(t *testing.T) {
+	cases := []struct {
+		name    string
+		argv    string
+		outcome Outcome
+		set     string
+		watch   bool
+		reason  string
+	}{
+		// require: ["list"] on `issue develop` must evaluate boolean flag values, not presence.
+		{name: "issue develop --list=false is a write", argv: "issue develop 1 --list=false --name evil -R o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+		{name: "issue develop --list=0 is a write", argv: "issue develop 1 --list=0 --name evil -R o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+		{name: "issue develop -l=false is a write", argv: "issue develop 1 -l=false --name evil -R o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+		{name: "issue develop --list --list=false last wins", argv: "issue develop 1 --list --list=false -R o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+		{name: "issue develop --list=bogus fails closed to write", argv: "issue develop 1 --list=bogus -R o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+		{name: "issue develop --list=true is a read", argv: "issue develop 1 --list=true -R o/r",
+			outcome: OutcomeStanding, set: SetReadOnly},
+		{name: "issue develop --list=false --list last wins", argv: "issue develop 1 --list=false --list -R o/r",
+			outcome: OutcomeStanding, set: SetReadOnly},
+
+		// unless: "view" on `repo set-default` must evaluate boolean flag values, not presence.
+		{name: "repo set-default --view=false stays refused", argv: "repo set-default --view=false o/r",
+			outcome: OutcomeRefused, reason: "never brokered"},
+		{name: "repo set-default --view=0 stays refused", argv: "repo set-default --view=0 o/r",
+			outcome: OutcomeRefused, reason: "never brokered"},
+		{name: "repo set-default --view --view=false last wins", argv: "repo set-default --view --view=false o/r",
+			outcome: OutcomeRefused, reason: "never brokered"},
+		{name: "repo set-default --view=bogus fails closed", argv: "repo set-default --view=bogus o/r",
+			outcome: OutcomeRefused, reason: "never brokered"},
+		{name: "repo set-default --view=true lifts refusal", argv: "repo set-default --view=true o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+
+		// --help=false must not bypass write/scope classification or suppress watch.
+		{name: "pr comment --help=false is a write", argv: "pr comment 1 --help=false -R o/r",
+			outcome: OutcomeWindowed, set: SetReadWrite},
+		{name: "pr checks --watch=false is not a watch call", argv: "pr checks 42 --watch=false -R o/r",
+			outcome: OutcomeStanding, set: SetReadOnly, watch: false},
+		{name: "pr checks --watch=true is a watch call", argv: "pr checks 42 --watch=true -R o/r",
+			outcome: OutcomeStanding, set: SetReadOnly, watch: true},
+		{name: "run watch --help=false is still a watch call", argv: "run watch 123 --help=false -R o/r",
+			outcome: OutcomeStanding, set: SetReadOnly, watch: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := Classify(splitArgv(c.argv), "", testScope)
+			if d.Outcome != c.outcome {
+				t.Fatalf("gh %s: outcome %q (%s), want %q", c.argv, d.Outcome, d.Reason, c.outcome)
+			}
+			if d.Set != c.set {
+				t.Errorf("gh %s: set %q, want %q", c.argv, d.Set, c.set)
+			}
+			if d.Watch != c.watch {
+				t.Errorf("gh %s: watch %v, want %v", c.argv, d.Watch, c.watch)
+			}
+			if c.reason != "" && !strings.Contains(d.Reason, c.reason) {
+				t.Errorf("gh %s: reason %q, want substring %q", c.argv, d.Reason, c.reason)
+			}
+		})
+	}
+}
