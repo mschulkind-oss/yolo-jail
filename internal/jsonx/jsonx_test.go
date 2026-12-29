@@ -1,6 +1,9 @@
 package jsonx
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestDecodePreservesKeyOrder(t *testing.T) {
 	// A plain Go map decode would lose this order; OrderedMap must keep it.
@@ -220,5 +223,34 @@ func TestUpdateKeepsPosition(t *testing.T) {
 	}
 	if v, _ := m.Get("a"); v != 3 {
 		t.Errorf("a = %v, want 3", v)
+	}
+}
+
+func TestOrderedMapMarshalJSON(t *testing.T) {
+	inner := NewOrderedMap()
+	inner.Set("z", "last")
+	inner.Set("a", "first")
+
+	m := NewOrderedMap()
+	m.Set("name", "gtk4")
+	m.Set("outputs", []any{"out", "dev"})
+	m.Set("nested", inner)
+
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatalf("json.Marshal(OrderedMap) error: %v", err)
+	}
+	want := `{"name":"gtk4","outputs":["out","dev"],"nested":{"z":"last","a":"first"}}`
+	if string(b) != want {
+		t.Fatalf("json.Marshal(OrderedMap) = %s, want %s", b, want)
+	}
+
+	var nilMap *OrderedMap
+	nb, err := json.Marshal(nilMap)
+	if err != nil {
+		t.Fatalf("json.Marshal(nil *OrderedMap) error: %v", err)
+	}
+	if string(nb) != "null" {
+		t.Fatalf("json.Marshal(nil *OrderedMap) = %s, want null", nb)
 	}
 }

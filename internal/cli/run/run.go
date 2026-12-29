@@ -3957,7 +3957,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// after jail readiness (ready == true) so it never competes with container.create or container
 	// boot for Podman's storage lock, and on its own goroutine so nothing here delays the session.
 	// It dies at this launch's exit, restartable by design.
-	housekeepingSlots.Go(func() { safeRun(func() { o.runHousekeeping(rt, reclaimConsent, cname) }) })
+	if !o.Sealed {
+		housekeepingSlots.Go(func() { safeRun(func() { o.runHousekeeping(rt, reclaimConsent, cname) }) })
+	}
 	rc, execErr := runArmedSession(firstExec, arm, o)
 	o.onImagePaste = nil
 	if !arm.detach() {

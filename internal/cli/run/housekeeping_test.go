@@ -904,3 +904,24 @@ func TestCapturesAuthorityReapsSupersededCapturesAndDebounces(t *testing.T) {
 		}
 	})
 }
+
+func TestSealedLaunchSkipsHousekeeping(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	o := &Options{
+		Workspace: t.TempDir(),
+		Sealed:    true,
+		HousekeepingSlotHook: func() {
+			t.Fatal("runHousekeeping must not execute on a sealed build jail")
+		},
+	}
+	fillDefaults(o)
+	o.runHousekeeping("podman", reclaimConsent{}, "yolo-test")
+
+	runSrc, err := os.ReadFile("run.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(runSrc), "if !o.Sealed {\n\t\thousekeepingSlots.Go(func() { safeRun(func() { o.runHousekeeping(rt, reclaimConsent, cname) }) })\n\t}") {
+		t.Fatal("run.go must guard housekeepingSlots.Go with if !o.Sealed")
+	}
+}

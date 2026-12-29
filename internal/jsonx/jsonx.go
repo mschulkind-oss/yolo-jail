@@ -110,6 +110,19 @@ func DumpsCompact(v any) (string, error) {
 	return e.sb.String(), nil
 }
 
+// MarshalJSON implements json.Marshaler so encoding/json preserves OrderedMap keys and insertion
+// order instead of serializing an empty object for its unexported fields.
+func (m *OrderedMap) MarshalJSON() ([]byte, error) {
+	if m == nil {
+		return []byte("null"), nil
+	}
+	e := &encoder{sortKeys: false, indent: 0, itemSep: ",", keySep: ":"}
+	if err := e.encode(m, 0); err != nil {
+		return nil, err
+	}
+	return []byte(e.sb.String()), nil
+}
+
 // MustDumpsCompact is DumpsCompact for a value built in code from types jsonx encodes —
 // the env wires a launch hands a jail — where an encode error is a programming error
 // with no caller able to act on it. It panics rather than return "": an empty wire

@@ -291,6 +291,9 @@ func (o *Options) slotRemaining() (time.Duration, bool) {
 // container is visible (so a reap can never race this launch's own image) and
 // that nothing here can fail the launch.
 func (o *Options) runHousekeeping(rt string, reclaimConsent reclaimConsent, cname string) {
+	if o.Sealed {
+		return
+	}
 	sp := o.Perf.Span("housekeeping.slot")
 	defer sp.End()
 	if o.HousekeepingSlotHook != nil {
