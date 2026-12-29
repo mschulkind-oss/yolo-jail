@@ -117,16 +117,42 @@ func parseGoBuildCommand(build string) (goBuildSpec, bool) {
 		env[key] = val
 		idx++
 	}
-	if idx+2 > len(toks) || !isPlainWord(toks[idx], "go") || !isPlainWord(toks[idx+1], "build") {
+	if idx >= len(toks) || !isPlainWord(toks[idx], "go") {
 		return none, false
 	}
-	idx += 2
+	idx++
+	cFlagSet := false
+	if idx < len(toks) && !toks[idx].op && (toks[idx].text == "-C" || strings.HasPrefix(toks[idx].text, "-C=")) {
+		if cdUsed || toks[idx].expand {
+			return none, false
+		}
+		var v string
+		if toks[idx].text == "-C" {
+			idx++
+			if idx >= len(toks) || toks[idx].op || toks[idx].expand {
+				return none, false
+			}
+			v = toks[idx].text
+			idx++
+		} else {
+			v = strings.TrimPrefix(toks[idx].text, "-C=")
+			idx++
+		}
+		if !validRelDir(v) {
+			return none, false
+		}
+		moduleRoot = path.Clean(v)
+		cFlagSet = true
+	}
+	if idx >= len(toks) || !isPlainWord(toks[idx], "build") {
+		return none, false
+	}
+	idx++
 	flagStart := idx
 
 	var flags []string
 	outPath := ""
 	outSet := false
-	cFlagSet := false
 	endFlags := false
 	for idx < len(toks) {
 		t := toks[idx]

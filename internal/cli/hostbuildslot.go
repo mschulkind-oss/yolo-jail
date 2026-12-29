@@ -3,7 +3,10 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,10 +18,31 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 )
 
-// The host build slots (FBD-D2): K = run.SlotBuildJails(rt) advisory lock files under the state
-// directory's locks/, build-slot-<rt>-<i>.lock, bound the build jails every yolo process that
+// The host build slots (FBD-D2): K = hostBuildSlots(rt, poolCPUs()) advisory lock files under the
+// state directory's locks/, build-slot-<rt>-<i>.lock, bound the build jails every yolo process that
 // shares that directory and runtime runs at once. The kernel drops a flock when its process exits,
 // so a crashed yolo frees its slot with no daemon to ask.
+
+// defaultMaxHostBuildSlots caps concurrent host build jails across all yolo processes sharing a
+// state directory so parallel launches do not saturate host CPU/IO (YOLO-JAIL-177).
+const defaultMaxHostBuildSlots = 2
+
+// hostBuildSlots returns how many concurrent host build slots rt allows on cpus CPUs.
+// By default it caps run.SlotBuildJailsOn(rt, cpus) at defaultMaxHostBuildSlots (2).
+// An explicit positive integer in YOLO_MAX_HOST_BUILDS overrides the default cap when rt
+// supports side-by-side build jails.
+func hostBuildSlots(rt string, cpus int) int {
+	k := run.SlotBuildJailsOn(rt, cpus)
+	if !run.BuildJailsSideBySide(rt) {
+		return k
+	}
+	if raw := strings.TrimSpace(os.Getenv("YOLO_MAX_HOST_BUILDS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			return n
+		}
+	}
+	return min(defaultMaxHostBuildSlots, k)
+}
 
 // hostBuildSlotWaitText is what a build reports while every host slot is held.
 func hostBuildSlotWaitText(k int) string {
@@ -41,9 +65,9 @@ var (
 // slot frees or cancel closes (errHostBuildSlotCancelled). A lock-directory or lock failure other
 // than "held" returns that error with no release: the caller runs without a slot.
 func acquireHostBuildSlot(rt string, cancel <-chan struct{}, onWait func(k int)) (release func(), err error) {
-	// K is the same bound the build pools run at (poolCPUs), so a test that stands a machine in for
-	// the pools stands it in for the slot too; on a runner of fewer CPUs K would be 1 beneath them.
-	k := run.SlotBuildJailsOn(rt, poolCPUs())
+	// K is bounded by hostBuildSlots(rt, poolCPUs()), capping the default at
+	// defaultMaxHostBuildSlots (2) unless overridden by YOLO_MAX_HOST_BUILDS.
+	k := hostBuildSlots(rt, poolCPUs())
 	dir := hostBuildSlotDir()
 	waited := false
 	for {

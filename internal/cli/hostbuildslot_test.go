@@ -17,6 +17,7 @@ import (
 // hostSlotSeams points the slot pool at dir with cpus CPUs and a retry the test fires by hand.
 func hostSlotSeams(t *testing.T, dir string, cpus int) chan time.Time {
 	t.Helper()
+	t.Setenv("YOLO_MAX_HOST_BUILDS", "")
 	retry := make(chan time.Time)
 	oldDir, oldRetry := hostBuildSlotDir, hostBuildSlotRetry
 	hostBuildSlotDir = func() string { return dir }
@@ -211,6 +212,163 @@ acquired:
 	if got := frames.String(); !strings.Contains(got, buildJailPhase) || strings.Contains(got, "waiting for a host build slot") {
 		t.Errorf("after the wait the progress line does not show %q: %q", buildJailPhase, got)
 	}
+}
+
+func TestHostBuildSlotDefaultCapAtTwo(t *testing.T) {
+	retry := hostSlotSeams(t, t.TempDir(), 12) // 12 CPUs would be 4 without the cap; default caps at 2
+	var releases []func()
+	for i := 0; i < 2; i++ {
+		rel, err := acquireHostBuildSlot("podman", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		releases = append(releases, rel)
+	}
+	waiting := make(chan int, 1)
+	got := make(chan func(), 1)
+	go func() {
+		rel, err := acquireHostBuildSlot("podman", nil, func(k int) { waiting <- k })
+		if err != nil {
+			t.Error(err)
+		}
+		got <- rel
+	}()
+	select {
+	case n := <-waiting:
+		if n != 2 {
+			t.Fatalf("wait reported K=%d, want 2", n)
+		}
+	case rel := <-got:
+		rel()
+		for _, r := range releases {
+			r()
+		}
+		t.Fatal("a 3rd host build slot was granted on a 12-CPU host, want default cap of 2")
+	}
+	releases[0]()
+	var rel func()
+	for {
+		select {
+		case rel = <-got:
+			goto freed
+		case retry <- time.Time{}:
+		}
+	}
+freed:
+	rel()
+	for _, r := range releases[1:] {
+		r()
+	}
+}
+
+func TestHostBuildSlotEnvOverride(t *testing.T) {
+	t.Run("YOLO_MAX_HOST_BUILDS raises cap above default", func(t *testing.T) {
+		hostSlotSeams(t, t.TempDir(), 12)
+		t.Setenv("YOLO_MAX_HOST_BUILDS", "3")
+		var releases []func()
+		for i := 0; i < 3; i++ {
+			rel, err := acquireHostBuildSlot("podman", nil, func(int) {
+				t.Errorf("slot %d waited unexpectedly with YOLO_MAX_HOST_BUILDS=3", i)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			releases = append(releases, rel)
+		}
+		for _, r := range releases {
+			r()
+		}
+	})
+	t.Run("YOLO_MAX_HOST_BUILDS lowers cap to 1", func(t *testing.T) {
+		hostSlotSeams(t, t.TempDir(), 12)
+		t.Setenv("YOLO_MAX_HOST_BUILDS", "1")
+		rel, err := acquireHostBuildSlot("podman", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rel()
+		cancel := make(chan struct{})
+		waiting := make(chan int, 1)
+		done := make(chan error, 1)
+		go func() {
+			_, err := acquireHostBuildSlot("podman", cancel, func(k int) { waiting <- k })
+			done <- err
+		}()
+		select {
+		case k := <-waiting:
+			if k != 1 {
+				t.Fatalf("wait reported K=%d, want 1", k)
+			}
+			close(cancel)
+			<-done
+		case err := <-done:
+			t.Fatalf("2nd slot did not wait with YOLO_MAX_HOST_BUILDS=1 (err=%v)", err)
+		}
+	})
+	t.Run("invalid YOLO_MAX_HOST_BUILDS falls back to default cap", func(t *testing.T) {
+		for _, bad := range []string{"0", "-2", "notanumber"} {
+			t.Run(bad, func(t *testing.T) {
+				hostSlotSeams(t, t.TempDir(), 12)
+				t.Setenv("YOLO_MAX_HOST_BUILDS", bad)
+				var releases []func()
+				for i := 0; i < 2; i++ {
+					rel, err := acquireHostBuildSlot("podman", nil, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					releases = append(releases, rel)
+				}
+				defer func() {
+					for _, r := range releases {
+						r()
+					}
+				}()
+				cancel := make(chan struct{})
+				waiting := make(chan int, 1)
+				done := make(chan error, 1)
+				go func() {
+					_, err := acquireHostBuildSlot("podman", cancel, func(k int) { waiting <- k })
+					done <- err
+				}()
+				select {
+				case k := <-waiting:
+					if k != 2 {
+						t.Fatalf("wait reported K=%d, want 2", k)
+					}
+					close(cancel)
+					<-done
+				case err := <-done:
+					t.Fatalf("3rd slot did not wait with invalid YOLO_MAX_HOST_BUILDS=%q (err=%v)", bad, err)
+				}
+			})
+		}
+	})
+	t.Run("non-side-by-side runtime ignores override", func(t *testing.T) {
+		hostSlotSeams(t, t.TempDir(), 12)
+		t.Setenv("YOLO_MAX_HOST_BUILDS", "4")
+		rel, err := acquireHostBuildSlot("container", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rel()
+		cancel := make(chan struct{})
+		waiting := make(chan int, 1)
+		done := make(chan error, 1)
+		go func() {
+			_, err := acquireHostBuildSlot("container", cancel, func(k int) { waiting <- k })
+			done <- err
+		}()
+		select {
+		case k := <-waiting:
+			if k != 1 {
+				t.Fatalf("wait reported K=%d, want 1", k)
+			}
+			close(cancel)
+			<-done
+		case err := <-done:
+			t.Fatalf("2nd container slot did not wait (err=%v)", err)
+		}
+	})
 }
 
 func TestHostBuildSlotAtForkBuildCallSite(t *testing.T) {
