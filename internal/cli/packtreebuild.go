@@ -644,7 +644,7 @@ func backedOffPackTreeFailure(b forkBuild, now time.Time) *packTreeFailure {
 // check: the entry the build it waited for admitted, or that build's failure when it waited and the
 // winner failed. With neither, the act builds.
 func packTreeAfterLock(b forkBuild, store *capture.Store, waited bool, since time.Time) (*capture.Entry, error, bool) {
-	if entry, _, err := resolveForkBuild(store, b.Fork.Bin, b.Platform, b.selectSource(), b.Commit, b.recipe()); err == nil {
+	if entry, _, err := b.resolve(store); err == nil {
 		// An entry admitted under a per-build home that the jail cannot move is a miss: the build runs again
 		// rather than serve a program that embeds another home.
 		if m, merr := capture.ReadManifest(entry.Root); merr == nil && containerHomeProblem(m) == "" {

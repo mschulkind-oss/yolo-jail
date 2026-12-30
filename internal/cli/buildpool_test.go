@@ -1294,3 +1294,89 @@ func TestHostPinRefusalSplitAcrossWritesIsSeen(t *testing.T) {
 		t.Error("the refusal line split across writes was not seen")
 	}
 }
+
+func TestBuildPoolReusedBatchCollapsesToOneLineLikeBuild(t *testing.T) {
+	home := floortest.ResolvedTemp(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("YOLO_VERSION", "")
+	root := floortest.ResolvedTemp(t)
+	writeFile(t, filepath.Join(root, "src", "go.mod"), "module example.test/demo\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(root, "src", "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	writeFile(t, filepath.Join(root, "custom", "tool.sh"), "#!/bin/sh\necho hi\n")
+	p := &packload.Pack{Name: "demo", Root: root, Decl: &packdecl.Manifest{Contributes: []packdecl.Contribution{
+		{Kind: packdecl.KindProgram, Bin: "alpha", Via: packdecl.ViaPack, From: "src", Build: "go build -o bin/alpha ./cmd/alpha", Run: "bin/alpha"},
+		{Kind: packdecl.KindProgram, Bin: "beta", Via: packdecl.ViaPack, From: "src", Build: "go build -o bin/beta ./cmd/beta", Run: "bin/beta"},
+	}}}
+	forks := packload.PackTreePrograms([]*packload.Pack{p})
+	pins := make([]packload.ForkPin, len(forks))
+	for i, f := range forks {
+		digest, err := f.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins[i] = packload.ForkPin{Fork: f, Commit: digest}
+	}
+
+	var runs atomic.Int32
+	var command atomic.Value
+	withFakeCaptureJail(t, fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform()))
+
+	// First launch builds both in one batch jail.
+	sink1 := &transientSink{}
+	_, _ = runBuildSlot(run.BuildSlotRequest{Forks: &run.ForkBuildRequest{
+		Pins: pins, Platform: captureJailPlatform(), Runtime: "podman", Workspace: floortest.ResolvedTemp(t),
+		Stderr: sink1, Progress: progress.Config{}, Interrupt: &run.ActInterrupt{},
+	}}, sink1, false)
+	if runs.Load() != 1 {
+		t.Fatalf("first launch runs = %d, want 1", runs.Load())
+	}
+
+	// Second launch adds an uncached custom program so the pool is non-silent, while alpha+beta are reused.
+	p2 := &packload.Pack{Name: "demo", Root: root, Decl: &packdecl.Manifest{Contributes: []packdecl.Contribution{
+		{Kind: packdecl.KindProgram, Bin: "alpha", Via: packdecl.ViaPack, From: "src", Build: "go build -o bin/alpha ./cmd/alpha", Run: "bin/alpha"},
+		{Kind: packdecl.KindProgram, Bin: "beta", Via: packdecl.ViaPack, From: "src", Build: "go build -o bin/beta ./cmd/beta", Run: "bin/beta"},
+		{Kind: packdecl.KindProgram, Bin: "gamma", Via: packdecl.ViaPack, From: "custom", Run: "tool.sh"},
+	}}}
+	forks2 := packload.PackTreePrograms([]*packload.Pack{p2})
+	pins2 := make([]packload.ForkPin, len(forks2))
+	for i, f := range forks2 {
+		digest, err := f.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins2[i] = packload.ForkPin{Fork: f, Commit: digest}
+	}
+	sink2 := &transientSink{}
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	got, _ := runBuildSlot(run.BuildSlotRequest{Forks: &run.ForkBuildRequest{
+		Pins: pins2, Platform: captureJailPlatform(), Runtime: "podman", Workspace: floortest.ResolvedTemp(t),
+		Stderr: sink2, Progress: progress.Config{
+			Live: true, Immediate: true, Plain: true,
+			Width: func() int { return 100 }, Height: func() int { return 24 },
+			Now: func() time.Time { return now },
+		},
+		Interrupt: &run.ActInterrupt{},
+	}}, sink2, false)
+	if runs.Load() != 1 {
+		t.Fatalf("second launch started %d new build jails for reused batch", runs.Load()-1)
+	}
+	for _, bin := range []string{"alpha", "beta", "gamma"} {
+		if got[bin].Key == "" {
+			t.Fatalf("%s delivery missing key: %+v", bin, got[bin])
+		}
+	}
+	_, log := sink2.halves()
+	if !strings.Contains(log, "✓ alpha (+1)  reused") {
+		t.Errorf("reused batch did not collapse to one line \"✓ alpha (+1)  reused\":\n%s", log)
+	}
+	if strings.Contains(log, "✓ beta") {
+		t.Errorf("reused batch printed separate beta line:\n%s", log)
+	}
+	if !strings.Contains(log, "Builds: 2 reused") {
+		t.Errorf("summary line = %q, want \"Builds: 2 reused\"", log)
+	}
+}

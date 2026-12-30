@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1251,5 +1252,91 @@ func TestPackUpgradeAllReportsAppleContainerHonestly(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "yolo stop && yolo") || !strings.Contains(out.String(), "apple") {
 		t.Errorf("out = %q, want honest relaunch guidance naming apple", out.String())
+	}
+}
+
+func TestPackUpgradeBatchesCompatibleGoPackProgramsAndHitsInputsCache(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("YOLO_VERSION", "")
+
+	packRoot := filepath.Join(home, "pack")
+	writeFile(t, filepath.Join(packRoot, "go.mod"), "module example.test/demo\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(packRoot, "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	writeFile(t, filepath.Join(packRoot, "pack.toml"), `
+name = "demo"
+
+[[program]]
+bin = "alpha"
+via = "pack"
+from = "."
+build = "go build -o alpha ./cmd/alpha"
+run = "alpha"
+inputs = ["go.mod", "cmd/alpha"]
+
+[[program]]
+bin = "beta"
+via = "pack"
+from = "."
+build = "go build -o beta ./cmd/beta"
+run = "beta"
+inputs = ["go.mod", "cmd/beta"]
+`)
+	p, problems := packload.LoadDir(packRoot, "demo")
+	if len(problems) > 0 || p == nil {
+		t.Fatalf("LoadDir: %v", problems)
+	}
+
+	var runs atomic.Int32
+	var command atomic.Value
+	withFakeCaptureJail(t, fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform()))
+
+	liveDir := filepath.Join(home, "live")
+	if err := os.MkdirAll(liveDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	runOnce := func() packUpgradeResponse {
+		var out, errw bytes.Buffer
+		runner := &packUpgradeRunner{
+			capturesDir: paths.CapturesDir(),
+			packsDir:    filepath.Join(home, "packs"),
+			rt:          "podman",
+			platform:    captureJailPlatform(),
+			liveDir:     liveDir,
+			out:         &out,
+			errw:        &errw,
+			resolvePack: func(ref, workspace, destDir string) (*packload.Pack, error) {
+				return p, nil
+			},
+		}
+		return runner.upgrade(context.Background(), packUpgradeRequest{Packs: []string{"demo"}})
+	}
+
+	resp1 := runOnce()
+	if resp1.ExitCode != 0 {
+		t.Fatalf("first pack upgrade failed (exit %d): %+v", resp1.ExitCode, resp1)
+	}
+	if runs.Load() != 1 {
+		t.Fatalf("first pack upgrade ran %d build jails, want 1 batched jail", runs.Load())
+	}
+	if len(resp1.Results) != 2 || resp1.Results[0].Detail != "built sealed" || resp1.Results[1].Detail != "built sealed" {
+		t.Fatalf("first results = %+v, want 2 built sealed", resp1.Results)
+	}
+
+	// Second run with unchanged inputs must hit the inputs-scoped capture cache without a new jail.
+	resp2 := runOnce()
+	if resp2.ExitCode != 0 {
+		t.Fatalf("second pack upgrade failed (exit %d): %+v", resp2.ExitCode, resp2)
+	}
+	if runs.Load() != 1 {
+		t.Fatalf("second pack upgrade ran %d new build jails, want 0 (inputs cache hit)", runs.Load()-1)
+	}
+	if len(resp2.Results) != 2 || resp2.Results[0].Detail != "capture cache hit" || resp2.Results[1].Detail != "capture cache hit" {
+		t.Fatalf("second results = %+v, want 2 capture cache hit", resp2.Results)
 	}
 }

@@ -232,7 +232,7 @@ func newHostFloorAt(dir string, out io.Writer, progs []hostfloor.Program) *hostf
 func wireFloorBuild(f *hostfloor.Floor, store *capture.Store, out io.Writer) {
 	f.ResolveBuild = func(p hostfloor.Program, commit string) (*capture.Entry, error) {
 		b := floorForkBuild(p, commit)
-		entry, _, err := resolveForkBuild(store, b.Fork.Bin, b.Platform, b.Fork.Source, commit, b.recipe())
+		entry, _, err := b.resolve(store)
 		return entry, err
 	}
 	f.Build = func(p hostfloor.Program, commit string) (*capture.Entry, error) {

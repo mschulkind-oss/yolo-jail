@@ -288,7 +288,7 @@ func forkSectionHeader(forks, trees []packload.Fork) string {
 func forkBuiltState(p packload.ForkPin) string {
 	b := forkBuild{Fork: p.Fork, Commit: p.Commit, Platform: captureJailPlatform()}
 	store := &capture.Store{Dir: paths.CapturesDir()}
-	if entry, _, err := resolveForkBuild(store, p.Fork.Bin, b.Platform, p.Fork.Source, p.Commit, b.recipe()); err == nil {
+	if entry, _, err := b.resolve(store); err == nil {
 		return "built (" + entry.Key + ", " + b.Platform + ")"
 	}
 	return "not built yet for " + b.Platform + " — the next launch builds it"

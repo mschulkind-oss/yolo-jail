@@ -131,7 +131,7 @@ func floorPackTree(p hostfloor.Program, pack *packload.Pack, store *capture.Stor
 			"; an edit there is built at the next `yolo host` launch")
 	}
 	d.Hit = func() (*capture.Entry, error) {
-		entry, _, err := resolveForkBuild(store, f.Bin, b.Platform, b.selectSource(), b.Commit, b.recipe())
+		entry, _, err := b.resolve(store)
 		return entry, err
 	}
 	d.Build = func() (*capture.Entry, error) {

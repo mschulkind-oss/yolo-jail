@@ -442,3 +442,27 @@ func TestPackBuildBatchesAroundAnIncompatibleProgramAndKeepsResultOrder(t *testi
 		t.Errorf("result lines lost declaration order:\n%s", out)
 	}
 }
+
+func TestPackBuildBatchedInputsScopedCacheHit(t *testing.T) {
+	fx := packBuildHome(t, packBuildFixtureBuild, "")
+	writeFile(t, filepath.Join(fx, "go.mod"), "module example.test/inputs\n\ngo 1.24\n")
+	for _, bin := range []string{"alpha", "beta"} {
+		writeFile(t, filepath.Join(fx, "cmd", bin, "main.go"), "package main\nfunc main() {}\n")
+	}
+	writeFile(t, filepath.Join(fx, "pack.json"), `{"name":"fx","contributes":[`+
+		`{"kind":"program","bin":"alpha","via":"pack","from":".","build":"go build -o alpha ./cmd/alpha","run":"alpha","inputs":["go.mod","cmd/alpha"]},`+
+		`{"kind":"program","bin":"beta","via":"pack","from":".","build":"go build -o beta ./cmd/beta","run":"beta","inputs":["go.mod","cmd/beta"]}]}`)
+
+	var runs atomic.Int32
+	var command atomic.Value
+	withFakeCaptureJail(t, fakeBatchCaptureJail(t, &runs, &command, []string{"alpha", "beta"}, captureJailPlatform()))
+
+	rc, out, errw := packBuildRun(t, "fx")
+	if rc != 0 || runs.Load() != 1 {
+		t.Fatalf("first pack build: rc=%d runs=%d\nout:\n%s\nerr:\n%s", rc, runs.Load(), out, errw)
+	}
+	rc, out, errw = packBuildRun(t, "fx")
+	if rc != 0 || runs.Load() != 1 || strings.Count(out, "up to date") != 2 {
+		t.Fatalf("second pack build: rc=%d runs=%d, want 0 new runs and 2 up to date\nout:\n%s\nerr:\n%s", rc, runs.Load(), out, errw)
+	}
+}

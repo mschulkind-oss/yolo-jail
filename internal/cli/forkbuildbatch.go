@@ -52,6 +52,148 @@ type goBatchResult struct {
 	Reused bool
 }
 
+// forkBuildPlanItem is one resolved build offered to the shared batch planner.
+// Eligible=false keeps the item in the plan order as a forced singleton.
+type forkBuildPlanItem struct {
+	Index    int
+	Build    forkBuild
+	Eligible bool
+}
+
+// forkSetBuildResult is one item's outcome from executeForkBuildSet, in caller order.
+type forkSetBuildResult struct {
+	Index   int
+	Build   forkBuild
+	Entry   *capture.Entry
+	Reused  bool
+	Err     error
+	Elapsed time.Duration
+}
+
+func defaultGoBuildChecks() goBuildChecks {
+	return goBuildChecks{
+		HasGoMod:       hasGoModBoundary,
+		IsMainPackage:  isMainPackage,
+		OutputExcluded: outputTargetExcluded,
+	}
+}
+
+// planForkBuildUnits is the single planning entry point for launch, `yolo pack build`, and
+// `yolo pack upgrade`: it normalizes InputTreeSHA, builds candidates, suppresses non-buildable
+// items, and groups compatible Go builds via planGoBuildBatches.
+func planForkBuildUnits(items []forkBuildPlanItem, rt string) []goBuildUnit {
+	candidates := make([]goBuildCandidate, 0, len(items))
+	for _, item := range items {
+		b := item.Build.withInputTreeSHA()
+		cand := goBuildCandidateFor(item.Index, b, rt)
+		if !item.Eligible || b.Fork.IsPrebuilt() ||
+			(b.Fork.IsPackTree() && strings.TrimSpace(b.Fork.Build) == "") {
+			cand.Parsed = false
+		}
+		candidates = append(candidates, cand)
+	}
+	return planGoBuildBatches(candidates, defaultGoBuildChecks())
+}
+
+// batchShortName formats a multi-program unit's display label consistently across build and reuse
+// (e.g. "tillr (+12)").
+func batchShortName(forks []packload.Fork) string {
+	switch len(forks) {
+	case 0:
+		return ""
+	case 1:
+		return forks[0].ShortLabel()
+	default:
+		return fmt.Sprintf("%s (+%d)", forks[0].ShortLabel(), len(forks)-1)
+	}
+}
+
+// executeForkBuildSet plans and runs a set of resolved builds (used by both `yolo pack build` and
+// `yolo pack upgrade`), batching compatible Go builds into one sealed jail unless singletonFn is
+// injected by a test. Results are returned in the same order as items.
+func executeForkBuildSet(
+	items []forkBuildPlanItem,
+	rt string,
+	store *capture.Store,
+	mode buildMode,
+	singletonFn func(forkBuild, buildMode, io.Writer, io.Writer, bool) (*capture.Entry, error),
+	pr richtext.Printer,
+	out, errw io.Writer,
+	color bool,
+) []forkSetBuildResult {
+	results := make([]forkSetBuildResult, len(items))
+	byIndex := make(map[int]int, len(items))
+	normalized := make([]forkBuildPlanItem, len(items))
+	for pos, item := range items {
+		item.Build = item.Build.withInputTreeSHA()
+		normalized[pos] = item
+		byIndex[item.Index] = pos
+		results[pos] = forkSetBuildResult{Index: item.Index, Build: item.Build}
+	}
+	if len(items) == 0 {
+		return results
+	}
+	if store == nil {
+		store = &capture.Store{Dir: pathsCapturesDir()}
+	}
+	if mode.runtime == "" {
+		mode.runtime = rt
+	}
+	units := planForkBuildUnits(normalized, rt)
+	for _, unit := range units {
+		if unit.Batch && singletonFn == nil {
+			members := make([]goBatchMember, len(unit.Members))
+			for i, cand := range unit.Members {
+				pos := byIndex[cand.Index]
+				b := normalized[pos].Build
+				members[i] = goBatchMember{
+					Build: b,
+					Spec:  cand.Spec,
+					AfterLock: func() (*capture.Entry, error, bool) {
+						if mode.force {
+							return nil, nil, false
+						}
+						entry, _, err := b.resolve(store)
+						return entry, err, err == nil
+					},
+				}
+			}
+			start := time.Now()
+			batchResults := buildGoBatch(members, mode, store, pr, out, errw, color)
+			elapsed := time.Since(start)
+			for i, br := range batchResults {
+				pos := byIndex[unit.Members[i].Index]
+				results[pos].Entry = br.Entry
+				results[pos].Reused = br.Reused
+				results[pos].Err = br.Err
+				results[pos].Elapsed = elapsed
+			}
+			continue
+		}
+		fn := singletonFn
+		if fn == nil {
+			fn = buildFork
+		}
+		for _, cand := range unit.Members {
+			pos := byIndex[cand.Index]
+			b := normalized[pos].Build
+			if !mode.force {
+				if entry, _, err := b.resolve(store); err == nil {
+					results[pos].Entry = entry
+					results[pos].Reused = true
+					continue
+				}
+			}
+			start := time.Now()
+			entry, err := fn(b, mode, out, errw, color)
+			results[pos].Entry = entry
+			results[pos].Err = err
+			results[pos].Elapsed = time.Since(start)
+		}
+	}
+	return results
+}
+
 type heldBatchLock struct {
 	Path      string
 	Lock      *pidlock.Lock
@@ -173,8 +315,7 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 			} else if member.Build.Fork.IsPackTree() {
 				entry, err, done = packTreeAfterLock(member.Build, store, lk.Waited, lk.WaitStart)
 			} else {
-				entry, _, err = resolveForkBuild(store, member.Build.Fork.Bin, member.Build.Platform,
-					member.Build.selectSource(), member.Build.effectiveCacheRevision(), member.Build.recipe())
+				entry, _, err = member.Build.resolve(store)
 				done = err == nil
 			}
 		}

@@ -569,13 +569,15 @@ func (r *packUpgradeRunner) upgradeOnePack(
 	packTreeProgs := packload.PackTreePrograms([]*packload.Pack{p})
 	forkProgs := packload.Forks([]*packload.Pack{p})
 	allSourceProgs := append(packTreeProgs, forkProgs...)
-	for _, f := range allSourceProgs {
+	sourceResults := make([]*packUpgradeProgramResult, len(allSourceProgs))
+	var planItems []forkBuildPlanItem
+	for idx, f := range allSourceProgs {
 		handledBins[f.Bin] = true
 		goos, arch, _ := strings.Cut(platform, "/")
 		if why := (packdecl.Install{Platforms: f.Platforms}).UnpublishedReason(goos, arch); why != "" {
-			results = append(results, packUpgradeProgramResult{
+			sourceResults[idx] = &packUpgradeProgramResult{
 				Pack: p.Name, Bin: f.Bin, Action: "skipped", Detail: why,
-			})
+			}
 			continue
 		}
 
@@ -583,9 +585,9 @@ func (r *packUpgradeRunner) upgradeOnePack(
 		if f.IsPackTree() {
 			pin := run.ResolvePackTreeProgram(f, platform, prebuiltOptIn[f.Bin], overrides)
 			if pin.Reason != "" {
-				results = append(results, packUpgradeProgramResult{
+				sourceResults[idx] = &packUpgradeProgramResult{
 					Pack: p.Name, Bin: f.Bin, Action: "failed", Detail: pin.Reason,
-				})
+				}
 				failed = true
 				continue
 			}
@@ -594,9 +596,9 @@ func (r *packUpgradeRunner) upgradeOnePack(
 			lockPath := packsrc.ForkLockPath(paths.UserConfigPath())
 			pins := packload.RepinForks([]packload.Fork{f}, lockPath, &packsrc.Store{Dir: r.effectivePacksDir()}, nil)
 			if len(pins) > 0 && pins[0].Reason != "" {
-				results = append(results, packUpgradeProgramResult{
+				sourceResults[idx] = &packUpgradeProgramResult{
 					Pack: p.Name, Bin: f.Bin, Action: "failed", Detail: pins[0].Reason,
-				})
+				}
 				failed = true
 				continue
 			}
@@ -605,43 +607,52 @@ func (r *packUpgradeRunner) upgradeOnePack(
 			}
 		}
 
-		b := forkBuild{Fork: f, Commit: commit, Platform: platform}
-		var entry *capture.Entry
-		var hit bool
-		if !r.force {
-			if e, _, err := resolveForkBuild(store, f.Bin, b.Platform, b.selectSource(), b.Commit, b.recipe()); err == nil {
-				entry = e
-				hit = true
-			}
+		b := forkBuild{Fork: f, Commit: commit, Platform: platform}.withInputTreeSHA()
+		planItems = append(planItems, forkBuildPlanItem{Index: idx, Build: b, Eligible: true})
+	}
+
+	if len(planItems) > 0 {
+		mode := buildMode{
+			force:          r.force,
+			lock:           pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()},
+			runtime:        rt,
+			keepJailOutput: true,
+			jailStdout:     r.errw,
 		}
-		if entry == nil {
-			mode := buildMode{
-				force:          r.force,
-				lock:           pidlock.Mode{Wait: true, Bound: forkBuildWaitBound, Cancel: ctx.Done()},
-				runtime:        rt,
-				keepJailOutput: true,
-				jailStdout:     r.errw,
-			}
-			var err error
-			entry, err = buildFn(b, mode, r.errw, r.errw, r.color)
-			if err != nil {
-				results = append(results, packUpgradeProgramResult{
-					Pack: p.Name, Bin: f.Bin, Action: "failed", Detail: err.Error(),
-				})
+		// Keep test-injected buildForkFn hooks on the singleton path; production (r.buildForkFn == nil)
+		// routes through executeForkBuildSet with singletonFn=nil so compatible Go builds batch.
+		setResults := executeForkBuildSet(planItems, rt, store, mode, r.buildForkFn,
+			richtext.Printer{W: r.errw, Color: r.color}, r.errw, r.errw, r.color)
+		for _, res := range setResults {
+			f := res.Build.Fork
+			if res.Err != nil {
+				sourceResults[res.Index] = &packUpgradeProgramResult{
+					Pack: p.Name, Bin: f.Bin, Action: "failed", Detail: res.Err.Error(),
+				}
 				failed = true
 				continue
 			}
+			if res.Entry == nil {
+				sourceResults[res.Index] = &packUpgradeProgramResult{
+					Pack: p.Name, Bin: f.Bin, Action: "failed", Detail: "no capture entry was produced",
+				}
+				failed = true
+				continue
+			}
+			captures = append(captures, programCapture{res.Entry, f.Bin, f.Produces})
+			detail := "built sealed"
+			if res.Reused {
+				detail = "capture cache hit"
+			}
+			sourceResults[res.Index] = &packUpgradeProgramResult{
+				Pack: p.Name, Bin: f.Bin, Action: "upgraded", Key: res.Entry.Key, Detail: detail,
+			}
 		}
-
-		captures = append(captures, programCapture{entry, f.Bin, f.Produces})
-
-		detail := "built sealed"
-		if hit {
-			detail = "capture cache hit"
+	}
+	for _, res := range sourceResults {
+		if res != nil {
+			results = append(results, *res)
 		}
-		results = append(results, packUpgradeProgramResult{
-			Pack: p.Name, Bin: f.Bin, Action: "upgraded", Key: entry.Key, Detail: detail,
-		})
 	}
 
 	// 2. Native installer (`via: "installer"`) and npm (`via: "npm"`) programs.

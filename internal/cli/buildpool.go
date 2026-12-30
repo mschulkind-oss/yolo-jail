@@ -165,6 +165,20 @@ func (p *buildPool) addFork(f packload.Fork, work func(it *poolItem)) {
 	})
 }
 
+// addBatchFork appends a multi-program Go build batch in declaration order using batchShortName
+// so build and reuse panels show the exact same unit name (e.g. "tillr (+12)").
+func (p *buildPool) addBatchFork(forks []packload.Fork, work func(it *poolItem)) {
+	label := batchShortName(forks)
+	p.report.order[label] = len(p.items)
+	p.items = append(p.items, &poolItem{
+		pool:      p,
+		index:     len(p.items),
+		label:     label,
+		shortName: label,
+		work:      work,
+	})
+}
+
 // addReusedFork records a pre-resolved cache hit in declaration order (no goroutine, no check/build
 // slot). A pool with only pre-resolved items stays silent per BG-D10.
 func (p *buildPool) addReusedFork(f packload.Fork) {
@@ -177,6 +191,21 @@ func (p *buildPool) addReusedFork(f packload.Fork) {
 		fork:        f,
 		hasFork:     true,
 		shortName:   f.ShortLabel(),
+		preResolved: true,
+		ended:       true,
+	})
+}
+
+// addReusedBatch records a pre-resolved cache-hit batch in declaration order using batchShortName
+// so a warm launch collapses a batched unit to one line just like a build launch.
+func (p *buildPool) addReusedBatch(forks []packload.Fork) {
+	label := batchShortName(forks)
+	p.report.order[label] = len(p.items)
+	p.items = append(p.items, &poolItem{
+		pool:        p,
+		index:       len(p.items),
+		label:       label,
+		shortName:   label,
 		preResolved: true,
 		ended:       true,
 	})
@@ -1054,18 +1083,11 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer func(string, entrypoint.ForkDelivery)) {
 	store := &capture.Store{Dir: paths.CapturesDir()}
 	missing, packTrees := 0, 0
-	type pendingBuild struct {
-		pin     packload.ForkPin
-		build   forkBuild
-		missErr error
-		cand    goBuildCandidate
-	}
 	type poolAction struct {
 		index int
 		add   func()
 	}
 	var actions []poolAction
-	pending := map[int]pendingBuild{}
 	freshAnswer := func(f packload.Fork, d entrypoint.ForkDelivery) {
 		if req.FreshUpdate && d.Key == "" && d.FreshFailure == "" {
 			d.FreshFailure = d.Reason
@@ -1076,7 +1098,8 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 		answer(f.Bin, d)
 	}
 
-	var scanCache forkBuildScanCache
+	var planItems []forkBuildPlanItem
+	byIndex := make(map[int]forkBuild, len(req.Pins))
 	for index, pin := range req.Pins {
 		p, f := pin, pin.Fork
 		if f.Patched() {
@@ -1113,71 +1136,103 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 		}
 
 		b := forkBuild{Fork: f, Commit: p.Commit, Platform: req.Platform, parentImagePackages: req.ImagePackages}.withInputTreeSHA()
-		lookup := pool.report.perf.Span("launch.fork_builds.exact_lookup")
-		entry, _, cached, missErr := resolveForkBuildMarkedWithCache(store, &scanCache, f.Bin, req.Platform, b.selectSource(), b.effectiveCacheRevision(), b.recipe())
-		lookup.EndWith(perf.Attr{Key: "outcome", Value: exactLookupOutcome(cached, missErr)})
-		if missErr == nil {
-			actions = append(actions, poolAction{index, func() {
-				pool.addReusedFork(f)
-				answer(f.Bin, entrypoint.ForkDelivery{Key: entry.Key, Reused: true})
+		byIndex[index] = b
+		planItems = append(planItems, forkBuildPlanItem{Index: index, Build: b, Eligible: true})
+	}
+
+	var scanCache forkBuildScanCache
+	units := planForkBuildUnits(planItems, req.Runtime)
+	for _, unit := range units {
+		type hitItem struct {
+			index int
+			b     forkBuild
+			entry *capture.Entry
+		}
+		type missItem struct {
+			index   int
+			cand    goBuildCandidate
+			b       forkBuild
+			missErr error
+		}
+		var hits []hitItem
+		var misses []missItem
+		for _, cand := range unit.Members {
+			b := byIndex[cand.Index]
+			lookup := pool.report.perf.Span("launch.fork_builds.exact_lookup")
+			entry, _, cached, missErr := b.resolveMarkedWithCache(store, &scanCache)
+			lookup.EndWith(perf.Attr{Key: "outcome", Value: exactLookupOutcome(cached, missErr)})
+			if missErr == nil {
+				hits = append(hits, hitItem{index: cand.Index, b: b, entry: entry})
+			} else {
+				misses = append(misses, missItem{index: cand.Index, cand: cand, b: b, missErr: missErr})
+			}
+		}
+		if len(hits) > 0 {
+			hits := hits
+			hitForks := make([]packload.Fork, len(hits))
+			for i, h := range hits {
+				hitForks[i] = h.b.Fork
+			}
+			actions = append(actions, poolAction{hits[0].index, func() {
+				if len(hits) >= 2 {
+					pool.addReusedBatch(hitForks)
+				} else {
+					pool.addReusedFork(hitForks[0])
+				}
+				for _, h := range hits {
+					answer(h.b.Fork.Bin, entrypoint.ForkDelivery{Key: h.entry.Key, Reused: true})
+				}
+			}})
+		}
+		if len(misses) == 0 {
+			continue
+		}
+		if len(misses) >= 2 {
+			members := make([]goBatchMember, len(misses))
+			missForks := make([]packload.Fork, len(misses))
+			for i, m := range misses {
+				if m.b.Fork.IsPackTree() {
+					packTrees++
+				} else {
+					missing++
+				}
+				missForks[i] = m.b.Fork
+				members[i] = goBatchMember{
+					Build: m.b, Spec: m.cand.Spec, MissWhy: buildMissWhy(m.b, m.missErr),
+				}
+			}
+			actions = append(actions, poolAction{misses[0].index, func() {
+				pool.addBatchFork(missForks, func(it *poolItem) {
+					deliveries := buildGoBatchForLaunch(members, req.Runtime, store, pool.report, it, color)
+					for _, result := range deliveries {
+						freshAnswer(result.Member.Build.Fork, result.Delivery)
+					}
+				})
 			}})
 			continue
 		}
+		m := misses[0]
+		f := m.b.Fork
 		if f.IsPrebuilt() {
-			actions = append(actions, poolAction{index, func() {
-				pool.addFork(f, func(it *poolItem) { freshAnswer(f, fetchPrebuiltForLaunch(b, req.Runtime, it, color)) })
+			actions = append(actions, poolAction{m.index, func() {
+				pool.addFork(f, func(it *poolItem) { freshAnswer(f, fetchPrebuiltForLaunch(m.b, req.Runtime, it, color)) })
 			}})
 			continue
 		}
 		if f.IsPackTree() {
 			packTrees++
 			if strings.TrimSpace(f.Build) == "" {
-				actions = append(actions, poolAction{index, func() {
-					pool.addFork(f, func(it *poolItem) { freshAnswer(f, copyPackTreeForLaunch(b, req.Runtime, it, color, missErr)) })
+				actions = append(actions, poolAction{m.index, func() {
+					pool.addFork(f, func(it *poolItem) { freshAnswer(f, copyPackTreeForLaunch(m.b, req.Runtime, it, color, m.missErr)) })
 				}})
 				continue
 			}
 		} else {
 			missing++
 		}
-		pending[index] = pendingBuild{pin: p, build: b, missErr: missErr,
-			cand: goBuildCandidateFor(index, b, req.Runtime)}
-	}
-
-	candidates := make([]goBuildCandidate, 0, len(pending))
-	for index := range pending {
-		candidates = append(candidates, pending[index].cand)
-	}
-	slices.SortFunc(candidates, func(a, b goBuildCandidate) int { return a.Index - b.Index })
-	units := planGoBuildBatches(candidates, goBuildChecks{
-		HasGoMod: hasGoModBoundary, IsMainPackage: isMainPackage, OutputExcluded: outputTargetExcluded,
-	})
-	for _, unit := range units {
-		unit := unit
-		first := pending[unit.Members[0].Index]
-		firstIndex := unit.Members[0].Index
-		if !unit.Batch {
-			actions = append(actions, poolAction{firstIndex, func() {
-				f, b, missErr := first.pin.Fork, first.build, first.missErr
-				pool.addFork(f, func(it *poolItem) {
-					freshAnswer(f, buildPlainForkForLaunch(b, req.Runtime, pool.report, it, color, missErr))
-				})
-			}})
-			continue
-		}
-		members := make([]goBatchMember, 0, len(unit.Members))
-		for _, candidate := range unit.Members {
-			p := pending[candidate.Index]
-			members = append(members, goBatchMember{
-				Build: p.build, Spec: candidate.Spec, MissWhy: buildMissWhy(p.build, p.missErr),
-			})
-		}
-		actions = append(actions, poolAction{firstIndex, func() {
-			pool.addFork(first.pin.Fork, func(it *poolItem) {
-				deliveries := buildGoBatchForLaunch(members, req.Runtime, store, pool.report, it, color)
-				for _, result := range deliveries {
-					freshAnswer(result.Member.Build.Fork, result.Delivery)
-				}
+		actions = append(actions, poolAction{m.index, func() {
+			pool.addFork(f, func(it *poolItem) {
+				freshAnswer(f, buildPlainForkForLaunch(m.b, req.Runtime, pool.report, it, color, m.missErr))
 			})
 		}})
 	}

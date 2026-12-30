@@ -33,7 +33,7 @@ func freshPlainServingRecord(f packload.Fork, sub preparationDemand, record *pac
 	if pin.Commit == "" || record.Good.Commit != pin.Commit || record.Good.Recipe != b.recipe() {
 		return advanceResult{}, errors.New("this source's pinned commit or recipe changed. Run the same command again with yolo -u")
 	}
-	entry, _, err := resolveForkBuild(&capture.Store{Dir: paths.CapturesDir()}, f.Bin, sub.Platform, f.Source, pin.Commit, b.recipe())
+	entry, _, err := b.resolve(&capture.Store{Dir: paths.CapturesDir()})
 	if err != nil {
 		return advanceResult{}, err
 	}

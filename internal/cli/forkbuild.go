@@ -444,6 +444,19 @@ func (b forkBuild) effectiveCacheRevision() string {
 	return b.Commit
 }
 
+// resolve is the single source of truth for looking up a forkBuild's capture entry in store.
+// It normalizes InputTreeSHA first so every caller hashes and queries the exact same revision.
+func (b forkBuild) resolve(store *capture.Store) (*capture.Entry, *capture.Record, error) {
+	b = b.withInputTreeSHA()
+	return resolveForkBuild(store, b.Fork.Bin, b.Platform, b.selectSource(), b.effectiveCacheRevision(), b.recipe())
+}
+
+// resolveMarkedWithCache is resolve's scan-cached variant used by launch pool pre-resolution.
+func (b forkBuild) resolveMarkedWithCache(store *capture.Store, cache *forkBuildScanCache) (*capture.Entry, *capture.Record, bool, error) {
+	b = b.withInputTreeSHA()
+	return resolveForkBuildMarkedWithCache(store, cache, b.Fork.Bin, b.Platform, b.selectSource(), b.effectiveCacheRevision(), b.recipe())
+}
+
 // computeInputTreeSHA is the tree hash of a source fork's declared inputs at commit, so a commit that
 // changes only undeclared files keeps the build. It reads the paths with git ls-tree over them, sorted,
 // and fails closed: a declared path missing at commit, or an empty listing, is an error.
@@ -1268,7 +1281,7 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			return entry, err
 		}
 	case !mode.force:
-		if entry, _, err := resolveForkBuild(store, f.Bin, b.Platform, b.selectSource(), b.effectiveCacheRevision(), b.recipe()); err == nil {
+		if entry, _, err := b.resolve(store); err == nil {
 			recordBuildLedger(b, true, started)
 			mode.run.markReused()
 			return entry, nil

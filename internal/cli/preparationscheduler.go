@@ -625,7 +625,7 @@ func runPreparationScheduler(ctx context.Context, ticks <-chan time.Time, w io.W
 						continue
 					}
 					b := forkBuild{Fork: f, Commit: pin.Commit, Platform: r.Platform}
-					if entry, _, resolveErr := resolveForkBuild(&capture.Store{Dir: paths.CapturesDir()}, f.Bin, r.Platform, f.Source, pin.Commit, b.recipe()); resolveErr == nil {
+					if entry, _, resolveErr := b.resolve(&capture.Store{Dir: paths.CapturesDir()}); resolveErr == nil {
 						_ = preparationUpdateRecord(r.Key, r.Runtime, r.Platform, func(rec *preparationRecord) {
 							if rec.Active && rec.Generation == r.Generation {
 								rec.Phase, rec.ServingEntry, rec.Reason, rec.At = "unchanged", entry.Key, "", preparationNow()
