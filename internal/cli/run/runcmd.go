@@ -760,6 +760,13 @@ type Options struct {
 	// with extra env entries ("KEY=VALUE", appended to the parent env). nil =>
 	// real. Used for git identity, lsusb, runtime version/liveness probes.
 	Exec func(argv []string, dir string, env []string, timeout time.Duration) ExecResult
+	// PodmanSocket optionally overrides the Linux podman.socket path for tests.
+	// Empty uses runtime.DefaultPodmanSocketPath(o.Getenv) when Exec was not
+	// injected.
+	PodmanSocket string
+	// execInjected records whether the caller supplied a test Exec stub before
+	// fillDefaults defaulted o.Exec to realExec.
+	execInjected bool
 	// ResourceGroupIOPaths observes only the selected unit's read-only io.max policy.
 	// nil uses the bounded systemd/cgroup-v2 resolver; the off path never invokes it.
 	ResourceGroupIOPaths func(config.ResourceGroupSelection) (resourcegroups.IOPaths, error)
@@ -1492,6 +1499,23 @@ func TimingLogFor(ws string, getenv func(string) string, stderr io.Writer) *perf
 	})
 }
 
+func (o *Options) podmanSocketClient() *runtime.PodmanSocketClient {
+	if o.IsMacOS || o.inJail() {
+		return nil
+	}
+	if o.PodmanSocket != "" {
+		return runtime.NewPodmanSocketClient(o.PodmanSocket)
+	}
+	if o.execInjected {
+		return nil
+	}
+	sock := runtime.DefaultPodmanSocketPath(o.Getenv)
+	if sock == "" {
+		return nil
+	}
+	return runtime.NewPodmanSocketClient(sock)
+}
+
 func fillDefaults(o *Options) {
 	if o.EnsurePodmanWorkloads == nil {
 		o.EnsurePodmanWorkloads = macosuser.EnsurePodmanWorkloads
@@ -1535,6 +1559,7 @@ func fillDefaults(o *Options) {
 			return p, err == nil
 		}
 	}
+	o.execInjected = o.Exec != nil
 	if o.Exec == nil {
 		o.Exec = realExec
 	}

@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -34,6 +35,30 @@ func RunPodmanAttempt(argv []string, deadline time.Time, interrupt <-chan struct
 	start := time.Now()
 	if len(argv) == 0 {
 		return Attempt{StartErr: errEmptyArgv}
+	}
+	if len(argv) == 4 && argv[0] == "podman" && argv[1] == "info" && argv[2] == "--format" && argv[3] == "json" {
+		if sock := DefaultPodmanSocketPath(os.Getenv); sock != "" {
+			if rem := time.Until(deadline); rem > 0 {
+				if rem > 3*time.Second {
+					rem = 3 * time.Second
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), rem)
+				if interrupt != nil {
+					go func() {
+						select {
+						case <-interrupt:
+							cancel()
+						case <-ctx.Done():
+						}
+					}()
+				}
+				body, err := NewPodmanSocketClient(sock).InfoJSON(ctx)
+				cancel()
+				if err == nil {
+					return Attempt{Exited: true, RC: 0, Stdout: body, Duration: time.Since(start)}
+				}
+			}
+		}
 	}
 	stdout, err := unlinkedTemp("yolo-podman-ready-*.out")
 	if err != nil {

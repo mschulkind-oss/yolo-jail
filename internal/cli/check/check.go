@@ -125,6 +125,7 @@ func Check(opts Options) int {
 	// The Container Runtime section FAILed because nothing answers. Merged Configuration's
 	// own runtime resolution then reaches the same cause, and must not grade it again.
 	runtimeFailReported := detectedRuntime == "" && r.failed > failedBeforeRuntime
+	o.sectionPodmanService(r, detectedRuntime)
 
 	// --- Nix ---
 	o.sectionNix(r)

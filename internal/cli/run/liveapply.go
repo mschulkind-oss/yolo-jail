@@ -249,9 +249,21 @@ func isPodmanNoSuchContainer(stderr string) bool {
 }
 
 // inspectPodmanForApply collapses `podman info` + `podman ps` + `podman inspect` into a single
-// `podman inspect` call. answered=false falls back to the explicit runtime/probe path so error
-// formatting and older test fixtures stay unchanged.
+// `podman inspect` call (or a single libpod socket inspect when podman.socket is available).
+// answered=false falls back to the explicit runtime/probe path so error formatting and older
+// test fixtures stay unchanged.
 func (o *Options) inspectPodmanForApply(cname string) (running bool, envLines []string, answered bool) {
+	if sock := o.podmanSocketClient(); sock != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), attachProbeTimeout)
+		ins, err := sock.InspectContainer(ctx, cname)
+		cancel()
+		if err == nil {
+			if !ins.Exists {
+				return false, nil, true
+			}
+			return ins.Running, ins.EnvLines, true
+		}
+	}
 	if o.Exec == nil {
 		return false, nil, false
 	}

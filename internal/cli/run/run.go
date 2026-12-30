@@ -5393,6 +5393,16 @@ func (o *Options) inspectContainerEnv(rt, cname string) ([]string, bool) {
 }
 
 func (o *Options) inspectContainerEnvAndMounts(rt, cname string) (envLines []string, mountsJSON string, mountsKnown, envKnown bool) {
+	if rt == "podman" && !o.inJail() && !o.IsMacOS {
+		if sock := o.podmanSocketClient(); sock != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ins, err := sock.InspectContainer(ctx, cname)
+			cancel()
+			if err == nil && ins.Exists {
+				return ins.EnvLines, ins.MountsJSON, ins.MountsKnown, ins.EnvKnown
+			}
+		}
+	}
 	if o.Exec == nil {
 		return nil, "", false, false
 	}

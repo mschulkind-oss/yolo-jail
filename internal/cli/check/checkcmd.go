@@ -138,6 +138,9 @@ type Options struct {
 	// gate as a launch (PR-D6 of docs/reference/podman-readiness.md), so the two cannot
 	// disagree about whether podman is up.
 	PodmanReadiness yoloruntime.ReadySeams
+	// ProbePodmanSocket probes the Linux podman.socket path for sectionPodmanService.
+	// nil => runtime.NewPodmanSocketClient(socketPath).Ping(ctx).
+	ProbePodmanSocket func(socketPath string) error
 	// IsTTYStderr reports whether Stderr is a terminal: the gate's progress line redraws in
 	// place only there, and is written as lines anywhere else. nil => the ioctl probe on
 	// os.Stderr.

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,6 +109,16 @@ func (o *Options) probeRunningContainer(cname, rt string, timeout time.Duration)
 			}
 		}
 		return "", !res.Timeout && res.RC == 0
+	}
+	if rt == "podman" {
+		if sock := o.podmanSocketClient(); sock != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			cid, err := sock.RunningContainerID(ctx, cname)
+			cancel()
+			if err == nil {
+				return cid, true
+			}
+		}
 	}
 	res := o.Exec([]string{rt, "ps", "-q", "--filter", "name=^/" + cname + "$"}, "", nil, timeout)
 	if !res.Ran || res.Timeout || res.RC != 0 {
