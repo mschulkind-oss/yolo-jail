@@ -102,6 +102,21 @@ with its project and size, and `yolo prune --apply` removes the disk of a projec
 gone. `yolo prune` does not see stopped Apple Container jails; list them with `container ls --all`
 and remove one with `container rm <name>`.
 
+## Host Backups and Cache Tags
+
+yolo automatically writes a standard `CACHEDIR.TAG` marker (`Signature: 8a477f597d28d172789f06886806bc55`,
+per [bford.info/cachedir](https://bford.info/cachedir/)) inside regeneratable directories it creates or
+finds under `<project>/.yolo/setups/<setup>/home/` — including `local/share/yolo-jail`, `local/lib`,
+`npm-global`, `go/pkg`, `venv-shadows`, `cache`, `local/share/pnpm`, `local/share/uv`, and
+`local/share/Trash`. Backup tools configured with `--exclude-caches` (such as `restic`, `borg`,
+`tar`, or `kopia`) skip those directories automatically while still backing up agent sessions
+(`unified-home/`), shell history, and logins.
+
+For regeneratable caches or scratch downloads placed inside `<project>/.yolo/durable/`
+(`$YOLO_DURABLE_DIR`), create either a `CACHEDIR.TAG` file (starting with
+`Signature: 8a477f597d28d172789f06886806bc55`) or an empty `.nobackup` file inside that cache
+subdirectory so host backups can exclude caches without excluding irreplaceable durable artifacts.
+
 ## Timezone
 
 The jail uses your host's timezone, so `date` and log timestamps match. yolo takes it from `$TZ` if

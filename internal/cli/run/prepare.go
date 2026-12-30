@@ -940,6 +940,7 @@ func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.
 			rescueSharedDir(legacyRoot, filepath.FromSlash(dir), dest)
 		}
 	}
+	tagRegeneratableSetupCacheDirs(ws, rt)
 	return wsState
 }
 

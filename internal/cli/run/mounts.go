@@ -7,6 +7,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perside"
 )
 
@@ -223,6 +224,12 @@ func (o *Options) venvShadowMountArgs(cfg *jsonx.OrderedMap, wsState string) []s
 		backing := filepath.Join(wsState, backingRel)
 		printReplacedLinks(out, wsState, ensureBindSourceDir(wsState, backingRel))
 		args = append(args, "-v", backing+":/workspace/"+rel)
+	}
+	if len(args) > 0 {
+		if wsRoot, err := paths.OpenStateDirRoot(wsState); err == nil {
+			ensureCacheDirTag(wsRoot, "venv-shadows")
+			_ = wsRoot.Close()
+		}
 	}
 	return args
 }
