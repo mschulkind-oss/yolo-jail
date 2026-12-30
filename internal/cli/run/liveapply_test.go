@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 )
 
 // liveapply_test.go pins `yolo config apply` and the attach-time gate
@@ -1217,4 +1218,50 @@ func TestConfigApplyRefusalNamesTheApplysNextStep(t *testing.T) {
 	if now, _ := os.ReadFile(config.ApprovalSnapshotPath(o.Workspace)); !bytes.Equal(before, now) {
 		t.Error("a refused apply rewrote the approval record")
 	}
+}
+
+func TestConfigApplyCollapsesPodmanProbesIntoSingleInspect(t *testing.T) {
+	runCase := func(t *testing.T, name string, execFn func([]string) ExecResult, wantSubstr string) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			o, buf := applyFixture(t, `{}`, `{}`, applyJail{})
+			var podmanCalls [][]string
+			o.PodmanReadiness = runtime.ReadySeams{
+				Attempt: func(argv []string, _ time.Time, _ <-chan struct{}) runtime.Attempt {
+					podmanCalls = append(podmanCalls, argv)
+					return runtime.Attempt{Exited: true, RC: 0, Stdout: minimalPodmanInfo, Pid: 1}
+				},
+				Sleep:     func(time.Duration, <-chan struct{}) bool { return true },
+				Interrupt: make(chan struct{}),
+			}
+			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+				if len(argv) > 0 && argv[0] == "podman" {
+					podmanCalls = append(podmanCalls, argv)
+					return execFn(argv)
+				}
+				return ExecResult{Ran: false}
+			}
+			if rc := o.configApply(false); rc != 0 {
+				t.Fatalf("rc = %d, want 0:\n%s", rc, buf.String())
+			}
+			if wantSubstr != "" && !strings.Contains(buf.String(), wantSubstr) {
+				t.Errorf("output missing %q:\n%s", wantSubstr, buf.String())
+			}
+			if len(podmanCalls) != 1 || len(podmanCalls[0]) < 2 || podmanCalls[0][1] != "inspect" {
+				t.Fatalf("podmanCalls = %v, want exactly 1 podman inspect call", podmanCalls)
+			}
+		})
+	}
+
+	runCase(t, "running", func([]string) ExecResult {
+		return ExecResult{Ran: true, RC: 0, Stdout: `{"running":true,"env":[],"mounts":[]}`}
+	}, "Nothing to apply")
+
+	runCase(t, "no_such_object", func([]string) ExecResult {
+		return ExecResult{Ran: true, RC: 125, Stderr: "Error: no such object: yolo-test"}
+	}, "No jail is running")
+
+	runCase(t, "stopped", func([]string) ExecResult {
+		return ExecResult{Ran: true, RC: 0, Stdout: `{"running":false,"env":[],"mounts":[]}`}
+	}, "No jail is running")
 }

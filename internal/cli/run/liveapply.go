@@ -16,6 +16,7 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,8 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/termsafe"
 )
 
@@ -160,9 +163,14 @@ func (o *Options) configApply(recordOnly bool) int {
 	if !ok {
 		return 1
 	}
-	rt, ok := o.resolveRuntime(cfg)
-	if !ok {
-		return 1
+	if o.Setup.Name == "" {
+		if _, refused := o.resolveSetup(cfg); refused {
+			return 1
+		}
+	}
+	rt := o.Setup.Backend()
+	if rt == "" && o.Setup.Confinement == setup.ConfinementHost && o.Setup.RunAs == setup.RunAsYoloAccount {
+		rt = "macos-user"
 	}
 	cname := o.jailName()
 	// THE PROMPT IS UNLOCKED (LA-D3): the probe, the preview and the y/N run without the launch
@@ -172,7 +180,48 @@ func (o *Options) configApply(recordOnly bool) int {
 	if recordOnly {
 		mode.recordOnly = "recorded only (--record-only)"
 	}
-	if rt != "macos-user" { // parity: HonoredBy — macos-user has no container to probe; its live sessions are found by their broker files
+	switch rt {
+	case "podman":
+		if _, ok := o.LookPath(rt); !ok {
+			if _, ok := o.validateExplicitRuntime(rt, "setup "+o.Setup.Name); !ok {
+				return 1
+			}
+		}
+		if running, inspectedEnv, answered := o.inspectPodmanForApply(cname); answered {
+			if running {
+				envLines = inspectedEnv
+			} else {
+				mode.running = false
+				o.prOut(o.Stdout).print("[cyan]No jail is running for this workspace: recording the approval " +
+					"only, and the next `yolo` here launches with these changes.[/cyan]")
+			}
+		} else {
+			if _, ok := o.validateExplicitRuntime(rt, "setup "+o.Setup.Name); !ok {
+				return 1
+			}
+			cid, known, failure := o.probeJailForApply(cname, rt)
+			switch {
+			case !known:
+				mode.running, mode.unknown = false, true
+				mode.recordOnly = "could not ask " + rt + " whether this jail is running"
+				out := o.pr(o.Stderr)
+				out.printf("[yellow]Could not ask %s whether this workspace's jail (%s) is running: %s[/yellow]",
+					rt, cname, richtext.Escape(termsafe.Visible(failure)))
+				out.printf("[dim]Recording the approval only. Run `%s` to see why, then run "+
+					"`yolo config apply` again to apply what the jail can take.[/dim]", runningListCommand(rt))
+			case cid == "":
+				mode.running = false
+				o.prOut(o.Stdout).print("[cyan]No jail is running for this workspace: recording the approval " +
+					"only, and the next `yolo` here launches with these changes.[/cyan]")
+			default:
+				envLines, _ = o.inspectContainerEnv(rt, cname)
+			}
+		}
+	case "macos-user": // parity: HonoredBy — macos-user has no container to probe; its live sessions are found by their broker files
+	default:
+		if _, ok := o.validateExplicitRuntime(rt, "setup "+o.Setup.Name); !ok {
+			return 1
+		}
 		cid, known, failure := o.probeJailForApply(cname, rt)
 		switch {
 		case !known:
@@ -192,6 +241,36 @@ func (o *Options) configApply(recordOnly bool) int {
 		}
 	}
 	return o.liveApply(cfg, rt, cname, envLines, mode)
+}
+
+func isPodmanNoSuchContainer(stderr string) bool {
+	s := strings.ToLower(stderr)
+	return strings.Contains(s, "no such object") || strings.Contains(s, "no such container")
+}
+
+// inspectPodmanForApply collapses `podman info` + `podman ps` + `podman inspect` into a single
+// `podman inspect` call. answered=false falls back to the explicit runtime/probe path so error
+// formatting and older test fixtures stay unchanged.
+func (o *Options) inspectPodmanForApply(cname string) (running bool, envLines []string, answered bool) {
+	if o.Exec == nil {
+		return false, nil, false
+	}
+	res := o.Exec([]string{"podman", "inspect", "--format", `{"running":{{json .State.Running}},"env":{{json .Config.Env}},"mounts":{{json .Mounts}}}`, cname}, "", nil, attachProbeTimeout)
+	if res.Ran && res.RC == 0 {
+		var inspected struct {
+			Running *bool           `json:"running"`
+			Env     json.RawMessage `json:"env"`
+		}
+		if err := json.Unmarshal([]byte(res.Stdout), &inspected); err == nil && inspected.Running != nil {
+			envLines, _ = runtime.InspectEnvironmentFromJSON(inspected.Env)
+			return *inspected.Running, envLines, true
+		}
+		return false, nil, false
+	}
+	if res.Ran && res.RC != 0 && isPodmanNoSuchContainer(res.Stderr) {
+		return false, nil, true
+	}
+	return false, nil, false
 }
 
 // probeJailForApply is the launch's tri-state probe (probeRunningContainer), with the
@@ -217,14 +296,15 @@ func (o *Options) probeJailForApply(cname, rt string) (cid string, known bool, f
 type applyRun struct {
 	// scopeWritten is set once any scope file replacement succeeded (even if a later one failed):
 	// only then is the running jail's computed briefing stale.
-	scopeWritten bool
-	cfg          *jsonx.OrderedMap
-	rt           string
-	cname        string
-	envLines     []string
-	mode         applyMode
-	current      *jsonx.OrderedMap
-	have         []liveCtxMount
+	scopeWritten     bool
+	cfg              *jsonx.OrderedMap
+	rt               string
+	cname            string
+	envLines         []string
+	mode             applyMode
+	current          *jsonx.OrderedMap
+	have             []liveCtxMount
+	verifiedReadSnap string
 }
 
 // liveApply is §3.2's steps 3 to 8, which an interactive attach runs too: the plan, the
@@ -248,6 +328,7 @@ func (o *Options) liveApplyExecution(cfg *jsonx.OrderedMap, rt, cname string, en
 			moved = true
 			return nil
 		}
+		run.verifiedReadSnap, _ = jsonx.DumpsSnapshot(read.Config)
 		run.current = read.Config
 		plan = o.applyPlan(run, scope)
 		if len(plan) == 0 {
@@ -276,7 +357,7 @@ func (o *Options) liveApplyExecution(cfg *jsonx.OrderedMap, rt, cname string, en
 	// import authority read (skillImportAuthority). An attach sets it only when its own gate approved
 	// a skill_imports change, so an attach that approves no import never refreshes one (see the field).
 	o.skillImportGatePassed = !mode.attach || planChangesKey(plan, "skill_imports")
-	if !mode.unknown && mode.recordOnly == "" {
+	if (len(plan) > 0 || moved) && !mode.unknown && mode.recordOnly == "" {
 		// THE LOCK, after the answer (LA-D3, LA-D9): the post-approval probe and the TOCTOU re-check
 		// run under it, and so do the live steps and the fold. The approved plan is not built again.
 		// An attach keeps the hold its caller releases; a configApply takes it here and releases it on
@@ -942,31 +1023,42 @@ const (
 func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []applyChange) ([]applyChange, applyStop) {
 	rt, cname := run.rt, run.cname
 	if rt != "macos-user" { // parity: HonoredBy — macos-user has no container to probe
-		cid, known, failure := o.probeJailForApply(cname, rt)
-		switch {
-		case !known:
-			out := o.pr(o.Stderr)
-			out.printf("[yellow]Could not ask %s whether this workspace's jail (%s) is running: %s[/yellow]",
-				rt, cname, richtext.Escape(termsafe.Visible(failure)))
-			out.printf("[dim]Recording the approval only. Run `%s` to see why, then run "+
-				"`yolo config apply` again to apply what the jail can take.[/dim]", runningListCommand(rt))
-			return nil, applyStopUnknown
-		case !run.mode.running && (cid != "" || probeKeeper(cname) != keeperGone):
-			// The initial probe saw no jail, so the prompt was unlocked and nothing was previewed as
-			// live. A jail that started during the question is not applied to here (LA-P3): the
-			// approval stands, and the next command previews the changes against the running jail.
-			out := o.pr(o.Stderr)
-			out.printf("[bold yellow]A jail for this workspace (%s) started while yolo was waiting for approval.[/bold yellow]", cname)
-			out.print("[dim]Nothing was applied, and the approval is kept. Run `yolo config apply` again to " +
-				"preview these changes against the running jail and apply what it can take.[/dim]")
-			return nil, applyStopStarted
-		case run.mode.running && cid == "":
-			o.pr(o.Stderr).print("[cyan]jail stopped; applies at next launch. The approval is kept.[/cyan]")
-			return nil, applyStopNotRunning
+		if !(rt == "podman" && run.mode.running && probeKeeper(cname) == keeperAlive) {
+			cid, known, failure := o.probeJailForApply(cname, rt)
+			switch {
+			case !known:
+				out := o.pr(o.Stderr)
+				out.printf("[yellow]Could not ask %s whether this workspace's jail (%s) is running: %s[/yellow]",
+					rt, cname, richtext.Escape(termsafe.Visible(failure)))
+				out.printf("[dim]Recording the approval only. Run `%s` to see why, then run "+
+					"`yolo config apply` again to apply what the jail can take.[/dim]", runningListCommand(rt))
+				return nil, applyStopUnknown
+			case !run.mode.running && (cid != "" || probeKeeper(cname) != keeperGone):
+				// The initial probe saw no jail, so the prompt was unlocked and nothing was previewed as
+				// live. A jail that started during the question is not applied to here (LA-P3): the
+				// approval stands, and the next command previews the changes against the running jail.
+				out := o.pr(o.Stderr)
+				out.printf("[bold yellow]A jail for this workspace (%s) started while yolo was waiting for approval.[/bold yellow]", cname)
+				out.print("[dim]Nothing was applied, and the approval is kept. Run `yolo config apply` again to " +
+					"preview these changes against the running jail and apply what it can take.[/dim]")
+				return nil, applyStopStarted
+			case run.mode.running && cid == "":
+				o.pr(o.Stderr).print("[cyan]jail stopped; applies at next launch. The approval is kept.[/cyan]")
+				return nil, applyStopNotRunning
+			}
 		}
 	}
 	read, err := readWorkspaceForGateSeam(o.Workspace)
-	if err != nil || !o.gateReadIsLoaded(cfg, read) {
+	if err != nil {
+		return nil, applyStopMoved
+	}
+	same := false
+	if run.verifiedReadSnap != "" {
+		if snap, serr := jsonx.DumpsSnapshot(read.Config); serr == nil && snap == run.verifiedReadSnap {
+			same = true
+		}
+	}
+	if !same && !o.gateReadIsLoaded(cfg, read) {
 		return nil, applyStopMoved
 	}
 	// The plan the person approved is the plan that applies (LA-P3): the gate's own preview, which
