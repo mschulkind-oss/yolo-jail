@@ -272,11 +272,12 @@ func cacheRelocationSubdirs(rels []config.CacheRelocation) string {
 // is unrepresentable rather than merely unlikely.
 //
 // EVERY BRANCH ADDS SYS_PTRACE AND DAC_READ_SEARCH (security-shim.md#jail-capabilities):
-// - SYS_PTRACE (owner 2026-11-13): crun, as the jail's root, must open /proc/<pid>/ns/* to
-//   `podman exec` into a nested container running as a non-root uid.
-// - DAC_READ_SEARCH (YOLO-JAIL-183): Podman 6.2+ pkg/pidhandle calls open_by_handle_at on
-//   pidfs during nested `podman stop`, which Podman's default seccomp profile gates on
-//   CAP_DAC_READ_SEARCH.
+//   - SYS_PTRACE (owner 2026-11-13): crun, as the jail's root, must open /proc/<pid>/ns/* to
+//     `podman exec` into a nested container running as a non-root uid.
+//   - DAC_READ_SEARCH (YOLO-JAIL-183): Podman 6.2+ pkg/pidhandle calls open_by_handle_at on
+//     pidfs during nested `podman stop`, which Podman's default seccomp profile gates on
+//     CAP_DAC_READ_SEARCH.
+//
 // Both grants are safe ONLY because the capabilities are held in a non-initial user namespace
 // (the --uidmap pair below, rootful included; the nesting branch shares a jail's own) and no
 // --pid flag is assembled anywhere, so the jail sees no host process and open_by_handle_at
