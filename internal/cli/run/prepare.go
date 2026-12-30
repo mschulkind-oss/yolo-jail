@@ -765,6 +765,8 @@ func blockedToolRecords(blocked []any) []jailcontent.BlockedTool {
 			// and says the `rg -r` trap only where the replacement is rg (BD-D7).
 			Replacement: mapStr(m, "replacement"),
 			Guard:       mapStr(m, "guard"),
+			// A block_flags or allow_flags rule refuses some argument forms only.
+			Narrowed: hasKey(m, "block_flags") || hasKey(m, "allow_flags"),
 		})
 	}
 	return out

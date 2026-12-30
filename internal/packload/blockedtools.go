@@ -28,9 +28,8 @@ type BlockedTool struct {
 	Replacement string
 	// Flags are argv patterns that trigger the block; empty means "always".
 	Flags []string
-	// AllowFlags exempt an invocation even when Flags match. Wired and unused: the
-	// next rule's shape ("block find UNLESS it is depth-limited") is already visible
-	// and block-on-presence cannot express it.
+	// AllowFlags exempt an invocation even when Flags match; the shipped find rule sets
+	// -maxdepth, so `find <dir> -maxdepth 1` passes while `find <dir>` is refused.
 	AllowFlags []string
 	// Guard names the path set a guard shim refuses by (packdecl.Contribution.Guard); empty
 	// for an ordinary block.

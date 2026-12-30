@@ -246,12 +246,14 @@ func TestShimStderrIsExactlyTheConfiguredText(t *testing.T) {
 	if err := GenerateShims(e); err != nil {
 		t.Fatal(err)
 	}
-	rc, _, stderr := runShim(t, filepath.Join(e.BlockDir(), "grep"), []string{"-rn", "x"}, "")
+	rc, stdout, stderr := runShim(t, filepath.Join(e.BlockDir(), "grep"), []string{"-rn", "x"}, "")
 	if rc != 127 {
 		t.Errorf("rc=%d, want 127", rc)
 	}
-	if want := msg + "\nSuggestion: " + sug + "\n"; stderr != want {
-		t.Errorf("the shim's output changed.\n got: %q\nwant: %q", stderr, want)
+	// The refusal is printed to both streams, under the guardrail prefix, so an agent reading
+	// either one sees the same line.
+	if want := "YOLO GUARDRAIL BLOCKED: " + msg + "\nSuggestion: " + sug + "\n"; stderr != want || stdout != want {
+		t.Errorf("the shim's output changed.\n stdout: %q\n stderr: %q\n want:   %q", stdout, stderr, want)
 	}
 }
 

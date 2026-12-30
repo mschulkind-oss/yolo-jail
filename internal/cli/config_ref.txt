@@ -2470,7 +2470,9 @@
     even when block_flags match, or when the entry blocks unconditionally.
     It is scanned FIRST, so one allowed flag exempts the whole command.  This
     is what expresses "block unless limited" — block_flags matches on a flag
-    being PRESENT and has no negated form.  Nothing yolo ships sets it.
+    being PRESENT and has no negated form.  The shipped find rule sets it
+    (``-maxdepth``).  Both flag scans stop at ``--``: an argument after it is a
+    pattern or a path, so it neither exempts nor blocks the call.
     Conditional on FLAGS: add ``block_flags`` (array of shell case-glob patterns)
     to block only when argv contains a matching flag.  Absence means
     "always block" (find's default behavior).  Long options in

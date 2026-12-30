@@ -306,6 +306,29 @@ func echoStderr(indent, text string) string {
 	return indent + "echo " + shquote.Quote(text) + " >&2"
 }
 
+// guardrailPrefix leads every refusal a blocked-tool shim prints, so an agent reading either
+// stream sees the same line and knows a guardrail refused the call.
+const guardrailPrefix = "YOLO GUARDRAIL BLOCKED: "
+
+// refusalLines prints a refusal, and its suggestion when there is one, to stdout AND stderr. The
+// message gets guardrailPrefix unless it already carries it.
+func refusalLines(indent, msg, sug string) []string {
+	if !strings.HasPrefix(msg, guardrailPrefix) {
+		msg = guardrailPrefix + msg
+	}
+	lines := echoBoth(indent, msg)
+	if sug != "" {
+		lines = append(lines, echoBoth(indent, "Suggestion: "+sug)...)
+	}
+	return lines
+}
+
+// echoBoth prints text to stdout and to stderr, both through shquote.Quote.
+func echoBoth(indent, text string) []string {
+	q := shquote.Quote(text)
+	return []string{indent + "echo " + q, indent + "echo " + q + " >&2"}
+}
+
 // caseGlobSafe reports whether r may appear in a generated `case` pattern.
 //
 // An ALLOWLIST, because the interesting characters here are the ones nobody has
@@ -392,14 +415,10 @@ func ShimContent(msg, sug, realBin string, hatch []string, blockFlags, allowFlag
 	// sequence of args each judged alone. Scanning for it up front also means the
 	// block loop below never has to know about exceptions.
 	//
-	// EXTENSION POINT, WIRED AND UNUSED (2026-09-04). No shipped entry sets
-	// allow_flags; it exists because the shape of the next rule is already visible —
-	// "block find UNLESS it carries a depth limit" — and `block_flags` alone cannot
-	// express it, since it matches on PRESENCE and there is no negated form. Adding
-	// the mechanism now and changing no behaviour is deliberate: the refactor that
-	// moved these rules into a pack is not the place to also change which rules there
-	// are (extension-point-principle.md — design the extension point when you build
-	// the first instance, wire the one edge you need).
+	// The shipped `find` rule is the first instance: "block find UNLESS it carries
+	// -maxdepth". `block_flags` alone cannot express it, since it matches on PRESENCE
+	// and has no negated form. The scan stops at `--` (see the block loop below), so a
+	// flag after it does not exempt the call.
 	allowScan := func() []string {
 		if len(allowFlags) == 0 {
 			return nil
@@ -407,6 +426,7 @@ func ShimContent(msg, sug, realBin string, hatch []string, blockFlags, allowFlag
 		return []string{
 			`  for arg in "$@"; do`,
 			`    case "$arg" in`,
+			`      --) break ;;`,
 			"      " + strings.Join(allowFlags, "|") + ") exec " + realBin + ` "$@" ;;`,
 			"    esac",
 			"  done",
@@ -428,21 +448,18 @@ func ShimContent(msg, sug, realBin string, hatch []string, blockFlags, allowFlag
 		lines = append(lines, `    case "$arg" in`)
 		if len(longExact) > 0 {
 			lines = append(lines, "      "+strings.Join(longExact, "|")+")")
-			lines = append(lines, echoStderr("        ", msg))
-			if sug != "" {
-				lines = append(lines, echoStderr("        ", "Suggestion: "+sug))
-			}
+			lines = append(lines, refusalLines("        ", msg, sug)...)
 			lines = append(lines, "        exit 127")
 			lines = append(lines, "        ;;")
 		}
+		// `--` ends the flags: what follows is a path or a pattern, so no later argument is judged.
+		lines = append(lines, "      --)")
+		lines = append(lines, "        break ;;")
 		lines = append(lines, "      --*)")
 		lines = append(lines, "        : ;;")
 		if len(shortPatterns) > 0 {
 			lines = append(lines, "      "+strings.Join(shortPatterns, "|")+")")
-			lines = append(lines, echoStderr("        ", msg))
-			if sug != "" {
-				lines = append(lines, echoStderr("        ", "Suggestion: "+sug))
-			}
+			lines = append(lines, refusalLines("        ", msg, sug)...)
 			lines = append(lines, "        exit 127")
 			lines = append(lines, "        ;;")
 		}
@@ -456,14 +473,11 @@ func ShimContent(msg, sug, realBin string, hatch []string, blockFlags, allowFlag
 		lines = append(lines, `if [ -z "$YOLO_BYPASS_SHIMS" ]; then`)
 		if realBin != "" {
 			// An always-block entry with exceptions: "refuse, unless the invocation
-			// carries one of these". This is the arm `find` would use to become
-			// "blocked unless depth-limited" — see OQ-GR-1.
+			// carries one of these". This is the arm `find` uses: refused unless
+			// it carries -maxdepth.
 			lines = append(lines, allowScan()...)
 		}
-		lines = append(lines, echoStderr("  ", msg))
-		if sug != "" {
-			lines = append(lines, echoStderr("  ", "Suggestion: "+sug))
-		}
+		lines = append(lines, refusalLines("  ", msg, sug)...)
 		lines = append(lines, "  exit 127")
 		lines = append(lines, "fi")
 		if realBin != "" {

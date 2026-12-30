@@ -10,9 +10,10 @@ flags = ["--recursive", "-r", "-R", "-*[rR]*"]
 
 [[blocked_tool]]
 bin = "find"
-message = "find is blocked to prevent unintended recursive searches. Use fd for a faster, more intuitive alternative."
+message = "find is blocked to prevent unintended recursive searches; a call with -maxdepth passes through. Use fd for a faster, more intuitive alternative."
 suggestion = "Try: fd <pattern>"
 replacement = "fd"
+allow_flags = ["-maxdepth"]
 
 # Guards: mv and rm run as usual, and refuse only an argument naming the workspace's .yolo,
 # something in it outside the durable dir ($YOLO_DURABLE_DIR), or a directory holding it

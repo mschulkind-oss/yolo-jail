@@ -127,17 +127,13 @@ cite them by number.
    every possible relation. Later edges are additive — same namespace, same matching rule, no
    migration — which is what makes shipping one edge honest rather than premature.
 
-### Rule 6, wired and unused: `allow_flags`
+### Rule 6, first use: `allow_flags`
 
-The blocked-tool contribution carries an `allow_flags` field that no shipped pack sets
-(`packdecl.Contribution.AllowFlags`, rendered by `entrypoint.ShimContent`). It exists because the
-shape of the next rule is already visible — *"block `find` UNLESS it carries a depth limit"* — and
-`block_flags` alone cannot express it: it matches on **presence** and has no negated form.
-
-Adding the mechanism while changing no behaviour is the deliberate part. The refactor that moved
-those rules into a pack was not the place to also change *which* rules there are, so the field ships
-inert, with its semantics settled, and the first author who needs the negated form finds it rather
-than inventing one.
+The blocked-tool contribution carries an `allow_flags` field (`packdecl.Contribution.AllowFlags`,
+rendered by `entrypoint.ShimContent`). Its first instance is the shipped `find` rule, which is
+blocked *unless* the call carries `-maxdepth`. `block_flags` alone cannot express that: it matches
+on **presence** and has no negated form. The field was settled before its first use, so the author
+who needed the negated form found the semantics already in place rather than inventing one.
 
 ## What this does not license
 
@@ -157,7 +153,6 @@ closely. The catching question is: *would this survive the implementation being 
 
 > [!WARNING]
 > **A field that ships inert must be inert by construction, not by nobody having used it yet.** Rule
-> 2 is what makes rule 6 safe: `allow_flags` is empty in every shipped entry *and* an empty value
-> renders no argv scan at all, so the mechanism's presence cannot change a blocker that does not set
-> it. An extension point whose default is a behaviour change is not a designed extension point — it
-> is a migration.
+> 2 is what makes rule 6 safe: an empty `allow_flags` renders no argv scan at all, so the
+> mechanism's presence cannot change a blocker that does not set it. An extension point whose default
+> is a behaviour change is not a designed extension point — it is a migration.

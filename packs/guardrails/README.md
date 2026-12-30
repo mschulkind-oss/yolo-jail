@@ -53,27 +53,32 @@ merely being available.
 
 ## Why `grep` is only half-blocked
 
-`grep` is blocked for recursive invocations only, `find` for all of them, and that
-asymmetry is deliberate rather than an oversight.
+`grep` is blocked for recursive invocations only, and `find` for every invocation except one
+with `-maxdepth`; that asymmetry is deliberate rather than an oversight.
 
 `... | grep <foo>` is extremely common, and it is **not** the thing `rg` is better
 at. Filtering a pipe is not a recursive search; `rg` brings nothing to it, so
 refusing it would cost a familiar tool and return nothing. The recursive case is
 the one where `rg` wins, so that is the case that is blocked.
 
-`find` has no equivalent carve-out because it has no equivalent common non-recursive
-use — and, unlike `grep`, nothing about its syntax marks the recursive case, since
-`find` is recursive by nature and only has flags that *limit* it.
+`find` has no equivalent carve-out for its plain form because it has no equivalent common
+non-recursive use — and, unlike `grep`, nothing about its syntax marks the recursive case, since
+`find` is recursive by nature and only has flags that *limit* it. `-maxdepth` is the one flag that
+limits it, so a call carrying it is the non-recursive case the rule lets through.
 
 ## `allow_flags`
 
-Wired, and set by nothing here. `block_flags` matches on a flag being PRESENT and
-has no negated form, so "block `find` unless it carries a depth limit" is not
-expressible with it. `allow_flags` exempts an invocation and is scanned first, which
-makes that rule expressible the day someone wants it.
+Set on `find`: `allow_flags = ["-maxdepth"]`. `block_flags` matches on a flag being PRESENT
+and has no negated form, so "block `find` unless it carries a depth limit" is not expressible
+with it. `allow_flags` exempts an invocation and is scanned first, so `find <dir> -maxdepth 1`
+passes through to the real `find`, and `find <dir>` is still refused.
 
-Deliberately not used yet: the refactor that moved these rules into a pack is not
-the place to also change which rules there are.
+The scan stops at `--`, so a flag after it is a path or a pattern and does not exempt or block
+the call: `grep -- -retry file` and `grep -n -- -r file` pass, while `grep -r`, `grep -rn` and
+`grep --recursive` are refused.
+
+The refactor that moved these rules into a pack did not change which rules there are; this
+exemption is the first real use of the mechanism.
 
 ## What a block cannot reach
 

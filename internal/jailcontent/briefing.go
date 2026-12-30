@@ -38,6 +38,10 @@ type BlockedTool struct {
 	// Guard is the guard kind of an entry that refuses only some arguments rather than blocking
 	// the tool (`workspace-state`), "" for a block.
 	Guard string `json:",omitempty"`
+	// Narrowed is set for an entry that refuses only some argument forms (a block_flags or
+	// allow_flags rule), not the tool outright: the core says so, so an agent does not take a
+	// single-file `grep` for a refused one.
+	Narrowed bool `json:",omitempty"`
 }
 
 // Loophole is a (name, description) pair for the loopholes section.

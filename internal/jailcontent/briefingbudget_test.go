@@ -27,8 +27,8 @@ const skillDescriptionBudget = 200
 // to the briefing (run.blockedToolRecords).
 func referenceGuardrails() []BlockedTool {
 	return []BlockedTool{
-		{Name: "grep", Message: "grep's recursive mode is blocked. Use ripgrep (rg) for recursive searches; pipe filters and single-file greps pass through.", Suggestion: "Try: rg <pattern> [path]", Replacement: "rg"},
-		{Name: "find", Message: "find is blocked to prevent unintended recursive searches. Use fd for a faster, more intuitive alternative.", Suggestion: "Try: fd <pattern>", Replacement: "fd"},
+		{Name: "grep", Message: "grep's recursive mode is blocked. Use ripgrep (rg) for recursive searches; pipe filters and single-file greps pass through.", Suggestion: "Try: rg <pattern> [path]", Replacement: "rg", Narrowed: true},
+		{Name: "find", Message: "find is blocked to prevent unintended recursive searches. Use fd for a faster, more intuitive alternative.", Suggestion: "Try: fd <pattern>", Replacement: "fd", Narrowed: true},
 		{Name: "mv", Guard: "workspace-state", Message: "refuses to move the workspace's .yolo (this workspace's agent homes) or anything in it; your own files under $YOLO_DURABLE_DIR move freely."},
 		{Name: "rm", Guard: "workspace-state", Message: "refuses to delete the workspace's .yolo (this workspace's agent homes), anything in it, or a directory holding it; your own files under $YOLO_DURABLE_DIR delete freely."},
 		{Name: "git", Guard: "workspace-state", Message: "refuses git clean scopes that can delete this workspace's .yolo state or durable directory; dry-runs and explicit ordinary paths (including your files under $YOLO_DURABLE_DIR) pass. Use git clean -n to inspect first."},

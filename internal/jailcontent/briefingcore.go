@@ -192,7 +192,7 @@ func coreBlockedLine(tools []BlockedTool) string {
 	if len(tools) == 0 {
 		return ""
 	}
-	var blocks []string
+	var blocks, narrowed []string
 	guards := map[string][]string{}
 	var guardKinds []string
 	for _, t := range tools {
@@ -210,14 +210,18 @@ func coreBlockedLine(tools []BlockedTool) string {
 		case t.Replacement != "":
 			b += " (use `" + t.Replacement + "`)"
 		}
+		if t.Narrowed {
+			narrowed = append(narrowed, b)
+			continue
+		}
 		blocks = append(blocks, b)
 	}
 	var clauses []string
 	if len(blocks) > 0 {
-		clauses = append(clauses, joinAnd(blocks)+" are blocked or narrowed")
-		if len(blocks) == 1 {
-			clauses[0] = blocks[0] + " is blocked or narrowed"
-		}
+		clauses = append(clauses, joinAnd(blocks)+verbFor(len(blocks))+" blocked")
+	}
+	if len(narrowed) > 0 {
+		clauses = append(clauses, joinAnd(narrowed)+verbFor(len(narrowed))+" only narrowed")
 	}
 	for _, kind := range guardKinds {
 		if kind == "workspace-state" {
@@ -227,6 +231,14 @@ func coreBlockedLine(tools []BlockedTool) string {
 		}
 	}
 	return "- **Blocked here**: " + strings.Join(clauses, "; ") + "."
+}
+
+// verbFor is the verb that agrees with n names: " is" for one, " are" for more.
+func verbFor(n int) string {
+	if n == 1 {
+		return " is"
+	}
+	return " are"
 }
 
 // joinAnd renders names as a sentence list: "a", "a and b", "a, b and c".
