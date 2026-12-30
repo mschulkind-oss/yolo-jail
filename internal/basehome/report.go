@@ -146,10 +146,10 @@ func (r Report) Summary() string {
 //
 // # Which roots get an `mv`
 //
-// Only the roots carrying bytes and declared by a shipped pack — the rule the refusal used.
-// An undeclared root is classified without its own declarations (ActionableBytes says why),
-// so its "runtime" bytes may be a local pack's own content; it is reported, never offered.
-// Nothing recreates a moved root: <state>/home is no longer provisioned as a home.
+// Every root carrying bytes (both declared and undeclared): nothing mounts or reads
+// <state>/home any more, and `mv` into `archive` is non-destructive optional cleanup.
+// Shared credential directories are never offered. Nothing recreates a moved root:
+// <state>/home is no longer provisioned as a home.
 func (r Report) CleanupLines(globalHome, archive string) []string {
 	if r.Summary() == "" {
 		return nil
@@ -172,15 +172,13 @@ func (r Report) CleanupLines(globalHome, archive string) []string {
 			"next launch of a logged-in claude workspace writes it again.")
 }
 
-// cleanupRoots is the roots CleanupLines offers an `mv` for: bytes present, and declared.
+// cleanupRoots is the roots CleanupLines offers an `mv` for: every root with bytes
+// (declared or undeclared), excluding shared credential directories (which Detect never
+// classifies as candidates).
 func (r Report) cleanupRoots() []string {
-	unknown := map[string]bool{}
-	for _, u := range r.UnknownRoots {
-		unknown[u] = true
-	}
 	var roots []string
 	for _, s := range r.ByRoot() {
-		if s.Bytes > 0 && !unknown[s.Root] {
+		if s.Bytes > 0 {
 			roots = append(roots, s.Root)
 		}
 	}

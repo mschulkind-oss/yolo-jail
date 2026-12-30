@@ -95,10 +95,12 @@ func (c *PodmanSocketClient) Ping(ctx context.Context) error {
 	return nil
 }
 
-// InfoJSON queries /libpod/info and returns the raw JSON object body compatible
+const libpodAPIPrefix = "/v5.0.0/libpod"
+
+// InfoJSON queries /v5.0.0/libpod/info and returns the raw JSON object body compatible
 // with `podman info --format json`.
 func (c *PodmanSocketClient) InfoJSON(ctx context.Context) (string, error) {
-	status, body, err := c.get(ctx, "/libpod/info")
+	status, body, err := c.get(ctx, libpodAPIPrefix+"/info")
 	if err != nil {
 		return "", err
 	}
@@ -124,16 +126,40 @@ type PodmanContainerInspect struct {
 	MountsKnown bool
 }
 
-// InspectContainer queries `/libpod/containers/<cname>/json`. A 404 returns
-// Exists=false with nil error. Any transport or schema error returns a non-nil
-// error so callers can fall back to the podman CLI.
+// isLibpodContainerNotFound checks Podman's structured JSON ErrorModel 404
+// response so a router/prefix 404 ("404 page not found") is never misread as
+// "container does not exist".
+func isLibpodContainerNotFound(body []byte) bool {
+	var apiErr struct {
+		Cause    string `json:"cause"`
+		Message  string `json:"message"`
+		Response int    `json:"response"`
+	}
+	if err := json.Unmarshal(body, &apiErr); err != nil {
+		return false
+	}
+	if apiErr.Response != http.StatusNotFound {
+		return false
+	}
+	text := strings.ToLower(apiErr.Cause + " " + apiErr.Message)
+	return strings.Contains(text, "no such container") ||
+		strings.Contains(text, "no such object") ||
+		strings.Contains(text, "not found")
+}
+
+// InspectContainer queries `/v5.0.0/libpod/containers/<cname>/json`. A structured
+// libpod 404 returns Exists=false with nil error. Any transport, prefix-404, or
+// schema error returns a non-nil error so callers fall back to the podman CLI.
 func (c *PodmanSocketClient) InspectContainer(ctx context.Context, cname string) (PodmanContainerInspect, error) {
-	status, body, err := c.get(ctx, "/libpod/containers/"+url.PathEscape(cname)+"/json")
+	status, body, err := c.get(ctx, libpodAPIPrefix+"/containers/"+url.PathEscape(cname)+"/json")
 	if err != nil {
 		return PodmanContainerInspect{}, err
 	}
 	if status == http.StatusNotFound {
-		return PodmanContainerInspect{Exists: false}, nil
+		if isLibpodContainerNotFound(body) {
+			return PodmanContainerInspect{Exists: false}, nil
+		}
+		return PodmanContainerInspect{}, fmt.Errorf("podman socket inspect returned unexpected 404: %s", strings.TrimSpace(string(body)))
 	}
 	if status != http.StatusOK {
 		return PodmanContainerInspect{}, fmt.Errorf("podman socket inspect returned HTTP %d: %s", status, strings.TrimSpace(string(body)))

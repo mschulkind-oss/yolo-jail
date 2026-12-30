@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"strings"
 	"sync"
 
@@ -78,6 +79,15 @@ func (o *Options) tryEarlyAttach() (rt string, hit bool) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		if sock := o.podmanSocketClient(); sock != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), attachProbeTimeout)
+			body, err := sock.InfoJSON(ctx)
+			cancel()
+			if err == nil {
+				info = ExecResult{Ran: true, RC: 0, Stdout: body}
+				return
+			}
+		}
 		info = o.Exec(runtime.PodmanInfoArgv(rt), "", nil, attachProbeTimeout)
 	}()
 	go func() {

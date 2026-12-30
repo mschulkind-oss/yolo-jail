@@ -34,7 +34,7 @@ func startRunTestPodmanSocket(t *testing.T, handler http.Handler) string {
 
 func TestPodmanSocketFastPathInRunHelpers(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/libpod/containers/yolo-live/json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/containers/yolo-live/json", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{
 			"Id":"cid-live-123",
@@ -43,8 +43,13 @@ func TestPodmanSocketFastPathInRunHelpers(t *testing.T) {
 			"Mounts":[{"Source":"/host/a","Destination":"/ctx/a"}]
 		}`))
 	})
-	mux.HandleFunc("/libpod/containers/yolo-absent/json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/containers/yolo-absent/json", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"cause":"no such container","message":"no container with name or ID \"yolo-absent\" found: no such container","response":404}`))
+	})
+	mux.HandleFunc("/v5.0.0/libpod/containers/yolo-route404/json", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("404 page not found\n"))
 	})
 	sock := startRunTestPodmanSocket(t, mux)
 
@@ -83,6 +88,17 @@ func TestPodmanSocketFastPathInRunHelpers(t *testing.T) {
 	if execCalls != 0 {
 		t.Fatalf("expected 0 CLI Exec calls when podman.socket answered, got %d", execCalls)
 	}
+
+	// Plain-text 404 from an unexpected socket route falls back cleanly to o.Exec.
+	opts.Exec = func(argv []string, dir string, env []string, timeout time.Duration) ExecResult {
+		execCalls++
+		return ExecResult{Ran: true, RC: 0, Stdout: `{"running":true,"env":["YOLO_JAIL=1"],"mounts":[]}`}
+	}
+	running, envLines, answered = opts.inspectPodmanForApply("yolo-route404")
+	if !answered || !running || len(envLines) != 1 || execCalls != 1 {
+		t.Fatalf("route-404 fallback inspectPodmanForApply = (%v, %v, %v, execCalls=%d)", running, envLines, answered, execCalls)
+	}
+	execCalls = 0
 
 	// Missing socket falls back cleanly to o.Exec.
 	missDir, err := os.MkdirTemp(testtmp.ShortDir(), "miss-*")

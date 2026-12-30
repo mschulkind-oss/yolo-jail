@@ -70,7 +70,7 @@ func TestPodmanSocketClientPingAndInfo(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
 	})
-	mux.HandleFunc("/libpod/info", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/info", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"host":{"cgroupManager":"systemd"}}`))
 	})
@@ -103,7 +103,7 @@ func TestPodmanSocketClientPingAndInfo(t *testing.T) {
 
 func TestPodmanSocketClientInspectAndRunningID(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/libpod/containers/running-jail/json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/containers/running-jail/json", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{
 			"Id":"abc123def",
@@ -112,16 +112,21 @@ func TestPodmanSocketClientInspectAndRunningID(t *testing.T) {
 			"Mounts":[{"Source":"/host/a","Destination":"/ctx/a"}]
 		}`))
 	})
-	mux.HandleFunc("/libpod/containers/stopped-jail/json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/containers/stopped-jail/json", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"Id":"deadbeef","State":{"Running":false},"Config":{"Env":[]},"Mounts":[]}`))
 	})
-	mux.HandleFunc("/libpod/containers/bad-jail/json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/containers/bad-jail/json", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"Id":"bad"}`))
 	})
-	mux.HandleFunc("/libpod/containers/missing-jail/json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v5.0.0/libpod/containers/missing-jail/json", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"cause":"no such container","message":"no container with name or ID \"missing-jail\" found: no such container","response":404}`))
+	})
+	mux.HandleFunc("/v5.0.0/libpod/containers/route-404/json", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("404 page not found\n"))
 	})
 	sock := startTestPodmanSocket(t, mux)
 	client := NewPodmanSocketClient(sock)
@@ -150,5 +155,11 @@ func TestPodmanSocketClientInspectAndRunningID(t *testing.T) {
 	}
 	if _, err := client.InspectContainer(ctx, "bad-jail"); err == nil {
 		t.Fatal("expected error for malformed inspect without State.Running")
+	}
+	if _, err := client.InspectContainer(ctx, "route-404"); err == nil {
+		t.Fatal("expected error for plain-text 404 page not found")
+	}
+	if _, err := client.RunningContainerID(ctx, "route-404"); err == nil {
+		t.Fatal("expected RunningContainerID error for plain-text 404 page not found")
 	}
 }
