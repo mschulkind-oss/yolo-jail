@@ -649,21 +649,34 @@ func resolveForkBuildMarked(store *capture.Store, bin, platform, source, revisio
 	return resolveForkBuildMarkedWithCache(store, nil, bin, platform, source, revision, recipe)
 }
 
+func entryUsableForPlatform(entryRoot, platform string) bool {
+	if strings.HasPrefix(platform, "darwin/") {
+		return true
+	}
+	m, err := capture.ReadManifest(entryRoot)
+	if err != nil {
+		return true
+	}
+	return containerHomeProblem(m) == ""
+}
+
 func resolveForkBuildMarkedWithCache(store *capture.Store, cache *forkBuildScanCache, bin, platform, source, revision, recipe string) (*capture.Entry, *capture.Record, bool, error) {
 	markID := capture.ExactMarkID(bin, platform, packsrc.BuildSource(source), revision, recipe)
 	if m, ok := store.ReadExactMark(markID); ok && exactMarkMatches(m.Record, bin, platform, source, revision, recipe) {
 		if ob, err := store.BeginRead(context.Background(), m.Key, "resolve-fork-build"); err == nil {
 			entry, rerr := store.Resolve(m.Key)
-			if rerr == nil {
+			usable := rerr == nil && entryUsableForPlatform(entry.Root, platform)
+			if usable {
 				_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 			}
 			_ = ob.Release()
-			if rerr == nil {
+			if usable {
 				rec := m.Record
 				return entry, &rec, true, nil
 			}
 		}
-		// A mark whose entry no longer resolves is no answer: the full scan below decides.
+		// A mark whose entry no longer resolves or cannot relocate into the container home is no
+		// answer: the full scan below decides.
 	}
 	entry, rec, err := resolveForkBuildWithCache(store, cache, bin, platform, source, revision, recipe)
 	if err == nil && rec != nil && rec.Fork == "" {
@@ -762,6 +775,10 @@ func resolveForkBuildGuardedWithCache(store *capture.Store, cache *forkBuildScan
 	if err != nil {
 		_ = ob.Release()
 		return nil, nil, nil, err
+	}
+	if !entryUsableForPlatform(entry.Root, platform) {
+		_ = ob.Release()
+		return nil, nil, nil, &forkBuildMissError{kind: forkBuildMissNoPrior, storeDir: store.Dir, bin: bin, platform: platform, source: source}
 	}
 	_ = store.RecordVerifiedUse(context.Background(), entry.Key)
 	rec := match.rec

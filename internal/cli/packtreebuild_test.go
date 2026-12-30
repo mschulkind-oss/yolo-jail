@@ -21,6 +21,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
+	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostfloor/floortest"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -573,7 +574,7 @@ func TestPrunePackTreeOutputRemovesReadOnlyGoModCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dropped, err := prunePackTreeOutput(outDir, m, "x")
+	dropped, err := prunePackTreeOutput(outDir, m, "x", nil)
 	if err != nil {
 		t.Fatalf("prunePackTreeOutput failed on read-only go/pkg/mod: %v", err)
 	}
@@ -588,6 +589,119 @@ func TestPrunePackTreeOutputRemovesReadOnlyGoModCache(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(progDir, "x")); err != nil {
 		t.Errorf("kept program binary missing: %v", err)
+	}
+}
+
+// A build_caches path inside the program's directory is per-build state, not the program: it is
+// stripped from the entry, so a go build cache that embeds the build's home does not pin the capture
+// to that home.
+func TestPrunePackTreeOutputStripsBuildCachesThatEmbedTheHome(t *testing.T) {
+	base := t.TempDir()
+	outDir := filepath.Join(base, "out")
+	tree := capture.TreeDir(outDir)
+
+	progDir := filepath.Join(tree, ".local", "lib", "yolo-programs", "x")
+	writeFile(t, filepath.Join(progDir, "x"), "#!/bin/sh\necho x\n")
+	if err := os.Chmod(filepath.Join(progDir, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(progDir, ".gocache", "ad", "entry-d"), "\x00binary/workspace/home-build/go/pkg\x00\n")
+	if err := os.MkdirAll(filepath.Join(tree, ".local", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../lib/yolo-programs/x/x", filepath.Join(tree, ".local", "bin", "x")); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := capture.ManifestForTree(tree, "/workspace/home-build", "linux/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Relocatable {
+		t.Fatal("fixture must start non-relocatable due to binary .gocache embedding /workspace/home-build")
+	}
+	dropped, err := prunePackTreeOutput(outDir, m, "x", []string{".gocache"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(dropped, []string{".local/lib/yolo-programs/x/.gocache"}) {
+		t.Errorf("dropped = %v, want the build cache", dropped)
+	}
+	if !m.Relocatable {
+		t.Errorf("manifest stayed non-relocatable after stripping .gocache: %v", m.NotRelocatable)
+	}
+	if _, err := os.Lstat(filepath.Join(progDir, ".gocache")); !os.IsNotExist(err) {
+		t.Errorf(".gocache still exists: %v", err)
+	}
+	for _, e := range m.Entries {
+		if strings.Contains(e.Path, ".gocache") {
+			t.Errorf("manifest still carries the build cache: %s", e.Path)
+		}
+	}
+}
+
+func TestPackTreeAdmitProblemRefusesNonRelocatablePerBuildHome(t *testing.T) {
+	f := packload.Fork{Pack: "p", Bin: "x", Run: "x"}
+	m := &capture.Manifest{
+		Home:           "/workspace/home-deadbeef",
+		Platform:       "linux/amd64",
+		RefScan:        capture.RefScanFull,
+		Relocatable:    false,
+		NotRelocatable: []string{".local/lib/yolo-programs/x/x is not text and embeds /workspace/home-deadbeef"},
+		Entries: []capture.ManifestEntry{
+			{Path: ".local/lib/yolo-programs/x", Kind: capture.KindDir},
+			{Path: ".local/lib/yolo-programs/x/x", Kind: capture.KindFile},
+			{Path: ".local/bin/x", Kind: capture.KindSymlink, Target: "../lib/yolo-programs/x/x"},
+		},
+	}
+	why := packTreeAdmitProblem(m, f, "/workspace")
+	if !strings.Contains(why, "cannot move into the container home /home/agent") {
+		t.Fatalf("packTreeAdmitProblem = %q, want non-relocatable home refusal", why)
+	}
+}
+
+func TestResolveForkBuildTreatsNonRelocatablePerBuildHomeAsMiss(t *testing.T) {
+	store := &capture.Store{Dir: t.TempDir()}
+	staged, err := store.Stage("nonreloc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := capture.TreeDir(staged)
+	writeFile(t, filepath.Join(tree, ".local", "lib", "yolo-programs", "x", "x"), "\x00/workspace/home-deadbeef\x00")
+	m, err := capture.ManifestForTree(tree, "/workspace/home-deadbeef", "linux/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Relocatable {
+		t.Fatal("fixture must be non-relocatable")
+	}
+	if err := capture.WriteManifest(staged, m); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := store.AdmitEntry(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := entrypoint.BuildReceipt{
+		Bin: "x", Source: "pack:p:from", Key: entry.Key, Digest: capture.DigestHash(entry.Digest),
+		Path: entry.Root, Platform: "linux/amd64", Revision: "rev1", Recipe: "rec1",
+		Act: entrypoint.ReceiptActRecord, Time: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
+	}.Line()
+	if err := entrypoint.AppendReceiptLine(capture.ReceiptsPath(entry.Root), line); err != nil {
+		t.Fatal(err)
+	}
+	markID := capture.ExactMarkID("x", "linux/amd64", packsrc.BuildSource("pack:p:from"), "rev1", "rec1")
+	_ = store.WriteExactMark(markID, capture.ExactMark{
+		Key: entry.Key,
+		Record: capture.Record{
+			Bin: "x", Platform: "linux/amd64", Source: "pack:p:from", Revision: "rev1", Recipe: "rec1",
+		},
+	})
+	if got, _, err := resolveForkBuild(store, "x", "linux/amd64", "pack:p:from", "rev1", "rec1"); err == nil {
+		t.Fatalf("resolveForkBuild returned non-relocatable entry %s, want cache miss", got.Key)
+	}
+	if got, _, _, err := resolveForkBuildMarkedWithCache(store, nil, "x", "linux/amd64", "pack:p:from", "rev1", "rec1"); err == nil {
+		t.Fatalf("resolveForkBuildMarkedWithCache returned non-relocatable marked entry %s, want cache miss", got.Key)
 	}
 }
 

@@ -8,10 +8,12 @@ package cli
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/cli/run"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -77,8 +79,9 @@ func TestCachedGoodRefusesADarwinBuildThatIsNotRelocatable(t *testing.T) {
 	}
 }
 
-// A LINUX BUILD STILL NEEDS THE CONTAINER HOME: the darwin rule does not loosen it.
-func TestCachedGoodStillRefusesALinuxBuildOutsideTheContainerHome(t *testing.T) {
+// A LINUX BUILD FROM ANOTHER HOME IS SERVED ONLY WHEN IT CAN MOVE: a relocatable capture is accepted,
+// and a non-relocatable one is refused, naming the home it was captured under.
+func TestCachedGoodServesARelocatableLinuxBuildFromAnotherHome(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
@@ -89,8 +92,39 @@ func TestCachedGoodStillRefusesALinuxBuildOutsideTheContainerHome(t *testing.T) 
 		t.Fatalf("fixture did not admit the good build:\n%s", out)
 	}
 	d, _ := askForCachedGood(t, fx, "forkpack/tool")
-	if d.Key != "" || !strings.Contains(d.Reason, "not the container home /home/agent") {
-		t.Errorf("a linux good captured outside /home/agent was not refused: %+v", d)
+	if d.Key == "" {
+		t.Errorf("a relocatable linux good captured outside /home/agent was refused: %+v", d)
+	}
+}
+
+func TestCachedGoodRefusesANonRelocatableLinuxBuildFromAnotherHome(t *testing.T) {
+	if patchedTestInChild(t) {
+		return
+	}
+	fx := newPatchedAdvanceFixture(t, "")
+	fx.captureHome, fx.relocatable = "/tmp/elsewhere/home", true
+	fx.commit(t, "v1.1.0", map[int]string{14: "fourteen"})
+	good, out, _ := fx.launch(t, "podman")
+	if good.delivery.Key == "" {
+		t.Fatalf("fixture did not admit the good build:\n%s", out)
+	}
+	// Simulate an already-stored entry whose manifest is non-relocatable from a per-build home.
+	entry, err := (&capture.Store{Dir: filepath.Join(fx.home, ".local", "share", "yolo-jail", "captures")}).Resolve(good.delivery.Key)
+	if err != nil {
+		t.Fatalf("resolve admitted good entry: %v", err)
+	}
+	m, err := capture.ReadManifest(entry.Root)
+	if err != nil {
+		t.Fatalf("read admitted manifest: %v", err)
+	}
+	m.Relocatable = false
+	m.NotRelocatable = []string{".local/bin/tool is not text and embeds /tmp/elsewhere/home"}
+	if err := capture.WriteManifest(entry.Root, m); err != nil {
+		t.Fatalf("rewrite admitted manifest: %v", err)
+	}
+	d, _ := askForCachedGood(t, fx, "forkpack/tool")
+	if d.Key != "" || !strings.Contains(d.Reason, "cannot move into the container home /home/agent") {
+		t.Errorf("a non-relocatable linux good captured outside /home/agent was not refused: %+v", d)
 	}
 }
 

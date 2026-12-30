@@ -1424,6 +1424,33 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	// THE BUILD'S OWN WORKSPACE, as the build saw it: a link into it dangles once the build ends.
 	workspace := forkBuildWorkspace(mode.runtime, b.id())
 	ownershipUnproven := false
+	packTreeCachesSaved := false
+	saveKeyedCaches := func(cacheSrc string) {
+		if len(keyedCacheResults) == 0 || keyedCacheScope == "" {
+			return
+		}
+		keyedRoot := paths.SealedKeyedCacheDir()
+		if keyedRoot == "" {
+			return
+		}
+		cacheStore := &buildcache.Store{Root: keyedRoot}
+		for _, r := range keyedCacheResults {
+			if r.ExactExisted {
+				continue
+			}
+			sr := cacheStore.SaveEntry(keyedCacheScope, cacheSrc, r.Key, r.Paths)
+			switch sr.Status {
+			case "saved":
+				noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache saved %q (%d paths, %s)", sr.Key, sr.Files, humanBytes(sr.Bytes)))
+			case "skipped-empty":
+				noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache skipped empty %q", sr.Key))
+			case "concurrent-exists":
+				noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache %q already saved by concurrent build", sr.Key))
+			case "failed":
+				noteKeyedCacheWarn(mode.run, pr, errw, sr.Warning)
+			}
+		}
+	}
 	// TIMED, step by step: the build jail (with the wait for a build slot inside it, in a pool), the
 	// wait for that jail to be known gone (reclaim), then the admission of its output into the store
 	// (admit: the manifest read, the checks, the digest and the rename), and the receipt.
@@ -1490,9 +1517,16 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 				return treeAdmitProblem(m, f, workspace)
 			}
 			if f.IsPackTree() {
+				// Save keyed build caches from the built program directory BEFORE prunePackTreeOutput
+				// removes those build-cache paths from the capture tree (and before Admit moves out/).
+				if len(keyedCacheResults) > 0 {
+					progDir := filepath.Join(capture.TreeDir(filepath.Join(staging, captureOutLeaf)), filepath.FromSlash(packdecl.PackTreeProgramDir(f.Bin)))
+					saveKeyedCaches(progDir)
+					packTreeCachesSaved = true
+				}
 				// THE ENTRY HOLDS THE PROGRAM'S TWO PATHS AND NOTHING ELSE (BG-D4): anything else the build
 				// wrote into the home is dropped here, and named in its log.
-				dropped, err := prunePackTreeOutput(filepath.Join(staging, captureOutLeaf), m, f.Bin)
+				dropped, err := prunePackTreeOutput(filepath.Join(staging, captureOutLeaf), m, f.Bin, buildCachePaths(f))
 				if err != nil {
 					return err.Error()
 				}
@@ -1510,6 +1544,11 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 			}
 			if why := missingProduces(m, f.Produces); why != "" {
 				return why
+			}
+			if !strings.HasPrefix(b.Platform, "darwin/") {
+				if why := containerHomeProblem(m); why != "" {
+					return why
+				}
 			}
 			return linksIntoTheBuild(m, workspace)
 		}, mode.admitGuard)
@@ -1547,26 +1586,8 @@ func buildForkUnderLock(b forkBuild, mode buildMode, store *capture.Store, pr ri
 	if err != nil {
 		return nil, err
 	}
-	if len(keyedCacheResults) > 0 && keyedCacheScope != "" {
-		if keyedRoot := paths.SealedKeyedCacheDir(); keyedRoot != "" {
-			cacheStore := &buildcache.Store{Root: keyedRoot}
-			for _, r := range keyedCacheResults {
-				if r.ExactExisted {
-					continue
-				}
-				sr := cacheStore.SaveEntry(keyedCacheScope, src, r.Key, r.Paths)
-				switch sr.Status {
-				case "saved":
-					noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache saved %q (%d paths, %s)", sr.Key, sr.Files, humanBytes(sr.Bytes)))
-				case "skipped-empty":
-					noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache skipped empty %q", sr.Key))
-				case "concurrent-exists":
-					noteKeyedCacheMsg(mode.run, pr, fmt.Sprintf("keyed build cache %q already saved by concurrent build", sr.Key))
-				case "failed":
-					noteKeyedCacheWarn(mode.run, pr, errw, sr.Warning)
-				}
-			}
-		}
+	if !packTreeCachesSaved {
+		saveKeyedCaches(src)
 	}
 	defer advanceSpan(f, "receipt").End()
 	receipt := entrypoint.BuildReceipt{
@@ -1618,6 +1639,15 @@ func buildForksForLaunch(req run.ForkBuildRequest, _, errw io.Writer, color bool
 // — the entry the jail materializes, or why there is none, with the build's last lines under the
 // warning. After a Ctrl-C ended the launch's wait (PF-D57) it begins no build, since each would be a
 // new wait the user had just declined, and one the Ctrl-C reached mid-build is stopped.
+// buildCachePaths returns the build_caches path patterns a fork declares, for stripping from its capture.
+func buildCachePaths(f packload.Fork) []string {
+	var out []string
+	for _, c := range f.BuildCaches {
+		out = append(out, c.Paths...)
+	}
+	return out
+}
+
 // buildMissWhy formats resolveForkBuild's miss error as the clause appended to a build's start
 // line and log (buildStart.why). Toolchain/image identity is not a cache key (BG-D3), so only
 // no-prior, revision/tree-digest, and recipe-hash misses are reported.

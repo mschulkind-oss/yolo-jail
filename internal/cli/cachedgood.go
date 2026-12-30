@@ -290,10 +290,7 @@ func cachedGoodKey(store *capture.Store, f packload.Fork, platform string, good 
 // home a rewrite can substitute.
 func cachedGoodHome(m *capture.Manifest, platform string) string {
 	if !strings.HasPrefix(platform, "darwin/") {
-		if filepath.Clean(m.Home) != "/home/agent" {
-			return fmt.Sprintf("the recorded Good entry was captured for %s, not the container home /home/agent", m.Home)
-		}
-		return ""
+		return containerHomeProblem(m)
 	}
 	home := filepath.Clean(m.Home)
 	switch {
@@ -307,6 +304,30 @@ func cachedGoodHome(m *capture.Manifest, platform string) string {
 		return why
 	case m.RefScan != capture.RefScanFull:
 		return "the recorded Good entry says it is relocatable, but its reference scan is not the full one that licenses a move"
+	}
+	return ""
+}
+
+// containerHomeProblem is "" when a container jail can serve a build captured in m.Home: the jail's own
+// home, or a home the capture is relocatable from, by the same full reference scan darwin needs. A
+// build under a per-build home that embeds that home's path is refused, naming the paths that pin it.
+func containerHomeProblem(m *capture.Manifest) string {
+	home := filepath.Clean(m.Home)
+	if home == jailHomeDir {
+		return ""
+	}
+	if m.Home == "" || !filepath.IsAbs(home) || home == string(filepath.Separator) {
+		return fmt.Sprintf("the capture home %q is not a location yolo can move it from", m.Home)
+	}
+	if !m.Relocatable {
+		why := "the build was captured under " + m.Home + ", which cannot move into the container home " + jailHomeDir
+		if len(m.NotRelocatable) > 0 {
+			why += ": " + strings.Join(m.NotRelocatable[:min(len(m.NotRelocatable), 3)], "; ")
+		}
+		return why + " (build with -trimpath, or drop the build_caches path that embeds the home)"
+	}
+	if m.RefScan != capture.RefScanFull {
+		return "the capture says it is relocatable, but its reference scan is not the full one that licenses a move"
 	}
 	return ""
 }

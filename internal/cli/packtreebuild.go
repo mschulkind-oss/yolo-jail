@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/buildcache"
 	"github.com/mschulkind-oss/yolo-jail/internal/capture"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
@@ -140,13 +141,15 @@ func packTreeKeeps(bin, p string) bool {
 // prunePackTreeOutput trims a pack-tree build's output, the proto-entry under outDir, to the
 // program's two paths (BG-D4): every other path the build wrote into the home — a dependency
 // cache under ~/go, a tool's state under ~/.local/share — is removed from the tree, and the
-// manifest is rewritten to describe what is left. It returns the dropped paths, the topmost of each
-// subtree, sorted, for the build's log. m is updated in place, keeping the surfaces the capture
-// walked.
-func prunePackTreeOutput(outDir string, m *capture.Manifest, bin string) ([]string, error) {
+// manifest is rewritten to describe what is left. A build_caches path inside the program's
+// directory (caches) is removed too: it is per-build state the keyed cache already saved, and
+// it would otherwise pin the build's home into the entry. It returns the dropped paths, the
+// topmost of each subtree, sorted, for the build's log. m is updated in place, keeping the
+// surfaces the capture walked.
+func prunePackTreeOutput(outDir string, m *capture.Manifest, bin string, caches []string) ([]string, error) {
 	var dropped []string
 	for _, e := range m.Entries {
-		if packTreeKeeps(bin, e.Path) {
+		if packTreeKeeps(bin, e.Path) && !packTreeCacheOwned(bin, e.Path, caches) {
 			continue
 		}
 		covered := false
@@ -180,6 +183,22 @@ func prunePackTreeOutput(outDir string, m *capture.Manifest, bin string) ([]stri
 	*m = *trimmed
 	sort.Strings(dropped)
 	return dropped, nil
+}
+
+// packTreeCacheOwned reports whether p, a home-relative path, is a build_caches path inside the
+// program's directory of bin: caches are relative to that directory, as a checkout's are to its source.
+func packTreeCacheOwned(bin, p string, caches []string) bool {
+	rel, ok := strings.CutPrefix(p, packdecl.PackTreeProgramDir(bin)+"/")
+	if !ok {
+		return false
+	}
+	for _, c := range caches {
+		clean := strings.TrimSuffix(c, "/")
+		if rel == clean || strings.HasPrefix(rel, clean+"/") || buildcache.PathMatches(c, rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // removeAllWritable removes root and any children beneath it, making read-only directories and
@@ -231,6 +250,11 @@ func packTreeAdmitProblem(m *capture.Manifest, f packload.Fork, workspace string
 	byPath := map[string]capture.ManifestEntry{}
 	for _, e := range m.Entries {
 		byPath[e.Path] = e
+	}
+	if !strings.HasPrefix(m.Platform, "darwin/") {
+		if why := containerHomeProblem(m); why != "" {
+			return why
+		}
 	}
 	dir, link := packdecl.PackTreeProgramDir(f.Bin), packdecl.PackTreeProgramLink(f.Bin)
 	if e, ok := byPath[dir]; !ok || e.Kind != capture.KindDir {
@@ -621,7 +645,11 @@ func backedOffPackTreeFailure(b forkBuild, now time.Time) *packTreeFailure {
 // winner failed. With neither, the act builds.
 func packTreeAfterLock(b forkBuild, store *capture.Store, waited bool, since time.Time) (*capture.Entry, error, bool) {
 	if entry, _, err := resolveForkBuild(store, b.Fork.Bin, b.Platform, b.selectSource(), b.Commit, b.recipe()); err == nil {
-		return entry, nil, true
+		// An entry admitted under a per-build home that the jail cannot move is a miss: the build runs again
+		// rather than serve a program that embeds another home.
+		if m, merr := capture.ReadManifest(entry.Root); merr == nil && containerHomeProblem(m) == "" {
+			return entry, nil, true
+		}
 	}
 	if waited {
 		if rec := waitedPackTreeFailure(b, since); rec != nil {

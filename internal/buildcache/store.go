@@ -837,6 +837,12 @@ func couldMatchDescendant(pattern, dirRel string) bool {
 	return len(patSegs) > len(dirSegs)
 }
 
+// PathMatches reports whether the slash-separated path rel, relative to a build's source, matches a
+// declared build_caches pattern.
+func PathMatches(pattern, rel string) bool {
+	return matchGlob(pattern, rel)
+}
+
 // matchGlob matches slash-separated relative paths against a pattern supporting *, ?, [...],
 // and ** (zero or more path segments).
 func matchGlob(pattern, rel string) bool {
