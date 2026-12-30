@@ -60,7 +60,7 @@ func knownLaunchYOLOEnvNames(packs []*packload.Pack, channel *packChannel) []str
 		"YOLO_TEST_REBUILD_IMAGE", WrapperStartNSEnv, paths.TraceStoreDirEnv,
 		// Host settings a launch obeys, read outside this package's literal Getenv calls.
 		claudeview.SwitchEnv, paths.HoldOnRefusalEnv, selfupdate.DisableEnv,
-		patchrecovery.UseInstalledEnv, paths.TapProgramDirEnv,
+		patchrecovery.UseInstalledEnv, paths.TapProgramDirEnv, "YOLO_MAX_HOST_BUILDS",
 		// A granted host daemon's children can launch yolo too. Recognition does not
 		// grant access: a fresh host launch clears this inherited socket capability.
 		openauthclient.AccessSocketEnv,
