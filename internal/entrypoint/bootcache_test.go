@@ -364,3 +364,57 @@ func TestBootCacheReplayMarksWarningsAsPrinted(t *testing.T) {
 		t.Errorf("replayed warning printed %d times, want 1:\n%s", n, out.String())
 	}
 }
+
+// Launch-dir digest ignores unrelated pack files (skills, docs, vendored source) and hashes
+// manifests, _pack-tree.json, and declared program-compatibility files.
+func TestLaunchDirDigestIgnoresUnrelatedPackFilesAndTracksManifestsAndCompatibility(t *testing.T) {
+	home := t.TempDir()
+	packRoot := t.TempDir()
+	packDir := filepath.Join(packRoot, "demo")
+	cacheTestWrite(t, filepath.Join(packDir, "pack.json"), `{
+  "name": "demo",
+  "contributes": [
+    {"kind": "files", "from": "files/compat.json", "into": ".config/yolo-program-compatibility/tool.json"},
+    {"kind": "files", "from": "files/src/main.go", "into": ".local/share/demo/main.go"}
+  ]
+}`, 0o644)
+	cacheTestWrite(t, filepath.Join(packDir, "files", "compat.json"), `{"refuse_at_or_above":"2.0.0"}`, 0o644)
+	cacheTestWrite(t, filepath.Join(packDir, "files", "src", "main.go"), "package main\n", 0o644)
+	cacheTestWrite(t, filepath.Join(packRoot, packload.PackTreeRecordName),
+		`{"packs":{"version":2,"entries":[{"name":"demo","dir":"demo"}]}}`, 0o644)
+
+	e := NewEnv(map[string]string{
+		"JAIL_HOME":      home,
+		"YOLO_WORKSPACE": filepath.Join(home, "ws"),
+		"YOLO_PACK_ROOT": packRoot,
+	})
+	base := launchDirDigest(e)
+
+	// Unrelated source/docs file edit must NOT change launchDirDigest.
+	cacheTestWrite(t, filepath.Join(packDir, "files", "src", "main.go"), "package main\n// edited\n", 0o644)
+	cacheTestWrite(t, filepath.Join(packDir, "skills", "s", "SKILL.md"), "# skill\n", 0o644)
+	if after := launchDirDigest(e); after != base {
+		t.Fatalf("unrelated pack file changed launchDirDigest")
+	}
+
+	// Compatibility file edit MUST change launchDirDigest.
+	cacheTestWrite(t, filepath.Join(packDir, "files", "compat.json"), `{"refuse_at_or_above":"3.0.0"}`, 0o644)
+	afterCompat := launchDirDigest(e)
+	if afterCompat == base {
+		t.Fatalf("program compatibility file change did not change launchDirDigest")
+	}
+
+	// Manifest edit MUST change launchDirDigest.
+	cacheTestWrite(t, filepath.Join(packDir, "pack.json"), `{"name":"demo","description":"v2","contributes":[]}`, 0o644)
+	afterManifest := launchDirDigest(e)
+	if afterManifest == afterCompat {
+		t.Fatalf("manifest change did not change launchDirDigest")
+	}
+
+	// _pack-tree.json edit MUST change launchDirDigest.
+	cacheTestWrite(t, filepath.Join(packRoot, packload.PackTreeRecordName),
+		`{"packs":{"version":2,"entries":[{"name":"demo","dir":"demo","commit":"abc"}]}}`, 0o644)
+	if afterRecord := launchDirDigest(e); afterRecord == afterManifest {
+		t.Fatalf("_pack-tree.json change did not change launchDirDigest")
+	}
+}

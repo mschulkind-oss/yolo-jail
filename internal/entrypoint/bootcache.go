@@ -34,6 +34,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
@@ -420,17 +421,54 @@ func digestPackTree(d digester, root string) {
 		return
 	}
 	d.file(filepath.Join(root, packload.PackTreeRecordName))
-	_ = filepath.WalkDir(root, func(p string, de fs.DirEntry, err error) error {
-		if err != nil {
-			d.str("packwalk", p, "error")
-			return nil
+	var packDirs []string
+	if rec, ok, err := packload.ReadPackTreeRecord(root); err == nil && ok {
+		for _, entry := range rec {
+			packDirs = append(packDirs, filepath.Join(root, filepath.FromSlash(entry.Dir)))
 		}
-		if de.IsDir() {
-			return nil
+	} else {
+		d.listing(root)
+		if ents, err := os.ReadDir(root); err == nil {
+			for _, en := range ents {
+				if !en.IsDir() {
+					continue
+				}
+				sub := filepath.Join(root, en.Name())
+				if en.Name() == "_official" {
+					d.listing(sub)
+					if offEnts, err := os.ReadDir(sub); err == nil {
+						for _, oe := range offEnts {
+							if oe.IsDir() {
+								packDirs = append(packDirs, filepath.Join(sub, oe.Name()))
+							}
+						}
+					}
+					continue
+				}
+				packDirs = append(packDirs, sub)
+			}
 		}
-		d.file(p)
-		return nil
-	})
+	}
+	for _, packDir := range packDirs {
+		d.str("packdir", packDir)
+		d.file(filepath.Join(packDir, "pack.toml"))
+		d.file(filepath.Join(packDir, "pack.json"))
+		d.file(filepath.Join(packDir, "pack.jsonc"))
+		d.file(filepath.Join(packDir, ".claude-plugin", "plugin.json"))
+		p, _ := packload.LoadDirStagedForUse(packDir, "")
+		if p == nil || p.Decl == nil {
+			continue
+		}
+		for _, c := range p.Decl.Contributions() {
+			if c.Kind != packdecl.KindFiles || !strings.HasPrefix(c.Into, programCompatibilityDir+"/") {
+				continue
+			}
+			staged := packdecl.StagedSourcePath(c.From)
+			if staged != "" && staged != "." {
+				d.file(filepath.Join(packDir, filepath.FromSlash(staged)))
+			}
+		}
+	}
 }
 
 // isLaunchDirOutput reports whether dir is one of the family's own output directories: BootPath
