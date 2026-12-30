@@ -394,9 +394,6 @@ func TestPlanGoBuildBatches(t *testing.T) {
 			func(c *goBuildCandidate) { c.Runtime = "other" },
 			func(c *goBuildCandidate) { c.SealPacks = "other" },
 			func(c *goBuildCandidate) { c.NodeFloor = "18" },
-			func(c *goBuildCandidate) { c.Spec.ModuleRoot = "sub" },
-			func(c *goBuildCandidate) { c.Spec.Env = []string{"CGO_ENABLED=1"} },
-			func(c *goBuildCandidate) { c.Spec.Flags = []string{"-race"} },
 		}
 		for i, m := range mutate {
 			other := goCand(1, "p", "b", "l-b")
@@ -405,6 +402,19 @@ func TestPlanGoBuildBatches(t *testing.T) {
 			if len(units) != 2 || units[0].Batch || units[1].Batch {
 				t.Fatalf("mutation %d should split the batch: %v", i, unitMembers(units))
 			}
+		}
+	})
+	t.Run("different modules env flags and outBase share one batch", func(t *testing.T) {
+		a := goCand(0, "p", "a", "l-a")
+		b := goCand(1, "p", "b", "l-b")
+		b.Spec.ModuleRoot = "sub"
+		b.Spec.Env = []string{"CGO_ENABLED=1"}
+		b.Spec.Flags = []string{"-race"}
+		c := goCand(2, "p", "a", "l-c")
+		c.Spec.Pkg = "./cmd/a/v2"
+		units := planGoBuildBatches([]goBuildCandidate{a, b, c}, allowAll())
+		if len(units) != 1 || !units[0].Batch || !reflect.DeepEqual(unitMembers(units), [][]int{{0, 1, 2}}) {
+			t.Fatalf("expected one combined batch, got %v", unitMembers(units))
 		}
 	})
 	t.Run("build caches excluded", func(t *testing.T) {
@@ -471,42 +481,6 @@ func TestPlanGoBuildBatches(t *testing.T) {
 			t.Fatalf("plain-source members should batch without source checks: %v", unitMembers(units))
 		}
 	})
-	t.Run("outBase collision partitioned greedily", func(t *testing.T) {
-		tool := goCand(0, "p", "tool", "l-0")
-		tool.Spec.Pkg = "./cmd/tool"
-		v2 := goCand(1, "p", "tool", "l-1")
-		v2.Spec.Pkg = "./cmd/tool/v2"
-		v2.Spec.OutBase = "tool"
-		units := planGoBuildBatches([]goBuildCandidate{tool, v2}, allowAll())
-		if len(units) != 2 || units[0].Batch || units[1].Batch {
-			t.Fatalf("tool + tool/v2 must not share a batch: %v", unitMembers(units))
-		}
-	})
-	t.Run("case-insensitive outBase collision partitioned", func(t *testing.T) {
-		upper := goCand(0, "p", "Tool", "l-0")
-		v2 := goCand(1, "p", "tool", "l-1")
-		v2.Spec.Pkg = "./cmd/tool/v2"
-		v2.Spec.OutBase = "tool"
-		units := planGoBuildBatches([]goBuildCandidate{upper, v2}, allowAll())
-		if len(units) != 2 || units[0].Batch {
-			t.Fatalf("Tool + tool/v2 must not share a batch: %v", unitMembers(units))
-		}
-	})
-	t.Run("collisions form sub-batches in declaration order", func(t *testing.T) {
-		cands := []goBuildCandidate{
-			goCand(0, "p", "a", "l-0"),
-			goCand(1, "p", "a", "l-1"),
-			goCand(2, "p", "b", "l-2"),
-			goCand(3, "p", "b", "l-3"),
-		}
-		cands[1].Spec.OutBase = "A"
-		cands[1].Spec.Pkg = "./cmd/A"
-		units := planGoBuildBatches(cands, allowAll())
-		want := [][]int{{0, 2}, {1, 3}}
-		if !reflect.DeepEqual(unitMembers(units), want) {
-			t.Fatalf("units = %v, want %v", unitMembers(units), want)
-		}
-	})
 	t.Run("duplicate lock paths partitioned", func(t *testing.T) {
 		a := goCand(0, "p", "a", "same")
 		b := goCand(1, "p", "b", "same")
@@ -515,6 +489,65 @@ func TestPlanGoBuildBatches(t *testing.T) {
 			t.Fatalf("duplicate lock paths must not share a batch: %v", unitMembers(units))
 		}
 	})
+}
+
+func TestParseGoBuildCommandDotPackageAndMultiModuleBatch(t *testing.T) {
+	spec, ok := parseGoBuildCommand(`go -C tillr-cli build -trimpath -ldflags='-s -w' -o ../.bin/tillr .`)
+	if !ok {
+		t.Fatalf("expected dot package with explicit -o to parse")
+	}
+	if spec.ModuleRoot != "tillr-cli" || spec.Pkg != "." || spec.OutPath != "../.bin/tillr" || spec.OutBase != "" {
+		t.Fatalf("unexpected spec: %+v", spec)
+	}
+	if _, ok := parseGoBuildCommand(`go -C tillr-cli build -trimpath .`); ok {
+		t.Fatalf("expected dot package without -o to be rejected")
+	}
+
+	root := t.TempDir()
+	modDir := filepath.Join(root, "tillr-cli")
+	if err := os.MkdirAll(modDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modDir, "go.mod"), []byte("module example.com/tillr-cli\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !hasGoModBoundary(root, "tillr-cli", ".") {
+		t.Fatalf("expected hasGoModBoundary=true for pkg == .")
+	}
+
+	cands := []goBuildCandidate{
+		{Index: 0, Kind: goBuildKindPackTree, Pack: "tillr", Source: "s", Revision: "r", Platform: "linux/amd64", LockPath: "l-0", Parsed: true,
+			Spec: goBuildSpec{ModuleRoot: "tillr-cli", Pkg: ".", OutPath: "../.bin/tillr"}},
+		{Index: 1, Kind: goBuildKindPackTree, Pack: "tillr", Source: "s", Revision: "r", Platform: "linux/amd64", LockPath: "l-1", Parsed: true,
+			Spec: goBuildSpec{ModuleRoot: "tillr-bridge", Pkg: ".", OutPath: "../.bin/tillr-bridge"}},
+		{Index: 2, Kind: goBuildKindPackTree, Pack: "tillr", Source: "s", Revision: "r", Platform: "linux/amd64", LockPath: "l-2", Parsed: true,
+			Spec: goBuildSpec{ModuleRoot: "tillr-bridge", Pkg: "./adapters/flapboard", OutPath: "../.bin/tillr-bridge-flapboard", OutBase: "flapboard"}},
+		{Index: 3, Kind: goBuildKindPackTree, Pack: "tillr", Source: "s", Revision: "r", Platform: "linux/amd64", LockPath: "l-3", Parsed: true,
+			Spec: goBuildSpec{ModuleRoot: "tillr-bridge", Pkg: "./adapters/other", OutPath: "../.bin/tillr-bridge-other", OutBase: "other"}},
+	}
+	units := planGoBuildBatches(cands, allowAll())
+	if len(units) != 1 || !units[0].Batch || !reflect.DeepEqual(unitMembers(units), [][]int{{0, 1, 2, 3}}) {
+		t.Fatalf("expected all 4 tillr-style members in one batch, got %v", unitMembers(units))
+	}
+
+	invs, outRels := planGoBatchInvocations([]goBuildSpec{cands[0].Spec, cands[1].Spec, cands[2].Spec, cands[3].Spec})
+	if len(invs) != 3 {
+		t.Fatalf("expected 3 sub-invocations (2 single-file + 1 grouped subpkg), got %d: %+v", len(invs), invs)
+	}
+	wantRels := []string{
+		".local/lib/yolo-go-batch/0/bin",
+		".local/lib/yolo-go-batch/1/bin",
+		".local/lib/yolo-go-batch/2/flapboard",
+		".local/lib/yolo-go-batch/2/other",
+	}
+	if !reflect.DeepEqual(outRels, wantRels) {
+		t.Fatalf("outRels = %v, want %v", outRels, wantRels)
+	}
+	script := renderMultiGoBatchScript(invs, "")
+	if !strings.Contains(script, `cd tillr-cli && go build -trimpath -o "$_yolo_bo/0"/bin .`) ||
+		!strings.Contains(script, `cd tillr-bridge && go build -trimpath -o "$_yolo_bo/2"/ ./adapters/flapboard ./adapters/other`) {
+		t.Fatalf("unexpected multi-invocation script:\n%s", script)
+	}
 }
 
 func TestRenderBatchGoBuildScript(t *testing.T) {

@@ -38,6 +38,7 @@ type goBatchMember struct {
 	Build       forkBuild
 	Spec        goBuildSpec
 	ResolvedOut string
+	BatchOutRel string
 	MissWhy     string
 	AfterLock   func() (*capture.Entry, error, bool)
 }
@@ -264,9 +265,24 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 
 	// The workspace identity was fixed before post-staging guards could dissolve members. Keep it
 	// stable for the jail lifecycle while rendering only the surviving packages.
-	batch.Fork.Build = renderBatchGoBuildScript(members[remaining[0]].Spec.ModuleRoot,
-		members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining),
-		members[remaining[0]].Build.Fork.PackCommit)
+	survivingSpecs := make([]goBuildSpec, len(remaining))
+	for k, idx := range remaining {
+		survivingSpecs[k] = members[idx].Spec
+	}
+	invocations, outRels := planGoBatchInvocations(survivingSpecs)
+	if len(invocations) == 1 && !invocations[0].SingleFile {
+		for _, idx := range remaining {
+			members[idx].BatchOutRel = path.Join(".local/lib/yolo-go-batch", members[idx].Spec.OutBase)
+		}
+		batch.Fork.Build = renderBatchGoBuildScript(invocations[0].ModuleRoot,
+			invocations[0].Env, invocations[0].Flags, invocations[0].Pkgs,
+			members[remaining[0]].Build.Fork.PackCommit)
+	} else {
+		for k, idx := range remaining {
+			members[idx].BatchOutRel = outRels[k]
+		}
+		batch.Fork.Build = renderMultiGoBatchScript(invocations, members[remaining[0]].Build.Fork.PackCommit)
+	}
 
 	if mode.runtime != "macos-user" {
 		if err := prepareContainerForkBuildHome(prepared.staging, batch.id()); err != nil {
@@ -598,7 +614,11 @@ func admitBatchMember(ctx context.Context, store *capture.Store, batchStaging, s
 		return nil, err
 	}
 	outputRoot := filepath.Join(batchStaging, captureOutLeaf, "tree")
-	binary, err := openRegularNoFollow(outputRoot, path.Join(".local/lib/yolo-go-batch", member.Spec.OutBase))
+	outRel := member.BatchOutRel
+	if outRel == "" {
+		outRel = path.Join(".local/lib/yolo-go-batch", member.Spec.OutBase)
+	}
+	binary, err := openRegularNoFollow(outputRoot, outRel)
 	if err != nil {
 		return nil, fmt.Errorf("opening batched output for %s: %w", member.Build.Fork.Bin, err)
 	}

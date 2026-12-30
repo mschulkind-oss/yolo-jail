@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -245,9 +246,16 @@ func parseGoBuildCommand(build string) (goBuildSpec, bool) {
 	if !ok {
 		return none, false
 	}
-	outBase, ok := defaultGoExecName(pkgTok.text)
-	if !ok {
-		return none, false
+	outBase := ""
+	if clean == "." {
+		if !outSet {
+			return none, false
+		}
+	} else {
+		outBase, ok = defaultGoExecName(pkgTok.text)
+		if !ok {
+			return none, false
+		}
 	}
 	if moduleRoot == "" {
 		moduleRoot = "."
@@ -422,8 +430,11 @@ func canonicalBoolFlag(name, val string, hasEq bool) (string, bool) {
 	return "", false
 }
 
-// validGoPkgArg proves pkg is one concrete module-relative subpackage "./<subpath>".
+// validGoPkgArg proves pkg is "." or one concrete module-relative subpackage "./<subpath>".
 func validGoPkgArg(pkg string) (string, bool) {
+	if pkg == "." || pkg == "./" {
+		return ".", true
+	}
 	if !strings.HasPrefix(pkg, "./") || strings.Contains(pkg, "...") || strings.HasSuffix(pkg, ".go") {
 		return "", false
 	}
@@ -517,12 +528,12 @@ func validateBatchOutputTarget(spec goBuildSpec, kind string, produces []string,
 	return "", false
 }
 
-// goBuildBatchKey is the canonical grouping key of BGB-D2.
+// goBuildBatchKey is the canonical grouping key of BGB-D2. ModuleRoot, Env, and Flags are
+// handled per sub-invocation inside one shared build jail.
 func goBuildBatchKey(c goBuildCandidate) string {
 	return strings.Join([]string{
 		c.Kind, c.Pack, c.Source, c.Revision, c.Platform, c.Runtime,
-		c.SealPacks, c.NodeFloor, c.PackCommit, c.Spec.ModuleRoot,
-		strings.Join(c.Spec.Env, "\x1f"), strings.Join(c.Spec.Flags, "\x1f"),
+		c.SealPacks, c.NodeFloor, c.PackCommit,
 	}, "\x00")
 }
 
@@ -586,30 +597,27 @@ func eligibleForGoBuildBatch(c goBuildCandidate, checks goBuildChecks) bool {
 	return ok
 }
 
-// partitionGoBuildGroup greedily splits one key group so that no sub-batch repeats a
-// case-insensitive outBase or a lock path. Declaration order is preserved.
+// partitionGoBuildGroup greedily splits one key group so that no sub-batch repeats a lock path.
+// Cross-module or outBase collisions share the same build jail via isolated per-invocation output dirs.
 func partitionGoBuildGroup(members []goBuildCandidate) [][]goBuildCandidate {
 	type bucket struct {
 		members []goBuildCandidate
-		bases   map[string]bool
 		locks   map[string]bool
 	}
 	var buckets []*bucket
 	for _, m := range members {
-		base := strings.ToLower(m.Spec.OutBase)
 		placed := false
 		for _, b := range buckets {
-			if b.bases[base] || b.locks[m.LockPath] {
+			if b.locks[m.LockPath] {
 				continue
 			}
 			b.members = append(b.members, m)
-			b.bases[base] = true
 			b.locks[m.LockPath] = true
 			placed = true
 			break
 		}
 		if !placed {
-			b := &bucket{bases: map[string]bool{base: true}, locks: map[string]bool{m.LockPath: true}}
+			b := &bucket{locks: map[string]bool{m.LockPath: true}}
 			b.members = []goBuildCandidate{m}
 			buckets = append(buckets, b)
 		}
@@ -619,6 +627,107 @@ func partitionGoBuildGroup(members []goBuildCandidate) [][]goBuildCandidate {
 		out = append(out, b.members)
 	}
 	return out
+}
+
+type goBatchInvocation struct {
+	Index      int
+	ModuleRoot string
+	Env        []string
+	Flags      []string
+	SingleFile bool
+	Pkgs       []string
+}
+
+// planGoBatchInvocations groups batch members into sub-invocations inside one build jail.
+// Members building "." get an isolated single-file output directory; subpackage members sharing
+// (ModuleRoot, Env, Flags) with distinct case-insensitive OutBase share one `go build` call.
+func planGoBatchInvocations(specs []goBuildSpec) ([]goBatchInvocation, []string) {
+	var invs []goBatchInvocation
+	outRels := make([]string, len(specs))
+	type bucket struct {
+		inv   int
+		key   string
+		bases map[string]bool
+	}
+	var buckets []*bucket
+	for i, s := range specs {
+		if s.Pkg == "." {
+			idx := len(invs)
+			invs = append(invs, goBatchInvocation{
+				Index:      idx,
+				ModuleRoot: s.ModuleRoot,
+				Env:        s.Env,
+				Flags:      s.Flags,
+				SingleFile: true,
+				Pkgs:       []string{"."},
+			})
+			outRels[i] = path.Join(".local/lib/yolo-go-batch", strconv.Itoa(idx), "bin")
+			continue
+		}
+		key := strings.Join([]string{
+			s.ModuleRoot,
+			strings.Join(s.Env, "\x1f"),
+			strings.Join(s.Flags, "\x1f"),
+		}, "\x00")
+		base := strings.ToLower(s.OutBase)
+		var target *bucket
+		for _, b := range buckets {
+			if b.key == key && !b.bases[base] {
+				target = b
+				break
+			}
+		}
+		if target == nil {
+			idx := len(invs)
+			invs = append(invs, goBatchInvocation{
+				Index:      idx,
+				ModuleRoot: s.ModuleRoot,
+				Env:        s.Env,
+				Flags:      s.Flags,
+			})
+			target = &bucket{inv: idx, key: key, bases: map[string]bool{}}
+			buckets = append(buckets, target)
+		}
+		target.bases[base] = true
+		invs[target.inv].Pkgs = append(invs[target.inv].Pkgs, s.Pkg)
+		outRels[i] = path.Join(".local/lib/yolo-go-batch", strconv.Itoa(target.inv), s.OutBase)
+	}
+	return invs, outRels
+}
+
+// renderMultiGoBatchScript renders a sequence of isolated subshell `go build` invocations
+// inside a single build jail, sharing one source tree and one warm GOCACHE.
+func renderMultiGoBatchScript(invocations []goBatchInvocation, packCommit string) string {
+	var sb strings.Builder
+	if packCommit != "" {
+		sb.WriteString("export YOLO_PACK_COMMIT=" + shquote.Quote(packCommit) + " && ")
+	}
+	sb.WriteString(`_yolo_bo="$HOME/.local/lib/yolo-go-batch"`)
+	for _, inv := range invocations {
+		dirExpr := `"$_yolo_bo/` + strconv.Itoa(inv.Index) + `"`
+		sb.WriteString(" && (mkdir -p " + dirExpr + " && ")
+		if inv.ModuleRoot != "" && inv.ModuleRoot != "." {
+			sb.WriteString("cd " + shquote.Quote(inv.ModuleRoot) + " && ")
+		}
+		for _, kv := range inv.Env {
+			k, v, _ := strings.Cut(kv, "=")
+			sb.WriteString(k + "=" + shquote.Quote(v) + " ")
+		}
+		sb.WriteString("go build")
+		for _, f := range batchFlagsWithTrimpath(inv.Flags) {
+			sb.WriteString(" " + shquote.Quote(f))
+		}
+		if inv.SingleFile {
+			sb.WriteString(" -o " + dirExpr + "/bin .")
+		} else {
+			sb.WriteString(" -o " + dirExpr + "/")
+			for _, p := range inv.Pkgs {
+				sb.WriteString(" " + shquote.Quote(p))
+			}
+		}
+		sb.WriteString(")")
+	}
+	return sb.String()
 }
 
 // batchFlagsWithTrimpath prepends -trimpath unless the author wrote any -trimpath form.
@@ -716,6 +825,9 @@ func hasGoModBoundary(srcDir, moduleRoot, pkg string) bool {
 	gm, exists, ok := noFollowStat(srcDir, path.Join(moduleRoot, "go.mod"))
 	if !ok || !exists || !gm.Mode().IsRegular() {
 		return false
+	}
+	if path.Clean(pkg) == "." {
+		return true
 	}
 	rel := strings.TrimPrefix(path.Clean(pkg), "./")
 	dir := path.Clean(moduleRoot)
