@@ -262,6 +262,7 @@ func ReadableSchemaKeys() []SchemaKey {
 		{Path: "machine.ports", Scope: both, Type: SchemaTypeList},
 		{Path: "machine.ports.*", Scope: both, Type: SchemaTypeObject},
 		{Path: "machine.ports.*.host", Scope: both, Type: SchemaTypeNumber},
+		{Path: "machine.ports.*.host_env", Scope: both, Type: SchemaTypeString},
 		{Path: "machine.ports.*.jail", Scope: both, Type: SchemaTypeNumber},
 		// The interface a port binds on the host and its protocol, a legacy entry's
 		// `address:host:jail/protocol` (RC-D53).

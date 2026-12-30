@@ -120,7 +120,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// together on purpose. On Apple Container the applied mode is bridge however the key
 	// is set, so an unhonored `network.mode: "host"` no longer takes the ports with it,
 	// here or in the argv.
-	publishPorts, forwardHostPorts := briefingReadablePortsFor(appliedNet, cfg, cfgMap(cfg, "providers"))
+	publishPorts, forwardHostPorts := briefingReadablePortsFor(appliedNet, cfg, cfgMap(cfg, "providers"), o.Getenv)
 
 	// Blocked-tools → jailcontent.BlockedTool records.
 	blocked := blockedToolRecords(config.NormalizeBlockedToolsWith(cfgMap(cfg, "security"),
@@ -349,7 +349,7 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 			applied.BlockedTools = in.BlockedTools
 			applied.Resources = in.Resources
 			applied.Loopholes = in.Loopholes
-			_, applied.ForwardHostPorts = briefingReadablePortsFor(applied.AppliedNetMode, cfg, cfgMap(cfg, "providers"))
+			_, applied.ForwardHostPorts = briefingReadablePortsFor(applied.AppliedNetMode, cfg, cfgMap(cfg, "providers"), o.Getenv)
 		}
 		in = applied
 	} else if !o.Sealed {
@@ -691,11 +691,12 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 //
 // netSec may be nil while providers is not — a config with providers and no `network`
 // section still forwards, which is why the nil guard moved off the early return.
-func briefingReadablePortsFor(netMode string, cfg, providers *jsonx.OrderedMap) (publish, forward []any) {
+func briefingReadablePortsFor(netMode string, cfg, providers *jsonx.OrderedMap, getenv func(string) string) (publish, forward []any) {
 	if netMode != "bridge" {
 		return nil, nil
 	}
-	return readablePublishPorts(cfg), mergeHostForwards(readableForwardPorts(cfg), localProviderForwards(providers))
+	specs, _ := readablePublishPortsWithEnv(cfg, getenv)
+	return specs, mergeHostForwards(readableForwardPorts(cfg), localProviderForwards(providers))
 }
 
 func mechanicsLoopholeSwitches(cfg *jsonx.OrderedMap, packs []*packload.Pack) map[string]bool {

@@ -531,7 +531,7 @@ func deviceLabels(entries []any) []string {
 // that names no mode, which is why `mode` is APPLIED as host rather than refused), so this cannot
 // fire on a launch that never mentioned networking.
 func (o *Options) noteMacosUserPortKeys(cfg *jsonx.OrderedMap, plan macosUserPortPlan) {
-	ports := readablePublishPorts(cfg)
+	ports, _ := readablePublishPortsWithEnv(cfg, o.Getenv)
 	forwards := readableForwardPorts(cfg)
 	if len(ports) == 0 && len(forwards) == 0 {
 		return

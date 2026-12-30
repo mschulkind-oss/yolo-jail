@@ -35,14 +35,15 @@ func (o *Options) prepareMCPCallbacks(in *assembleInput) {
 	netMode := o.resolveNetMode(in.cfg)
 	bridge := appliedNetMode(in.rt, netMode, o.inContainer()) == "bridge"
 	var declared []string
-	for _, value := range readablePublishPorts(in.cfg) {
+	declaredSpecs, _ := readablePublishPortsWithEnv(in.cfg, o.Getenv)
+	for _, value := range declaredSpecs {
 		declared = append(declared, pyStrCoerce(value))
 	}
 	facts.Callbacks = mcpsignin.PlanCallbacks(facts, in.rt, o.IsLinux && !o.IsMacOS, bridge, declared)
 	reasons := map[int]string{}
 	// Callback publications are disjoint from forward_host_ports (the opposite direction): a
 	// forward already binds that jail-side port.
-	_, forwards := briefingReadablePortsFor("bridge", in.cfg, cfgMap(in.cfg, "providers"))
+	_, forwards := briefingReadablePortsFor("bridge", in.cfg, cfgMap(in.cfg, "providers"), o.Getenv)
 	if parsed, err := ParsePortForwards(forwards, nil); err == nil {
 		for i := range facts.Callbacks {
 			row := &facts.Callbacks[i]

@@ -134,6 +134,24 @@ func projectReadableB2ForValidation(config *jsonx.OrderedMap) (*jsonx.OrderedMap
 	return projected, projection
 }
 
+func isValidEnvVarName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 && !isAlpha {
+			return false
+		}
+		if !isAlpha && !isDigit {
+			return false
+		}
+	}
+	return true
+}
+
 func validateReadablePortList(value any, field string) []string {
 	path := "config.machine." + field
 	entries, ok := asList(value)
@@ -155,6 +173,11 @@ func validateReadablePortList(value any, field string) []string {
 		for _, key := range port.Keys() {
 			switch {
 			case key == first || key == second:
+			case field == "ports" && key == "host_env":
+				text, ok := mapValueString(port, key)
+				if !ok || !isValidEnvVarName(text) {
+					errors = append(errors, entryPath+".host_env: expected an environment variable name like 'WK_PORT_VNC'")
+				}
 			case field == "ports" && key == "address":
 				// Any text podman takes before the host port, as the legacy entry's (RC-D53).
 				text, ok := mapValueString(port, key)
@@ -168,6 +191,28 @@ func validateReadablePortList(value any, field string) []string {
 			default:
 				errors = append(errors, entryPath+"."+key+": unknown key")
 			}
+		}
+		if field == "ports" {
+			hostVal, hasHost := port.Get("host")
+			_, hasHostEnv := port.Get("host_env")
+			switch {
+			case hasHost && hasHostEnv:
+				errors = append(errors, entryPath+": set either 'host' or 'host_env', not both")
+			case !hasHost && !hasHostEnv:
+				errors = append(errors, entryPath+".host: required (or set 'host_env')")
+			case hasHost:
+				number, ok := jsonx.AsInt(hostVal)
+				if !ok || number < 1 || number > 65535 {
+					errors = append(errors, entryPath+".host: expected an integer port number from 1 to 65535")
+				}
+			}
+			jailVal, hasJail := port.Get("jail")
+			if !hasJail {
+				errors = append(errors, entryPath+".jail: required")
+			} else if number, ok := jsonx.AsInt(jailVal); !ok || number < 1 || number > 65535 {
+				errors = append(errors, entryPath+".jail: expected an integer port number from 1 to 65535")
+			}
+			continue
 		}
 		for _, key := range []string{first, second} {
 			value, present := port.Get(key)

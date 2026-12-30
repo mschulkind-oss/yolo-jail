@@ -729,6 +729,7 @@ type Options struct {
 	// fetchedListNotes is the fetched-list lines this launch printed, so a channel composed twice
 	// (an attach's rekey, macos-user's service retry) says each once.
 	fetchedListNotes map[string]bool
+	skippedPortNotes map[string]bool
 	// LookPath resolves an executable on PATH (shutil.which). nil => real.
 	LookPath func(string) (string, bool)
 	// PodmanReadiness is the podman readiness gate's seams (podmanready.go,

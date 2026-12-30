@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -200,32 +201,71 @@ func LowerLegacyPublishPorts(entries []any) ([]any, bool) {
 	return converted, true
 }
 
+// ResolvePublishPortSpec renders one `machine.ports` table as `[address:]host:jail[/protocol]`.
+// When `host_env` is set, it reads the host port from getenv, defaults `address` to
+// `127.0.0.1` when omitted, and returns a human-readable skipReason when the env var is
+// unset or not a valid port (1-65535).
+func ResolvePublishPortSpec(port *jsonx.OrderedMap, getenv func(string) string) (string, bool, string) {
+	if port == nil {
+		return "", false, ""
+	}
+	jailValue, _ := port.Get("jail")
+	jail, jailOK := jsonx.AsInt(jailValue)
+	if !jailOK || jail < 1 || jail > 65535 {
+		return "", false, ""
+	}
+	var spec string
+	if envVal, hasEnv := port.Get("host_env"); hasEnv {
+		envName, ok := envVal.(string)
+		if !ok || envName == "" {
+			return "", false, ""
+		}
+		raw := ""
+		if getenv != nil {
+			raw = strings.TrimSpace(getenv(envName))
+		}
+		if raw == "" {
+			return "", false, fmt.Sprintf("jail:%d — host env %s is unset", jail, envName)
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 65535 {
+			return "", false, fmt.Sprintf("jail:%d — host env %s=%q is not a valid port (1-65535)", jail, envName, raw)
+		}
+		spec = strconv.Itoa(n) + ":" + strconv.FormatInt(jail, 10)
+		addr := "127.0.0.1"
+		if address, ok := port.Get("address"); ok {
+			if text, isText := address.(string); isText && text != "" {
+				addr = text
+			}
+		}
+		spec = addr + ":" + spec
+	} else {
+		hostValue, _ := port.Get("host")
+		host, hostOK := jsonx.AsInt(hostValue)
+		if !hostOK {
+			return "", false, ""
+		}
+		spec = strconv.FormatInt(host, 10) + ":" + strconv.FormatInt(jail, 10)
+		if address, ok := port.Get("address"); ok {
+			if text, isText := address.(string); isText {
+				spec = text + ":" + spec
+			}
+		}
+	}
+	if protocol, ok := port.Get("protocol"); ok {
+		if text, isText := protocol.(string); isText && text != "" {
+			spec += "/" + text
+		}
+	}
+	return spec, true, ""
+}
+
 // PublishPortSpec is the `-p` text one `machine.ports` table renders, the legacy entry it was
 // lowered from: `[address:]host:jail[/protocol]`. It answers false for a table without two port
 // numbers.
 func PublishPortSpec(port *jsonx.OrderedMap) (string, bool) {
-	if port == nil {
-		return "", false
-	}
-	hostValue, _ := port.Get("host")
-	jailValue, _ := port.Get("jail")
-	host, hostOK := jsonx.AsInt(hostValue)
-	jail, jailOK := jsonx.AsInt(jailValue)
-	if !hostOK || !jailOK {
-		return "", false
-	}
-	spec := strconv.FormatInt(host, 10) + ":" + strconv.FormatInt(jail, 10)
-	if address, ok := port.Get("address"); ok {
-		if text, isText := address.(string); isText {
-			spec = text + ":" + spec
-		}
-	}
-	if protocol, ok := port.Get("protocol"); ok {
-		if text, isText := protocol.(string); isText {
-			spec += "/" + text
-		}
-	}
-	return spec, true
+	spec, ok, _ := ResolvePublishPortSpec(port, nil)
+	return spec, ok
 }
 
 func parseLegacyForwardPorts(entries []any) ([]any, bool) {

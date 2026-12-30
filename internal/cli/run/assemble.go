@@ -356,7 +356,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 
 	var publishArgs []string
 	var forwardHostPorts []any
-	declaredPorts := readablePublishPorts(cfg)
+	declaredPorts := o.publishPorts(cfg)
 	declaredForwards := readableForwardPorts(cfg)
 	if len(declaredPorts) > 0 || len(declaredForwards) > 0 {
 		if applied == "bridge" {
@@ -819,7 +819,7 @@ func (o *Options) assembleRunCmd(in *assembleInput) []string {
 	if len(publishArgs) > 0 && rt == "podman" && applied == "bridge" {
 		runCmd = append(runCmd, "--sysctl", "net.ipv4.conf.all.route_localnet=1")
 		var publishedPorts []string
-		for _, p := range readablePublishPorts(cfg) {
+		for _, p := range declaredPorts {
 			spec := pyStrCoerce(p)
 			proto := "tcp"
 			if i := strings.LastIndex(spec, "/"); i >= 0 {

@@ -31,6 +31,11 @@ func readableGPU(cfg *jsonx.OrderedMap) gpuConfigValues {
 }
 
 func readablePublishPorts(cfg *jsonx.OrderedMap) []any {
+	specs, _ := readablePublishPortsWithEnv(cfg, nil)
+	return specs
+}
+
+func readablePublishPortsWithEnv(cfg *jsonx.OrderedMap, getenv func(string) string) ([]any, []string) {
 	machine := cfgMap(cfg, "machine")
 	var canonicalValue any
 	var canonical bool
@@ -45,25 +50,43 @@ func readablePublishPorts(cfg *jsonx.OrderedMap) []any {
 	}
 	if !canonical {
 		if legacy {
-			return asAnyList(legacyValue)
+			return asAnyList(legacyValue), nil
 		}
-		return nil
+		return nil, nil
 	}
 	entries, _ := canonicalValue.([]any)
 	out := make([]any, 0, len(entries))
+	var skipped []string
 	for _, entry := range entries {
 		port, ok := entry.(*jsonx.OrderedMap)
 		if !ok {
 			continue
 		}
-		if spec, ok := config.PublishPortSpec(port); ok {
+		if spec, ok, reason := config.ResolvePublishPortSpec(port, getenv); ok {
 			out = append(out, spec)
+		} else if reason != "" {
+			skipped = append(skipped, reason)
 		}
 	}
 	if legacy {
 		out = append(out, asAnyList(legacyValue)...)
 	}
-	return out
+	return out, skipped
+}
+
+func (o *Options) publishPorts(cfg *jsonx.OrderedMap) []any {
+	specs, skipped := readablePublishPortsWithEnv(cfg, o.Getenv)
+	for _, reason := range skipped {
+		if o.skippedPortNotes == nil {
+			o.skippedPortNotes = make(map[string]bool)
+		}
+		if o.skippedPortNotes[reason] {
+			continue
+		}
+		o.skippedPortNotes[reason] = true
+		o.pr(o.Stderr).printf("[yellow]Skipping published port %s[/yellow]", reason)
+	}
+	return specs
 }
 
 func readableForwardPorts(cfg *jsonx.OrderedMap) []any {
