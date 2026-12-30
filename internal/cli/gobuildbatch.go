@@ -457,6 +457,9 @@ func defaultGoExecName(pkg string) (string, bool) {
 		return "", false
 	}
 	rel := strings.TrimPrefix(clean, "./")
+	if rel == "." {
+		return "", false
+	}
 	base := path.Base(rel)
 	if !isGoVersionElement(base) {
 		return base, true
