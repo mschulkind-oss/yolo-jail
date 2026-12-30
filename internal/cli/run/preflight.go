@@ -76,9 +76,15 @@ func (o *Options) validateLoadedConfig(cfg *jsonx.OrderedMap, src *config.Source
 	}
 
 	check := o.checkConfig(cfg, src, reuseKey, reuseWarnings, reuseHit)
-	if check.failed() && o.fetchedPackRefreshMayHelp(check) && o.refreshPacksReturningUpdated() {
-		// A fetched pack moved since the cache was written, and the failure may be its old manifest:
-		// validate once more against the refreshed store. The retry has no receipt to replay.
+	if check.failed() && o.fetchedPackRefreshMayHelp(check) {
+		moved := o.refreshPacksReturningUpdated()
+		if moved || checkHasUncheckedOutPack(check) {
+			// A fetched pack moved since the cache was written, or its checkout was missing:
+			// validate once more against the refreshed store. The retry has no receipt to replay.
+			check = o.checkConfig(cfg, src, "", nil, false)
+		}
+	}
+	if !o.inContainer() && !o.DryRun && check.failed() && checkHasUncheckedOutPack(check) && o.materializeMissingPackCheckouts() {
 		check = o.checkConfig(cfg, src, "", nil, false)
 	}
 	configWarnings, configErrors, missing, capErr := check.warnings, check.errors, check.missing, check.capErr
