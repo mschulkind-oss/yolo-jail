@@ -58,7 +58,7 @@ func (f Fork) PackTreeRecipe() string {
 	if f.IsPrebuilt() {
 		return packdecl.PackTreePrebuiltRecipe(f.Bin)
 	}
-	return packdecl.PackTreeRecipeWithCommit(f.From, f.Build, f.Run, f.PackCommit)
+	return packdecl.PackTreeRecipeWithInputs(f.From, f.Build, f.Run, f.PackCommit, f.Inputs)
 }
 
 // IsPrebuilt reports whether f is a pack-tree program delivered from its PREBUILT artifact
@@ -224,6 +224,7 @@ func PackTreePrograms(packs []*Pack) []Fork {
 			out = append(out, Fork{
 				Pack: p.Name, Bin: c.Bin, Build: c.Build,
 				Produces:    packdecl.PackTreeProduces(c.Bin),
+				Inputs:      append([]string(nil), c.Inputs...),
 				BuildCaches: packdecl.CloneBuildCaches(c.BuildCaches),
 				Platforms:   append([]string(nil), c.Platforms...),
 				Root:        p.Root, From: c.From, Run: c.Run,

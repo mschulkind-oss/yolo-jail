@@ -93,6 +93,7 @@ func packTreeProblems(label string, c Contribution) []string {
 	if c.Prebuilt != nil {
 		problems = append(problems, prebuiltProblems(label, c.Prebuilt)...)
 	}
+	problems = append(problems, inputPathProblems(label+".inputs", c.Inputs)...)
 	return problems
 }
 
@@ -237,6 +238,20 @@ func PackTreeRecipeWithCommit(from, build, run, packCommit string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// PackTreeRecipeWithInputs is PackTreeRecipeWithCommit with optional `inputs` scoping. When inputs
+// is empty it returns PackTreeRecipeWithCommit unchanged; otherwise it hashes the sorted inputs
+// list alongside the pack-tree recipe fields.
+func PackTreeRecipeWithInputs(from, build, run, packCommit string, inputs []string) string {
+	if len(inputs) == 0 {
+		return PackTreeRecipeWithCommit(from, build, run, packCommit)
+	}
+	commit := ""
+	if build != "" {
+		commit = packCommit
+	}
+	return recipeHash(inputs, []any{packTreeRecipeTag, PackTreeLayoutVersion, from, build, run, commit})
+}
+
 // PackTreeBuildSource is a pack-tree build's SOURCE string, the first part of its build identity
 // and the key the capture store selects its entries under: "pack:<pack>/<from>". The pack's name is
 // in it, so two packs that ship the same tree build apart. It is a record, not an address: no
@@ -299,7 +314,7 @@ func (in Install) PackTreeRecipe() string {
 	if !in.IsPackTree() {
 		return ""
 	}
-	return PackTreeRecipeWithCommit(in.PackFrom, in.Build, in.PackRun, in.PackCommit)
+	return PackTreeRecipeWithInputs(in.PackFrom, in.Build, in.PackRun, in.PackCommit, in.Inputs)
 }
 
 // packTreePrebuiltRecipeTag opens a PREBUILT artifact's recipe, so it never equals a build's

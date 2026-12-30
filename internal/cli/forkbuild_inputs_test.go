@@ -190,3 +190,67 @@ func TestWithInputTreeSHAKeysLockAndRevisionByInputTree(t *testing.T) {
 		t.Fatal("a different declared input must hash differently")
 	}
 }
+
+func TestPackTreeWithInputTreeSHA(t *testing.T) {
+	packRoot := t.TempDir()
+	srcRoot := filepath.Join(packRoot, "files", "tillr")
+	for rel, body := range map[string]string{
+		"go.work":           "go 1.24\n",
+		"tillr-cli/main.go": "package main\nfunc main() {}\n",
+		"docs/README.md":    "# initial\n",
+	} {
+		p := filepath.Join(srcRoot, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := packload.Fork{
+		Pack:   "tillr",
+		Bin:    "tillr",
+		Root:   packRoot,
+		From:   "files/tillr",
+		Build:  "go -C tillr-cli build -o ../.bin/tillr .",
+		Run:    ".bin/tillr",
+		Inputs: []string{"go.work", "tillr-cli"},
+	}
+	d1, err := packload.PackTreeDigest(srcRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b1 := forkBuild{Fork: f, Commit: d1, Platform: "linux/amd64"}.withInputTreeSHA()
+	if b1.InputTreeSHA == "" || b1.effectiveCacheRevision() == d1 {
+		t.Fatalf("expected InputTreeSHA for pack-tree with inputs, got %+v", b1)
+	}
+
+	// Editing an undeclared doc file changes the full tree digest, but keeps InputTreeSHA identical.
+	if err := os.WriteFile(filepath.Join(srcRoot, "docs", "README.md"), []byte("# edited\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d2, err := packload.PackTreeDigest(srcRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d2 == d1 {
+		t.Fatalf("expected full PackTreeDigest to change when doc edited")
+	}
+	b2 := forkBuild{Fork: f, Commit: d2, Platform: "linux/amd64"}.withInputTreeSHA()
+	if b2.InputTreeSHA != b1.InputTreeSHA {
+		t.Fatalf("undeclared file edit changed InputTreeSHA: %s vs %s", b1.InputTreeSHA, b2.InputTreeSHA)
+	}
+
+	// Editing a declared input file MUST change InputTreeSHA.
+	if err := os.WriteFile(filepath.Join(srcRoot, "tillr-cli", "main.go"), []byte("package main\nfunc main() { println(1) }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d3, err := packload.PackTreeDigest(srcRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b3 := forkBuild{Fork: f, Commit: d3, Platform: "linux/amd64"}.withInputTreeSHA()
+	if b3.InputTreeSHA == b1.InputTreeSHA {
+		t.Fatalf("declared input edit did not change InputTreeSHA")
+	}
+}

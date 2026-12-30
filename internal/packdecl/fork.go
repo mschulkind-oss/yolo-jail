@@ -129,10 +129,11 @@ func forkFieldPlacementProblems(label string, c Contribution) []string {
 		if !f.set || (f.name == "source" && c.IsSourcedSkill()) {
 			continue
 		}
-		// `build` is a PACK-TREE program's field too (packtree.go): a pack-tree program runs its
-		// one build line in its own source directory, so no fork field is refused on it but these.
+		// `build` and `inputs` are PACK-TREE program fields too (packtree.go): a pack-tree program
+		// runs its one build line in its own source directory and may scope which paths trigger a
+		// rebuild, so no fork field is refused on it but the remaining ones.
 		readers := fmt.Sprintf("via %q", ViaSource)
-		if f.name == "build" {
+		if f.name == "build" || f.name == "inputs" {
 			readers = fmt.Sprintf("via %q or %q", ViaSource, ViaPack)
 			if c.Kind == KindProgram && c.Via == ViaPack {
 				continue

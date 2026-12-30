@@ -64,6 +64,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/setup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
+	"github.com/mschulkind-oss/yolo-jail/internal/treedigest"
 )
 
 // forkSourceLeaf and forkToolchainLeaf are the build workspace's source checkout and the file the
@@ -478,10 +479,70 @@ func computeInputTreeSHA(repoDir, commit string, inputs []string) (string, error
 	return "tree:" + hex.EncodeToString(sum[:]), nil
 }
 
+// computePackTreeInputSHA hashes only the declared input subpaths under srcDir without
+// following symlinks. Missing paths are recorded as missing so adding or removing a declared
+// path changes the digest; any symlink or unreadable entry fails closed so callers fall back
+// to the full tree digest.
+func computePackTreeInputSHA(srcDir string, inputs []string) (string, error) {
+	if len(inputs) == 0 || srcDir == "" {
+		return "", errors.New("no pack-tree inputs declared")
+	}
+	sorted := slices.Clone(inputs)
+	slices.Sort(sorted)
+	h := sha256.New()
+	for _, raw := range sorted {
+		rel := path.Clean(raw)
+		fi, exists, ok := noFollowStat(srcDir, rel)
+		if !ok {
+			return "", fmt.Errorf("unsafe or unreadable input %q", rel)
+		}
+		if !exists {
+			fmt.Fprintf(h, "missing %s\n", rel)
+			continue
+		}
+		target := filepath.Join(srcDir, filepath.FromSlash(rel))
+		switch {
+		case fi.Mode().IsRegular():
+			f, err := os.OpenFile(target, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+			if err != nil {
+				return "", err
+			}
+			fh := sha256.New()
+			_, copyErr := io.Copy(fh, f)
+			closeErr := f.Close()
+			if copyErr != nil {
+				return "", copyErr
+			}
+			if closeErr != nil {
+				return "", closeErr
+			}
+			fmt.Fprintf(h, "file %s %04o %x\n", rel, fi.Mode().Perm()&0o111, fh.Sum(nil))
+		case fi.IsDir():
+			dg, err := treedigest.OfBelow(srcDir, target, packload.PackTreeDigestSkip())
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(h, "dir %s %s\n", rel, dg)
+		default:
+			return "", fmt.Errorf("input %q has unsupported file mode %s", rel, fi.Mode())
+		}
+	}
+	return "tree:" + hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // withInputTreeSHA sets b's input tree hash when its fork declares inputs and the source mirror holds
-// the commit. Otherwise b keeps Commit as its cache revision.
+// the commit (or for a pack-tree program, when its source directory is readable). Otherwise b keeps
+// Commit as its cache revision.
 func (b forkBuild) withInputTreeSHA() forkBuild {
 	if len(b.Fork.Inputs) == 0 || b.Commit == "" {
+		return b
+	}
+	if b.Fork.IsPackTree() {
+		sha, err := computePackTreeInputSHA(b.Fork.SourceDir(), b.Fork.Inputs)
+		if err != nil {
+			return b
+		}
+		b.InputTreeSHA = sha
 		return b
 	}
 	a, err := packsrc.Parse(b.Fork.Source)

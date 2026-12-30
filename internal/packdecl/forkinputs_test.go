@@ -163,3 +163,45 @@ func TestForkInputsAreAFieldOfTheRecipe(t *testing.T) {
 		t.Errorf("a patched fork's recipe ignored its inputs")
 	}
 }
+
+func TestPackTreeInputsValidationAndRecipe(t *testing.T) {
+	c := Contribution{
+		Kind:   KindProgram,
+		Bin:    "tillr",
+		Via:    ViaPack,
+		From:   "files/local/share/tillr",
+		Build:  "go -C tillr-cli build -o ../.bin/tillr .",
+		Run:    ".bin/tillr",
+		Inputs: []string{"go.work", "tillr-cli", "tillr-store"},
+	}
+	if problems := validateContribution("contributes[0]", c); len(problems) > 0 {
+		t.Fatalf("valid pack-tree inputs refused: %v", problems)
+	}
+
+	bad := c
+	bad.Inputs = []string{"../escape"}
+	if problems := validateContribution("contributes[0]", bad); len(problems) == 0 {
+		t.Fatalf("expected refusal for ../escape in pack-tree inputs")
+	}
+
+	base := Install{Kind: InstallKindSource, Bin: "tillr", PackFrom: c.From, Build: c.Build, PackRun: c.Run}
+	if got, want := base.PackTreeRecipe(), PackTreeRecipeWithCommit(c.From, c.Build, c.Run, ""); got != want {
+		t.Fatalf("pack-tree without inputs changed recipe: %s vs %s", got, want)
+	}
+
+	ordered := base
+	ordered.Inputs = []string{"tillr-cli", "go.work", "tillr-store"}
+	reordered := base
+	reordered.Inputs = []string{"tillr-store", "tillr-cli", "go.work"}
+	if ordered.PackTreeRecipe() != reordered.PackTreeRecipe() {
+		t.Fatalf("reordering pack-tree inputs changed recipe")
+	}
+	if base.PackTreeRecipe() == ordered.PackTreeRecipe() {
+		t.Fatalf("adding pack-tree inputs did not change recipe")
+	}
+	added := ordered
+	added.Inputs = append(append([]string(nil), ordered.Inputs...), "tillr-gate")
+	if added.PackTreeRecipe() == ordered.PackTreeRecipe() {
+		t.Fatalf("adding an input did not change pack-tree recipe")
+	}
+}
