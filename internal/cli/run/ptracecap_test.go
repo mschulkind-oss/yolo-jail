@@ -150,6 +150,31 @@ func TestThePtraceGrantRidesOnAPrivateUserAndPidNamespace(t *testing.T) {
 	}
 }
 
+// TestEveryPodmanLaunchGrantsDacReadSearch pins CAP_DAC_READ_SEARCH across every podman
+// launch shape (YOLO-JAIL-183: Podman 6.2+ pidfs open_by_handle_at on nested podman stop)
+// and verifies it rides on the same private userns/pidns and default seccomp invariants.
+func TestEveryPodmanLaunchGrantsDacReadSearch(t *testing.T) {
+	for _, l := range ptraceLaunches(t) {
+		if !hasFlagValue(l.argv, "--cap-add", "DAC_READ_SEARCH") {
+			t.Errorf("%s: --cap-add DAC_READ_SEARCH is missing:\nargv: %s", l.name, strings.Join(l.argv, " "))
+		}
+		for _, a := range l.argv {
+			if a == "--pid" || strings.HasPrefix(a, "--pid=") {
+				t.Errorf("%s: %q next to DAC_READ_SEARCH widens pidfs handle scope:\nargv: %s",
+					l.name, a, strings.Join(l.argv, " "))
+			}
+		}
+		if !l.nested && (!hasFlagValue(l.argv, "--uidmap", "0:0:1") || !hasFlagValue(l.argv, "--uidmap", "1:1:65536")) {
+			t.Errorf("%s: DAC_READ_SEARCH granted without --uidmap:\nargv: %s", l.name, strings.Join(l.argv, " "))
+		}
+		for _, v := range argvValues(l.argv, "--security-opt") {
+			if strings.HasPrefix(v, "seccomp") {
+				t.Errorf("%s: --security-opt %s on a launch that did not opt in", l.name, v)
+			}
+		}
+	}
+}
+
 // TestThePtraceGrantKeepsDefaultSeccomp: condition 2 — the grant adds no seccomp change. Only
 // the AMD `seccomp_unconfined` opt-in turns the filter off, and an ordinary launch never does.
 func TestThePtraceGrantKeepsDefaultSeccomp(t *testing.T) {

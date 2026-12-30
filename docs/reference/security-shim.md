@@ -190,6 +190,15 @@ the ptrace stuff"*).
   `TestNestedPodmanExecIntoANonRootContainer` (`integration/ptrace_test.go`) skips there and says
   why.
 
+<a id="dac-read-search"></a>**`DAC_READ_SEARCH` was added for `YOLO-JAIL-183` (Podman 6.2+ nested `podman stop`).**
+
+- **The problem.** Inside a `podman-self` jail on Linux 7.3+ with Podman 6.2.1, running `podman stop` on a nested container exited `125` with `openByHandleAt failed: operation not permitted` (`pkg/pidhandle` on `pidfs`), even though the container stopped. Podman's default seccomp profile gates `open_by_handle_at` on `CAP_DAC_READ_SEARCH`, which was absent from the jail's capability set.
+- **The safety analysis:**
+  - The capability is held only in a non-initial user namespace (`--uidmap 0:0:1 --uidmap 1:1:65536` on host branches, or `--userns host` inside an existing jail). Because Linux checks `capable(CAP_DAC_READ_SEARCH)` in `init_user_ns` inside `open_by_handle_at`, host filesystem handle lookups remain blocked (`EPERM`).
+  - No `--pid=host` is assembled, so `pidfs` handle lookups inside the jail are scoped to the jail's own PID namespace.
+  - Default seccomp stays on, and nested launches drop any capability outside the launcher's bounding set cleanly.
+- **Conditions:** Never add `--pid=host` or drop the `--uidmap` pair while `DAC_READ_SEARCH` stays (`TestEveryPodmanLaunchGrantsDacReadSearch`).
+
 ### 2. Cgroup delegate
 
 **What it does:** serves a Unix socket on the host that creates child cgroups, sets CPU, memory
@@ -417,7 +426,7 @@ only place the values themselves are stated.
 | Cgroup name pattern | a leading alphanumeric plus a bounded `[A-Za-z0-9._-]` tail, with `..` rejected separately | `internal/cgd/cgd.go` |
 | CPU bound | 1% to 100 × the machine's core count | `internal/cgd/ops.go` |
 | PID bound | 1 to 1,000,000 | `internal/cgd/ops.go` |
-| Jail capabilities added (podman) | `SYS_ADMIN`, `NET_ADMIN`, `NET_RAW` and `SYS_PTRACE` on every branch, and `MKNOD` on every branch except NVIDIA | `run.podmanNestingArgs` (row added 2026-11-13) |
+| Jail capabilities added (podman) | `SYS_ADMIN`, `NET_ADMIN`, `NET_RAW`, `SYS_PTRACE`, and `DAC_READ_SEARCH` on every branch, and `MKNOD` on every branch except NVIDIA | `run.podmanNestingArgs` (updated for `YOLO-JAIL-183`) |
 | Request framing | one newline-terminated JSON line, read with a byte cap | `cgd.ParseRequest`, `run.readLineBounded` |
 | Delegate socket mode | `0o777` (the jail's UID differs; `SO_PEERCRED` is the authentication, not the mode) | `run.startCgroupDelegateInProc` |
 | In-jail client | `yolo-cglimit` | `cmd/yolo-cglimit` |

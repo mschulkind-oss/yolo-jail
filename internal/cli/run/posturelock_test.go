@@ -744,9 +744,10 @@ var lockedContainerFlags = map[string]string{
 	"acROBindsFloor":                  "1.1.0",
 	"appliedResourceLimits/container": "--memory --cpus",
 	"appliedResourceLimits/podman":    "--memory --cpus --pids-limit",
-	"podmanNestingArgs/nested":        "--security-opt label=disable ; --userns host ; --cap-add SYS_ADMIN ; --cap-add MKNOD ; --cap-add NET_ADMIN ; --cap-add NET_RAW ; --cap-add SYS_PTRACE ; --device /dev/fuse ; --device /dev/net/tun",
-	"podmanNestingArgs/nvidia":        "--security-opt label=disable ; --uidmap 0:0:1 ; --uidmap 1:1:65536 ; --gidmap 0:0:1 ; --gidmap 1:1:65536 ; --runtime runc ; --cap-add SYS_ADMIN ; --cap-add NET_ADMIN ; --cap-add NET_RAW ; --cap-add SYS_PTRACE",
-	"podmanNestingArgs/standard":      "--security-opt label=disable ; --device /dev/fuse ; --uidmap 0:0:1 ; --uidmap 1:1:65536 ; --gidmap 0:0:1 ; --gidmap 1:1:65536 ; --cap-add SYS_ADMIN ; --cap-add MKNOD ; --cap-add NET_ADMIN ; --cap-add NET_RAW ; --cap-add SYS_PTRACE ; --device /dev/net/tun",
+	// why: YOLO-JAIL-183 — Podman 6.2+ pidfs open_by_handle_at in default seccomp requires CAP_DAC_READ_SEARCH in private userns/pidns
+	"podmanNestingArgs/nested":   "--security-opt label=disable ; --userns host ; --cap-add SYS_ADMIN ; --cap-add MKNOD ; --cap-add NET_ADMIN ; --cap-add NET_RAW ; --cap-add SYS_PTRACE ; --cap-add DAC_READ_SEARCH ; --device /dev/fuse ; --device /dev/net/tun",
+	"podmanNestingArgs/nvidia":   "--security-opt label=disable ; --uidmap 0:0:1 ; --uidmap 1:1:65536 ; --gidmap 0:0:1 ; --gidmap 1:1:65536 ; --runtime runc ; --cap-add SYS_ADMIN ; --cap-add NET_ADMIN ; --cap-add NET_RAW ; --cap-add SYS_PTRACE ; --cap-add DAC_READ_SEARCH",
+	"podmanNestingArgs/standard": "--security-opt label=disable ; --device /dev/fuse ; --uidmap 0:0:1 ; --uidmap 1:1:65536 ; --gidmap 0:0:1 ; --gidmap 1:1:65536 ; --cap-add SYS_ADMIN ; --cap-add MKNOD ; --cap-add NET_ADMIN ; --cap-add NET_RAW ; --cap-add SYS_PTRACE ; --cap-add DAC_READ_SEARCH ; --device /dev/net/tun",
 }
 
 var lockedHostCAS = map[string]string{
