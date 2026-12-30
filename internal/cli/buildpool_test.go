@@ -151,7 +151,8 @@ func TestTheSlotBuildsItsKeysAtOnceAndPrintsThemInOrder(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
-	standInCPUs(t, 8) // four builds at once, whatever the runner's CPU count (podman: K = 4)
+	t.Setenv("YOLO_MAX_HOST_BUILDS", "4") // lift the default host build slot cap (2) to exercise the pool's bound of 4
+	standInCPUs(t, 8)                     // four builds at once, whatever the runner's CPU count (podman: K = 4)
 	fx := newTreesFixture(t, 5)
 	// The children wait for all four to be running, the event the bound asserts. The guard only
 	// turns a pool that never runs four into a red test; a fixed five seconds failed a healthy
@@ -210,6 +211,7 @@ func TestMacosUserBuildsInParallelBoundedWithDeterministicOrder(t *testing.T) {
 	if patchedTestInChild(t) {
 		return
 	}
+	t.Setenv("YOLO_MAX_HOST_BUILDS", "4") // lift the default host build slot cap (2) to exercise the pool's bound of 4
 	prevCPUs := poolCPUs
 	poolCPUs = func() int { return 8 }
 	t.Cleanup(func() { poolCPUs = prevCPUs })
