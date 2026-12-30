@@ -225,6 +225,12 @@ func (s *Store) BeginRead(ctx context.Context, key, reason string) (*Obligation,
 	if err := validSegment(key); err != nil {
 		return nil, fmt.Errorf("capture reader obligation: %w", err)
 	}
+	if isReadOnlyCapturesStore(s.Dir) {
+		if _, err := s.Resolve(key); err != nil {
+			return nil, err
+		}
+		return &Obligation{store: s, key: key, noop: true}, nil
+	}
 	id := newObligationID()
 	rec := obligationRecord{
 		ID:        id,
@@ -359,6 +365,9 @@ func (s *Store) RecordVerifiedUse(ctx context.Context, key string) error {
 func (s *Store) RecordVerifiedUseAt(ctx context.Context, key string, at time.Time, coalesce time.Duration) error {
 	if err := validSegment(key); err != nil {
 		return fmt.Errorf("capture verified use: %w", err)
+	}
+	if isReadOnlyCapturesStore(s.Dir) {
+		return nil
 	}
 	at = at.UTC()
 	p := filepath.Join(s.useDir(), key+".json")

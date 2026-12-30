@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -104,6 +105,7 @@ func VerifyMaterializedWithOptions(opts VerifyOptions) error {
 	}
 	checked := map[string]bool{}
 	selected := map[string]bool{}
+	observedInfo := map[string]fs.FileInfo{}
 	for _, output := range produces {
 		if err := checkEntryPath(output); err != nil {
 			return fmt.Errorf("capture verify: invalid declared output %q: %w", output, err)
@@ -130,8 +132,11 @@ func VerifyMaterializedWithOptions(opts VerifyOptions) error {
 		if err != nil {
 			return fmt.Errorf("capture verify: walking declared output %q: %w", output, err)
 		}
-		if !samePaths(expected, observed) {
+		if !samePathKeys(expected, observed) {
 			return fmt.Errorf("capture verify: installed output %q has paths different from the admitted manifest", output)
+		}
+		for path, info := range observed {
+			observedInfo[path] = info
 		}
 		for path := range expected {
 			selected[path] = true
@@ -172,7 +177,7 @@ func VerifyMaterializedWithOptions(opts VerifyOptions) error {
 	}
 	closure, dirTargets := admittedTargetClosure(entries, selected, m.Home)
 	for path := range closure {
-		if err := verifyMaterializedEntry(entry, entries[path], filepath.Join(home, filepath.FromSlash(path)), relocation, warmFastPath, path == entrypointBinary); err != nil {
+		if err := verifyMaterializedEntry(entry, entries[path], filepath.Join(home, filepath.FromSlash(path)), observedInfo, relocation, warmFastPath, path == entrypointBinary); err != nil {
 			return fmt.Errorf("capture verify: %s: %w", path, err)
 		}
 	}
@@ -187,7 +192,7 @@ func VerifyMaterializedWithOptions(opts VerifyOptions) error {
 		if err != nil {
 			return fmt.Errorf("capture verify: walking admitted symlink target %q: %w", target, err)
 		}
-		if !samePaths(expected, observed) {
+		if !samePathKeys(expected, observed) {
 			return fmt.Errorf("capture verify: installed symlink target %q has paths different from the admitted manifest", target)
 		}
 	}
@@ -301,11 +306,15 @@ func resolveManifestPath(path string, entries map[string]ManifestEntry, home str
 	return path, chain, true
 }
 
-func verifyMaterializedEntry(entry *Entry, expected ManifestEntry, installed string, relocation *relocation, warmFastPath, isEntrypoint bool) error {
+func verifyMaterializedEntry(entry *Entry, expected ManifestEntry, installed string, observedInfo map[string]fs.FileInfo, relocation *relocation, warmFastPath, isEntrypoint bool) error {
 	source := filepath.Join(entry.Tree, filepath.FromSlash(expected.Path))
-	installedInfo, err := os.Lstat(installed)
-	if err != nil {
-		return err
+	var err error
+	installedInfo, ok := observedInfo[expected.Path]
+	if !ok || installedInfo == nil {
+		installedInfo, err = os.Lstat(installed)
+		if err != nil {
+			return err
+		}
 	}
 	var sourceInfo fs.FileInfo
 	if !warmFastPath {
@@ -385,12 +394,11 @@ func sameMaterializedFile(source, installed, path string, relocation *relocation
 		return err
 	}
 	defer installedFile.Close()
+	if relocation == nil || !relocation.content[path] {
+		return sameFileBytes(sourceFile, installedFile)
+	}
 	actual := sha256.New()
-	if relocation != nil && relocation.content[path] {
-		if _, err := rewriteStream(actual, sourceFile, []byte(relocation.from), []byte(relocation.to)); err != nil {
-			return err
-		}
-	} else if _, err := io.Copy(actual, sourceFile); err != nil {
+	if _, err := rewriteStream(actual, sourceFile, []byte(relocation.from), []byte(relocation.to)); err != nil {
 		return err
 	}
 	got := sha256.New()
@@ -403,8 +411,30 @@ func sameMaterializedFile(source, installed, path string, relocation *relocation
 	return nil
 }
 
-func materializedPaths(home, root string, entries map[string]ManifestEntry) (map[string]bool, error) {
-	paths := map[string]bool{}
+func sameFileBytes(sourceFile, installedFile io.Reader) error {
+	const chunkSize = 32 * 1024
+	srcBuf := make([]byte, chunkSize)
+	dstBuf := make([]byte, chunkSize)
+	for {
+		n1, err1 := io.ReadFull(sourceFile, srcBuf)
+		if err1 != nil && err1 != io.EOF && err1 != io.ErrUnexpectedEOF {
+			return err1
+		}
+		n2, err2 := io.ReadFull(installedFile, dstBuf)
+		if err2 != nil && err2 != io.EOF && err2 != io.ErrUnexpectedEOF {
+			return err2
+		}
+		if n1 != n2 || !bytes.Equal(srcBuf[:n1], dstBuf[:n2]) {
+			return fmt.Errorf("file bytes differ from admitted artifact")
+		}
+		if err1 == io.EOF || err1 == io.ErrUnexpectedEOF {
+			return nil
+		}
+	}
+}
+
+func materializedPaths(home, root string, entries map[string]ManifestEntry) (map[string]fs.FileInfo, error) {
+	paths := map[string]fs.FileInfo{}
 	var visit fs.WalkDirFunc
 	visit = func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -415,7 +445,11 @@ func materializedPaths(home, root string, entries map[string]ManifestEntry) (map
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		paths[rel] = true
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		paths[rel] = info
 		// Materialize permits existing directory bindings, including nested ones.
 		// WalkDir does not follow links, so resolve only an admitted KindDir via
 		// a trailing dot. Captured symlinks and unadmitted links stay link entries;
@@ -427,6 +461,18 @@ func materializedPaths(home, root string, entries map[string]ManifestEntry) (map
 	}
 	err := filepath.WalkDir(root, visit)
 	return paths, err
+}
+
+func samePathKeys(expected map[string]bool, observed map[string]fs.FileInfo) bool {
+	if len(expected) != len(observed) {
+		return false
+	}
+	for path := range expected {
+		if _, ok := observed[path]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func samePaths(a, b map[string]bool) bool {

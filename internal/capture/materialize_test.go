@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // materialize_test.go measures the second verb: an admitted entry put into a home, and the
@@ -802,5 +804,186 @@ func TestMaterializeReplacesAFileAndRefusesADirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(blocked, "someone-elses-stuff")); err != nil {
 		t.Errorf("the refusal still removed the directory's contents: %v", err)
+	}
+}
+
+func TestSameMaterializedFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	emptyA := write("empty-a", nil)
+	emptyB := write("empty-b", nil)
+	if err := sameMaterializedFile(emptyA, emptyB, "empty", nil); err != nil {
+		t.Fatalf("matching empty files failed: %v", err)
+	}
+
+	smallA := write("small-a", []byte("hello world"))
+	smallB := write("small-b", []byte("hello world"))
+	smallDiffByte := write("small-diff-byte", []byte("hello worlD"))
+	smallLonger := write("small-longer", []byte("hello world!"))
+	smallShorter := write("small-shorter", []byte("hello worl"))
+
+	if err := sameMaterializedFile(smallA, smallB, "small", nil); err != nil {
+		t.Fatalf("matching small files failed: %v", err)
+	}
+	if err := sameMaterializedFile(smallA, smallDiffByte, "small", nil); err == nil {
+		t.Fatal("expected byte mismatch on small file")
+	}
+	if err := sameMaterializedFile(smallA, smallLonger, "small", nil); err == nil {
+		t.Fatal("expected length mismatch when installed is longer")
+	}
+	if err := sameMaterializedFile(smallA, smallShorter, "small", nil); err == nil {
+		t.Fatal("expected length mismatch when installed is shorter")
+	}
+
+	// Exact 32 KiB boundary and multi-chunk (> 32 KiB) files.
+	exact32K := bytes.Repeat([]byte("a"), 32*1024)
+	exact32KA := write("32k-a", exact32K)
+	exact32KB := write("32k-b", exact32K)
+	exact32KPlus1 := write("32k-plus-1", append(append([]byte(nil), exact32K...), 'x'))
+	if err := sameMaterializedFile(exact32KA, exact32KB, "32k", nil); err != nil {
+		t.Fatalf("matching 32 KiB files failed: %v", err)
+	}
+	if err := sameMaterializedFile(exact32KA, exact32KPlus1, "32k", nil); err == nil {
+		t.Fatal("expected length mismatch at 32 KiB boundary")
+	}
+	if err := sameMaterializedFile(exact32KPlus1, exact32KA, "32k", nil); err == nil {
+		t.Fatal("expected length mismatch at 32 KiB boundary (reversed)")
+	}
+
+	large := bytes.Repeat([]byte("0123456789abcdef"), 5*1024) // 80 KiB
+	largeDiffSecondChunk := append([]byte(nil), large...)
+	largeDiffSecondChunk[40*1024] ^= 0xff
+	largeA := write("large-a", large)
+	largeB := write("large-b", large)
+	largeMismatch := write("large-mismatch", largeDiffSecondChunk)
+	if err := sameMaterializedFile(largeA, largeB, "large", nil); err != nil {
+		t.Fatalf("matching 80 KiB files failed: %v", err)
+	}
+	if err := sameMaterializedFile(largeA, largeMismatch, "large", nil); err == nil {
+		t.Fatal("expected byte mismatch in second chunk of 80 KiB file")
+	}
+}
+
+func TestVerifyMaterializedWarmFastPathClosureCorruption(t *testing.T) {
+	orig := isReadOnlyCapturesStore
+	isReadOnlyCapturesStore = func(string) bool { return true }
+	t.Cleanup(func() { isReadOnlyCapturesStore = orig })
+
+	outputs := []string{".local/bin/vendor"}
+	setup := func(t *testing.T) (string, *Entry, VerifyOptions) {
+		t.Helper()
+		home := t.TempDir()
+		_, entry := entryFixture(t, home, Platform(), nil)
+		if _, err := Materialize(MaterializeOptions{Entry: entry, Home: home}); err != nil {
+			t.Fatal(err)
+		}
+		return home, entry, VerifyOptions{
+			Entry:             entry,
+			Home:              home,
+			ProgramPath:       ".local/bin/vendor",
+			Produces:          outputs,
+			WarmKeyStampMatch: true,
+		}
+	}
+
+	t.Run("entrypoint mode corruption", func(t *testing.T) {
+		home, _, opts := setup(t)
+		binPath := filepath.Join(home, ".local/share/vendor/1.0/vendor")
+		if err := os.Chmod(binPath, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("expected warm fast path to fail on corrupted entrypoint mode")
+		}
+	})
+
+	t.Run("entrypoint size corruption", func(t *testing.T) {
+		home, _, opts := setup(t)
+		binPath := filepath.Join(home, ".local/share/vendor/1.0/vendor")
+		if err := os.Remove(binPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(binPath, []byte("#!/bin/sh\necho vendor longer\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("expected warm fast path to fail on corrupted entrypoint size")
+		}
+	})
+
+	t.Run("entrypoint bytes corruption", func(t *testing.T) {
+		home, _, opts := setup(t)
+		binPath := filepath.Join(home, ".local/share/vendor/1.0/vendor")
+		if err := os.Remove(binPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(binPath, []byte("#!/bin/sh\necho VENDOR\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("expected warm fast path to fail on corrupted entrypoint bytes")
+		}
+	})
+
+	t.Run("symlink target corruption", func(t *testing.T) {
+		home, _, opts := setup(t)
+		linkPath := filepath.Join(home, ".local/bin/vendor")
+		if err := os.Remove(linkPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("wrong-target", linkPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyMaterializedWithOptions(opts); err == nil {
+			t.Fatal("expected warm fast path to fail on corrupted symlink target")
+		}
+	})
+}
+
+func TestReadOnlyCapturesStoreFenceNoOps(t *testing.T) {
+	home := t.TempDir()
+	store, entry := entryFixture(t, home, Platform(), nil)
+
+	orig := isReadOnlyCapturesStore
+	isReadOnlyCapturesStore = func(string) bool { return true }
+	t.Cleanup(func() { isReadOnlyCapturesStore = orig })
+
+	if err := os.RemoveAll(store.useDir()); err != nil {
+		t.Fatal(err)
+	}
+
+	ob, err := store.BeginRead(context.Background(), entry.Key, "materialize")
+	if err != nil {
+		t.Fatalf("BeginRead on read-only captures store failed: %v", err)
+	}
+	if ob == nil || !ob.noop || ob.ID() != "" || ob.Key() != entry.Key {
+		t.Fatalf("BeginRead = %+v, want noop obligation for %s", ob, entry.Key)
+	}
+	if err := ob.Release(); err != nil {
+		t.Fatalf("Release on noop obligation: %v", err)
+	}
+	if err := (&Obligation{}).Release(); err != nil {
+		t.Fatalf("Release on zero-value Obligation: %v", err)
+	}
+	if entries, err := os.ReadDir(store.obligationsDir()); err == nil && len(entries) != 0 {
+		t.Fatalf("BeginRead wrote obligation files on read-only captures store: %v", entries)
+	}
+
+	if _, err := store.BeginRead(context.Background(), "0000000000000000", "materialize"); err == nil {
+		t.Fatal("BeginRead for missing key on read-only captures store must still fail")
+	}
+
+	if err := store.RecordVerifiedUseAt(context.Background(), entry.Key, time.Now().UTC(), time.Hour); err != nil {
+		t.Fatalf("RecordVerifiedUseAt on read-only captures store failed: %v", err)
+	}
+	if store.ReadVerifiedUse(entry.Key).Known {
+		t.Fatal("RecordVerifiedUseAt wrote verified use on read-only captures store")
 	}
 }
