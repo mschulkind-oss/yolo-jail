@@ -14,7 +14,7 @@ depends-on:
 # Implementation plan: remaining Goldfish compliance work
 
 **Written against:** `2d3ee12bd95b832f00427aba4186c9a24ec7ad68`, 2027-01-01. Planning only; nothing here is built.
-**Design:** [`goldfish-compliance.md`](goldfish-compliance.md), decisions `GF-D1` to `GF-D11`.
+**Design:** [`goldfish-compliance.md`](goldfish-compliance.md), decisions `GF-D1` to `GF-D13`.
 
 **Precedence.** The design wins on behavior. The tree wins on cosmetic facts, such as a moved line. This plan
 is advice and the first thing to be wrong; never twist the code to match it.
@@ -830,6 +830,15 @@ times out, because the grandchild still holds the pipe. No assertion depends on 
   an editor are exceptions; `hostrun/host.go` near line 358 explains one.
 - `internal/image/autoload.go` interrupts Nix so that it can release its locks, and `internal/nixchildren` tracks it. Keep
   the interrupt as the first signal there.
+- **Never end a `podman` or `container` command's group** ([`GF-D13`](goldfish-compliance.md#GF-D13)). `realExec` in
+  `internal/cli/run/runcmd.go` and `internal/cli/check/checkcmd.go`, and `realProbeExec` in
+  `internal/prune/prunecmd.go`, run those as well as `nix` and `git`, so choose by the base name of `argv[0]`. Every
+  runtime call there names the runtime first, including `podman unshare`.
+  `TestRealExecLeavesAGrandchildThatWritesAfterTheCall` runs `sh` today. Run its script through a stand-in program
+  named `podman` and keep its assertion.
+- **An interrupt must reach a child in its own group that is not a nix.** `internal/nixchildren` tracks only nix, and after
+  its stop it refuses to start another. A launch's teardown still runs commands such as `systemctl --user stop`
+  through `realExec`, so tracking other programs must not refuse those.
 - A count handed to Apple Container as a CPU limit, or a percentage of the machine, is not a worker count. Leave
   the three listed readers alone.
 

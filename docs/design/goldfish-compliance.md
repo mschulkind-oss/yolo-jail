@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Build the seven remaining items in section 7, in any order, from goldfish-compliance-plan.md"
 tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot, good-citizen]
-summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D12, and declares the remaining build items."
+summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D13, and declares the remaining build items."
 vantage:
   status-chip: true
 ---
@@ -382,6 +382,16 @@ reason.
 - **A site that already sends an interrupt first keeps that signal.** It sends it to the group, and kills the
   group after the wait.
 - **A site that already kills the whole group at once passes.** It leaves nothing running, so it needs no change.
+- **A child started without a context follows the same rule.** Its own timeout or stop ends the group, and an
+  interrupt of yolo ends it too, whether or not the child is a nix.
+- **A container runtime command is never ended as a group** ([GF-D13](#GF-D13)). It is a command whose program,
+  `argv[0]` by base name, is `podman` or `container`. At its timeout yolo kills only the process it started, and
+  that process stays in yolo's own group, so Ctrl-C reaches it as it does today. The reason is Podman's cleanup
+  after a reboot: rootless Podman can hand it to a child process, and every later Podman command waits for it
+  ([why a timed-out probe is not a failed Podman](../reference/podman-readiness.md#why-a-timed-out-probe-is-not-a-failed-podman)).
+  One function can run both kinds of program, so the program decides, not the function: `realExec` in
+  `internal/cli/run/runcmd.go` and in `internal/cli/check/checkcmd.go`, and `realProbeExec` in
+  `internal/prune/prunecmd.go`, end the group for `nix`, `git` and every other program.
 
 **What is in this item.** All covered children are, including the npm, approval and nix ones. They share one fix,
 so a second item would repeat the survey and the helper.
@@ -390,7 +400,10 @@ The survey of child processes is recorded below, by file and function, for every
 `exec.CommandContext` call site under `internal/` in this tree (146 files, 203 sites). Each row carries one verdict from the two tests.
 **Status of the covered children:** each row in the table below carries its own status. `covered-fixed` means the
 child starts in its own process group, ends with its context (`internal/procgroup`), has a nonzero `WaitDelay`, and
-has a test that starts a grandchild, cancels the command and waits for the grandchild's end event. `covered-unfixed`
+has a test that starts a grandchild, cancels the command and waits for the grandchild's end event. For a child
+started without a context, its timeout or stop takes the context's place, and yolo's wait after the kill is bounded.
+A function that also runs container runtime commands is `covered-fixed` when its other programs meet this, and its
+row names the exception ([GF-D13](#GF-D13)). `covered-unfixed`
 means the child is open and is left to a later item; it is not claimed as done. No other list of open children exists.
 The npm runtime probe, `npm install`, the mise runner and `npm ci` are tested in `internal/cli/programnpm_procgroup_test.go`,
 including an interrupt delivered to `runProgramNPM` itself.
@@ -628,6 +641,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | The notification guard, in `internal/approvalnotify/guard.go` | Meant to outlive its parent. |
 | Background scratch removal, in `internal/cli/run/scratchremoval.go` | Meant to outlive its parent. |
 | The process `wl-copy` or `xclip` leaves serving the clipboard, started from `internal/clipimage/reader.go` | Meant to outlive its parent after a successful copy. |
+| A `podman` or `container` command run by `realExec` in `internal/cli/run/runcmd.go` or `internal/cli/check/checkcmd.go`, or by `realProbeExec` in `internal/prune/prunecmd.go` | Its own children may be doing work that every later runtime command waits for ([GF-D13](#GF-D13)). Only the process yolo started is killed. |
 
 Filling in and correcting these tables is part of the build. It needs no design ruling, because the two tests
 above decide every row.
@@ -655,8 +669,9 @@ findings are confirmed that way on Goldfish `0.2.0-dev`:
 Every row is a **designer decision** that the owner may overturn. [GF-D1](#GF-D1) to [GF-D4](#GF-D4) come from
 the owner's request (*"now I want you to make all yolo-jail pieces goldfish compliant."*);
 [GF-D5](#GF-D5) to [GF-D10](#GF-D10) come from the
-[saved request](../intake/item-idea-91c876e177.txt); [GF-D11](#GF-D11) and [GF-D12](#GF-D12) answer
-build workers' questions: who writes the surveys, and which Goldfish findings the audit's own item reports.
+[saved request](../intake/item-idea-91c876e177.txt); [GF-D11](#GF-D11) to [GF-D13](#GF-D13) answer
+build workers' questions: who writes the surveys, which Goldfish findings the audit's own item reports, and
+whether a timed-out Podman command is ended with its children.
 
 | ID | Decision | Why | Built |
 | :--- | :--- | :--- | :--- |
@@ -672,6 +687,7 @@ build workers' questions: who writes the surveys, and which Goldfish findings th
 | <a id="GF-D10"></a>**GF-D10** | The items in [§7](#7-build-items) can land in any order. An item that needs the shared action-result helper ([§4.2](#42-action-results-gf-d6)) or the shared bypass-flag assertion ([§4.1](#41-level-3-refusals-gf-d5)) adds it if it is not there yet. | No item has to wait for another. | Not applicable |
 | <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). For child processes, a child that yolo can cancel or time out and that can start processes of its own is covered, and one item fixes all of them, including the npm, approval and nix children ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)); a covered child must still end on Ctrl-C. Rejected: timing each operation, since the result depends on the machine; replacing `progressCoordinator` with the build panel, which is built around builds; and a follow-up item for the children the first survey did not examine. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. Two tests decide every child. | No |
 | <a id="GF-D12"></a>**GF-D12** | The audit's own item reports only findings that a run of the installed `goldfish` shows ([§4.6](#46-feedback-to-goldfish-gf-d9)). A gap in Goldfish's Go packages is reported by the item whose code meets it: the missing `ActionResult` assertion in `clitest` belongs to [the everyday actions item](#add-json-results-to-everyday-yolo-actions). Rejected: dropping that gap, since it is real in the installed source. | A run is evidence anyone can repeat, and the worker who needs the assertion can say what it should check. | Not applicable |
+| <a id="GF-D13"></a>**GF-D13** | A timed-out child is ended with its process group unless its program is a container runtime, `podman` or `container`; then only the process yolo started is killed, as today ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)). Rejected: ending the group for every program, which can abort the cleanup Podman does after a reboot; leaving the three mixed functions unfixed, which keeps their `nix` and `git` children running after a timeout; and marking Podman's own child so that it is spared, since yolo does not start that process. | [`podman-readiness.md`](../reference/podman-readiness.md#the-gate) already forbids killing the readiness attempt's process group, for the same reason ([PR-D2](../reference/podman-readiness.md#PR-D2)). | No |
 
 ---
 
