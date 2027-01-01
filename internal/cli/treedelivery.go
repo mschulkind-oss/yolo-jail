@@ -165,7 +165,7 @@ func deliverTree(f packload.Fork, req run.TreeBuildRequest, report *buildReport,
 	boundaryErr := req.FreshBoundaryErr[f.Key()]
 	o := advanceOptions{platform: req.Platform, runtime: req.Runtime, workspace: req.Workspace, out: errw,
 		errw: errw, color: color, launch: true, act: req.Interrupt, report: report, slot: it,
-		imagePackages: req.ImagePackages, freshCheck: req.FreshUpdate && f.IsTree(), freshBoundary: after, freshBoundaryErr: boundaryErr,
+		imagePackages: req.ImagePackages, parentLaunch: req.ParentLaunch, freshCheck: req.FreshUpdate && f.IsTree(), freshBoundary: after, freshBoundaryErr: boundaryErr,
 		freshIdentity: req.FreshIdentity[f.Key()]}
 	var patchFailure *packsrc.PatchFailure
 	for attempt := 0; ; attempt++ {
@@ -251,7 +251,7 @@ func deliverPatchedFork(f packload.Fork, req run.ForkBuildRequest, report *build
 	pr := richtext.Printer{W: errw, Color: color}
 	o := advanceOptions{platform: req.Platform, runtime: req.Runtime, workspace: req.Workspace, out: errw,
 		errw: errw, color: color, launch: true, hand: req.Hand, act: req.Interrupt, report: report, slot: it,
-		imagePackages: req.ImagePackages}
+		imagePackages: req.ImagePackages, parentLaunch: req.ParentLaunch}
 	if skipsPatches(f) {
 		// YOLO_SKIP_PATCHES (skippatches.go): the upstream build, advanced at this launch, and nothing of
 		// the series read or written — not even its background outcome's notice.

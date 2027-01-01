@@ -228,12 +228,16 @@ func Run(opts Options) (rc int) {
 	repoRes, repoRootOK := o.RepoRoot()
 	repoRootSp.End()
 	repoRoot := repoRes.Root
-	storageSp := o.Perf.Span("launch.probe.ensure_storage")
-	err := o.ensureStorage()
-	storageSp.End()
-	if err != nil {
-		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
-		return 1
+	// A sealed build jail's launch whose parent launch already prepared this store skips it
+	// (parentlaunch.go).
+	if !o.parentPreparedStorage() {
+		storageSp := o.Perf.Span("launch.probe.ensure_storage")
+		err := o.ensureStorage()
+		storageSp.End()
+		if err != nil {
+			o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
+			return 1
+		}
 	}
 	// THE PACK REFRESH runs at its trunk call site, after beginEarlyConfigApproval and
 	// tryFastWarmAttachPacks and before launch.stage_packs (OQ-ECA1, early-config-approval.md): a
@@ -375,6 +379,11 @@ func Run(opts Options) (rc int) {
 			// runtime is the setup's. On a miss, the lock and reap snapshot carry forward on
 			// rtView and RT proceeds directly to resolveRuntime in parallel with CFG/RG/EXCL.
 			if rt, ok := v.tryEarlyAttach(); ok {
+				rtRuntime, rtResolved = rt, true
+				return nil
+			}
+			// A sealed build jail's launch takes the runtime its parent launch proved (parentlaunch.go).
+			if rt, ok := v.adoptParentRuntime(); ok {
 				rtRuntime, rtResolved = rt, true
 				return nil
 			}
@@ -2811,6 +2820,12 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !o.Sealed {
 		jailDaemons = append(slices.Clone(jailDaemons), privateHTTPFrontDaemons(o.privateClientEntrypoints)...)
 	}
+	// THE STORE PROBES START HERE, ahead of the captures, the tap programs and the fork plan, none of
+	// which they read (startStoreProbes). Joined after the startup region; the deferred join covers
+	// every return before that, so no probe outlives the launch.
+	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
+	probes := o.startStoreProbes(rt, coord)
+	defer probes.join()
 	o.withPhaseSpan("launch.auto_capture", "Capturing installer programs", func(sp *perf.Span) bool {
 		o.autoCaptureInstallerPrograms(staged.packs, containerJailPlatform(), sp)
 		return true
@@ -2824,6 +2839,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		var tapOK bool
 		tapDeliveries, tapOK = o.prepareTapPrograms(context.Background(), staged.packs, containerJailPlatform(), rt, o.podmanVMArch())
 		if !tapOK {
+			probes.join()
 			lock.Close()
 			return 1
 		}
@@ -2863,27 +2879,27 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// would put the cheap failure behind the expensive success. And this is the
 	// mount whose absence means the container has no pid1 to exec — a launch that
 	// cannot produce it must refuse before it starts making a container at all.
-	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
+	//
 	// THE STARTUP REGION B (startupdag.go, docs/design/concurrent-startup-dag.md Slice 2): the
-	// prefix, the store plan, the image, the store prune and the mise store. Each node runs on a
-	// nodeView copy of o; the results are merged here, on this goroutine, below. IMG waits for PREFIX
-	// as well as PLAN, so a checkout that cannot build its binaries refuses before an image build.
+	// fork builds, the prefix, the store plan and the image; its store prune and mise store nodes
+	// started earlier (startStoreProbes). Each node runs on a nodeView copy of o; the results are
+	// merged here, on this goroutine, below.
 	var (
-		forkView            *Options
-		prefix              jailPrefix
-		storePkgs           storePackagesPlan
-		loadedImage         image.LoadResult
-		pruneRan            bool
-		liveContainers      map[string]struct{}
-		liveContainersKnown bool
-		miseRan             bool
-		miseRes             storage.MiseStoreResolution
-		miseErr             error
+		forkView    *Options
+		prefix      jailPrefix
+		storePkgs   storePackagesPlan
+		loadedImage image.LoadResult
 	)
+	// What IMG proves for the fork builds' child launches, which wait for it here rather than behind
+	// the image-load lock (parentlaunch.go).
+	parentImage := newParentImagePromise()
 	regionDAG := startupDAG{Nodes: []startupNode{
-		{ID: "FORK", Order: 0, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
+		{ID: "FORK", Order: 0, Enabled: true, Run: func(ctx context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "FORK", 0, "Building forks")
 			v.wrapBuildActs(o, coord)
+			// A failed sibling may leave IMG unstarted, so the region's end settles the promise too.
+			v.parentImage = parentImage
+			defer context.AfterFunc(ctx, func() { parentImage.settle(nil) })()
 			// The slot's refusals are stored, not returned: the main goroutine merges the slot's
 			// results first, then reports them, so a refused launch leaves the same state it does today.
 			forkView = v
@@ -2923,6 +2939,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			return nil
 		}},
 		{ID: "IMG", Order: 3, Enabled: true, Deps: []string{"PLAN"}, Run: func(ctx context.Context, out *nodeBuffer) error {
+			defer parentImage.settle(nil) // whatever this node did not prove, no build waits for
 			v := o.nodeView(out, coord, "IMG", 3, "Loading image")
 			// The launch's image context ends a nix build in flight when a sibling fails. The identity
 			// memo the prewarm installed stays; a launch without one gets the region's memo, which
@@ -2930,6 +2947,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 			v.imageContext = ctx
 			if v.imageIdentity == nil {
 				v.imageIdentity = &identityMemo{ctx: ctx}
+			}
+			if storePkgs.Active {
+				parentImage.settle(nil) // the lean image, which no sealed build asks for
 			}
 			sp := v.nodeSpan("launch.auto_load_image")
 			img := v.autoLoadImage(cfg, rt, repoRoot, storePkgs)
@@ -2941,27 +2961,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 				return nodeExit{Code: 1}
 			}
 			loadedImage = img
-			return nil
-		}},
-		{ID: "PRUNE", Order: 4, Enabled: !o.inJail() && !o.Sealed, Run: func(_ context.Context, out *nodeBuffer) error {
-			v := o.nodeView(out, coord, "PRUNE", 4, "Checking running jails")
-			sp := v.nodeSpan("launch.probe_store_prune")
-			liveContainers, liveContainersKnown = v.liveYoloContainers(rt)
-			sp.End()
-			pruneRan = true
-			return nil
-		}},
-		{ID: "MISE", Order: 5, Enabled: !o.inJail() && !o.Sealed, Deps: []string{"PRUNE"}, Run: func(_ context.Context, out *nodeBuffer) error {
-			v := o.nodeView(out, coord, "MISE", 5, "Resolving mise store")
-			sp := v.nodeSpan("launch.resolve_mise_store")
-			// A refusal is stored, not returned: the main goroutine reports it once the region has
-			// succeeded, so an image failure always wins over it.
-			miseRes, miseErr = v.resolveLaunchMiseStoreWithLive(rt, v.pr(v.Stderr), runtime.LiveSet{
-				Names: liveContainers,
-				Known: liveContainersKnown,
-			}, true)
-			sp.End()
-			miseRan = true
+			parentImage.settle(v.provenImage(cfg, rt, repoRoot, storePkgs, img))
 			return nil
 		}},
 	}}
@@ -2969,12 +2969,19 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if forkView != nil {
 		o.mergeForkSlot(forkView)
 	}
+	probes.join()
 	if regionErr != nil {
 		lock.Close()
 		return startupExitCode(regionErr)
 	}
-	if miseErr != nil {
-		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", miseErr.Error())
+	// The probes' lines and refusals come after the region's, as their canonical Order has them.
+	_ = probes.out.flushTo(o.Stderr)
+	if probes.err != nil {
+		lock.Close()
+		return startupExitCode(probes.err)
+	}
+	if probes.miseErr != nil {
+		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", probes.miseErr.Error())
 		lock.Close()
 		return 1
 	}
@@ -3145,7 +3152,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	storePruneOK := false
 	// A sealed build prunes nothing: its /mise is its own, and it has no reason to (seal.go). The
 	// PRUNE node probed the running jails when it ran.
-	if pruneRan && liveContainersKnown && len(liveContainers) == 0 {
+	if probes.pruneRan && probes.liveKnown && len(probes.live) == 0 {
 		storePruneOK = true
 	}
 
@@ -3218,13 +3225,13 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !o.Sealed {
 		var res storage.MiseStoreResolution
 		var merr error
-		if miseRan {
-			res, merr = miseRes, miseErr
+		if probes.miseRan {
+			res, merr = probes.miseRes, probes.miseErr
 		} else {
 			sp = o.Perf.Span("launch.resolve_mise_store")
 			res, merr = o.resolveLaunchMiseStoreWithLive(rt, out, runtime.LiveSet{
-				Names: liveContainers,
-				Known: liveContainersKnown,
+				Names: probes.live,
+				Known: probes.liveKnown,
 			}, !o.inJail())
 			sp.End()
 		}

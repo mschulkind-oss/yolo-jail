@@ -110,6 +110,8 @@ type advanceOptions struct {
 	platform string
 	// imagePackages is the launch's effective `packages:`, which each sealed build asks for (nil: not carried).
 	imagePackages []any
+	// parentLaunch is what the launch has proved, for a build's child (forkBuild.parentLaunch).
+	parentLaunch func(context.Context) *run.ParentLaunch
 	// runtime is the backend the jail runs on ("" when not a launch), for the line a build jail the
 	// runtime would not start gets (Apple Container's, §9).
 	runtime string
@@ -2566,6 +2568,7 @@ func (a *advance) build(b forkBuild, base baseWhy, edited bool) advanceResult {
 	if b.parentImagePackages == nil {
 		b.parentImagePackages = a.o.imagePackages
 	}
+	b.parentLaunch = a.o.parentLaunch
 	// ONE CAUSE, ONCE (buildcauses.go): a build jail sealed as an earlier one of this act was, whose
 	// own config was refused, would be refused the same way, so it is not started.
 	if refused := a.o.report.refusedSeal(f); refused != nil {

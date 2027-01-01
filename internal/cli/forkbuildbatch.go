@@ -361,7 +361,9 @@ func buildGoBatch(members []goBatchMember, mode buildMode, store *capture.Store,
 		renderBatchGoBuildScript(members[remaining[0]].Spec.ModuleRoot,
 			members[remaining[0]].Spec.Env, members[remaining[0]].Spec.Flags, batchPackages(members, remaining),
 			members[remaining[0]].Build.Fork.PackCommit)),
-		Commit: first.Commit, Platform: first.Platform, batchID: batchID}
+		Commit: first.Commit, Platform: first.Platform, batchID: batchID,
+		// The members share one launch, so the batch's child is told what a lone member's would be.
+		parentImagePackages: first.parentImagePackages, parentLaunch: first.parentLaunch}
 
 	src := filepath.Join(prepared.staging, forkSourceLeaf)
 	if first.Fork.IsPackTree() {

@@ -12,12 +12,14 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
+	"github.com/mschulkind-oss/yolo-jail/internal/runtime"
+	"github.com/mschulkind-oss/yolo-jail/internal/storage"
 )
 
 // startupregions.go holds the helpers the startup DAG's nodes share (the function-level plan in
 // docs/design/concurrent-startup-dag.md): a node's view of Options, its exit code, its Stderr, its
-// progress rendering, its span, and the read-only check for the macOS default offer. Nothing in Run
-// calls them yet; the region wiring does.
+// progress rendering, its span, and the read-only check for the macOS default offer; and the store
+// probes, the two nodes a fresh launch starts ahead of the rest (startStoreProbes).
 
 // nodeView is the options view of one node: a shallow copy of o that the node's method writes into,
 // so its writes never reach the shared o. Its Stderr is the node's buffer, flushed in Order, and its
@@ -175,4 +177,67 @@ func interruptOrDone(ctx context.Context, interrupt <-chan struct{}) (<-chan str
 		close(out)
 	}()
 	return out, func() { close(stop) }
+}
+
+// storeProbes is the PRUNE and MISE nodes of a fresh launch, running beside the launch's own
+// goroutine: which jails run, and the mise store resolved against them. Its fields other than done
+// are read only after join.
+type storeProbes struct {
+	done chan struct{}
+	// out holds what the nodes printed, for the caller to flush where their Order puts it.
+	out nodeBuffer
+	// err is a node that panicked. A mise-store refusal is miseErr, never err.
+	err error
+
+	pruneRan  bool
+	live      map[string]struct{}
+	liveKnown bool
+
+	miseRan bool
+	miseRes storage.MiseStoreResolution
+	miseErr error
+}
+
+// join waits for both nodes to end. Idempotent.
+func (p *storeProbes) join() { <-p.done }
+
+// startStoreProbes starts PRUNE and MISE and returns at once. They depend on nothing but the runtime
+// and the stale container being gone, so a fresh launch starts them before its installer captures, tap
+// programs and fork plan rather than after. Both are disabled in a jail, which cannot see its siblings,
+// and under the seal, whose /mise is its own.
+//
+// The nodes read a copy of o taken here, on the caller's goroutine, because the launch goes on writing
+// o while they run.
+func (o *Options) startStoreProbes(rt string, coord *progressCoordinator) *storeProbes {
+	p := &storeProbes{done: make(chan struct{})}
+	base := *o
+	enabled := !o.inJail() && !o.Sealed
+	dag := startupDAG{Nodes: []startupNode{
+		{ID: "PRUNE", Order: 4, Enabled: enabled, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := base.nodeView(out, coord, "PRUNE", 4, "Checking running jails")
+			sp := v.nodeSpan("launch.probe_store_prune")
+			p.live, p.liveKnown = v.liveYoloContainers(rt)
+			sp.End()
+			p.pruneRan = true
+			return nil
+		}},
+		{ID: "MISE", Order: 5, Enabled: enabled, Deps: []string{"PRUNE"}, Run: func(_ context.Context, out *nodeBuffer) error {
+			v := base.nodeView(out, coord, "MISE", 5, "Resolving mise store")
+			sp := v.nodeSpan("launch.resolve_mise_store")
+			// A refusal is stored, not returned: the launch reports it once the startup region has
+			// succeeded, so an image failure always wins over it.
+			p.miseRes, p.miseErr = v.resolveLaunchMiseStoreWithLive(rt, v.pr(v.Stderr), runtime.LiveSet{
+				Names: p.live,
+				Known: p.liveKnown,
+			}, true)
+			sp.End()
+			p.miseRan = true
+			return nil
+		}},
+	}}
+	go func() {
+		defer close(p.done)
+		p.err = runDAG(context.Background(), dag, &p.out)
+	}()
+	return p
 }

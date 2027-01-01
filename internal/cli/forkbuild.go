@@ -351,6 +351,10 @@ type forkBuild struct {
 	// image asks for (SealedImagePackages). Nil means the launch did not carry them, so the build
 	// keeps its own config's; an empty non-nil list means the launch has none.
 	parentImagePackages []any
+	// parentLaunch is what the launch that runs this build has proved (run.ForkBuildRequest.ParentLaunch),
+	// asked only when its child is about to start; parentProof is that answer. nil proves nothing.
+	parentLaunch func(context.Context) *run.ParentLaunch
+	parentProof  *run.ParentLaunch
 	// batchID overrides the ordinary single-build identity for one synthetic multi-program
 	// Go build workspace. Every workspace/lifecycle decision then uses the same batch identity.
 	batchID string
@@ -2444,6 +2448,8 @@ type captureSeal struct {
 	installer bool
 	// parentImagePackages is the launch's effective packages (forkBuild.parentImagePackages), nil when not carried.
 	parentImagePackages []any
+	// parentLaunch is what the launch that started this build proved (forkBuild.parentProof), nil for nothing.
+	parentLaunch *run.ParentLaunch
 }
 
 // forkBuild reports whether s is a build's seal (a fork's or a patched extension's): not nil, and

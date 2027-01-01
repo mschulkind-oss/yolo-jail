@@ -1103,6 +1103,12 @@ type Options struct {
 	// platform-filtered list), so the build jail asks for the parent's image and not the one its
 	// scratch config would name. nil keeps the launch's own config's packages.
 	SealedImagePackages []any
+	// ParentLaunch, under the seal, is what the launch that started this build already proved
+	// (parentlaunch.go). nil, or a fact that does not match this launch, runs the ordinary step.
+	ParentLaunch *ParentLaunch
+	// parentImage is, on the FORK node's view, the image the launch is loading, for the builds'
+	// children (parentLaunchFor).
+	parentImage *parentImagePromise
 	// OnlyPacks, when non-nil, narrows this launch's `packs` entries to the ones named here, before
 	// the selection closure runs (so the packs those entries need or fork still join).
 	OnlyPacks []string

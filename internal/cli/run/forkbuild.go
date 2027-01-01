@@ -51,6 +51,9 @@ type ForkBuildRequest struct {
 	Workspace string
 	// ImagePackages is the launch's effective `packages:`, which each sealed build asks for (nil: not carried).
 	ImagePackages []any
+	// ParentLaunch is what this launch has proved, for a build's child launch (parentlaunch.go). It waits
+	// for the launch's image until ctx ends. nil hands the child nothing.
+	ParentLaunch func(ctx context.Context) *ParentLaunch
 	// Stdout and Stderr are the launch's own writers, teed into that launch.log (launchlog.go): a
 	// build's lines and the slot's progress line go to Stderr, and its build jail's output to the log half
 	// alone (LaunchLogOnly); nil for the process's streams.
@@ -166,7 +169,7 @@ func (o *Options) forkBuildPlan(rt string) (map[string]entrypoint.ForkDelivery, 
 	}
 	req := &ForkBuildRequest{FreshUpdate: o.Update && !o.DryRun, Pins: build, CachedGoodOwner: o.cachedGoodForkOwners(), Platform: platform, Runtime: rt, Workspace: o.Workspace,
 		Stdout: o.Stdout, Stderr: o.Stderr, Progress: o.progressConfigCovering(forkSlotSpans...), Interrupt: o.actInterrupt(),
-		ImagePackages: o.launchImagePackages}
+		ImagePackages: o.launchImagePackages, ParentLaunch: o.parentLaunchFor(rt)}
 	if o.packTree != "" {
 		// Called from every advance of the slot's pool at once (XB-D10): the record's writes are
 		// serialized in updateHandedFile, and this list under its own lock.

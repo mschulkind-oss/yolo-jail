@@ -38,6 +38,7 @@ package run
 // On podman and macos-user it is instead in the machine-wide paths.SharedTreeCopyRoot, which outlives them.
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -76,6 +77,9 @@ type TreeBuildRequest struct {
 	FreshUpdate bool
 	// ImagePackages is the launch's effective `packages:`, which each sealed build asks for (nil: not carried).
 	ImagePackages []any
+	// ParentLaunch is what this launch has proved, for a build's child launch (parentlaunch.go). It waits
+	// for the launch's image until ctx ends. nil hands the child nothing.
+	ParentLaunch func(ctx context.Context) *ParentLaunch
 	// FreshBoundary and FreshBoundaryErr are keyed epoch/start boundaries captured before the pool starts.
 	FreshBoundary    map[string]packsrc.CheckStart
 	FreshBoundaryErr map[string]error
@@ -319,7 +323,7 @@ func (o *Options) treeBuildPlan(rt string) (map[string]TreeDelivery, *TreeBuildR
 		copyRoot, reuse = sharedTreeCopyRoot(o.packTree), true
 	}
 	return out, &TreeBuildRequest{FreshUpdate: o.Update && !o.DryRun, Trees: trees, Platform: jailPlatform(rt), Runtime: rt,
-		Workspace: o.Workspace, ImagePackages: o.launchImagePackages, Stdout: o.Stdout, Stderr: o.Stderr, Progress: o.progressConfigCovering(forkSlotSpans...),
+		Workspace: o.Workspace, ImagePackages: o.launchImagePackages, ParentLaunch: o.parentLaunchFor(rt), Stdout: o.Stdout, Stderr: o.Stderr, Progress: o.progressConfigCovering(forkSlotSpans...),
 		Build: floor == "", BuildFloor: floor,
 		CopyRoot: copyRoot, ReuseCopies: reuse, Interrupt: o.actInterrupt(), CachedGood: o.cachedGoodTrees}
 }

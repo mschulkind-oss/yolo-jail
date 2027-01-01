@@ -78,6 +78,14 @@ const forkBuildTraceContextFlag = "--trace-context"
 // sealed build jail, whose image asks for them (SealedImagePackages).
 const forkBuildParentImagePackagesFlag = "--parent-image-packages"
 
+// forkBuildParentLaunchFlag carries what the launch has already proved (run.ParentLaunch), as JSON, so
+// the sealed build jail's launch checks it instead of proving it again.
+const forkBuildParentLaunchFlag = "--parent-launch"
+
+// forkBuildParentLaunchMax bounds that flag's JSON, below Linux's 128 KiB limit on one argument. A
+// larger one (a very long `podman info`) is not sent, and the child proves the facts itself.
+const forkBuildParentLaunchMax = 64 << 10
+
 // forkBuildChild runs b's build jail in a child process: a var so a test can stand in for the
 // child.
 var forkBuildChild = runForkBuildChild
@@ -123,6 +131,11 @@ func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string, trac
 			argv = append(argv, forkBuildParentImagePackagesFlag+"="+string(pkgJSON))
 		}
 	}
+	if b.parentProof != nil {
+		if proof, err := json.Marshal(b.parentProof); err == nil && len(proof) <= forkBuildParentLaunchMax {
+			argv = append(argv, forkBuildParentLaunchFlag+"="+string(proof))
+		}
+	}
 	if rt != "" {
 		argv = append(argv, "--runtime="+rt)
 	}
@@ -152,6 +165,14 @@ func forkBuildChildArgv(staging string, b forkBuild, color bool, rt string, trac
 // done (childJailPipes).
 func runForkBuildChild(ctx context.Context, bound time.Duration, staging string, b forkBuild, s captureStreams,
 	color bool) (int, bool) {
+	if b.parentLaunch != nil {
+		// Waited for here, so the child starts with the launch's image loaded rather than queueing
+		// behind it on the image-load lock. A Ctrl-C ends the wait, and then no child starts.
+		b.parentProof = b.parentLaunch(ctx)
+		if ctx.Err() != nil {
+			return 128 + int(syscall.SIGINT), false
+		}
+	}
 	return runCaptureChild(ctx, bound, staging, b.Fork.Key(), forkBuildChildArgv(staging, b, color, s.runtime, s.traceContext), s)
 }
 
@@ -540,6 +561,7 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 	var workspace, bin, build, tree, buildID, nodeFloor, rt, traceContext string
 	var only []string
 	var parentImagePackages []any
+	var parentLaunch *run.ParentLaunch
 	color, jailStreams := false, false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -564,6 +586,11 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 		case strings.HasPrefix(a, forkBuildParentImagePackagesFlag+"="):
 			if err := json.Unmarshal([]byte(strings.TrimPrefix(a, forkBuildParentImagePackagesFlag+"=")), &parentImagePackages); err != nil {
 				fmt.Fprintf(errw, "fork-build-jail: invalid %s: %v\n", forkBuildParentImagePackagesFlag, err)
+				return 2
+			}
+		case strings.HasPrefix(a, forkBuildParentLaunchFlag+"="):
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(a, forkBuildParentLaunchFlag+"=")), &parentLaunch); err != nil {
+				fmt.Fprintf(errw, "fork-build-jail: invalid %s: %v\n", forkBuildParentLaunchFlag, err)
 				return 2
 			}
 		case strings.HasPrefix(a, forkBuildTraceContextFlag+"="):
@@ -621,7 +648,8 @@ func runForkBuildJail(args []string, out, errw io.Writer) int {
 	// EVERY BUILD — a fork's, plain or patched, and a patched extension's, whose line may be "" —
 	// carries its line and id for the macos-user arm, as forkBuildRunJail's seal does in this process
 	// (FP-D24, PF-D97, PPX-D5).
-	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID, nodeFloor: nodeFloor, parentImagePackages: parentImagePackages}
+	seal := &captureSeal{only: only, tree: tree, build: build, id: buildID, nodeFloor: nodeFloor, parentImagePackages: parentImagePackages,
+		parentLaunch: parentLaunch}
 	var act captureAct
 	if rt != "" {
 		act.runtime = rt

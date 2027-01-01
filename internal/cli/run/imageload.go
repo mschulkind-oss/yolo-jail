@@ -24,20 +24,25 @@ import (
 // source the container argv and the host-service insert point both read.
 func (o *Options) autoLoadImage(cfg *jsonx.OrderedMap, rt, repoRoot string, sp storePackagesPlan) image.LoadResult {
 	opts := o.imageLoadOptions(cfg, rt, repoRoot, sp)
+	// A remembered image is confirmed through the real loader's own bracket: inspected under
+	// the housekeeping lock and recorded in the load sentinel before it is let go.
+	confirm := func(res image.LoadResult) bool {
+		return image.ConfirmLoaded(rt, res.Ref, res.StorePath, o.lockHousekeepingFn(),
+			func(argv []string) (int, bool) {
+				r := o.Exec(argv, "", nil, imagePresenceBound)
+				return r.RC, r.Ran && !r.Timeout
+			})
+	}
+	// A sealed build jail's launch runs the image its parent launch loaded, with no identity
+	// evaluation and no wait for the image-load lock (parentlaunch.go).
+	if res, ok := o.adoptParentImage(opts, confirm); ok {
+		return res
+	}
 	load := o.autoLoad
 	if load == nil {
 		// The real loader, once per image per process (memoizedImageLoad).
 		key := imageLoadKey{Runtime: rt, RepoRoot: repoRoot, Attr: opts.Attr, Extra: jsonDumpsOrEmptyList(opts.ExtraPackages),
 			IsMacOS: o.IsMacOS, JailReadsHostStore: opts.JailReadsHostStore}
-		// A remembered image is confirmed through the real loader's own bracket: inspected under
-		// the housekeeping lock and recorded in the load sentinel before it is let go.
-		confirm := func(res image.LoadResult) bool {
-			return image.ConfirmLoaded(rt, res.Ref, res.StorePath, o.lockHousekeepingFn(),
-				func(argv []string) (int, bool) {
-					r := o.Exec(argv, "", nil, imagePresenceBound)
-					return r.RC, r.Ran && !r.Timeout
-				})
-		}
 		load = func(opts image.AutoLoadOptions) image.LoadResult { return memoizedImageLoad(key, opts, confirm) }
 	}
 	return load(opts)
