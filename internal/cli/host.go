@@ -28,6 +28,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/launchservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/openaiauthhost"
 	"github.com/mschulkind-oss/yolo-jail/internal/openauthclient"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -243,6 +244,9 @@ Examples:
 
 // runHost is the `yolo host` entry point.
 func runHost(args []string) int {
+	// The floor's nix closure (hostFloorNixMaterialize, darwinpkg.MaterializeAt) is tracked through
+	// nixchildren.Start: a SIGTERM to yolo alone must stop it, not leave it running.
+	defer nixchildren.StopOnSignal()()
 	hargs := hostArguments(args)
 	if len(hargs) > 0 && hargs[0] == hostFloorHousekeepingFlag {
 		// The detached child a host launch starts (launchHousekeeping); see hostFloorHousekeepingFlag.

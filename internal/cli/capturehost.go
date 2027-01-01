@@ -21,6 +21,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/macosuser"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
@@ -117,6 +118,9 @@ Examples:
 // unit test that calls captureHost directly and fails on the first real invocation with
 // "one program at a time (got \"capture\" and …)".
 func runCapture(args []string) int {
+	// The nix a fork build materializes the floor with is tracked (darwinpkg.MaterializeAt, through
+	// nixchildren.Start): a SIGTERM to yolo alone must stop it, not leave it running.
+	defer nixchildren.StopOnSignal()()
 	rest := args
 	if len(rest) > 0 {
 		rest = rest[1:]
