@@ -748,6 +748,8 @@ Friction is filed when it is met, by whoever meets it. Every item in [§7](#7-bu
 filing its own, and one further item files what this audit already found. This way the feedback does not depend
 on which item happens to land last.
 
+A worker's run ends when its change lands, so an item that was split into parts has no run report of its own to carry the outcome. For such an item, the outcome for the whole item is recorded here, in this section, as that part of its run report.
+
 This audit's own item reports only what a run of the installed `goldfish` shows ([GF-D12](#GF-D12)). These three
 findings are confirmed that way on Goldfish `0.2.0-dev`:
 
@@ -757,6 +759,17 @@ findings are confirmed that way on Goldfish `0.2.0-dev`:
   inside a jail.
 - The bad-envelope message points to `schemas/decision-envelope.schema.json` without saying that the file is in
   Goldfish's repository, not the caller's.
+
+**Goldfish friction in [Hold worker counts and child processes within bounds](#hold-worker-counts-and-child-processes-within-bounds).**
+This item was split into parts, and this is its outcome for the whole item, its parts and its closing checks.
+
+- No Goldfish friction was met, as far as the surviving records show.
+- Read: the run logs that still exist, the run reports, the commit messages of the landed parts, and the tickets on the Goldfish board.
+- No longer existing: the run logs and per-run reports of the first twelve parts. Each kept one final report, which holds no prose, so their commit messages and tickets were read instead.
+- Two reports were filed on the Goldfish board by `project:yolo-jail/agent`, and its maintainers closed both as not about Goldfish. Neither stands as Goldfish friction.
+  - The first was the lane's test runner refusing a package-wide `go test`. The refusal was also reported once on another board, and the project that owns the runner tracks the fix.
+  - The second was drift between the two tables in [§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11), which later parts corrected. A search for duplicates is on record before it. No search is on record before the first. A later search found no duplicate of either on the Goldfish board.
+- One worker looked for a friction command in `goldfish`, found none, and wrongly concluded that nothing could be filed. Filing goes through `flapboard`, so this is not a fault in Goldfish.
 
 ---
 
@@ -780,7 +793,7 @@ filed request and answers a build worker's question: how a signal to a launch en
 | <a id="GF-D6"></a>**GF-D6** | Acting verbs print one `ActionResult` in JSON mode, and `--output json` becomes a third spelling ([§4.2](#42-action-results-gf-d6)). Verbs with their own JSON keep it. Rejected: wrapping every JSON output in one shape, which would break existing readers. | A caller can tell finished, failed and refused apart without parsing prose. | No |
 | <a id="GF-D7"></a>**GF-D7** | Keep the three existing progress renderers, repair the panel, and hold every other long operation to one rule ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: a new stacked renderer, since the panel is already one. | The gap is coverage, not machinery. | Partly: the panel |
 | <a id="GF-D8"></a>**GF-D8** | Apply four `GOOD-CITIZEN.md` topics as rules with named exceptions, and leave storage to its own design ([§4.5](#45-rules-for-unattended-work-gf-d8)). Rejected: silent degradation and a memory-based worker cap. | Gives each survey a fixed rule to judge against. | No |
-| <a id="GF-D9"></a>**GF-D9** | File Goldfish feedback with each item, plus one item for what this audit found ([§4.6](#46-feedback-to-goldfish-gf-d9)). Rejected: one report at the very end, which loses detail and waits on the slowest item. | Friction is described best by whoever just met it. | Partly: this audit's findings |
+| <a id="GF-D9"></a>**GF-D9** | File Goldfish feedback with each item, plus one item for what this audit found ([§4.6](#46-feedback-to-goldfish-gf-d9)). For an item split into parts, the outcome is recorded in [§4.6](#46-feedback-to-goldfish-gf-d9). Rejected: one report at the very end, which loses detail and waits on the slowest item. | Friction is described best by whoever just met it. | Partly: this audit's findings; the worker-count item's outcome is recorded too |
 | <a id="GF-D10"></a>**GF-D10** | The items in [§7](#7-build-items) can land in any order. An item that needs the shared action-result helper ([§4.2](#42-action-results-gf-d6)) or the shared bypass-flag assertion ([§4.1](#41-level-3-refusals-gf-d5)) adds it if it is not there yet. | No item has to wait for another. | Not applicable |
 | <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). For child processes, a child that yolo can cancel or time out and that can start processes of its own is covered, and one item fixes all of them, including the npm, approval and nix children ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)); a covered child must still end on Ctrl-C. Rejected: timing each operation, since the result depends on the machine; replacing `progressCoordinator` with the build panel, which is built around builds; and a follow-up item for the children the first survey did not examine. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. Two tests decide every child. | No |
 | <a id="GF-D12"></a>**GF-D12** | The audit's own item reports only findings that a run of the installed `goldfish` shows ([§4.6](#46-feedback-to-goldfish-gf-d9)). A gap in Goldfish's Go packages is reported by the item whose code meets it: the missing `ActionResult` assertion in `clitest` belongs to [the everyday actions item](#add-json-results-to-everyday-yolo-actions). Rejected: dropping that gap, since it is real in the installed source. | A run is evidence anyone can repeat, and the worker who needs the assertion can say what it should check. | Not applicable |
