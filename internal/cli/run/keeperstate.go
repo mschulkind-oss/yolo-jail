@@ -261,11 +261,16 @@ func keeperRecordPath(cname string) string {
 
 // writeKeeperRecord replaces cname's start record whole: a temporary file beside it, then a rename.
 func writeKeeperRecord(cname string, rec keeperRecord) error {
-	b, err := json.Marshal(rec)
-	if err != nil {
+	if err := os.MkdirAll(ownerPIDDir(), 0o755); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(ownerPIDDir(), 0o755); err != nil {
+	return putKeeperRecord(cname, rec)
+}
+
+// putKeeperRecord is writeKeeperRecord with the owners folder already made.
+func putKeeperRecord(cname string, rec keeperRecord) error {
+	b, err := json.Marshal(rec)
+	if err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(ownerPIDDir(), "."+cname+".keeper.*")
@@ -287,10 +292,11 @@ func writeKeeperRecord(cname string, rec keeperRecord) error {
 	return os.Rename(tmp.Name(), keeperRecordPath(cname))
 }
 
-// writeKeeperStartRecord is the keeper's initial write; subsequent death and
+// writeKeeperStartRecord is the keeper's initial write, into the owners folder the keeper has
+// already made for its owner-PID file (keeper.go); subsequent death and
 // roster updates continue through writeKeeperRecord. Replaceable in the
 // in-process keeper test to simulate an I/O failure with an older file intact.
-var writeKeeperStartRecord = writeKeeperRecord
+var writeKeeperStartRecord = putKeeperRecord
 
 // readKeeperRecord reads cname's start record; ok is false when there is none or it cannot be read.
 func readKeeperRecord(cname string) (keeperRecord, bool) {

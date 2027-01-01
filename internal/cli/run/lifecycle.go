@@ -38,6 +38,11 @@ func (o *Options) writeOwnerPID(cname string) {
 	if err := os.MkdirAll(ownerPIDDir(), 0o755); err != nil {
 		return
 	}
+	o.putOwnerPID(cname)
+}
+
+// putOwnerPID is writeOwnerPID with the owners folder already made.
+func (o *Options) putOwnerPID(cname string) {
 	_ = os.WriteFile(ownerPIDFile(cname), []byte(strconv.Itoa(o.Getpid())+"\n"), 0o644)
 }
 

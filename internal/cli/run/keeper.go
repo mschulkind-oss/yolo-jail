@@ -504,11 +504,16 @@ func (k *keeper) run() int {
 	// internaldaemon.Run leaves the start line to the keeper.
 	k.sink.logOnlyf("%s", strings.TrimSuffix(helperpin.StartLine(time.Now(), KeeperVerb), "\n"))
 	k.sink.logOnlyf("%s", line)
+	// The owners folder holds the owner-PID file and the start record below, so it is made once
+	// here. The owner-PID file is still written before the start record.
+	mkErr := os.MkdirAll(ownerPIDDir(), 0o755)
 	// The owner-PID file names a CONTAINER's owner, which the orphan reaper reads; a key at
 	// macos-user has no container, and its record alone says who holds it.
 	if p.Notch == "" {
 		sp = o.Perf.Span("keeper.write_owner_pid")
-		o.writeOwnerPID(p.Cname)
+		if mkErr == nil {
+			o.putOwnerPID(p.Cname)
+		}
 		sp.End()
 	}
 	sp = o.Perf.Span("keeper.stamp_state_identity")
@@ -528,7 +533,10 @@ func (k *keeper) run() int {
 		k.record.Contract, k.record.Notch, k.record.Build = keeperRosterContract, p.Notch, p.Build
 	}
 	sp = o.Perf.Span("keeper.write_start_record")
-	err = writeKeeperStartRecord(k.stateKey(), k.record)
+	err = mkErr
+	if err == nil {
+		err = writeKeeperStartRecord(k.stateKey(), k.record)
+	}
 	sp.End()
 	k.recorded = err == nil
 	k.recMu.Unlock()
@@ -982,22 +990,11 @@ func (k *keeper) checkPlanWithSet() (*jsonx.OrderedMap, loopholes.Set, func(stri
 	}
 	if p.PackTree != "" {
 		spTree := o.Perf.Span("keeper.check_plan.load_pack_tree")
-		packs, err := loadKeeperPackTree(p.PackTree)
-		if err != nil {
-			spTree.End()
-			return nil, loopholes.Set{}, nil, fmt.Errorf("its pack tree %s does not load: %w", p.PackTree, err)
-		}
-		names := make([]string, 0, len(packs))
-		for _, pk := range packs {
-			names = append(names, pk.Name)
-		}
-		if !slices.Equal(names, p.Packs) {
-			spTree.End()
-			return nil, loopholes.Set{}, nil, fmt.Errorf("its pack tree holds %s, and the launch disclosed %s",
-				strings.Join(names, ", "), strings.Join(p.Packs, ", "))
-		}
-		adoptKeeperPackRecords(packs)
+		err := k.adoptPlanPackTree()
 		spTree.End()
+		if err != nil {
+			return nil, loopholes.Set{}, nil, err
+		}
 	}
 	// A SEALED PLAN HOLDS THE CONTAINER AND NOTHING ELSE (FP-D15): the keeper plans no service for it
 	// (plannedLoopholeNames under the seal), and a forward is a host service's reach (FP-D11).

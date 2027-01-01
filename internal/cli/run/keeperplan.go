@@ -83,6 +83,9 @@ type keeperPlan struct {
 	// PackTree is the launch's staged pack tree, and Packs the names it loaded from it, in order.
 	PackTree string   `json:"pack_tree"`
 	Packs    []string `json:"packs"`
+	// PackTreeCheck lets the keeper answer for the tree by its digest (keeperpacktree.go). Absent,
+	// it reads the tree in full.
+	PackTreeCheck *keeperPackTree `json:"pack_tree_check,omitempty"`
 	// Sealed is the launch's seal (seal.go, Options.Sealed): a sealed plan starts no loophole,
 	// no host service and no credential view, whatever else it carries.
 	Sealed bool `json:"sealed,omitempty"`

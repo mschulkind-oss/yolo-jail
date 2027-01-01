@@ -264,7 +264,7 @@ func (o *Options) keeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string, staged 
 		Network: o.Network, OrbStack: o.orbStackPodman && o.Getenv(hostLoopbackOptOutEnv) == "",
 		ResourceGroupSlice: o.placedAgentSlice(),
 		Color:              o.streamColor(), Config: raw,
-		PackTree: staged.root, Packs: names, Services: services,
+		PackTree: staged.root, Packs: names, PackTreeCheck: keeperPackTreeFor(staged), Services: services,
 		UnstartedDaemons: o.unstartedDaemonNames(),
 		Settings:         o.frozenLoopholeSettings(), SettingsPrepared: o.settingsPrepared,
 		Payload:        payload,
@@ -1402,7 +1402,7 @@ func (o *Options) macosUserKeeperPlanFor(cfg *jsonx.OrderedMap, rt, cname string
 	plan := &keeperPlan{
 		Build: keeperBuildStamp(), Pin: o.pinOrZero(), Workspace: o.Workspace, Cname: cname, Runtime: rt, LaunchID: o.launchID(), Setup: o.Setup.Name, Home: o.homeDir(), Network: o.Network,
 		MacosUserMode: o.MacosUserMode,
-		Color:         o.streamColor(), Config: raw, PackTree: staged.root, Packs: names, Services: services,
+		Color:         o.streamColor(), Config: raw, PackTree: staged.root, Packs: names, PackTreeCheck: keeperPackTreeFor(staged), Services: services,
 		UnstartedDaemons: o.unstartedDaemonNames(),
 		Payload:          payload, ApprovedScopes: o.approvedScopes, ApprovedDefaultRoots: o.approvedDefaultRoots, CallBrokerCells: cloneCallBrokerCells(o.callBrokerCells), CallBrokerDelivered: cloneDeliveredAsks(o.callBrokerDelivered), ApprovedHTTPBindings: cloneHTTPBindings(o.approvedHTTPBindings), PrivateClientEntrypoints: slices.Clone(o.privateClientEntrypoints), ApprovedGrants: o.approvedGrants, ApprovedRemotes: o.approvedRemotes, ReadWithoutScope: o.readWithoutScope,
 		ApprovedLoopholeGrants: o.approvedLoopholeGrants,

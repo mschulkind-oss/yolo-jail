@@ -74,6 +74,12 @@ const ManifestTOMLName = "loophole.toml"
 // it and ManifestTOMLName is refused by name (readManifestWith), never read as one of them.
 const ManifestName = "manifest.jsonc"
 
+// IsManifestName reports whether a file of this name can declare a loophole module: either name
+// above, or the older spelling of the legacy one.
+func IsManifestName(name string) bool {
+	return name == ManifestTOMLName || name == ManifestName || name == "manifest.json"
+}
+
 // Error is a manifest that failed to parse or validate.
 //
 // One error type with a LIST inside, rather than a []string return, because both
