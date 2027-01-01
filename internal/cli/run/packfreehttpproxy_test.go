@@ -183,7 +183,7 @@ func TestPackFreeHTTPProxyAppleContainerDeclinedNotice(t *testing.T) {
 
 	var granted bytes.Buffer
 	og := &Options{Workspace: ws, Stderr: &granted, runtime: "container"}
-	og.discloseLoopholes("container", cfg, nil, nil)
+	og.discloseLoopholes("container", cfg, nil, og.hostServiceNames("container", cfg), nil)
 	if !strings.Contains(granted.String(), "litellm-tts") ||
 		!strings.Contains(granted.String(), "--setup podman-self") ||
 		!strings.Contains(granted.String(), "--setup seatbelt-self") {
@@ -192,7 +192,7 @@ func TestPackFreeHTTPProxyAppleContainerDeclinedNotice(t *testing.T) {
 
 	var ungranted bytes.Buffer
 	oo := &Options{Workspace: other, Stderr: &ungranted, runtime: "container"}
-	oo.discloseLoopholes("container", cfg, nil, nil)
+	oo.discloseLoopholes("container", cfg, nil, oo.hostServiceNames("container", cfg), nil)
 	if strings.Contains(ungranted.String(), "litellm-tts") || strings.Contains(ungranted.String(), "--setup") {
 		t.Fatalf("non-granted workspace on container printed a proxy notice (PFHP-D6/D8): %q", ungranted.String())
 	}

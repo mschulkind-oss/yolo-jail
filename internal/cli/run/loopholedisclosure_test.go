@@ -154,7 +154,7 @@ func TestDisclosureNamesOnlyTheLoopholesThisLaunchStarts(t *testing.T) {
 		o.Stderr = &buf
 		o.Stdout = &buf
 		o.PathExists = func(string) bool { return false }
-		o.discloseLoopholes("podman", cfg, packs, nil)
+		o.discloseLoopholes("podman", cfg, packs, o.hostServiceNames("podman", cfg), nil)
 		return buf.String()
 	}
 

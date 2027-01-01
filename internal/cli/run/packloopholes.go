@@ -1033,7 +1033,7 @@ func (o *Options) logPackJailCodeItems(packs []*packload.Pack) {
 // caller prints it and refuses the launch, unwinding those handles as it does on any other refusal.
 func (o *Options) startLoopholesDisclosed(cname, rt string, cfg *jsonx.OrderedMap,
 	packs []*packload.Pack, payload []loopholes.JailDaemonSpec) ([]loopholeDaemon, *servicesRefusal) {
-	o.discloseLoopholes(rt, cfg, packs, payload)
+	o.discloseLoopholes(rt, cfg, packs, o.hostServiceNames(rt, cfg), payload)
 	return o.startPlannedLoopholes(cname, rt, cfg, payload)
 }
 
@@ -1042,14 +1042,15 @@ func (o *Options) startLoopholesDisclosed(cname, rt string, cfg *jsonx.OrderedMa
 // CONTAINER launch runs it itself, in its terminal, before it spawns the keeper that starts them
 // (docs/reference/jail-keeper.md JL-D6): the keeper has no terminal,
 // and a line it printed after its spawn would be a notification rather than a disclosure. payload
-// is the launch's composed jail-daemon payload (jailDaemonsFor), the one both arms run.
+// is the launch's composed jail-daemon payload (jailDaemonsFor), the one both arms run. starting is
+// the launch's host service plan (hostServiceNames), computed once by the caller and handed here, so
+// the disclosure and the plan (plannedLoopholeNamesFrom) read the same value.
 func (o *Options) discloseLoopholes(rt string, cfg *jsonx.OrderedMap, packs []*packload.Pack,
-	payload []loopholes.JailDaemonSpec) {
+	starting []string, payload []loopholes.JailDaemonSpec) {
 	// A granted pack-free HTTP proxy this backend declines to start is said here, with its next step (PFHP-D8).
 	o.noteHTTPProxyDeclinedOn(rt, cfg)
-	// What the spawn starts, by its own selection (hostServiceNames): a daemon whose loophole is
+	// What the spawn starts (the plan, starting): a daemon whose loophole is
 	// switched off is declared by its pack and started by nobody, so it is not announced.
-	starting := o.hostServiceNames(rt, cfg)
 	o.notePackHostExec(packs, func(name string) bool {
 		return slices.Contains(starting, name)
 	})

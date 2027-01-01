@@ -3705,12 +3705,18 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	sp = o.Perf.Span("launch.post_briefing.disclosures")
 	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 	o.pinnedLoopholeSet = &hostSet
+	// The launch's host service plan, computed ONCE: the disclosure below names it and the plan
+	// hands the same value to the spawn. Sealed, it is not computed at all (nothing starts).
+	var starting []string
 	if !o.Sealed {
-		o.discloseLoopholes(rt, cfg, loadedPacks, jailDaemons)
+		starting = o.hostServiceNames(rt, cfg)
+	}
+	if !o.Sealed {
+		o.discloseLoopholes(rt, cfg, loadedPacks, starting, jailDaemons)
 		// The machine's shared Claude login, when its file does not parse (sharedclaudelogin.go).
 		o.noteBrokenSharedClaudeLogin(rt, cfg, loadedPacks)
 	}
-	services := o.plannedLoopholeNames(rt, cfg)
+	services := o.plannedLoopholeNamesFrom(starting)
 	var forwards []PortForward
 	if portSocketDir != "" {
 		forwards = o.planPortForwards(forwardHostPorts)

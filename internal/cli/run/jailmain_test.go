@@ -588,7 +588,7 @@ func TestTheFreshLaunchRunsTheJailAsAHoldAndItsFirstSessionByExec(t *testing.T) 
 		}
 		name := skelCallee(call)
 		switch name {
-		case "discloseLoopholes", "plannedLoopholeNames", "provisionStage", "newSessionID",
+		case "discloseLoopholes", "plannedLoopholeNamesFrom", "provisionStage", "newSessionID",
 			"deliverChannel", "firstSessionExecCmd", "sessionCmd", "keeperPlanFor", "keeperLine", "holdSessionLock",
 			"startKeeper", "armLaunchSignalsWith", "relay", "retarget", "runArmedSession",
 			"detach", "endSession":
@@ -629,7 +629,7 @@ func TestTheFreshLaunchRunsTheJailAsAHoldAndItsFirstSessionByExec(t *testing.T) 
 	})
 	// The first session's id is minted BEFORE the channel's delivery, which writes that session's
 	// entry snapshot under it (sessionsnapshot.go): one id for the snapshot and the hangup.
-	order := []string{"newSessionID", "deliverChannel", "discloseLoopholes", "plannedLoopholeNames",
+	order := []string{"newSessionID", "deliverChannel", "discloseLoopholes", "plannedLoopholeNamesFrom",
 		"append HoldMainArg", "provisionStage", "firstSessionExecCmd", "sessionCmd", "keeperPlanFor",
 		"keeperLine", "holdSessionLock", "startKeeper", "armLaunchSignalsWith", "relay", "retarget",
 		"runArmedSession", "detach", "endSession"}

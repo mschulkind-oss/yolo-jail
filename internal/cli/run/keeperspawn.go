@@ -1543,14 +1543,16 @@ func (o *Options) startMacosUserKeeper(arm *MacosUserArm, cfg *jsonx.OrderedMap,
 	// local pack's doorway or service is named here too, argv and all, for the keeper names none.
 	hostSet := loopholes.NewHostSet(loopholes.LaunchBlock(cfg)).WithPackFreeHTTPProxies(cfg, o.Workspace)
 	o.pinnedLoopholeSet = &hostSet
-	o.discloseLoopholes(rt, cfg, staged.packs, payload)
+	// The launch's host service plan, computed once: disclosed here and planned below.
+	starting := o.hostServiceNames(rt, cfg)
+	o.discloseLoopholes(rt, cfg, staged.packs, starting, payload)
 	for _, d := range doorways {
 		o.noteMacosUserLocalHostCode(d, fmt.Sprintf("the local connection to the %q service (its host command)", d.Service))
 	}
 	for _, s := range o.launchServices {
 		o.noteMacosUserLocalHostCode(s, fmt.Sprintf("the %q service's host half", s.Service))
 	}
-	planned := o.plannedLoopholeNames(rt, cfg)
+	planned := o.plannedLoopholeNamesFrom(starting)
 	o.pinnedLoopholeSet = nil
 	plan, err := o.macosUserKeeperPlanFor(cfg, rt, cname, staged, planned,
 		payload, doorways, channel)
@@ -1649,7 +1651,7 @@ func (o *Options) joinMacosUserKeeper(rt, cname string, cfg *jsonx.OrderedMap, p
 	out.print("[dim]" + richtext.Escape(o.joinedKeeperLine(m.key, rec)) + "[/dim]")
 	// A `.yolo` moved since the keeper started took the homes with it (keeperrescue.go, SD-D5).
 	o.warnStateMoved(rec)
-	o.discloseLoopholes(rt, cfg, packs, payload)
+	o.discloseLoopholes(rt, cfg, packs, o.hostServiceNames(rt, cfg), payload)
 	o.noteHeldByKeeper(rec)
 	// What the keeper recorded down while this launch was not in (JL-D19).
 	o.noteServicesDown(m.key, rt)

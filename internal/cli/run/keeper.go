@@ -1549,6 +1549,16 @@ func (o *Options) plannedLoopholeNames(rt string, cfg *jsonx.OrderedMap) []strin
 	return o.hostServiceNames(rt, cfg)
 }
 
+// plannedLoopholeNamesFrom is plannedLoopholeNames given the launch's host service plan
+// (hostServiceNames), computed once per launch and handed to its disclosure as well. Sealed, it
+// plans none whatever it is handed, as plannedLoopholeNames does.
+func (o *Options) plannedLoopholeNamesFrom(starting []string) []string {
+	if o.Sealed {
+		return nil
+	}
+	return starting
+}
+
 func (o *Options) plannedLoopholeSet(rt string, cfg *jsonx.OrderedMap) ([]string, loopholes.Set, func(string) bool) {
 	if o.Sealed {
 		return nil, loopholes.Set{}, nil

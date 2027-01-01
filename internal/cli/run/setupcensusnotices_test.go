@@ -108,7 +108,7 @@ var runNoticeSamples = map[string]func(t *testing.T) string{
 		}
 		var buf bytes.Buffer
 		o := &Options{Workspace: ws, Stderr: &buf, runtime: "container"}
-		o.discloseLoopholes("container", raw.(*jsonx.OrderedMap), nil, nil)
+		o.discloseLoopholes("container", raw.(*jsonx.OrderedMap), nil, o.hostServiceNames("container", raw.(*jsonx.OrderedMap)), nil)
 		return buf.String()
 	},
 }
