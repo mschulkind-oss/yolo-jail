@@ -5,14 +5,14 @@ status: accepted
 stage: DECIDED
 next: "Build the nine items in section 7, in any order"
 tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot, good-citizen]
-summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D10, and declares the remaining build items."
+summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D11, and declares the remaining build items."
 vantage:
   status-chip: true
 ---
 
 # Goldfish compliance audit and contract reconciliation
 
-**Status:** 2026-12-31. Levels 1 and 2 are built (`311489ccb`, `8e24c7193`, `8a1b04271`); Level 3, action
+**Status:** 2027-01-01. Levels 1 and 2 are built (`311489ccb`, `8e24c7193`, `8a1b04271`); Level 3, action
 results and the good-citizen work are not. Evidence was read at `05488d63c`. No conformance run was
 repeated for this revision.
 
@@ -241,8 +241,8 @@ are outside the rule: `run`, `host -- <command>`, `try`, `capture`, `wait`, `pas
 
 ### 4.3 Progress for long and parallel work (`GF-D7`)
 
-The build panel stays the only multi-row renderer, and `progress.Line` stays the only single-row one. Nothing
-here adds a third. The panel's own design already settles how it behaves, and this document changes none of it:
+Three renderers exist, and nothing here adds a fourth: the build panel, `progress.Line` for a single step, and
+`progressCoordinator`, which shows one row for each startup step running at the same time. The panel's own design already settles how it behaves, and this document changes none of it:
 
 | Decision | What it settles |
 | :--- | :--- |
@@ -272,8 +272,52 @@ reproduced, so each starts with a failing test:
   cursor movement;
 - names its log file when it fails, if it has one.
 
-`progressCoordinator` in `internal/cli/run/launchprogress.go` breaks this rule today: it prints no elapsed
-time and no heartbeat. Pack fetches, store cleanup, `yolo capture`, migration and host apply have not been checked.
+#### Which operations the rule covers (`GF-D11`)
+
+Nobody has to time anything. An operation counts as able to exceed two seconds when `yolo` waits for it in the
+foreground and reading the code shows that it does one of these:
+
+1. uses the network;
+2. runs a Nix build, a container build, a sealed build or an installer;
+3. loads an image, or waits on a container runtime with a limit above two seconds or with no limit;
+4. waits for a lock or for another process to exit, with a limit above two seconds or with no limit;
+5. walks, hashes, copies or deletes a tree whose size the code does not bound.
+
+Four things are outside it: builds that the build panel already shows, sessions that hand the terminal to another
+program, detached background work, and the boot steps that `yolo-entrypoint` runs inside the jail.
+
+**The worker who builds the item fills in the table below.** What the code does is a fact to read, not a design
+choice, so adding, correcting or removing a row needs no designer. A row names the outermost function in
+`internal/cli/` that can wrap the operation, and one row covers everything that function waits for. The verdict is
+`meets`, `gap` or `fixed`; a `gap` becomes `fixed` in the commit that fixes it.
+
+| Operation | File and function | Verdict |
+| :--- | :--- | :--- |
+| Concurrent startup steps | `internal/cli/run/launchprogress.go`, `progressCoordinator` (`Start`, `Done`, `Fail`) | `gap`: no elapsed time and no heartbeat |
+
+**The table is incomplete.** A partial read on 2027-01-01 reported the functions below as showing no elapsed time or
+heartbeat. They are leads, not verdicts, and each must be confirmed in the code before it gets a row:
+
+- **Pack install and update:** `packInstallPins`, `fetchPackBinaries`, `fetchPackTreePrebuilts`.
+- **Pack upgrade, build and lint:** `fetchRemotePackRef`, `upgradeOnePack`, `packBuildOne`, `lintOnline`.
+- **`yolo update` and `yolo skills`:** `updateMain`, `deployFrom`, `skillsAddLocked`, `skillsUpdateLocked`.
+- **Startup steps:** `nodeProgressConfig` in `internal/cli/run/startupregions.go` may switch off the heartbeat of any
+  line that a concurrent step starts for itself.
+
+Store cleanup, `yolo capture`, migration and host apply have not been checked at all.
+
+#### How a gap is fixed
+
+- **At the caller.** The function in `internal/cli/` starts a `progress.Line` around the call, even when the slow code
+  lives in another package. Packages below it gain no progress code.
+- **Never across a question.** A line is not running while the command waits for an answer from the user.
+- **Other output goes through the line.** Anything else printed to the terminal meanwhile uses the line as its writer,
+  or `progress.Guard`, so the two do not overwrite each other.
+- **The startup steps are fixed inside `progressCoordinator`.** Each active row shows its elapsed time, counted from
+  when the step began rather than from when its row appeared. On a terminal the rows redraw once a second, and still
+  pause while the build panel is showing. Off a terminal each active row prints a heartbeat every 15 seconds,
+  including while the panel is running. `Done` and `Fail` print the elapsed time. The clock comes from the
+  coordinator's `progress.Config`, so tests can inject it, and `Close` stops the timer.
 
 ### 4.4 Storage and disk growth
 
@@ -284,7 +328,8 @@ cache caps and durable-directory cleanup. This design adds no rule to it.
 
 Goldfish's `GOOD-CITIZEN.md` is advice for tools that run unattended. Four of its topics apply here and have
 no owner yet. Each is a rule to check the tree against. The tree has not been surveyed for any of them, so
-each item starts with that survey.
+each item starts with that survey. The worker who builds the item does the survey and records it in this section;
+that is not a design change ([GF-D11](#GF-D11)).
 
 | Topic | Rule | Exception |
 | :--- | :--- | :--- |
@@ -324,7 +369,8 @@ it is filed:
 Every row is a **designer decision** that the owner may overturn. [GF-D1](#GF-D1) to [GF-D4](#GF-D4) come from
 the owner's request (*"now I want you to make all yolo-jail pieces goldfish compliant."*);
 [GF-D5](#GF-D5) to [GF-D10](#GF-D10) come from the
-[saved request](../intake/item-idea-91c876e177.txt).
+[saved request](../intake/item-idea-91c876e177.txt); [GF-D11](#GF-D11) answers a build worker's question about who
+writes the surveys.
 
 | ID | Decision | Why | Built |
 | :--- | :--- | :--- | :--- |
@@ -334,10 +380,11 @@ the owner's request (*"now I want you to make all yolo-jail pieces goldfish comp
 | <a id="GF-D4"></a><a id="OQ-GF4"></a>**GF-D4** | Build a structured refusal once as a `DecisionEnvelope`: prose on stderr by default, the envelope on stdout when JSON is requested. Keep documented broker exits; elsewhere use 0, 1, 2 and 4. Resolves [`OQ-GF4`](#OQ-GF4). | One source for both readers, and no surprise JSON in human logs. | Partly: `yolo access` |
 | <a id="GF-D5"></a>**GF-D5** | `yolo`, `yolo-ps`, `yolo-cglimit` and `yolo-serial` reach Level 3 through a read-only preflight, checked-in probes, and a test that no refusal offers a bypass flag ([§4.1](#41-level-3-refusals-gf-d5)). Rejected: changing ordinary refusals of the companions, which would alter output that callers already read. | A preflight is safe to probe and useful to an agent before it tries. | No |
 | <a id="GF-D6"></a>**GF-D6** | Acting verbs print one `ActionResult` in JSON mode, and `--output json` becomes a third spelling ([§4.2](#42-action-results-gf-d6)). Verbs with their own JSON keep it. Rejected: wrapping every JSON output in one shape, which would break existing readers. | A caller can tell finished, failed and refused apart without parsing prose. | No |
-| <a id="GF-D7"></a>**GF-D7** | Keep the two existing progress renderers, repair the panel, and hold every other long operation to one rule ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: a new stacked renderer, since the panel is already one. | The gap is coverage, not machinery. | Partly: the panel |
+| <a id="GF-D7"></a>**GF-D7** | Keep the three existing progress renderers, repair the panel, and hold every other long operation to one rule ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: a new stacked renderer, since the panel is already one. | The gap is coverage, not machinery. | Partly: the panel |
 | <a id="GF-D8"></a>**GF-D8** | Apply four `GOOD-CITIZEN.md` topics as rules with named exceptions, and leave storage to its own design ([§4.5](#45-rules-for-unattended-work-gf-d8)). Rejected: silent degradation and a memory-based worker cap. | Gives each survey a fixed rule to judge against. | No |
 | <a id="GF-D9"></a>**GF-D9** | File Goldfish feedback with each item, plus one item for what this audit found ([§4.6](#46-feedback-to-goldfish-gf-d9)). Rejected: one report at the very end, which loses detail and waits on the slowest item. | Friction is described best by whoever just met it. | No |
 | <a id="GF-D10"></a>**GF-D10** | The items in [§7](#7-build-items) can land in any order. An item that needs the shared action-result helper ([§4.2](#42-action-results-gf-d6)) or the shared bypass-flag assertion ([§4.1](#41-level-3-refusals-gf-d5)) adds it if it is not there yet. | No item has to wait for another. | Not applicable |
+| <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: timing each operation, since the result depends on the machine; and replacing `progressCoordinator` with the build panel, which is built around builds. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. | No |
 
 ---
 
@@ -465,15 +512,16 @@ Outside the build panel, some long steps print a line when they start and nothin
   - Show elapsed time and a regular heartbeat for every long operation.
   - Name the log file whenever a logged operation fails.
 - **Agent Details:**
-  - **Ref:** [§4.3](#43-progress-for-long-and-parallel-work-gf-d7), [GF-D7](#GF-D7), [`report-tiers.md`](../reference/report-tiers.md), [`cli-color.md`](../reference/cli-color.md).
-  - **Where:** `internal/cli/run/launchprogress.go` (`progressCoordinator`), `internal/progress/`, and the callers for image build and load, pack fetch and upgrade, prune, capture, migration and host apply.
+  - **Ref:** [§4.3](#43-progress-for-long-and-parallel-work-gf-d7), [GF-D7](#GF-D7), [GF-D11](#GF-D11), [`report-tiers.md`](../reference/report-tiers.md), [`cli-color.md`](../reference/cli-color.md).
+  - **Start with:** the survey. Finish the table in [§4.3](#43-progress-for-long-and-parallel-work-gf-d7) by reading the code; this item's worker owns it, and it needs no design change.
+  - **Where:** `internal/cli/run/launchprogress.go` (`progressCoordinator`), `internal/progress/`, and the callers in `internal/cli/` for image build and load, pack fetch and upgrade, prune, capture, migration and host apply.
   - **Verify:** `go test -short ./internal/progress ./internal/cli ./internal/cli/run` with injected clocks.
 
 <!-- tillr: item id="item-goldfish-long-operation-progress" seat="build" paths="internal/progress/,internal/cli/,internal/capture/,docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
 
-- **c1:** A table in [§4.3](#43-progress-for-long-and-parallel-work-gf-d7) lists every operation outside the build panel that can exceed two seconds, by file and function, and says whether it meets the rule.
+- **c1:** This item's worker completes the table in [§4.3](#43-progress-for-long-and-parallel-work-gf-d7): one row, with file, function and verdict, for every operation that fits the five classes there. Each row is confirmed by reading the code, and the lists of leads and unchecked areas are gone.
 - **c2:** Concurrent startup steps show elapsed time and, off a terminal, a heartbeat every 15 seconds.
-- **c3:** Every gap in the table is fixed with `progress.Line` or `progress.Panel`. No new renderer is added.
+- **c3:** No row still says `gap`. Each is fixed at its caller with `progress.Line` or `progress.Panel`, or inside `progressCoordinator` for the startup steps. No new renderer is added.
 - **c4:** Tests use an injected clock to show the start, heartbeat and result lines off a terminal, and the log path on a failed operation that has a log.
 - **c5:** `TestTheLaunchHasNoQuietFlag` passes unchanged, and no disclosure is removed or shortened.
 - **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
