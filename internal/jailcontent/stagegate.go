@@ -78,6 +78,25 @@ func (d digestWriter) num(n int64) { d.str(strconv.FormatInt(n, 10)) }
 
 func (d digestWriter) flag(b bool) { d.str(strconv.FormatBool(b)) }
 
+// ExecutableIdentity is the running yolo binary's identity: its real path (links followed), size,
+// modification time and inode. The staging gate and the briefing gate both digest it, since the
+// composer is the running executable. ok is false when the identity cannot be read, which makes the
+// caller's entry rebuild.
+func ExecutableIdentity() (path string, size, modTime, inode int64, ok bool) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", 0, 0, 0, false
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	fi, err := os.Stat(exe)
+	if err != nil {
+		return "", 0, 0, 0, false
+	}
+	return exe, fi.Size(), fi.ModTime().UnixNano(), fileInode(fi), true
+}
+
 // stagingDigest digests every input the gate hashes. ok is false when the entry must rebuild
 // regardless: an entry with no declared target has no staged tree to gate, so it writes no record
 // (a jail with no packs stages nothing at all); a field the gate does not hash is not a match; and
@@ -94,22 +113,15 @@ func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserv
 	d.num(stagingGateFormat)
 
 	// The composer: the running executable decides what is staged from the same sources.
-	exe, err := os.Executable()
-	if err != nil {
-		return "", false
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
-	}
-	fi, err := os.Stat(exe)
-	if err != nil {
+	exe, size, modTime, inode, ok := ExecutableIdentity()
+	if !ok {
 		return "", false
 	}
 	d.str("composer")
 	d.str(exe)
-	d.num(fi.Size())
-	d.num(fi.ModTime().UnixNano())
-	d.num(fileInode(fi))
+	d.num(size)
+	d.num(modTime)
+	d.num(inode)
 
 	d.str("mode")
 	d.flag(preserveMechanics)

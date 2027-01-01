@@ -571,6 +571,10 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 	// Compose EVERY destination and verify its stamp before any file is written (computed
 	// producers can fail, and a failure must publish nothing).
 	var pending []pendingBriefing
+	// The gate's record from the last complete publish (briefinggate.go). It is read once and only
+	// validated per destination, so a damaged or absent record is a rebuild of that destination.
+	priorGate := readBriefingGate(staging)
+	gateEntries := map[string]briefingGateEntry{}
 	for _, d := range dests {
 		// `d.Agent` is the identity this destination declared for itself,
 		// and prose that named an audience reaches it only if that audience names this
@@ -597,13 +601,31 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 				return "", err
 			}
 		}
-		content := jailcontent.ComposeBriefingFile(jailcontent.BriefingParts{
-			HostFile: hostFile, Extra: extra, Base: briefingBodyFor(d.Agent),
+		stagingPath := filepath.Join(staging, briefingStagingName(d.Into))
+		destIn := in
+		destIn.MechanicsSkillPath = mechanicsPaths[d.Agent]
+		parts := jailcontent.BriefingParts{
+			HostFile:   hostFile,
+			Extra:      extra,
 			Sections:   jailcontent.PackBriefingSections(destPacks, d.Agent),
 			Provenance: provenance,
 			Stamp:      stampPtr,
-		})
-		stagingPath := filepath.Join(staging, briefingStagingName(d.Into))
+		}
+		// The gate: an unchanged destination reuses its staged bytes and skips the composer. The
+		// producers, host file and config above were still read, so only the composition is skipped.
+		name := briefingStagingName(d.Into)
+		digest, gated := briefingGateDigest(destIn, parts, d, stagingPath)
+		var content string
+		if gated {
+			if reused, ok := reusableBriefing(priorGate, name, digest, stagingPath); ok {
+				content = reused
+			} else {
+				content = composeBriefingFileSeam(withBase(parts, briefingBodyFor(d.Agent)))
+			}
+			gateEntries[name] = briefingGateEntry{Digest: digest, Content: briefingContentHash(content)}
+		} else {
+			content = composeBriefingFileSeam(withBase(parts, briefingBodyFor(d.Agent)))
+		}
 		// Verify the composed briefing carries the expected stamp for this launch (US-D6), in memory.
 		if stampPtr != nil {
 			if verr := jailcontent.VerifyBriefingStamp(content, expectedStamp); verr != nil {
@@ -619,6 +641,9 @@ func (o *Options) refreshJailBriefingsMode(cname string, cfg *jsonx.OrderedMap, 
 		briefingsSp.End()
 		return "", perr
 	}
+	// Recorded after the batch published, by rename. A failed write costs one recomposition on the
+	// next entry and fails nothing here.
+	_ = writeBriefingGate(staging, priorGate, gateEntries)
 	// changed=false is an attach whose briefings already held these bytes: no file was rewritten.
 	briefingsSp.EndWith(
 		perf.Attr{Key: "changed", Value: strconv.FormatBool(briefingsChanged > 0)},
