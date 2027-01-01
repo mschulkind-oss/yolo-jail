@@ -386,7 +386,7 @@ func BootstrapScript(e *Env) string {
 		"__YOLO_LAUNCH_UPDATE__", boolFlag(e.Getenv(paths.LaunchUpdateEnv) == "1"),
 		"__YOLO_ALLOW_MISSING_PROGRAMS__", shquote.Quote(allowMissingPrograms(e)),
 		"__YOLO_ALLOW_MISSING_ENV__", paths.AllowMissingProgramsEnv,
-		"__YOLO_MISSING_RETRY__", shquote.Quote("          "+paths.AllowMissingProgramsEnv+"=1 "+launchInvocation(e)),
+		"__YOLO_MISSING_RETRY__", missingRetryQuoted(e),
 		// The one status the stage's wrapper passes through as a refusal. Spelled by
 		// provision, the package that tests for it, and never here.
 		"__YOLO_REFUSED_STATUS__", strconv.Itoa(provision.RefusedStatus),
@@ -714,6 +714,17 @@ const venvPrecreateScript = `#!/bin/bash
 
 [ -f /workspace/mise.toml ] || [ -f /workspace/.mise.toml ] || \
     [ -f /workspace/mise.jail.toml ] || [ -f /workspace/.mise.jail.toml ] || exit 0
+
+# A declared venv is the only reason this script has work: a mise file that never
+# mentions venv (and has no \u or \U escape that could spell one) needs no mise call at
+# all, so check the four files with bash alone before starting mise or Python.
+_venv_declared=
+for _f in /workspace/mise.toml /workspace/.mise.toml /workspace/mise.jail.toml /workspace/.mise.jail.toml; do
+    [ -f "$_f" ] || continue
+    _c=$(<"$_f") || continue
+    case "$_c" in *venv*|*'\u'*|*'\U'*) _venv_declared=1 ;; esac
+done
+[ -n "$_venv_declared" ] || exit 0
 
 # Get real binary paths (not shims) — requires mise install to have run
 _uv=$(mise which uv 2>/dev/null) || exit 0

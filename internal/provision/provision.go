@@ -359,3 +359,8 @@ func dquoteEscape(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`")
 	return r.Replace(s)
 }
+
+// SkippedStep is the step a launch runs in place of StepMiseInstall or StepRunBootstrap when its
+// warm record proves the step's outcome again (entrypoint/provisioncache.go, CBT-D11). It keeps
+// the phase's perf line and does nothing else, so the stage's shape and the perf log are the same.
+func SkippedStep(phase string) string { return TimedStep(phase, "-", ":") }

@@ -531,11 +531,18 @@ func (g *sessionGate) abandon() {
 func provisionThisSession(e *Env, gate *sessionGate, run func(*Env, string) int) int {
 	start := time.Now()
 	ran := false
-	rc := gate.provision(func(stage string) int { ran = true; return run(e, stage) })
+	var skips provisionSkips
+	rc := gate.provision(func(stage string) int {
+		ran = true
+		// The proofs run here, before the stage, so the stage skips only what is proven now.
+		skips = decideProvisionSkips(e)
+		return run(e, applySkips(stage, skips))
+	})
 	ms := time.Since(start).Milliseconds()
 	setEnvBoth(e, ProvisionMillisEnv, strconv.FormatInt(ms, 10))
 	if ran {
 		appendProvisionPerf(e.Home, ms, rc)
+		recordProvisionCache(e, skips, rc)
 	}
 	// The stage's mise install ran from this session's mise inputs, so a later session with the
 	// same ones installs nothing (reprovisionMise, LA-D20).
