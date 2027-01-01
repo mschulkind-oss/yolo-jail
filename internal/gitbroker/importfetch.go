@@ -40,7 +40,12 @@ type ImportFetchRequest struct {
 	// one ref listing resolves the selected ref to exactly this commit, FetchImport returns an
 	// Unchanged result and creates no scratch repository and fetches no objects. It is read only
 	// after the same access decision as a fetch; it never selects a different remote.
-	UnchangedIf     string
+	UnchangedIf string
+	// ListOnly, for a branch or tag import, stops after the one ref listing: it returns the
+	// resolved commit without fetching objects, creating a scratch repository or touching StoreDir.
+	// A moved ref comes back with Unchanged false and is not recorded by the caller. It is read
+	// under the same access decision and remote rules as a fetch; it needs Revision to be empty.
+	ListOnly        bool
 	StoreDir        string
 	ApprovedRemotes []string
 	CurrentRemotes  []string
@@ -77,6 +82,9 @@ func FetchImport(ctx context.Context, request ImportFetchRequest) (ImportFetchRe
 	}
 	if request.Revision != "" && !validObjectID(request.Revision) {
 		return result, errors.New("revision must be a full hexadecimal Git object id")
+	}
+	if request.ListOnly && request.Revision != "" {
+		return result, errors.New("a listing-only import check needs a branch or tag, not a pinned revision")
 	}
 	transport, err := transportOf(request.URL)
 	if err != nil {
@@ -219,6 +227,9 @@ func FetchImport(ctx context.Context, request ImportFetchRequest) (ImportFetchRe
 		}
 		if request.UnchangedIf != "" && strings.EqualFold(request.UnchangedIf, commit) {
 			return ImportFetchResult{Commit: commit, ResolvedRef: resolvedRef, AccessClass: accessClass(), Unchanged: true}, nil
+		}
+		if request.ListOnly {
+			return ImportFetchResult{Commit: commit, ResolvedRef: resolvedRef, AccessClass: accessClass()}, nil
 		}
 		if err := initImportRepo(ctx, gitExecutable, gitEnv, scratch, objectFormatOf(commit)); err != nil {
 			return result, fmt.Errorf("initialize temporary import object store: %w", err)

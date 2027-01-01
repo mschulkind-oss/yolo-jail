@@ -259,6 +259,47 @@ func TestMovedImportFetchesTheNewCommit(t *testing.T) {
 	}
 }
 
+func TestListingOnlyCheckOfAMovedRefFetchesNoObjectAndLeavesTheStoreUntouched(t *testing.T) {
+	f := newFixture(t, "")
+	setFakeSSHPath(t, f.bin)
+	old := mustGit(t, f.bare, "rev-parse", "refs/heads/main")
+	mustGit(t, f.ws, "-c", "user.name=f", "-c", "user.email=f@x", "commit", "-q", "--allow-empty", "-m", "next")
+	mustGit(t, f.ws, "push", "-q", f.bare, "main")
+	moved := mustGit(t, f.bare, "rev-parse", "refs/heads/main")
+	if moved == old {
+		t.Fatal("fixture ref did not move")
+	}
+	store := filepath.Join(t.TempDir(), "imports.git")
+	request := unchangedRequest(f, store, old)
+	request.ListOnly = true
+	got, err := FetchImport(context.Background(), request)
+	if err != nil || got.Unchanged || got.Commit != moved || got.ResolvedRef != "refs/heads/main" {
+		t.Fatalf("listing-only moved check = (%+v, %v), want the moved commit %s not marked unchanged", got, err, moved)
+	}
+	if n := f.sshInvocations(t); n != 1 {
+		t.Fatalf("listing-only moved check made %d host SSH sessions, want exactly the one ref listing", n)
+	}
+	if _, statErr := os.Stat(store); !os.IsNotExist(statErr) {
+		t.Fatalf("listing-only moved check touched the object store (stat %v)", statErr)
+	}
+}
+
+func TestListingOnlyCheckRefusesAPinnedRevision(t *testing.T) {
+	f := newFixture(t, "")
+	setFakeSSHPath(t, f.bin)
+	commit := mustGit(t, f.bare, "rev-parse", "refs/heads/main")
+	request := unchangedRequest(f, filepath.Join(t.TempDir(), "imports.git"), commit)
+	request.Ref = ""
+	request.Revision = commit
+	request.ListOnly = true
+	if _, err := FetchImport(context.Background(), request); err == nil {
+		t.Fatal("listing-only check of a pinned revision succeeded")
+	}
+	if n := f.sshInvocations(t); n != 0 {
+		t.Fatalf("pinned listing-only check made %d host SSH sessions, want none", n)
+	}
+}
+
 func TestRefusedRemoteIsRefusedBeforeAnyListingEvenWithUnchangedIf(t *testing.T) {
 	f := newFixture(t, "")
 	setFakeSSHPath(t, f.bin)

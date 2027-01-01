@@ -89,10 +89,63 @@ type LaunchSelection struct {
 	Err        error
 }
 
+// ImportFetch is the brokered fetch a launch's selection makes. Production code leaves it as the
+// Git broker's FetchImport; a test in another package swaps it to observe or refuse the remote.
+var ImportFetch = gitbroker.FetchImport
+
 // SelectLaunch is ResolveLaunch for a caller that projects the selection: the same refresh policy,
 // and the access decision it made comes back with the record instead of being made a second time.
 func (s *Store) SelectLaunch(ctx context.Context, entry config.SkillImport, authority Authority, now time.Time) (LaunchSelection, error) {
-	return s.selectLaunchWithFetcher(ctx, entry, authority, now, gitbroker.FetchImport)
+	return s.selectLaunchWithFetcher(ctx, entry, authority, now, ImportFetch)
+}
+
+// SelectUnchanged is the fresh launch's unchanged-selection step, run before SelectLaunch when
+// the launch does not update. It makes the one current access decision, reads the matching record
+// once, and checks that its commit is stored and its access class still allowed. A pinned rev or
+// a tag with such a record is selected without contacting any remote. A branch with such a record
+// is asked once, outside the store lock and under the launch-check deadline, whether it still
+// names that commit: if so it is selected; if the check fails or times out the recorded commit is
+// kept with the usual warning and the remote is not asked again. It reports ok=false when the
+// record is missing or unusable or the branch moved, and the caller then runs SelectLaunch. Either
+// way nothing is written and no store lock is taken, and no object is fetched.
+func (s *Store) SelectUnchanged(ctx context.Context, entry config.SkillImport, authority Authority) (LaunchSelection, bool, error) {
+	if validateEntry(entry) != nil || ImportFetch == nil {
+		return LaunchSelection{}, false, nil // SelectLaunch reports the same refusal
+	}
+	decision := s.decideLaunchAccess(entry, authority)
+	sel := LaunchSelection{Access: decision.access, Allowed: decision.allowed}
+	if decision.err != nil {
+		sel.Err = decision.err
+		return sel, true, decision.err
+	}
+	if !decision.allowed {
+		sel.Err = errors.New("the git broker refused this import")
+		return sel, true, sel.Err
+	}
+	current, currentOK := s.Resolution(entry.Handle, entry)
+	if !currentOK || !s.HasCommit(current.Commit) || !cacheAccessAllows(current.AccessClass, decision.access) {
+		return LaunchSelection{}, false, nil
+	}
+	if !refreshDue(entry, current) {
+		sel.Resolution = current
+		return sel, true, nil
+	}
+	checkCtx, cancel := s.launchCheckContext(ctx)
+	defer cancel()
+	checked, checkErr := ImportFetch(checkCtx, s.importRequest(entry, authority, current.Commit, true))
+	if checkErr == nil && checked.Unchanged && strings.EqualFold(checked.Commit, current.Commit) {
+		sel.Resolution = current
+		return sel, true, nil
+	}
+	if checkErr == nil {
+		return LaunchSelection{}, false, nil // moved: SelectLaunch lists again under the lock and fetches
+	}
+	if entry.Rev == "" && !current.ResolvedAt.IsZero() {
+		sel.Resolution = current
+		sel.Warning = "the Git broker could not refresh this branch; the last usable commit is staged"
+		return sel, true, nil
+	}
+	return LaunchSelection{}, false, nil
 }
 
 // ResolveLaunch refreshes a fresh launch's selection only when its record/store/access state
@@ -117,7 +170,28 @@ func (s *Store) selectLaunchWithFetcher(ctx context.Context, entry config.SkillI
 	if fetch == nil {
 		return LaunchSelection{}, errors.New("git broker fetcher is required")
 	}
+	decision := s.decideLaunchAccess(entry, authority)
+	return s.selectLaunchDecided(ctx, entry, authority, fetch, decision)
+}
+
+// importDecision is one current access decision for an import: the access class and whether the
+// broker allows the import at all, or the error that kept it from deciding.
+type importDecision struct {
+	access  string
+	allowed bool
+	err     error
+}
+
+func (s *Store) decideLaunchAccess(entry config.SkillImport, authority Authority) importDecision {
 	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
+	return importDecision{access: access, allowed: allowed, err: err}
+}
+
+// selectLaunchDecided is the locked selection for an import whose access was decided once by the
+// caller, so the selection it returns carries that decision.
+func (s *Store) selectLaunchDecided(ctx context.Context, entry config.SkillImport, authority Authority,
+	fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error), decision importDecision) (LaunchSelection, error) {
+	access, allowed, err := decision.access, decision.allowed, decision.err
 	sel := LaunchSelection{Access: access, Allowed: allowed}
 	finish := func(record Resolution, warning string, err error) (LaunchSelection, error) {
 		sel.Resolution, sel.Warning, sel.Err = record, warning, err
@@ -238,11 +312,7 @@ func (s *Store) fetchAndRecord(ctx context.Context, entry config.SkillImport, au
 
 func (s *Store) fetchResolution(ctx context.Context, entry config.SkillImport, authority Authority,
 	fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error), unchangedIf string) (Resolution, bool, error) {
-	fetched, err := fetch(ctx, gitbroker.ImportFetchRequest{
-		Workspace: s.workspace, URL: entry.Git, Revision: entry.Rev, Ref: entry.Ref, UnchangedIf: unchangedIf, StoreDir: s.ObjectDirectory(),
-		ApprovedRemotes: authority.ApprovedRemotes, CurrentRemotes: authority.CurrentRemotes,
-		ApprovedGrants: authority.ApprovedGrants, CurrentGrants: authority.CurrentGrants, Now: authority.Now,
-	})
+	fetched, err := fetch(ctx, s.importRequest(entry, authority, unchangedIf, false))
 	if err != nil {
 		return Resolution{}, false, err
 	}
@@ -271,6 +341,17 @@ func (s *Store) fetchResolution(ctx context.Context, entry config.SkillImport, a
 		AccessClass: fetched.AccessClass, ResolvedAt: time.Now().UTC(),
 	}
 	return record, false, nil
+}
+
+// importRequest is the brokered fetch request for one import under authority. listOnly asks for the
+// one ref listing alone (unchangedIf names the commit the caller holds).
+func (s *Store) importRequest(entry config.SkillImport, authority Authority, unchangedIf string, listOnly bool) gitbroker.ImportFetchRequest {
+	return gitbroker.ImportFetchRequest{
+		Workspace: s.workspace, URL: entry.Git, Revision: entry.Rev, Ref: entry.Ref, UnchangedIf: unchangedIf,
+		ListOnly: listOnly, StoreDir: s.ObjectDirectory(),
+		ApprovedRemotes: authority.ApprovedRemotes, CurrentRemotes: authority.CurrentRemotes,
+		ApprovedGrants: authority.ApprovedGrants, CurrentGrants: authority.CurrentGrants, Now: authority.Now,
+	}
 }
 
 func validateResolveEntry(entry config.SkillImport) error {
@@ -326,11 +407,16 @@ func refreshDue(entry config.SkillImport, record Resolution) bool {
 // launchCheck runs one brokered moved-or-fetch under the launch's check deadline.
 func (s *Store) launchCheck(ctx context.Context, entry config.SkillImport, authority Authority,
 	fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error)) (Resolution, error) {
+	ctx, cancel := s.launchCheckContext(ctx)
+	defer cancel()
+	return s.fetchAndRecord(ctx, entry, authority, fetch, true)
+}
+
+// launchCheckContext bounds one launch's brokered check by the launch-check deadline.
+func (s *Store) launchCheckContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	deadline := s.refreshDeadline
 	if deadline <= 0 {
 		deadline = packsrc.LaunchCheckPolicy().Deadline
 	}
-	ctx, cancel := context.WithTimeout(ctx, deadline)
-	defer cancel()
-	return s.fetchAndRecord(ctx, entry, authority, fetch, true)
+	return context.WithTimeout(ctx, deadline)
 }

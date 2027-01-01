@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/gitbroker"
 	"github.com/mschulkind-oss/yolo-jail/internal/jailcontent"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/skillimports"
@@ -207,6 +208,10 @@ func TestRepairFreshLaunchPrintsWriterResolutionExactlyOnce(t *testing.T) {
 		return skillimports.LaunchSelection{Access: r.AccessClass, Allowed: true, Resolution: r}, nil
 	}
 	t.Cleanup(func() { resolveSkillImportForLaunch = old })
+	// The branch has moved on the remote, so every launch falls through to the resolver seam.
+	swapSkillImportFetch(t, func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error) {
+		return gitbroker.ImportFetchResult{Commit: strings.Repeat("b", 40), ResolvedRef: "refs/heads/main", AccessClass: gitbroker.ImportAccessAnonymous}, nil
+	})
 	o.resolveFreshSkillImports(cfg)
 	o.resolveFreshSkillImports(cfg)
 	o.resolveFreshSkillImports(cfg)
@@ -218,5 +223,55 @@ func TestRepairFreshLaunchPrintsWriterResolutionExactlyOnce(t *testing.T) {
 	stageWorkspaceSkillsWithConfig(t, o, "podman", cfg)
 	if strings.Contains(stderr.String()[before:], "resolution ") {
 		t.Fatal("attach replayed resolution event")
+	}
+}
+
+// swapSkillImportFetch makes the brokered remote check of a skill import observable for one test.
+func swapSkillImportFetch(t *testing.T, fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error)) {
+	t.Helper()
+	previous := skillimports.ImportFetch
+	skillimports.ImportFetch = fetch
+	t.Cleanup(func() { skillimports.ImportFetch = previous })
+}
+
+func TestUnmovedImportLaunchSkipsTheStoreResolution(t *testing.T) {
+	o, workspace, _ := wsSkillsLaunch(t, `["claude", "git"]`)
+	cfg := importLaunchConfig()
+	store, commit := prepareRunImportStore(t, workspace)
+	o.skillImportGatePassed = true
+	o.approvedScopes = map[string][]config.ScopeRepo{"git-broker": {{Repo: "https://example.test/acme/skills"}}}
+	entry := config.SkillImports(cfg)[0]
+	record := runImportResolution(entry, commit)
+	record.ResolvedAt = time.Now().Add(-3 * time.Minute)
+	if err := store.WriteResolution(record); err != nil {
+		t.Fatal(err)
+	}
+	var checks []gitbroker.ImportFetchRequest
+	swapSkillImportFetch(t, func(_ context.Context, request gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error) {
+		checks = append(checks, request)
+		return gitbroker.ImportFetchResult{Commit: commit, ResolvedRef: "refs/heads/main", AccessClass: gitbroker.ImportAccessAnonymous, Unchanged: true}, nil
+	})
+	contacts := 0
+	previousResolver := resolveSkillImportForLaunch
+	resolveSkillImportForLaunch = func(context.Context, *skillimports.Store, config.SkillImport,
+		skillimports.Authority, time.Time) (skillimports.LaunchSelection, error) {
+		contacts++
+		return skillimports.LaunchSelection{}, os.ErrPermission
+	}
+	defer func() { resolveSkillImportForLaunch = previousResolver }()
+	o.resolveFreshSkillImports(cfg)
+	if contacts != 0 {
+		t.Fatalf("unmoved import reached SelectLaunch %d times, want none", contacts)
+	}
+	if len(checks) != 1 || !checks[0].ListOnly || checks[0].UnchangedIf != commit {
+		t.Fatalf("unmoved import checks = %+v, want one listing-only check of %s", checks, commit)
+	}
+	if err := store.WriteResolution(record); err != nil {
+		t.Fatal(err)
+	}
+	o.Update = true
+	o.resolveFreshSkillImports(cfg)
+	if contacts != 1 {
+		t.Fatalf("--update reached SelectLaunch %d times, want one", contacts)
 	}
 }

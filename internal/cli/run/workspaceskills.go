@@ -126,7 +126,15 @@ func (o *Options) resolveFreshSkillImportsWithin(ctx context.Context, cfg *jsonx
 	pass := &skillImportPass{store: store, selections: map[string]skillimports.LaunchSelection{}}
 	o.skillImportPass = pass
 	for _, entry := range entries {
-		selection, err := resolveSkillImportForLaunch(ctx, store, entry, authority, time.Now())
+		// Without --update, an import whose recorded commit is still current is selected without
+		// SelectLaunch: no store lock, no fetch and no record write (LPC-D16 still checks a branch).
+		selection, decided, err := skillimports.LaunchSelection{}, false, error(nil)
+		if !o.Update {
+			selection, decided, err = store.SelectUnchanged(ctx, entry, authority)
+		}
+		if !decided {
+			selection, err = resolveSkillImportForLaunch(ctx, store, entry, authority, time.Now())
+		}
 		pass.selections[entry.Handle] = selection
 		record, warning := selection.Resolution, selection.Warning
 		if err == nil && record.Change != nil {

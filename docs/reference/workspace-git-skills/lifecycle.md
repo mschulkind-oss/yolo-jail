@@ -40,7 +40,15 @@ writer reports movement but does not open another approval prompt.
 1. Validate workspace config offline and pass the existing config-change gate.
 2. Take the current narrowed Git access decision for each stable-sorted handle.
 3. Read the matching record and check object availability/access class.
-4. Resolve only if state is missing/unusable or a branch refresh is due.
+4. Without `--update`, an import whose record is usable and unchanged is selected before
+   the store is resolved: a pin or tag with a usable record makes no remote contact; a
+   branch with one gets a single listing-only check outside the store lock, under the
+   launch-check deadline, and is selected when the ref still names the recorded commit.
+   The check fetches no objects and writes no record.
+5. Otherwise resolve under the store lock only if state is missing/unusable, the branch
+   has moved, or `--update` was given.
+6. Publish the complete record and return a writer event if created or moved.
+7. Project/stage eligible recorded content through the confined workspace skill path.
 5. Publish the complete record and return a writer event if created or moved.
 6. Project/stage eligible recorded content through the confined workspace skill path.
 
@@ -48,6 +56,8 @@ A healthy pinned import needs no network after initial resolution. A healthy bra
 uses its recorded commit until due; a tag is never automatically due. A failed branch
 refresh may retain a valid usable commit with a stale warning; with none, the import
 is withheld. Runtime import failure never turns into a launch-wide fatal error.
+A failed or timed-out branch check keeps the recorded commit with the usual warning and
+is not retried within the same launch.
 
 ## Attach and other readers
 
