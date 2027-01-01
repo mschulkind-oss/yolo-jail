@@ -92,8 +92,17 @@ func gitBrokerScopeLabel(cfg *jsonx.OrderedMap) string {
 // resolveFreshSkillImports is called only after a fresh-launch config gate succeeds. A failed
 // import is disclosed and withheld, never a reason to stop the jail launch.
 var resolveSkillImportForLaunch = func(ctx context.Context, store *skillimports.Store, entry config.SkillImport,
-	authority skillimports.Authority, now time.Time) (skillimports.Resolution, string, error) {
-	return store.ResolveLaunch(ctx, entry, authority, now)
+	authority skillimports.Authority, now time.Time) (skillimports.LaunchSelection, error) {
+	return store.SelectLaunch(ctx, entry, authority, now)
+}
+
+// skillImportPass is the one store pass a fresh launch makes over its workspace imports: the store
+// resolveFreshSkillImportsWithin opened, and the selection each import resolved under one access
+// decision. projectSkillImports consumes it, so projection neither opens the store again nor
+// decides access or reads a record a second time.
+type skillImportPass struct {
+	store      *skillimports.Store
+	selections map[string]skillimports.LaunchSelection
 }
 
 func (o *Options) resolveFreshSkillImports(cfg *jsonx.OrderedMap) {
@@ -114,10 +123,14 @@ func (o *Options) resolveFreshSkillImportsWithin(ctx context.Context, cfg *jsonx
 		return
 	}
 	authority := o.skillImportAuthority(cfg)
+	pass := &skillImportPass{store: store, selections: map[string]skillimports.LaunchSelection{}}
+	o.skillImportPass = pass
 	for _, entry := range entries {
-		record, warning, err := resolveSkillImportForLaunch(ctx, store, entry, authority, time.Now())
+		selection, err := resolveSkillImportForLaunch(ctx, store, entry, authority, time.Now())
+		pass.selections[entry.Handle] = selection
+		record, warning := selection.Resolution, selection.Warning
 		if err == nil && record.Change != nil {
-			inspection, inspectErr := store.Inspect(entry, authority)
+			inspection, inspectErr := store.InspectSelected(entry, selection, nil)
 			count := len(inspection.Skills)
 			projectionSummary := fmt.Sprintf("%d %s; visible paths unimported: %s", count, plural(count, "skill", "skills"), displaySafe(strings.Join(inspection.Unimported, ", ")))
 			if len(inspection.Unimported) == 0 {
@@ -148,6 +161,15 @@ func (o *Options) resolveFreshSkillImportsWithin(ctx context.Context, cfg *jsonx
 	}
 }
 
+// selectionFor is the launch's selection for one handle, if this pass made one.
+func (p *skillImportPass) selectionFor(handle string) (skillimports.LaunchSelection, bool) {
+	if p == nil {
+		return skillimports.LaunchSelection{}, false
+	}
+	selection, ok := p.selections[handle]
+	return selection, ok
+}
+
 // projectSkillImports adds only current-record projections; it has no fetch or record mutation
 // path. Its cleanup must run after jailcontent has copied the per-skill roots into its confined
 // scratch layer.
@@ -159,7 +181,15 @@ func (o *Options) projectSkillImports(cfg *jsonx.OrderedMap, ws **jailcontent.Wo
 	if *ws == nil {
 		*ws = &jailcontent.WorkspaceSkills{Root: o.Workspace}
 	}
-	store, err := skillimports.Open(o.Workspace)
+	pass := o.skillImportPass
+	o.skillImportPass = nil
+	var store *skillimports.Store
+	var err error
+	if pass != nil {
+		store = pass.store
+	} else {
+		store, err = skillimports.Open(o.Workspace)
+	}
 	if err != nil {
 		for _, entry := range entries {
 			(*ws).ImportRefused = append((*ws).ImportRefused, jailcontent.WorkspaceSkillRefusal{
@@ -170,9 +200,18 @@ func (o *Options) projectSkillImports(cfg *jsonx.OrderedMap, ws **jailcontent.Wo
 	}
 	var projections []*skillimports.Projection
 	var budget skillimports.ProjectionBudget
-	authority := o.skillImportAuthority(cfg)
+	var authority skillimports.Authority
+	if pass == nil {
+		authority = o.skillImportAuthority(cfg)
+	}
 	for _, entry := range entries {
-		projection, err := store.ProjectWithBudget(entry, authority, &budget)
+		var projection *skillimports.Projection
+		var err error
+		if selection, ok := pass.selectionFor(entry.Handle); ok {
+			projection, err = store.ProjectSelected(entry, selection, &budget)
+		} else {
+			projection, err = store.ProjectWithBudget(entry, authority, &budget)
+		}
 		if err != nil {
 			(*ws).ImportRefused = append((*ws).ImportRefused, jailcontent.WorkspaceSkillRefusal{
 				Path: "skill_imports." + entry.Handle, Reason: "the stored import could not be projected safely",

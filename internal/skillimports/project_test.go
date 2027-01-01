@@ -118,3 +118,43 @@ func skillTreeCommit(t *testing.T, store *Store) string {
 	_ = runGit(t, "", "--git-dir", store.ObjectDirectory(), "fetch", "--no-tags", source, commit)
 	return commit
 }
+
+// TestSelectedProjectionUsesTheLaunchesOwnAccessDecision pins the one-pass contract: a projection
+// handed a launch's selection projects under that selection's access decision and record, and
+// does not decide access again. A selection the launch refused withholds even though the
+// current authority would allow the stored commit.
+func TestSelectedProjectionUsesTheLaunchesOwnAccessDecision(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnsureObjectStore(); err != nil {
+		t.Fatal(err)
+	}
+	commit := skillTreeCommit(t, store)
+	entry := config.SkillImport{Handle: "acme", Git: "https://example.test/acme/skills", Ref: "main", Path: "skills"}
+	record := Resolution{Version: resolutionVersion, Handle: entry.Handle, Git: entry.Git,
+		Ref: entry.Ref, ResolvedRef: "refs/heads/main", Repo: "example.test/acme/skills", Commit: commit,
+		AccessClass: AccessAnonymous, ResolvedAt: time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)}
+	if err := store.WriteResolution(record); err != nil {
+		t.Fatal(err)
+	}
+	refused := LaunchSelection{Access: AccessAnonymous, Allowed: false, Resolution: record}
+	projection, err := store.ProjectSelected(entry, refused, &ProjectionBudget{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer projection.Close()
+	if len(projection.Skills) != 0 || len(projection.Refused) == 0 {
+		t.Fatalf("a refused launch selection still projected: skills %+v refused %v", projection.Skills, projection.Refused)
+	}
+	allowed := LaunchSelection{Access: AccessAnonymous, Allowed: true, Resolution: record}
+	inspection, err := store.InspectSelected(entry, allowed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inspection.HasResolution || len(inspection.Skills) != 2 {
+		t.Fatalf("an allowed launch selection did not inspect its record: %+v", inspection)
+	}
+}

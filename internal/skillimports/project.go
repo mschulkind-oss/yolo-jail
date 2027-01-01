@@ -69,6 +69,16 @@ func (s *Store) Inspect(entry config.SkillImport, authority Authority) (Inspecti
 
 // InspectWithBudget inventories the same shared import budget as a launch without staging.
 func (s *Store) InspectWithBudget(entry config.SkillImport, authority Authority, budget *ProjectionBudget) (Inspection, error) {
+	return s.inspectWith(entry, authority, budget, nil)
+}
+
+// InspectSelected is InspectWithBudget for a launch's own selection: the record and the access
+// decision come from that selection, so the store is not asked again.
+func (s *Store) InspectSelected(entry config.SkillImport, sel LaunchSelection, budget *ProjectionBudget) (Inspection, error) {
+	return s.inspectWith(entry, Authority{}, budget, &sel)
+}
+
+func (s *Store) inspectWith(entry config.SkillImport, authority Authority, budget *ProjectionBudget, sel *LaunchSelection) (Inspection, error) {
 	if budget == nil {
 		budget = &ProjectionBudget{}
 	}
@@ -82,12 +92,12 @@ func (s *Store) InspectWithBudget(entry config.SkillImport, authority Authority,
 	if _, err := gitbroker.TrustedImportGit(s.workspace); err != nil {
 		return out, err
 	}
-	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
+	access, allowed, err := s.decideAccess(entry, authority, sel)
 	if err != nil {
 		return out, err
 	}
 	out.CurrentAccess, out.Allowed = access, allowed
-	record, ok := s.Resolution(entry.Handle, entry)
+	record, ok := s.selectedRecord(entry, sel)
 	if !ok {
 		return out, nil
 	}
@@ -182,6 +192,16 @@ func (s *Store) Project(entry config.SkillImport, authority Authority) (*Project
 // ProjectWithBudget is Project with one caller-owned budget shared across the other workspace
 // imports projected during this launch.
 func (s *Store) ProjectWithBudget(entry config.SkillImport, authority Authority, budget *ProjectionBudget) (*Projection, error) {
+	return s.projectWith(entry, authority, budget, nil)
+}
+
+// ProjectSelected is ProjectWithBudget for a launch's own selection: it projects the record that
+// selection resolved under the access decision it made, and never asks the store again.
+func (s *Store) ProjectSelected(entry config.SkillImport, sel LaunchSelection, budget *ProjectionBudget) (*Projection, error) {
+	return s.projectWith(entry, Authority{}, budget, &sel)
+}
+
+func (s *Store) projectWith(entry config.SkillImport, authority Authority, budget *ProjectionBudget, sel *LaunchSelection) (*Projection, error) {
 	projection := &Projection{}
 	if budget == nil {
 		budget = &ProjectionBudget{}
@@ -192,7 +212,7 @@ func (s *Store) ProjectWithBudget(entry config.SkillImport, authority Authority,
 		})
 		return projection, nil
 	}
-	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
+	access, allowed, err := s.decideAccess(entry, authority, sel)
 	if err != nil || !allowed {
 		projection.Refused = append(projection.Refused, ProjectionRefusal{
 			Path: "skill_imports." + entry.Handle, Reason: "the current Git broker decision does not allow this import",
@@ -203,7 +223,7 @@ func (s *Store) ProjectWithBudget(entry config.SkillImport, authority Authority,
 		projection.Refused = append(projection.Refused, ProjectionRefusal{Path: "skill_imports." + entry.Handle, Reason: err.Error()})
 		return projection, nil
 	}
-	record, ok := s.Resolution(entry.Handle, entry)
+	record, ok := s.selectedRecord(entry, sel)
 	if !ok || !s.HasCommit(record.Commit) {
 		projection.Refused = append(projection.Refused, ProjectionRefusal{
 			Path: "skill_imports." + entry.Handle, Reason: "no valid resolution and stored commit are available",
@@ -592,4 +612,22 @@ func (s *Store) gitLimited(maxBytes int, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("git %v: %w: %s", args, waitErr, strings.TrimSpace(stderr.String()))
 	}
 	return data, nil
+}
+
+// decideAccess is the access decision an inspection or projection acts on: the launch's own
+// decision when it was handed one, otherwise a fresh decision.
+func (s *Store) decideAccess(entry config.SkillImport, authority Authority, sel *LaunchSelection) (string, bool, error) {
+	if sel != nil {
+		return sel.Access, sel.Allowed, nil
+	}
+	return gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
+}
+
+// selectedRecord is the record an inspection or projection reads: the launch's selected record
+// when it was handed one (none when that resolution failed), otherwise the stored record.
+func (s *Store) selectedRecord(entry config.SkillImport, sel *LaunchSelection) (Resolution, bool) {
+	if sel != nil {
+		return sel.Resolution, sel.Err == nil && sel.Resolution.Commit != ""
+	}
+	return s.Resolution(entry.Handle, entry)
 }

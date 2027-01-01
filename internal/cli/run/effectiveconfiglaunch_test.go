@@ -287,7 +287,7 @@ type importResolveProbe struct {
 func swapImportResolver(t *testing.T, cname, token string, p *importResolveProbe) {
 	t.Helper()
 	swapSeam(t, &resolveSkillImportForLaunch, func(ctx context.Context, _ *skillimports.Store, _ config.SkillImport,
-		_ skillimports.Authority, _ time.Time) (skillimports.Resolution, string, error) {
+		_ skillimports.Authority, _ time.Time) (skillimports.LaunchSelection, error) {
 		p.calls++
 		if d, ok := ctx.Deadline(); ok && time.Until(d) <= applyStepDeadline {
 			p.withinBudget = true
@@ -295,7 +295,7 @@ func swapImportResolver(t *testing.T, cname, token string, p *importResolveProbe
 		if ws, _, ok := config.ReadEffectiveConfigRecord(cname, token); ok {
 			_, p.recordHadImport = ws.Get("skill_imports")
 		}
-		return skillimports.Resolution{}, "", errors.New("no broker-authorized commit")
+		return skillimports.LaunchSelection{Err: errors.New("no broker-authorized commit")}, errors.New("no broker-authorized commit")
 	})
 }
 

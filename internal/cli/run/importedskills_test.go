@@ -24,7 +24,7 @@ func TestImportedSkillsReachJailThroughLaunch(t *testing.T) {
 	called := 0
 	previousResolver := resolveSkillImportForLaunch
 	resolveSkillImportForLaunch = func(_ context.Context, gotStore *skillimports.Store, entry config.SkillImport,
-		authority skillimports.Authority, _ time.Time) (skillimports.Resolution, string, error) {
+		authority skillimports.Authority, _ time.Time) (skillimports.LaunchSelection, error) {
 		called++
 		if gotStore.Directory() != store.Directory() || entry.Handle != "acme" {
 			t.Fatalf("fresh resolver got store/entry = %s/%+v", gotStore.Directory(), entry)
@@ -36,7 +36,7 @@ func TestImportedSkillsReachJailThroughLaunch(t *testing.T) {
 		if err := gotStore.WriteResolution(record); err != nil {
 			t.Fatal(err)
 		}
-		return record, "", nil
+		return skillimports.LaunchSelection{Access: record.AccessClass, Allowed: true, Resolution: record}, nil
 	}
 	defer func() { resolveSkillImportForLaunch = previousResolver }()
 	_, _, _, err := o.stagePacks(wsSkillsCname)
@@ -73,9 +73,9 @@ func TestImportAttachNeverFetches(t *testing.T) {
 	contacts := 0
 	previousResolver := resolveSkillImportForLaunch
 	resolveSkillImportForLaunch = func(context.Context, *skillimports.Store, config.SkillImport,
-		skillimports.Authority, time.Time) (skillimports.Resolution, string, error) {
+		skillimports.Authority, time.Time) (skillimports.LaunchSelection, error) {
 		contacts++
-		return skillimports.Resolution{}, "", os.ErrPermission
+		return skillimports.LaunchSelection{}, os.ErrPermission
 	}
 	defer func() { resolveSkillImportForLaunch = previousResolver }()
 	staging := stageWorkspaceSkillsWithConfig(t, o, "podman", cfg)
@@ -192,7 +192,7 @@ func TestRepairFreshLaunchPrintsWriterResolutionExactlyOnce(t *testing.T) {
 	o.skillImportGatePassed = true
 	old := resolveSkillImportForLaunch
 	calls := 0
-	resolveSkillImportForLaunch = func(context.Context, *skillimports.Store, config.SkillImport, skillimports.Authority, time.Time) (skillimports.Resolution, string, error) {
+	resolveSkillImportForLaunch = func(context.Context, *skillimports.Store, config.SkillImport, skillimports.Authority, time.Time) (skillimports.LaunchSelection, error) {
 		e := config.SkillImports(cfg)[0]
 		r := runImportResolution(e, c)
 		calls++
@@ -204,7 +204,7 @@ func TestRepairFreshLaunchPrintsWriterResolutionExactlyOnce(t *testing.T) {
 		if err := store.WriteResolution(r); err != nil {
 			t.Fatal(err)
 		}
-		return r, "", nil
+		return skillimports.LaunchSelection{Access: r.AccessClass, Allowed: true, Resolution: r}, nil
 	}
 	t.Cleanup(func() { resolveSkillImportForLaunch = old })
 	o.resolveFreshSkillImports(cfg)

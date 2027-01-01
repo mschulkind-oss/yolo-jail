@@ -516,6 +516,9 @@ type Options struct {
 	// from an attach that approved none, which reads the saved approval record and never
 	// refreshes imports.
 	skillImportGatePassed bool
+	// skillImportPass is the store pass resolveFreshSkillImports made this launch, which
+	// projectSkillImports consumes (nil when no resolution ran, as on an attach).
+	skillImportPass *skillImportPass
 	// readWithoutScope are the brokered loopholes whose read grant the same gate found applying
 	// over no repository (config.ScopeCheck.ReadWithoutScope), each mapped to the workspace key
 	// that would list one: their scope is empty for want of a remote, not of a grant, and

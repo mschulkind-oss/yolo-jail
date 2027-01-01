@@ -740,6 +740,8 @@ func (o *Options) resolveApprovedSkillImports(run *applyRun, res []applyChange, 
 	ctx, cancel := context.WithTimeout(context.Background(), max(limit, 0))
 	defer cancel()
 	o.resolveFreshSkillImportsWithin(ctx, run.cfg)
+	// Live apply projects no imports after this point: its pass must not outlive the step.
+	o.skillImportPass = nil
 }
 
 // noteMountRecord rewrites the host's record of the jail's mounts after one step. If that

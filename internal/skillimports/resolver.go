@@ -76,32 +76,63 @@ func (s *Store) resolveWithFetcher(ctx context.Context, entry config.SkillImport
 	return record, nil
 }
 
+// LaunchSelection is one fresh launch's resolution of one workspace import together with the one
+// current access decision that resolution made. The launch's projection reads the record it
+// selected and that decision (ProjectSelected, InspectSelected): nothing decides access again and
+// the record is not re-read. Access and Allowed are set whenever the decision was made; Resolution
+// and Warning are set when a usable record was selected, and Err names why none was.
+type LaunchSelection struct {
+	Access     string
+	Allowed    bool
+	Resolution Resolution
+	Warning    string
+	Err        error
+}
+
+// SelectLaunch is ResolveLaunch for a caller that projects the selection: the same refresh policy,
+// and the access decision it made comes back with the record instead of being made a second time.
+func (s *Store) SelectLaunch(ctx context.Context, entry config.SkillImport, authority Authority, now time.Time) (LaunchSelection, error) {
+	return s.selectLaunchWithFetcher(ctx, entry, authority, now, gitbroker.FetchImport)
+}
+
 // ResolveLaunch refreshes a fresh launch's selection only when its record/store/access state
 // requires it. Attach callers never use this method. The returned warning describes a failed
 // branch refresh for which the old, still-usable commit was retained.
 func (s *Store) ResolveLaunch(ctx context.Context, entry config.SkillImport, authority Authority, now time.Time) (Resolution, string, error) {
-	return s.resolveLaunchWithFetcher(ctx, entry, authority, now, gitbroker.FetchImport)
+	sel, err := s.SelectLaunch(ctx, entry, authority, now)
+	return sel.Resolution, sel.Warning, err
 }
 
 func (s *Store) resolveLaunchWithFetcher(ctx context.Context, entry config.SkillImport, authority Authority, now time.Time,
 	fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error)) (Resolution, string, error) {
+	sel, err := s.selectLaunchWithFetcher(ctx, entry, authority, now, fetch)
+	return sel.Resolution, sel.Warning, err
+}
+
+func (s *Store) selectLaunchWithFetcher(ctx context.Context, entry config.SkillImport, authority Authority, now time.Time,
+	fetch func(context.Context, gitbroker.ImportFetchRequest) (gitbroker.ImportFetchResult, error)) (LaunchSelection, error) {
 	if err := validateEntry(entry); err != nil {
-		return Resolution{}, "", err
+		return LaunchSelection{}, err
 	}
 	if fetch == nil {
-		return Resolution{}, "", errors.New("git broker fetcher is required")
+		return LaunchSelection{}, errors.New("git broker fetcher is required")
 	}
 	access, allowed, err := gitbroker.DecideImportAccessForWorkspace(s.importAccessRequest(entry.Git, authority))
+	sel := LaunchSelection{Access: access, Allowed: allowed}
+	finish := func(record Resolution, warning string, err error) (LaunchSelection, error) {
+		sel.Resolution, sel.Warning, sel.Err = record, warning, err
+		return sel, err
+	}
 	if err != nil {
-		return Resolution{}, "", err
+		return finish(Resolution{}, "", err)
 	}
 	if !allowed {
-		return Resolution{}, "", errors.New("the git broker refused this import")
+		return finish(Resolution{}, "", errors.New("the git broker refused this import"))
 	}
 	current, currentOK := s.Resolution(entry.Handle, entry)
 	usable := currentOK && s.HasCommit(current.Commit) && cacheAccessAllows(current.AccessClass, access)
 	if usable && !refreshDue(entry, current) {
-		return current, "", nil
+		return finish(current, "", nil)
 	}
 
 	// A launch with a current usable record does not queue behind a refresh it does not own.
@@ -125,15 +156,15 @@ func (s *Store) resolveLaunchWithFetcher(ctx context.Context, entry config.Skill
 			return fetchErr
 		})
 		if err != nil {
-			return Resolution{}, "", err
+			return finish(Resolution{}, "", err)
 		}
 		if !locked {
-			return current, "", nil
+			return finish(current, "", nil)
 		}
 		if usable {
-			return current, refreshWarning, nil
+			return finish(current, refreshWarning, nil)
 		}
-		return Resolution{}, "", errors.New("no usable import resolution is available")
+		return finish(Resolution{}, "", errors.New("no usable import resolution is available"))
 	}
 
 	// No usable content (including an authenticated record under anonymous-only access) waits
@@ -157,12 +188,12 @@ func (s *Store) resolveLaunchWithFetcher(ctx context.Context, entry config.Skill
 		return fetchErr
 	})
 	if err != nil {
-		return Resolution{}, "", err
+		return finish(Resolution{}, "", err)
 	}
 	if !usable {
-		return Resolution{}, "", errors.New("no usable import resolution is available")
+		return finish(Resolution{}, "", errors.New("no usable import resolution is available"))
 	}
-	return current, warning, nil
+	return finish(current, warning, nil)
 }
 
 // FetchForCommand prepares a resolution while the command owns the whole config/record
