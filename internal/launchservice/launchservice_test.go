@@ -15,6 +15,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/helperpin"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/testtmp"
 )
 
 // helperEnv makes this test binary act as a host half (or an agent) when it is the child: TestMain
@@ -24,7 +25,8 @@ const helperEnv = "LAUNCHSERVICE_TEST_HELPER"
 func TestMain(m *testing.M) {
 	switch mode := os.Getenv(helperEnv); {
 	case mode == "":
-		os.Exit(m.Run())
+		release := testtmp.Isolate()
+		os.Exit(release(m.Run()))
 	case strings.HasPrefix(mode, "agent:"):
 		os.Exit(fakeAgent(strings.TrimPrefix(mode, "agent:")))
 	case strings.HasPrefix(mode, "doorway:"):
