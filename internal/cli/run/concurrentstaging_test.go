@@ -234,6 +234,10 @@ func TestTwoProcessesStagingOneWorkspaceAtOnceBothSucceed(t *testing.T) {
 	}
 }
 
+// stagingGateRecordName is the staging gate's record (internal/jailcontent), directly under the
+// jail's staging directory and never mounted.
+const stagingGateRecordName = ".staging-gate.json"
+
 // stagingEntry is one path under AGENTS_DIR/<cname> as a live bind would see it: the inode a
 // bind of it captured, and — for a file — the mtime that says whether it was rewritten.
 type stagingEntry struct {
@@ -457,6 +461,11 @@ func TestAnAttachWithAnUnchangedConfigLeavesTheLiveJailsStagingUntouched(t *test
 	time.Sleep(20 * time.Millisecond)
 	stderr := attachThroughRun(t, ws, nil).stderr
 	after := snapshotStaging(t, root)
+	// The staging gate's record is not mounted into the jail, and an attach whose entry rebuilds
+	// (an attach in another mode than the launch's, SG-D5) replaces it by rename. Only the paths a
+	// live bind sees are compared.
+	delete(before, stagingGateRecordName)
+	delete(after, stagingGateRecordName)
 
 	for rel, b := range before {
 		a, ok := after[rel]

@@ -6,9 +6,10 @@ package jailcontent
 // workspace layer read, the tool-skills snapshot read and the built-in render) run on every entry,
 // before the gate. The gate digests the inputs it hashes, compares them with a record the last
 // complete composition wrote beside the destinations, then checks every staged entry against that
-// record's manifest and any recorded notice against the recorded pack source directories. Any input
-// it does not hash yet (plugins, registrations, sign-in formats, the tool-skills layer) makes the
-// entry NOT a match, so the full rebuild runs, as it does without the gate.
+// record's manifest and any recorded notice against the recorded pack source and plugin directories.
+// An input that cannot be read, or a field the gate does not hash (a generated layer, aliases, a
+// registration reservation on the layer, a problem or an unresolved source), makes the entry NOT a
+// match, so the full rebuild runs, as it does without the gate.
 
 import (
 	"crypto/sha256"
@@ -27,6 +28,9 @@ import (
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
+	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packname"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 )
 
 // stagingRecordName is the record's file, directly under the jail's staging dir and beside the
@@ -35,7 +39,7 @@ const stagingRecordName = ".staging-gate.json"
 
 // stagingGateFormat is bumped whenever the digest or the record changes shape; a record of another
 // format is not a match.
-const stagingGateFormat = 2
+const stagingGateFormat = 4
 
 // stagedEntry is one entry of a destination's staged tree, as it is on disk after a composition.
 type stagedEntry struct {
@@ -76,12 +80,11 @@ func (d digestWriter) flag(b bool) { d.str(strconv.FormatBool(b)) }
 
 // stagingDigest digests every input the gate hashes. ok is false when the entry must rebuild
 // regardless: an entry with no declared target has no staged tree to gate, so it writes no record
-// (a jail with no packs stages nothing at all); an input the gate does not hash yet (a layer's
-// plugins, registrations or sign-in formats, or a tool-skills layer) is not a match; and so is an
-// input that cannot be read.
+// (a jail with no packs stages nothing at all); a field the gate does not hash is not a match; and
+// so is an input that cannot be read.
 func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserveMechanics bool,
 	layer *workspaceLayer, toolLayer *toolSkillsLayer, builtinSet *builtinSkillSet) (string, bool) {
-	if toolLayer != nil || layer == nil || len(targets) == 0 ||
+	if layer == nil || len(targets) == 0 ||
 		len(plan) != len(targets) || builtinSet == nil {
 		return "", false
 	}
@@ -148,8 +151,7 @@ func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserv
 		writeNotes(d, dest.ReservedNotes)
 		d.num(int64(len(dest.Layers)))
 		for _, l := range dest.Layers {
-			if len(l.Plugins) > 0 || len(l.Registrations) > 0 || len(l.SignInFormats) > 0 ||
-				len(l.RegistrationReserved) > 0 || len(l.Aliases) > 0 || l.Generated ||
+			if len(l.RegistrationReserved) > 0 || len(l.Aliases) > 0 || l.Generated ||
 				l.Problem != "" || l.Unresolved {
 				return "", false
 			}
@@ -174,14 +176,116 @@ func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserv
 				}
 				d.str(sum)
 			}
+			if !digestPlugins(d, l) {
+				return "", false
+			}
+			d.num(int64(len(l.Registrations)))
+			for _, row := range l.Registrations {
+				if !digestRegistration(d, dest, l, row) {
+					return "", false
+				}
+			}
 		}
 	}
 	d.str("workspace")
 	if !digestWorkspace(d, layer, targets) {
 		return "", false
 	}
-	d.str("tools-none") // a tool-skills layer is refused above
+	d.str("tools")
+	if !digestToolSkills(d, toolLayer) {
+		return "", false
+	}
 	return fmt.Sprintf("%x", h.Sum(nil)), true
+}
+
+// digestPlugins hashes each wrapped plugin's tree, links followed, and its own sign-in format. The
+// plugin's parsed fields come from that tree; the format is bound to its root (hostskills.writeLayer).
+// false means a plugin is nil or its tree cannot be read.
+func digestPlugins(d digestWriter, l hostskills.Layer) bool {
+	d.num(int64(len(l.Plugins)))
+	for _, pl := range l.Plugins {
+		if pl == nil {
+			return false
+		}
+		sum, err := hostskills.SourceDigest(pl.Dir)
+		if err != nil {
+			return false
+		}
+		d.str(sum)
+		format, bound := l.SignInFormats[pl.Dir]
+		d.flag(bound)
+		d.str(format)
+	}
+	return true
+}
+
+// digestRegistration hashes one sourced-skill row: the delivered name, the withheld reason and the
+// outcome state. A row that is withheld, or whose name the destination reserves, stages nothing and
+// needs no plan. Any other row must be ready and have a plan, and then its marker and license bytes
+// and every staged link go in: the link name and its target text, which is the row's PayloadRoot,
+// its plan's Path and the entry, joined as hostskills.RegistrationLinks joins them. The target is
+// never opened, because on a Podman launch the host usually cannot read the path the jail reads.
+// false means the row is not ready, or has no plan, so the rebuild reports why.
+func digestRegistration(d digestWriter, dest hostskills.Destination, l hostskills.Layer, row packload.SourcedSkill) bool {
+	name := packname.Delivered(l.Namespace, row.By.SkillBaseName())
+	d.str(name)
+	d.str(row.Withheld)
+	d.str(fmt.Sprint(row.Outcome.State))
+	if row.Withheld != "" || dest.IsReserved(name) {
+		return true
+	}
+	if row.Outcome.State != packsrc.SkillReady || row.Plan == nil {
+		return false
+	}
+	p := row.Plan
+	d.str(p.Kind)
+	d.str(p.MarkerState)
+	d.str(string(p.Marker))
+	d.str(p.LicenseName)
+	d.str(string(p.License))
+	d.str(p.Path)
+	d.num(int64(len(p.Entries)))
+	for _, entry := range p.Entries {
+		d.str(filepath.Join(name, entry))
+		d.str(filepath.Join(row.PayloadRoot, filepath.FromSlash(p.Path), entry))
+	}
+	return true
+}
+
+// digestToolSkills hashes the tool-skills layer: whether there is one and, if so, its snapshot
+// digest, each delivered skill's name, tool and scratch content in order, and each skipped skill
+// with its reason. The scratch copy holds no links, so walkStagedTree reads it whole.
+func digestToolSkills(d digestWriter, l *toolSkillsLayer) bool {
+	d.flag(l != nil)
+	if l == nil {
+		return true
+	}
+	d.str(l.report.Digest)
+	d.num(int64(len(l.skills)))
+	for _, s := range l.skills {
+		d.str(s.name)
+		d.str(s.tool)
+		entries, err := walkStagedTree(s.stored)
+		if err != nil {
+			return false
+		}
+		d.num(int64(len(entries)))
+		for _, e := range entries {
+			d.str(e.Path)
+			d.str(e.Kind)
+			d.num(int64(e.Mode))
+			d.str(e.Sum)
+			d.str(e.Link)
+		}
+	}
+	d.num(int64(len(l.report.Skipped)))
+	for _, sk := range l.report.Skipped {
+		d.str(sk.Name)
+		d.str(sk.Tool)
+		d.str(sk.Reason)
+		d.str(sk.Winner)
+	}
+	return true
 }
 
 // writeNotes writes a map in key order.
@@ -327,12 +431,18 @@ func writeStagingRecord(staging, digest string, dirs []string, rep *WorkspaceSki
 	_ = os.Rename(tmp.Name(), filepath.Join(staging, stagingRecordName))
 }
 
-// packSourceDirs is every pack source directory in plan order, the list the record keeps.
+// packSourceDirs is every pack source and wrapped plugin directory in plan order, the list the
+// record keeps for check 4.
 func packSourceDirs(plan []hostskills.Destination) []string {
 	var dirs []string
 	for _, dest := range plan {
 		for _, l := range dest.Layers {
 			dirs = append(dirs, l.Sources...)
+			for _, pl := range l.Plugins {
+				if pl != nil {
+					dirs = append(dirs, pl.Dir)
+				}
+			}
 		}
 	}
 	return dirs
