@@ -73,6 +73,7 @@ func TestDarwinStorePaths(t *testing.T) {
 		"npm_config_cache": "/o/npm", "PNPM_HOME": "/o/pnpm", "YARN_CACHE_FOLDER": "/o/yarn",
 		"PIP_CACHE_DIR": "/o/pip", "UV_CACHE_DIR": "/o/uv", "GOCACHE": "/o/gocache",
 		"GOMODCACHE": "/o/gomod", "CARGO_HOME": "/o/cargo", "MISE_DATA_DIR": "/o/mise",
+		"SCCACHE_DIR": "/o/sccache",
 	})}
 	xdgOnly := HostEnv{CacheRoot: "/x/cache", Getenv: envOf(map[string]string{
 		"HOME": "/h", "XDG_CACHE_HOME": "/x/cache", "XDG_DATA_HOME": "/x/data",
@@ -91,6 +92,7 @@ func TestDarwinStorePaths(t *testing.T) {
 		{"go-mod-cache", "/h/go/pkg/mod", "/o/gomod", "/h/go/pkg/mod", "go/pkg/mod"},
 		{"cargo-registry", "/h/.cargo/registry", "/o/cargo/registry", "/h/.cargo/registry", ".cargo/registry"},
 		{"mise-downloads", "/h/.local/share/mise/downloads", "/o/mise/downloads", "/x/data/mise/downloads", ".yolo/mise/downloads"},
+		{"sccache", "/h/Library/Caches/Mozilla.sccache", "/o/sccache", "/h/Library/Caches/Mozilla.sccache", "Library/Caches/Mozilla.sccache"},
 	} {
 		s := storeNamed(t, tc.name)
 		if s.DarwinHost == nil {
@@ -110,8 +112,8 @@ func TestDarwinStorePaths(t *testing.T) {
 			t.Errorf("%s: DarwinRel = %q, want %q", tc.name, s.DarwinRel, tc.rel)
 		}
 	}
-	if len(Stores) != 11 {
-		t.Errorf("Stores has %d entries and this table pins 11 — pin the new entry's macOS paths here", len(Stores))
+	if len(Stores) != 12 {
+		t.Errorf("Stores has %d entries and this table pins 12 — pin the new entry's macOS paths here", len(Stores))
 	}
 	for _, s := range Stores {
 		if s.DarwinHost == nil || s.DarwinRel == "" {

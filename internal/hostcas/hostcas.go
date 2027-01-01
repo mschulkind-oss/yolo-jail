@@ -611,6 +611,25 @@ var Stores = []Store{{
 	DarwinHost: miseDownloads,
 	DarwinRel:  ".yolo/mise/downloads",
 	Evidence:   "mise's downloaded tool archives; installs/ and mise's config are not aliased",
+}, {
+	// sccache's local disk cache: SCCACHE_DIR (absolute), else
+	// $XDG_CACHE_HOME/sccache, else ~/.cache/sccache on Linux.
+	// On macOS: SCCACHE_DIR, else ~/Library/Caches/Mozilla.sccache.
+	Name:           "sccache",
+	Tool:           "sccache",
+	ReclaimCommand: "rm -rf <path>",
+	Keying:         KeyPath,
+	Host:           func(e HostEnv) string { return e.orCache("SCCACHE_DIR", "sccache") },
+	Root:           RootCache,
+	JailRel:        "sccache",
+	DarwinHost: func(e HostEnv) string {
+		if v := e.abs("SCCACHE_DIR"); v != "" {
+			return v
+		}
+		return e.libraryCaches("Mozilla.sccache")
+	},
+	DarwinRel: "Library/Caches/Mozilla.sccache",
+	Evidence:  "sccache's compilation cache (Rust/C/C++ object cache); sccache keeps no credentials in SCCACHE_DIR",
 }}
 
 // npmCacache is npm_config_cache (either case)/_cacache, else ~/.npm/_cacache — npm's

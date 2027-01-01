@@ -1765,6 +1765,8 @@
           imagePkgs.gcc
           imagePkgs.gnumake
           imagePkgs.binutils
+          imagePkgs.mold
+          imagePkgs.sccache
           imagePkgs.chromium                   # For both MCP and Playwright
           imagePkgs.fontconfig
           imagePkgs.noto-fonts-color-emoji     # Emoji font for Chromium rendering

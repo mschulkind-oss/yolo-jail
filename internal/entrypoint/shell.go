@@ -305,6 +305,8 @@ if [ -n "$_yolo_mise_path" ]; then
 fi
 unset _yolo_mise_path
 
+` + rustBuildEnvShell + `
+
 # Activate mise with shell hooks (interactive shells only).
 # Non-interactive shells (bash -lc) skip activation to avoid a deadlock:
 # mise hook-env holds a lock then spawns uv via the mise shim (which IS mise),

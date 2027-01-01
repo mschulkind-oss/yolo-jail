@@ -760,6 +760,7 @@ var lockedHostCAS = map[string]string{
 	"pip-cache":        "host=/H/.cache/pip jail=cache/pip darwinHost=/H/Library/Caches/pip darwinRel=Library/Caches/pip",
 	"pnpm-cache":       "host=/H/.cache/pnpm jail=cache/pnpm darwinHost=/H/Library/Caches/pnpm darwinRel=Library/Caches/pnpm",
 	"pnpm-store":       "host=/H/.local/share/pnpm/store jail=local/share/pnpm/store darwinHost=/H/Library/pnpm/store darwinRel=Library/pnpm/store",
+	"sccache":          "host=/H/.cache/sccache jail=cache/sccache darwinHost=/H/Library/Caches/Mozilla.sccache darwinRel=Library/Caches/Mozilla.sccache",
 	"uv-cache":         "host=/H/.cache/uv jail=cache/uv darwinHost=/H/.cache/uv darwinRel=.cache/uv",
 	"yarn-cache":       "host=/H/.cache/yarn jail=cache/yarn darwinHost=/H/Library/Caches/Yarn darwinRel=Library/Caches/Yarn",
 }

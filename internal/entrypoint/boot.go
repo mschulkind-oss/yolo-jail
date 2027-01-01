@@ -772,8 +772,16 @@ func activationPrefix(e *Env) string {
 	}
 	// Blockers, live programs, and launchers must stay ahead of active mise tool bin/ dirs that `mise env` prepends,
 	// and a bound jail's private client launchers go ahead of what mise just prepended (privateClientPathShell).
-	return sourceUserEnv + `eval "$(mise env -s bash)" 2>/dev/null; ` + frontPathShell(e.LaunchDir(), e.LiveDir(), e.BlockDir()) + privateClientPathShell(e, false)
+	return sourceUserEnv + `eval "$(mise env -s bash)" 2>/dev/null; ` + frontPathShell(e.LaunchDir(), e.LiveDir(), e.BlockDir()) + privateClientPathShell(e, false) + rustBuildEnvShell
 }
+
+// rustBuildEnvShell emits guarded Cargo defaults for sccache and mold when those tools are on
+// PATH, preserving any explicit user override (including empty string via ${VAR+x}).
+const rustBuildEnvShell = `if [ -z "${CARGO_BUILD_RUSTC_WRAPPER+x}" ] && command -v sccache >/dev/null 2>&1; then export CARGO_BUILD_RUSTC_WRAPPER=sccache; fi; ` +
+	`if command -v mold >/dev/null 2>&1; then case "$(uname -m)" in ` +
+	`x86_64) [ -z "${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS+x}" ] && export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=mold" ;; ` +
+	`aarch64|arm64) [ -z "${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS+x}" ] && export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=mold" ;; ` +
+	`esac; fi; `
 
 // frontPathShell emits shell code that moves each dir in dirs to the front of PATH in reverse
 // iteration order (so dirs[len-1] ends up first). Used after `mise env` so BlockDir and LaunchDir

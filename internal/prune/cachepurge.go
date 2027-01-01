@@ -26,7 +26,7 @@ import (
 // go-build stays on the list because removing it is a behaviour change with no
 // bytes behind it, but it must never be cited as evidence that this purge works.
 var CachePurgeDefaultSubdirs = []string{
-	"uv", "pip", "npm", "pnpm", "yarn", "go-build", "mise", "pex", "pants", "node-gyp", "gopls", "nce", "mangle-tmp",
+	"uv", "pip", "npm", "pnpm", "yarn", "go-build", "mise", "pex", "pants", "node-gyp", "gopls", "nce", "mangle-tmp", "sccache",
 }
 
 // CachePurgeHeavySubdirs are opt-in age-purge subdirs with a meaningful re-fetch
@@ -675,7 +675,7 @@ func PurgeSealedBuildCache(buildCacheRoot string, olderThanDays float64, apply b
 	if buildCacheRoot == "" {
 		return CachePurgeResult{}
 	}
-	res := PurgeCacheByAgeFrom(buildCacheRoot, []string{"go-build", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git"}, nil, olderThanDays, apply, now, guard, deadline, CachePurgeCursor{})
+	res := PurgeCacheByAgeFrom(buildCacheRoot, []string{"go-build", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git", "sccache"}, nil, olderThanDays, apply, now, guard, deadline, CachePurgeCursor{})
 	if res.Partial {
 		return res
 	}

@@ -1361,7 +1361,12 @@ func (o *Options) commonEnvBlock(in *assembleInput, netMode string) []string {
 			"-e", "npm_config_cache="+sealedBuildCacheContainerDir+"/npm",
 			"-e", "PNPM_STORE_DIR="+sealedBuildCacheContainerDir+"/pnpm-store",
 			"-e", "UV_CACHE_DIR="+sealedBuildCacheContainerDir+"/uv",
+			"-e", "SCCACHE_DIR="+sealedBuildCacheContainerDir+"/sccache",
 		)
+	} else if !in.sealed && o.Getenv != nil {
+		if sz := strings.TrimSpace(o.Getenv("SCCACHE_CACHE_SIZE")); sz != "" {
+			env = append(env, "-e", "SCCACHE_CACHE_SIZE="+sz)
+		}
 	}
 	if in.hostTZ != "" {
 		env = append(env, "-e", "TZ="+in.hostTZ)

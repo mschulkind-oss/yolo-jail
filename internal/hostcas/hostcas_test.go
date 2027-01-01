@@ -325,6 +325,7 @@ func TestStorePaths(t *testing.T) {
 		"npm_config_cache": "/o/npm", "PNPM_HOME": "/o/pnpm", "YARN_CACHE_FOLDER": "/o/yarn",
 		"PIP_CACHE_DIR": "/o/pip", "UV_CACHE_DIR": "/o/uv", "GOCACHE": "/o/gocache",
 		"GOMODCACHE": "/o/gomod", "CARGO_HOME": "/o/cargo", "MISE_DATA_DIR": "/o/mise",
+		"SCCACHE_DIR": "/o/sccache",
 	})}
 	for _, tc := range []struct {
 		name, host, hostOverridden, dest string
@@ -340,6 +341,7 @@ func TestStorePaths(t *testing.T) {
 		{"go-mod-cache", "/h/go/pkg/mod", "/o/gomod", "/home/agent/go/pkg/mod"},
 		{"cargo-registry", "/h/.cargo/registry", "/o/cargo/registry", "/mise/cargo/registry"},
 		{"mise-downloads", "/h/.local/share/mise/downloads", "/o/mise/downloads", "/mise/downloads"},
+		{"sccache", "/h/.cache/sccache", "/o/sccache", "/home/agent/.cache/sccache"},
 	} {
 		s := storeNamed(t, tc.name)
 		if got := s.Host(defaults); got != tc.host {
@@ -352,8 +354,8 @@ func TestStorePaths(t *testing.T) {
 			t.Errorf("%s: jail path = %q, want %q", tc.name, got, tc.dest)
 		}
 	}
-	if len(Stores) != 11 {
-		t.Errorf("Stores has %d entries and this table pins 11 — pin the new entry's paths here", len(Stores))
+	if len(Stores) != 12 {
+		t.Errorf("Stores has %d entries and this table pins 12 — pin the new entry's paths here", len(Stores))
 	}
 	// A GOPATH list takes its first entry, as go does; a relative one resolves nothing.
 	gm := storeNamed(t, "go-mod-cache")

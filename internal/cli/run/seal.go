@@ -130,7 +130,7 @@ const (
 )
 
 var sealedBuildCacheSubdirs = []string{
-	"go-build", "go-mod", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git",
+	"go-build", "go-mod", "npm", "pnpm-store", "uv", "cargo-registry", "cargo-git", "sccache",
 }
 
 // EnsureSealedBuildCache creates the dedicated, credential-free persistent build-cache root
