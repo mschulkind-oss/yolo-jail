@@ -3,7 +3,7 @@ title: "Container boot parallelism, unchanged boot artifact caching, and Podman 
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; and CBT-D13 in internal/entrypoint under the filed request"
+next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; CBT-D13 in internal/entrypoint under its filed request; and CBT-D14 to CBT-D16 in internal/cli and internal/cli/run under theirs"
 tags: [startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
 summary: "Consolidated design for container lifecycle performance: declarative parallel lanes for independent container.boot.* steps in yolo-entrypoint with honest per-step timing, single-load pack sharing plus convergent writes and fail-closed caching for unchanged boot artifacts (including generate_agent_launchers), and lower Podman jail teardown latency across keeper_teardown, yolo stop, and podman_teardown contention."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency
 
-**Status:** 2027-01-01. `CBT-D3` and `CBT-D4` (`17996420f`), and `CBT-D6`–`CBT-D8` (`0fbd15d3b`) built on trunk, and `CBT-D5` is in the tree at `05488d63c`; `CBT-D9` (`0a5199b1c`), and `CBT-D11` and `CBT-D12` (`71c2cc669`) are also built. `CBT-D10` is in the tree (`2e9a27b60`, digest key changed in `f06220b14`), but the digest description in [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) does not match that change yet. `CBT-D1`, `CBT-D2`, and `CBT-D13` are not built. Initial evidence verified against `5f3d601ee`; `CBT-D9`–`CBT-D12` against `05488d63c`.
+**Status:** 2027-01-01. `CBT-D3` and `CBT-D4` (`17996420f`), and `CBT-D6`–`CBT-D8` (`0fbd15d3b`) built on trunk, and `CBT-D5` is in the tree at `05488d63c`; `CBT-D9` (`0a5199b1c`), and `CBT-D11` and `CBT-D12` (`71c2cc669`) are also built. `CBT-D10` is in the tree (`2e9a27b60`, digest key changed in `f06220b14`), but the digest description in [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) does not match that change yet. `CBT-D1`, `CBT-D2`, and `CBT-D13`–`CBT-D16` are not built. Initial evidence verified against `5f3d601ee`; `CBT-D9`–`CBT-D12` against `05488d63c`; `CBT-D14`–`CBT-D16` against `2de46b656`.
 
 > **In short.** Container startup and shutdown spend avoidable wall time running independent `yolo-entrypoint` boot steps in series, re-parsing the staged pack tree ten times per boot while deleting and rewriting unchanged scripts on persistent storage, and running redundant sequential Podman probes during keeper teardown. Running independent boot lanes concurrently behind a frozen environment spine, converging and caching unchanged boot artifacts fail-closed, and eliminating redundant Podman teardown round-trips cut both ends of the container lifecycle down to their real critical paths without weakening isolation, disclosures, or refusal guarantees.
 
@@ -22,9 +22,9 @@ vantage:
 
 **Cost.** One small per-step buffering layer inside `internal/entrypoint/bootsteps.go`, one optional explicit-duration column read by `internal/cli/run/jailperf.go`, one fail-closed artifact digest record under persistent/runtime boot state, and a tightened 2-second hold-main stop grace. Zero `flake.nix`, image-layer, config-schema, or CLI-flag changes.
 
-**Start at [§2](#2-design-decisions)** — the decisions (`CBT-D1`–`CBT-D13`). Everything else follows from them.
+**Start at [§2](#2-design-decisions)** — the decisions (`CBT-D1`–`CBT-D16`). Everything else follows from them.
 
-**Needs your ruling:** None. `CBT-D1`–`CBT-D13` are designer decisions grounded in two operator requests and standing repository invariants; the owner may overturn any of them.
+**Needs your ruling:** None. `CBT-D1`–`CBT-D16` are designer decisions grounded in three operator requests and standing repository invariants; the owner may overturn any of them.
 
 **Reads with:** [`container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md) (companion implementation seed), [`concurrent-startup-dag.md`](concurrent-startup-dag.md) (sibling host-side startup DAG design), [`host-launch-coalescing.md`](host-launch-coalescing.md) (host-side pack/config caching), [`macos-user-provision-perf.md`](macos-user-provision-perf.md) (macOS non-VM provisioning fast path), [`jail-keeper.md`](../reference/jail-keeper.md) (keeper lifecycle, lock ordering, and hold signals), [`perf-logging.md`](../reference/perf-logging.md) (`container.boot.*`, Window A, and `keeper_teardown` spans), and [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`boot.log` and always-on refusal snapshots).
 
@@ -53,7 +53,7 @@ Inspection of the tree at `5f3d601ee` pinpoints the concrete causes behind all t
 
 ## 2. Design decisions
 
-All the decisions below are **designer's decisions**, reversible by the owner. `CBT-D1`–`CBT-D8` come from [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt); `CBT-D9`–`CBT-D13` come from a later operator request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md).
+All the decisions below are **designer's decisions**, reversible by the owner. `CBT-D1`–`CBT-D8` come from [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt); `CBT-D9`–`CBT-D13` come from a later operator request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md), and `CBT-D14`–`CBT-D16` from a third, drawn from its teardown findings.
 
 ### 2.1 Declarative parallel container boot lanes behind a frozen env spine (`CBT-D1`)
 
@@ -332,6 +332,65 @@ Points 4 and 8 add to the list in the request, which asked for any further input
 - *Storing a record after the first successful write.* The state before that write differs from the state after it, so the record could never match, and nothing would yet show that the render settles.
 - *Digesting every environment variable, as the `launch_dir` family does.* The layers already hold what the environment decided, so an unrelated variable would only cause misses.
 
+### 2.14 Wake the wait on a keeper when its log grows (`CBT-D14`)
+
+A last session's quit and `yolo stop` both wait for the keeper to end, and print its log as it grows ([`JL-D11`](../reference/jail-keeper.md#JL-D11), [`JL-D25`](../reference/jail-keeper.md#JL-D25)). The wait is `waitForKeeper` ([`keeperstate.go`](../../internal/cli/run/keeperstate.go)). The kernel's word that the keeper's process ended (`keeperExitWatch` in [`keeperexit.go`](../../internal/cli/run/keeperexit.go)) already wakes it at once. While it prints, it also looks at the log every 50 ms (`keeperPoll`). That timer is what goes.
+
+1. **A second event: the log grew.** A **log watch** (a term coined here) is a kernel notification that the keeper's log file was written to: inotify on Linux, and a kqueue file-write event on macOS. Both are reachable from packages the tree already uses, so there is no new dependency. It follows the same shape as `keeperExitWatch`: a channel, a cancel function that is safe to call twice, and a replaceable variable so a test can stand in for the kernel. It carries no data. Several writes may arrive as one event, because the reader always reads to the end of the file.
+2. **Order.** The wait arms both watches before its first look at the lock and the log, so nothing written in between is missed.
+3. **With both watches armed, a printing wait sleeps until an event.** It wakes on a log write, the keeper's exit, a Ctrl-C, or the 5-second safety look (`keeperRecheck`) that the quiet wait already has.
+4. **What decides the end does not change.** "Gone" is still a free liveness lock, read by `probeKeeper`. Both events are only hints. After the lock is seen free, the wait reads the log once more, so the keeper's last lines are printed.
+5. **Without a watch it polls as today.** If either watch cannot be armed (no log file yet, a kernel limit, another platform), or the exit event fired while the lock is still held, the wait looks every 50 ms. The 2-minute bound ([`JL-D34`](../reference/jail-keeper.md#JL-D34)) stays.
+
+**What this gains.** Each line appears when it is written instead of up to 50 ms later, and the wait stops waking twenty times a second. It does not make the keeper's own teardown shorter, and the end of the wait was already an event, so no time saving is promised.
+
+**The outcome of the MCP services' final save stays in its own file.** The request asked to fold it into "the final keeper record". The keeper leaves no such record. Its start record is removed when the jail ends cleanly, and that absence is what [`CBT-D8`](#CBT-D8) reads as a clean end. The outcome must outlive the keeper, is bound to one launch's ID, and is published once, so that a partial or foreign file never reads as success ([`mcpteardown.go`](../../internal/cli/run/mcpteardown.go)). The wait already reads it once, after the keeper is gone, with no polling. That order is kept and gets a test.
+
+**Rejected alternatives:**
+
+- *Printing the whole log once, at the end.* It needs no log watch, but a slow teardown would then show nothing while it runs, which [`JL-D11`](../reference/jail-keeper.md#JL-D11) exists to prevent.
+- *Waiting by blocking on the liveness lock.* The waiter would hold the lock for an instant when it came free, and a new launch or another reader could take that for a live keeper.
+- *Keeping the start record and adding the outcome to it.* Every reader that takes a missing start record as a clean end would have to change, to save one small file read.
+
+### 2.15 Skip the container stop when the container has already ended (`CBT-D15`)
+
+`endJail` ([`keeper.go`](../../internal/cli/run/keeper.go)) runs the runtime's `stop` whenever its caller asks for one. When the keeper learns first that the container ended, its main loop already asks for none. The gap is a container that ends at the same moment as the last quit or a signal, or while the moved-`.yolo` rescue runs.
+
+1. **"Confirmed ended" has one meaning:** the channel `watchContainer` returns is closed. On Podman that means `podman wait` answered, or failed while the runtime listed no container of the name. On either runtime it also means the main process's client exited and a probe then found no running container of the name.
+2. **These are not confirmation:** the client's exit alone (`k.jm.exited`), because a killed client leaves the container running, and a probe that could not answer ([`JL-P3`](../reference/jail-keeper.md#JL-P3)).
+3. **The check.** The keeper keeps that channel. `endJail` looks at it once, without waiting, after the rescue and just before the stop. Closed means skip. Open, or never armed because the jail ended before it was ready, means stop as today.
+4. **A skipped stop is not recorded as one.** The keeper writes no stop reason, because it did not end the container. It calls `explainUnrecordedEnd` instead, as the main loop does for a container that ended by itself. It logs that the container had already ended, and there is no `keeper.stop_jail` span.
+5. **Everything after the stop is unchanged.** `confirmGone` still runs, and still removes a stopped leftover. Host processes still stop beside it ([`CBT-D7`](#CBT-D7)).
+
+**What this gains.** It is a rare case. On an ordinary last quit the container is still running and has to be stopped, so the usual cost of `keeper.stop_jail` stays.
+
+**Rejected alternative:** *asking the runtime just before every stop.* It adds a `podman ps` to every ordinary quit to save a `stop` on a rare one.
+
+### 2.16 Capture only the config files that changed (`CBT-D16`)
+
+Each teardown records edits made to composed config files in the jail, so `yolo config diff` shows them ([E3 config capture](../reference/jail-keeper.md#terms)). Today that composes and rewrites the capture files of every such surface, edited or not.
+
+1. **A surface is dirty when its file differs, byte for byte, from yolo's last render of it.** Both are files the capture already reads. The host compares them at teardown, after both reads and before it composes. Equal means the surface is skipped and none of its files is written. Different means it is captured as today.
+2. **No marker file is written.** The edits happen inside the jail, so only something in the jail could write a marker. An agent that edits a file directly would not write one, and a missing marker would hide a real edit from `yolo config diff`.
+3. **E3 still runs on every teardown and is still not an option to turn on.** It looks at every surface each time, on every backend that runs it. Only work that finds no edit is left out. The on-demand `yolo config capture` does not change.
+4. **Nothing is lost by a skip.** With equal files there is no edit to record. The capture also tidies older entries in its store, and drops ones the agent's provider selection now decides. The next boot's render does the same with more information, so on a skip that waits for the next boot.
+5. **The agent gains nothing.** It can already write both files. If it makes them equal, today's capture finds no edit either.
+6. **Doubt means today's path.** A missing surface or last render, a link, or a read error behaves as it does now.
+
+**Rejected alternatives:**
+
+- *A marker written by the entrypoint or a file watcher in the jail.* See point 2.
+- *Comparing sizes and modification times.* An agent can set them, and a same-size edit within the clock's resolution would be missed.
+
+Part of the request is already in the tree and needs no change: the 2-second stop grace ([`CBT-D7`](#CBT-D7)), the 1,500 ms bound on the keeper's Window A query ([`CBT-D8`](#CBT-D8)), and that query's `--since`, which is the start time of the timing recorder (`attributeWindowA` in [`perfevents.go`](../../internal/cli/run/perfevents.go)).
+
+**Tests.** All are driven by events, with the poll and recheck intervals set to an hour so that only the event can end the wait:
+
+- A line written to the log is printed on a log-watch event, and the wait ends on the exit event. Each platform's real log watch fires on an append and is released by its cancel. With no log watch the wait still polls.
+- The MCP outcome is read only after the keeper is gone.
+- `endJail` runs no stop when the container is confirmed ended, and one stop when only the client exited, when the probe could not answer, or when nothing was armed.
+- An unedited surface leaves its capture files untouched, an edited one is captured, and a mix captures only the edited one. This runs through the teardown hook, so removing the comparison fails it.
+
 ---
 
 ## 3. Non-goals and forbidden behavior
@@ -348,7 +407,7 @@ Points 4 and 8 add to the list in the request, which asked for any further input
 
 ## 4. Decision Ledger
 
-All `CBT-D*` rows below are **designer's decisions** grounded in standing repository invariants and an operator's request: [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) for `CBT-D1`–`CBT-D8`, and a later filed request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md) for `CBT-D9`–`CBT-D13`. None is an owner ruling, and the owner may overturn any of them.
+All `CBT-D*` rows below are **designer's decisions** grounded in standing repository invariants and an operator's request: [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) for `CBT-D1`–`CBT-D8`, and a later filed request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md) for `CBT-D9`–`CBT-D13`, and a third drawn from the same audit for `CBT-D14`–`CBT-D16`. None is an owner ruling, and the owner may overturn any of them.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -365,12 +424,17 @@ All `CBT-D*` rows below are **designer's decisions** grounded in standing reposi
 | <a id="CBT-D11"></a>`CBT-D11` | **Designer's decision, from an operator request (reversible by owner):** In the container's provisioning stage, skip `mise install` and the bootstrap script only when their digests match and the tools, programs and Node floors they guarantee are proven present again. Never skip on a hash alone. | 2027-01-01 | [§2.11](#211-skip-a-proven-mise-install-and-bootstrap-in-the-containers-provisioning-stage-cbt-d11) | Yes (`71c2cc669`) |
 | <a id="CBT-D12"></a>`CBT-D12` | **Designer's decision, from an operator request (reversible by owner):** The Python environment script looks for a `venv` declaration before it starts mise or Python, and exits when there is none. | 2027-01-01 | [§2.12](#212-skip-the-python-environment-step-when-nothing-declares-one-cbt-d12) | Yes (`71c2cc669`) |
 | <a id="CBT-D13"></a>`CBT-D13` | **Designer's decision, from an operator request (reversible by owner):** In `renderPlannedSurface`, skip one surface's `writeSurfaceThrough` call when a fingerprint of everything it reads is unchanged, and replay the lines it printed. Store a record only after a write that changed nothing; any doubt renders normally. Amends `CBT-D10`'s "always run the render"; the step itself still runs. The record is agent-writable, so a forged one could keep an agent's edit to a managed key across a restart. `retireMatchingCopies` looks for an old copy before it composes. | 2027-01-01 | [§2.13](#213-skip-one-pack-surfaces-compose-and-write-when-its-fingerprint-is-unchanged-cbt-d13) | No |
+| <a id="CBT-D14"></a>`CBT-D14` | **Designer's decision, from an operator request (reversible by owner):** A wait that prints the keeper's log wakes on a kernel notification that the log grew, or on the keeper's exit, instead of looking every 50 ms. The free liveness lock still decides the end, and a watch that cannot be armed means polling as today. The outcome of the MCP services' final save stays in its own file, read once after the keeper is gone. | 2027-01-01 | [§2.14](#214-wake-the-wait-on-a-keeper-when-its-log-grows-cbt-d14) | No |
+| <a id="CBT-D15"></a>`CBT-D15` | **Designer's decision, from an operator request (reversible by owner):** `endJail` skips the runtime's `stop` when the channel `watchContainer` returns is already closed. The client's exit alone, or a probe that could not answer, is not confirmation. `confirmGone` still runs. | 2027-01-01 | [§2.15](#215-skip-the-container-stop-when-the-container-has-already-ended-cbt-d15) | No |
+| <a id="CBT-D16"></a>`CBT-D16` | **Designer's decision, from an operator request (reversible by owner):** Config capture at teardown skips a surface whose file equals yolo's last render byte for byte. The host makes the comparison, and no marker file is written. E3 capture still runs on every teardown. | 2027-01-01 | [§2.16](#216-capture-only-the-config-files-that-changed-cbt-d16) | No |
 
 ---
 
 ## 5. Queue hand-off
 
 `CBT-D9`, `CBT-D11`, and `CBT-D12` are built, and the code for `CBT-D10` is in the tree. `CBT-D13` is not built. The filed request that asked for all five carries what remains, so they have no entry here: `CBT-D13`, and bringing the `ld_cache` digest description in [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) in line with the code.
+
+`CBT-D14`, `CBT-D15`, and `CBT-D16` are not built. None of them needs another, so the filed request that asked for them is to be split into one part for each. The parts carry them, so they have no entry here either.
 
 ### Add parallel container boot lanes and per-step timing
 

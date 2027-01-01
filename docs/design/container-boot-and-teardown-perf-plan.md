@@ -4,7 +4,7 @@ date: 2026-12-11
 status: draft
 stage: DESIGN
 tags: [plan, startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
-summary: "Implementation seed for CBT-D1–CBT-D13 parked during design; expand against the live tree before building."
+summary: "Implementation seed for CBT-D1–CBT-D16 parked during design; expand against the live tree before building."
 next: "Expand this seed into a tree-grounded implementation plan or execute directly from the three hand-off items in container-boot-and-teardown-perf.md"
 depends-on:
   - container-boot-and-teardown-perf.md
@@ -12,7 +12,7 @@ depends-on:
 
 # Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency: build seed
 
-**Status:** 2026-12-11 — seeded during design; not a hand-off, and incomplete until expanded against the live tree. **Design:** [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`–`CBT-D8` settled as designer decisions on 2026-12-11 and `CBT-D9`–`CBT-D13` on 2027-01-01, reversible by the owner). Precedence: the design wins on behavior; the tree wins on cosmetic facts.
+**Status:** 2026-12-11 — seeded during design; not a hand-off, and incomplete until expanded against the live tree. **Design:** [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`–`CBT-D8` settled as designer decisions on 2026-12-11 and `CBT-D9`–`CBT-D16` on 2027-01-01, reversible by the owner). Precedence: the design wins on behavior; the tree wins on cosmetic facts.
 
 ## Surfaces noticed during design
 
@@ -70,6 +70,13 @@ depends-on:
   - `internal/cli/run/network.go` (`cleanupPortForwarding`).
   - `internal/cli/run/perfevents.go` (`attributeWindowA`, `recordWindowA`).
   - `internal/cli/stop.go` (`stopJailEndedHolding`, `stopContainerGone`) and `internal/cli/run/keeperspawn.go` (`FinishStop`, `streamKeeperTeardown`).
+- **Keeper wait, container stop and config capture (`CBT-D14`, `CBT-D15`, `CBT-D16`):** three independent changes. Each is its own part of the split request, with its own tests and its own landing, in any order. None of the files below is on the `.github/CODEOWNERS` list at `2de46b656`.
+  - `CBT-D14`: `internal/cli/run/keeperexit.go` (`keeperWaiter`, `newKeeperWaiter`, `pause`), the per-platform files beside it (`keeperexit_linux.go`, `keeperexit_darwin.go`, `keeperexit_other.go`, whose shape the log watch copies), `internal/cli/run/keeperstate.go` (`waitForKeeper`), and `internal/cli/run/keeperspawn.go` (`streamKeeperTeardown`, which reads the MCP outcome).
+    - Linux: inotify from `golang.org/x/sys/unix` with `IN_MODIFY`, polled beside a cancel pipe as `watchProcessExit` does. macOS: `EVFILT_VNODE` with `NOTE_WRITE` and `NOTE_EXTEND`, with the same `EVFILT_USER` cancel. Send on a one-slot channel without blocking.
+    - Only a wait with a line callback arms the log watch.
+    - `TestWaitForKeeperStreamsLinesWhileTheExitWatchIsArmed` in `keeperexit_test.go` sets `keeperPoll` to 1 ms to get its lines. Drive it with a fake log watch and an hour-long `keeperPoll`, and keep a case with no log watch that polls.
+  - `CBT-D15`: `internal/cli/run/keeper.go` (`run`, `watchContainer`, `endJail`) and `internal/cli/run/keepervanish.go` (`explainUnrecordedEnd`). `run` holds the channel in a local variable, so it becomes a field of `keeper`. A test that builds a `keeper` by hand leaves it nil, which means stop as today.
+  - `CBT-D16`: `internal/cli/configcapture.go` (`captureOnTerminateIn`) and `internal/cli/configdiff.go` (`captureLocation`, `captureSurfaceAt`). `captureSurfaceAt` also serves `yolo config capture`, so the skip needs a field that only the teardown sets.
 
 ## Traps to verify before building
 
