@@ -1725,11 +1725,13 @@ func (c *TraceClaim) createWriter(name string, launcher bool) (*TraceWriter, err
 	info, err := file.Stat()
 	if err != nil || !owned(info, false) {
 		file.Close()
+		removeCreatedLane(claim, name, info)
 		claim.Close()
 		return nil, traceDeclinedOwnership("trace writer file is unowned or has invalid permissions")
 	}
 	if syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		file.Close()
+		removeCreatedLane(claim, name, info)
 		claim.Close()
 		return nil, traceDeclinedLocking("trace writer exclusive lock could not be acquired")
 	}
@@ -1768,6 +1770,29 @@ func (w *TraceWriter) Write(p []byte) (int, error) {
 		return n, traceDeclinedAccounting("trace writer append failed or was incomplete")
 	}
 	return n, nil
+}
+
+// discard ends a writer whose header admission failed, unlinking the lane file it created so an
+// aborted open leaves no zero-byte lane behind. Nothing was admitted to that file, so nothing is
+// uncounted by removing it.
+func (w *TraceWriter) discard() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.disabled = true
+	_ = w.file.Close()
+	removeCreatedLane(w.claim, w.name, w.info)
+	_ = w.claim.Close()
+}
+
+// removeCreatedLane unlinks the lane file an open just created with O_EXCL, but only while the name
+// still names that same file. A nil info means the file's identity is unknown, so it is kept.
+func removeCreatedLane(claim *TraceClaim, name string, info fs.FileInfo) {
+	if info == nil {
+		return
+	}
+	if now, err := claim.dir.Lstat(name); err == nil && os.SameFile(now, info) {
+		_ = claim.dir.Remove(name)
+	}
 }
 
 func (w *TraceWriter) Close() error {

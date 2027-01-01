@@ -500,9 +500,13 @@ func (o *Options) endSession(cname, rt string, rc int, since time.Time, logFrom 
 		}
 		return rc
 	}
-	sp = o.Perf.Span("shutdown.oom_check")
-	o.maybeWarnAboutOOMKiller(rc, rt)
-	sp.End()
+	if rc == 137 {
+		sp = o.Perf.Span("shutdown.oom_check")
+		o.maybeWarnAboutOOMKiller(rc, rt)
+		sp.End()
+	} else {
+		o.maybeWarnAboutOOMKiller(rc, rt)
+	}
 
 	sp = o.Perf.Span("session.after_quit")
 	state, locks := o.probeAfterQuit(cname)

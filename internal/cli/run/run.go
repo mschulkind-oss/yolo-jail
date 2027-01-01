@@ -4181,6 +4181,9 @@ func (o *Options) teardownChain(socatProcs []*forwardProc, portSocketDir string,
 		// Only while it still names this process (JL-D28 (4)): the keeper's, when the keeper runs this
 		// chain. A teardown that ran late would otherwise take the next jail's keeper's file away.
 		clearOwnerPIDIf(cname, o.Getpid())
+		if rc != 137 {
+			return
+		}
 		sp := o.Perf.Span("shutdown.oom_check")
 		o.maybeWarnAboutOOMKiller(rc, rt)
 		sp.End()

@@ -47,7 +47,7 @@ func AdmittedTraceSink(claim *TraceClaim, lane string, tr Trace, warn func(strin
 	}
 	state, err := newAdmittedTraceState(writer, laneName(lane), os.Getpid(), tr, warn, MaxTraceEvents)
 	if err != nil {
-		_ = writer.Close()
+		writer.discard()
 		return nil, nil, err
 	}
 	return state.write, writer, nil
@@ -66,7 +66,7 @@ func AdmittedLauncherTraceSink(claim *TraceClaim, tr Trace, warn func(string)) (
 	}
 	state, err := newAdmittedTraceState(writer, "launcher", os.Getpid(), tr, warn, MaxTraceEvents)
 	if err != nil {
-		_ = writer.Close()
+		writer.discard()
 		return nil, nil, err
 	}
 	state.launcher = writer.launcher

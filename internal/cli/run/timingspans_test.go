@@ -436,7 +436,7 @@ func TestTeardownChainEmitsShutdownSpans(t *testing.T) {
 	o.initPerf("yolo-ws-test0000")
 
 	socketsDir := t.TempDir() // non-empty so stopLoopholes runs its full body
-	o.teardownAfterExit(nil, "", nil, socketsDir, "yolo-ws-test0000", "podman", "", 0)
+	o.teardownAfterExit(nil, "", nil, socketsDir, "yolo-ws-test0000", "podman", "", 137)
 
 	var report bytes.Buffer
 	o.Perf.Report(&report, time.Now())

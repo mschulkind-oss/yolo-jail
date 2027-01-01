@@ -184,6 +184,7 @@ func serveUnixConns(socket string, stop <-chan struct{}, onConn func(net.Conn)) 
 	ln.SetUnlinkOnClose(false)
 	_ = os.Chmod(socket, 0o777)
 	hostservice.NotifyReady(socket)
+	hostservice.MarkStartupTraceReady()
 
 	var mu sync.Mutex
 	shuttingDown := false

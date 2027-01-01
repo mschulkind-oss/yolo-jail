@@ -378,6 +378,7 @@ func bindUnixSocket(socketPath string) (*net.UnixListener, error) {
 		}
 	}
 	hostservice.NotifyReady(socketPath)
+	hostservice.MarkStartupTraceReady()
 	return ln, nil
 }
 

@@ -53,6 +53,11 @@ type InvocationScope struct {
 	claim  *perf.TraceClaim
 	writer io.Closer
 	root   *perf.Span
+	// slots are the housekeeping slot spans still open on this scope's trace. A slot outlives the
+	// launch's return, so Finalize ends whichever have not ended, as cancelled by process exit.
+	slots []*perf.Span
+	// closed is set by Finalize under mu: no slot span starts on this trace after it.
+	closed bool
 
 	workspace string // the metadata's workspace code
 	wsPath    string // the cleaned host workspace path, for the private record
@@ -246,6 +251,8 @@ func (s *InvocationScope) Finalize() {
 	s.done.Do(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.closed = true
+		s.endOpenSlotsLocked()
 		if s.claim == nil || s.root == nil {
 			s.releaseLocked()
 			return
@@ -266,6 +273,36 @@ func (s *InvocationScope) Finalize() {
 		s.root.End()
 		s.releaseLocked()
 	})
+}
+
+// startSlotSpan starts a housekeeping slot's span and registers it as open on this scope's trace,
+// under one hold of the scope lock, so Finalize either sees the span (and ends it as cancelled by
+// process exit) or has already closed the scope, in which case no span starts at all. A span that
+// started after Finalize would never end on the trace. Nil-safe; returns nil when no span is wanted.
+func (o *Options) startSlotSpan() *perf.Span {
+	s := o.InvocationScope
+	if s == nil {
+		return o.Perf.Span("housekeeping.slot")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	sp := o.Perf.Span("housekeeping.slot")
+	if sp != nil {
+		s.slots = append(s.slots, sp)
+	}
+	return sp
+}
+
+// endOpenSlotsLocked ends every tracked slot span that has not ended itself. End is once-only, so
+// a slot that finished first keeps its own outcome; one still running records cancelled/process_exit.
+func (s *InvocationScope) endOpenSlotsLocked() {
+	for _, sp := range s.slots {
+		sp.EndWith(perf.Attr{Key: "status", Value: "cancelled"}, perf.Attr{Key: "reason", Value: "process_exit"})
+	}
+	s.slots = nil
 }
 
 // releaseLocked closes what was acquired, in close order, and forgets it.

@@ -294,7 +294,7 @@ func (o *Options) runHousekeeping(rt string, reclaimConsent reclaimConsent, cnam
 	if o.Sealed {
 		return
 	}
-	sp := o.Perf.Span("housekeeping.slot")
+	sp := o.startSlotSpan()
 	defer sp.End()
 	if o.HousekeepingSlotHook != nil {
 		o.HousekeepingSlotHook()
@@ -400,7 +400,7 @@ func (o *Options) startMacosUserHousekeeping(consent reclaimConsent) {
 // arrival and session locks, and its known set needs no container runtime
 // (reapOrphanCnameStateMacosUser).
 func (o *Options) runMacosUserHousekeeping(consent reclaimConsent) {
-	sp := o.Perf.Span("housekeeping.slot")
+	sp := o.startSlotSpan()
 	defer sp.End()
 	if o.HousekeepingSlotHook != nil {
 		o.HousekeepingSlotHook()

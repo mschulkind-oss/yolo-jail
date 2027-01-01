@@ -231,8 +231,8 @@ func TestAdmittedTraceSinkDisablesAfterHeaderAdmissionFailure(t *testing.T) {
 	if len(warnings) != 1 {
 		t.Fatalf("header failure warnings = %d, want one", len(warnings))
 	}
-	if _, statErr := os.Stat(admittedTraceFile(root, tr, "launcher")); statErr != nil {
-		t.Fatal("header failure should leave its owned empty lane charged, not remove it")
+	if _, statErr := os.Stat(admittedTraceFile(root, tr, "launcher")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("header failure left its zero-byte lane file behind")
 	}
 }
 
@@ -489,5 +489,36 @@ func TestAdmittedTraceSinkEventLimitRequiresAdmittedTruncation(t *testing.T) {
 	data, err = os.ReadFile(admittedTraceFile(root, tr, "launcher"))
 	if err != nil || !bytes.Equal(data, bytes.Join([][]byte{header, firstLine}, nil)) {
 		t.Fatal("capacity-denied marker changed earlier admitted lane bytes")
+	}
+}
+
+// TestAdmittedTraceSinkHeaderDenialLeavesNoZeroByteLane pins that a lane whose header admission
+// fails (the trace has no capacity left for the header) does not leave an empty lane file behind.
+func TestAdmittedTraceSinkHeaderDenialLeavesNoZeroByteLane(t *testing.T) {
+	store, root, _ := traceStoreFixture(t)
+	claim := storeMint(t, store, 308, 1)
+	tr := admittedTraceIdentity(t, claim)
+	initial, err := claim.Usage()
+	if err != nil {
+		t.Fatal("initial trace usage unavailable")
+	}
+	padding := bytes.Repeat([]byte{'p'}, int(MaxTraceContentBytes-initial.Bytes))
+	paddingWriter, err := claim.CreateWriter("padding.jsonl")
+	if err != nil {
+		t.Fatal("claim-owned padding writer creation failed")
+	}
+	if n, err := paddingWriter.Write(padding); err != nil || n != len(padding) {
+		t.Fatal("claim-owned capacity fill failed")
+	}
+	if err := paddingWriter.Close(); err != nil {
+		t.Fatal("claim-owned capacity writer close failed")
+	}
+
+	sink, closer, err := AdmittedTraceSink(claim, "launcher", tr, nil)
+	if err == nil || sink != nil || closer != nil {
+		t.Fatalf("header with no admission credit was admitted: sink=%t closer=%t err=%v", sink != nil, closer != nil, err)
+	}
+	if _, statErr := os.Stat(admittedTraceFile(root, tr, "launcher")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("aborted lane open left a lane file behind (stat err=%v)", statErr)
 	}
 }
