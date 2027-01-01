@@ -205,6 +205,9 @@ type keeper struct {
 	plan       *keeperPlan
 	sink       *keeperSink
 	stopResult string // what endJail's stop answered, for confirmGone's give-up summary
+	// containerEnded is the channel watchContainer returned once the keeper armed it after ready. It
+	// is closed only when the container is confirmed ended (CBT-D15); nil when never armed.
+	containerEnded <-chan struct{}
 	// goneProbe is the runtime's proven-absent answer confirmGone ends on, handed to the teardown
 	// chain so it does not ask again (CBT-D6). The zero value is "not probed".
 	goneProbe          containerProbeResult
@@ -734,6 +737,7 @@ func (k *keeper) run() int {
 	// AFTER READY: the three ways in (§9.5).
 	drained := k.startWatchSessions()
 	ended := k.watchContainer()
+	k.containerEnded = ended
 	for {
 		select {
 		case <-drained:
@@ -1257,6 +1261,14 @@ func (k *keeper) endJail(reason string, stop bool) {
 	// confirmGone leaves unkept has its processes down already and keeps all the rest (JL-D65).
 	early := o.startEarlyProcessStop(k.socat, p.ForwardDir, k.handles)
 	liveDone := k.closeLiveBrokers()
+	if stopping && k.containerConfirmedEnded() {
+		// THE CONTAINER ALREADY ENDED (CBT-D15): there is nothing to stop. It records no stop reason,
+		// as the main loop's end by itself does, so explainUnrecordedEnd decides that, and confirmGone
+		// still runs below.
+		k.sink.logf("%s had already ended, so no stop was run.", p.Cname)
+		k.explainUnrecordedEnd()
+		stopping = false
+	}
 	if stopping {
 		sp := o.Perf.Span("keeper.stop_jail")
 		k.stopResult = describeExec("stop", o.stopJail(p.Cname, p.Runtime, reason))
@@ -1309,6 +1321,20 @@ func (k *keeper) endJail(reason string, stop bool) {
 	}
 	if k.jailLeft {
 		o.writeOwnerPID(p.Cname)
+	}
+}
+
+// containerConfirmedEnded looks once, without waiting, at the channel watchContainer returned: closed
+// means the container is confirmed ended. Open, or never armed, is not confirmation (CBT-D15).
+func (k *keeper) containerConfirmedEnded() bool {
+	if k.containerEnded == nil {
+		return false
+	}
+	select {
+	case <-k.containerEnded:
+		return true
+	default:
+		return false
 	}
 }
 
