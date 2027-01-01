@@ -361,7 +361,11 @@ func waitForKeeper(cname string, offset int64, bound time.Duration, line func(st
 	follow := &keeperLogFollower{path: keeperLogPath(cname), offset: offset}
 	deadline := time.Now().Add(bound)
 	// Armed before the first probe, so an exit between probe and sleep is not missed.
-	w := newKeeperWaiter(cname)
+	logPath := ""
+	if line != nil {
+		logPath = keeperLogPath(cname) // a printing wait also watches the log (CBT-D14)
+	}
+	w := newKeeperWaiter(cname, logPath)
 	defer w.close()
 	for {
 		gone := probeKeeper(cname) == keeperGone

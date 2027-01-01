@@ -17,33 +17,54 @@ var keeperExitWatch = watchProcessExit
 // a teardown, which is the event's. A var so a test need not wait it out.
 var keeperRecheck = 5 * time.Second
 
-// keeperWaiter is one wait's view of the keeper's exit event.
+// keeperWaiter is one wait's view of the keeper's events: its exit (keeperExitWatch) and, for a wait
+// that prints the log, the log's growth (keeperLogWatch, CBT-D14).
 type keeperWaiter struct {
 	exited <-chan struct{}
 	cancel func()
+	// logged is a repeated hint, never spent: each write may send, and the reader always reads to
+	// the end of the log. nil when no log watch is armed.
+	logged       <-chan struct{}
+	cancelLogged func()
 }
 
-// newKeeperWaiter arms a watch on cname's keeper, read from its start record. With no record, or no
-// watch, the waiter has a nil channel and the wait polls.
-func newKeeperWaiter(cname string) *keeperWaiter {
-	w := &keeperWaiter{cancel: func() {}}
+// newKeeperWaiter arms the watches on cname's keeper, read from its start record. logPath, when not
+// empty, is the keeper's log a printing wait follows: its watch is armed here too, so a write made
+// after this call is never missed. With no record, or no watch, the waiter has a nil channel and the
+// wait polls.
+func newKeeperWaiter(cname, logPath string) *keeperWaiter {
+	w := &keeperWaiter{cancel: func() {}, cancelLogged: func() {}}
 	if rec, ok := readKeeperRecord(cname); ok {
 		if ch, cancel := keeperExitWatch(rec.PID); ch != nil {
 			w.exited, w.cancel = ch, cancel
 		}
 	}
+	if logPath != "" {
+		if ch, cancel := keeperLogWatch(logPath); ch != nil {
+			w.logged, w.cancelLogged = ch, cancel
+		}
+	}
 	return w
 }
 
-// pause is one wait's sleep between probes, ended early by stop (returns false) or by the exit
-// event (returns true once, with the event spent: a probe that still finds the lock held falls
-// back to polling instead of spinning on a closed channel). A streaming wait (streaming true) keeps
-// the keeperPoll cadence even while the watch is armed, so appended log lines are handed over as
-// they land; the event still wakes it at once.
+// pause is one wait's sleep between probes, ended early by stop (returns false) or by an event
+// (returns true). The exit event, once fired, is spent: a probe that still finds the lock held falls
+// back to polling instead of spinning on a closed channel. Events end the sleep at once and the
+// recheck bounds it otherwise, but only when both watches are armed for a printing wait (CBT-D14),
+// or the exit watch alone for a quiet one. Any other wait polls at keeperPoll, so appended log lines
+// are handed over as they land.
 func (w *keeperWaiter) pause(remaining time.Duration, stop <-chan struct{}, streaming bool) (cont bool) {
+	// Both events end a printing wait's sleep only with both watches armed (CBT-D14); a quiet wait
+	// needs only the exit watch. Anything less polls at keeperPoll.
+	events := w.exited != nil && (!streaming || w.logged != nil)
 	d := keeperPoll
-	if w.exited != nil && !streaming {
+	var logged <-chan struct{}
+	if events {
 		d = keeperRecheck
+		logged = w.logged
+		if !streaming {
+			logged = nil
+		}
 	}
 	if d > remaining {
 		d = remaining
@@ -55,9 +76,13 @@ func (w *keeperWaiter) pause(remaining time.Duration, stop <-chan struct{}, stre
 		return false
 	case <-w.exited:
 		w.exited = nil
+	case <-logged:
 	case <-t.C:
 	}
 	return true
 }
 
-func (w *keeperWaiter) close() { w.cancel() }
+func (w *keeperWaiter) close() {
+	w.cancel()
+	w.cancelLogged()
+}
