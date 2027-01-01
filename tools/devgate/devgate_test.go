@@ -733,3 +733,46 @@ func TestRunShardedShortPackageExecutesAllTestsInPackageDir(t *testing.T) {
 		}
 	})
 }
+
+// The affected pipeline end to end on real git history: changedPathNames reads the
+// commit diff, and a production edit in one package selects that package and its importers.
+func TestAffectedSelectsFromGitDiff(t *testing.T) {
+	root := writeDevgateFixture(t, map[string]string{
+		"go.mod":              "module example.com/fixture\n\ngo 1.22\n",
+		"internal/cli/cli.go": "package cli\n",
+		"cmd/tool/main.go":    "package main\nimport _ \"example.com/fixture/internal/cli\"\nfunc main() {}\n",
+		"docs/readme.md":      "readme\n",
+	})
+	git := func(args ...string) {
+		t.Helper()
+		full := append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("add", "-A")
+	git("commit", "-q", "-m", "base")
+	base := strings.TrimSpace(gitMust(t, root, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(root, "internal/cli/cli.go"), []byte("package cli\n\nvar X = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("commit", "-qam", "change cli")
+	head := strings.TrimSpace(gitMust(t, root, "rev-parse", "HEAD"))
+	paths, err := changedPathNames(root, base, head)
+	if err != nil || !reflect.DeepEqual(paths, []string{"internal/cli/cli.go"}) {
+		t.Fatalf("changedPathNames = (%v, %v), want ([internal/cli/cli.go], nil)", paths, err)
+	}
+	mode, pkgs, note := selectAffected(root, base, head, paths)
+	if mode != "some" || note != "" || !reflect.DeepEqual(pkgs, []string{"./cmd/tool", "./internal/cli"}) {
+		t.Fatalf("selectAffected = (%q, %v, %q), want (some, [./cmd/tool ./internal/cli], empty)", mode, pkgs, note)
+	}
+}
+
+func gitMust(t *testing.T, root string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return string(out)
+}
