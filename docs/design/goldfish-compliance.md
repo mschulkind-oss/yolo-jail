@@ -3,7 +3,7 @@ title: "Goldfish compliance audit and contract reconciliation"
 date: 2026-12-09
 status: accepted
 stage: DECIDED
-next: "Build the nine items in section 7, in any order"
+next: "Build the seven remaining items in section 7, in any order, from goldfish-compliance-plan.md"
 tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot, good-citizen]
 summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D12, and declares the remaining build items."
 vantage:
