@@ -82,12 +82,23 @@ func TestNoNixStartsAfterTheStop(t *testing.T) {
 	s := Isolate(t)
 	s.stop(time.Second, nil)
 	ran := filepath.Join(t.TempDir(), "ran")
-	if err := Run(exec.Command("sh", "-c", "touch "+shquote.Quote(ran))); !errors.Is(err, ErrStopped) {
+	if err := Run(exec.Command(nixStandIn(t), "sh", "-c", "touch "+shquote.Quote(ran))); !errors.Is(err, ErrStopped) {
 		t.Errorf("Run after the stop returned %v, want ErrStopped", err)
 	}
 	if _, err := os.Stat(ran); err == nil {
 		t.Error("Run started a nix after the stop")
 	}
+}
+
+// nixStandIn is a `nix` on disk that runs its arguments: a nix the stop refuses to start, since
+// only a nix is refused once a stop has run.
+func nixStandIn(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "nix")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // TestAStoppedNixsCallerWaitsForTheExit: the goroutine whose nix a stop cut short runs the stop's
@@ -136,7 +147,7 @@ func TestANixRefusedAfterTheStopIsNotHandedOff(t *testing.T) {
 	s := Isolate(t)
 	s.stop(time.Second, func() { select {} })
 	done := make(chan error, 1)
-	go func() { done <- Run(exec.Command("true")) }()
+	go func() { done <- Run(exec.Command(nixStandIn(t), "true")) }()
 	select {
 	case err := <-done:
 		if !errors.Is(err, ErrStopped) {
@@ -386,11 +397,12 @@ func TestAnIgnoredSignalStaysIgnoredUnderTheArm(t *testing.T) {
 	}
 }
 
-// TestStartIfNixTracksANixAlone: an exec seam that runs nix among other programs tracks `nix` and
-// its `nix-*` tools, by name or by path, and starts anything else untracked.
-func TestStartIfNixTracksANixAlone(t *testing.T) {
+// TestStartChildTracksEveryChildButAContainerRuntime: an exec seam that runs nix among other programs
+// tracks `nix`, its `nix-*` tools and every other program by name or by path, so a stop ends each
+// one's group; a container runtime is started bare, untracked (GF-D13).
+func TestStartChildTracksEveryChildButAContainerRuntime(t *testing.T) {
 	bin := t.TempDir()
-	for _, name := range []string{"nix", "nix-store"} {
+	for _, name := range []string{"nix", "nix-store", "podman"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -403,12 +415,14 @@ func TestStartIfNixTracksANixAlone(t *testing.T) {
 		{"nix", true},
 		{"nix-store", true},
 		{filepath.Join(bin, "nix"), true},
-		{"sleep", false},
+		{"sleep", true},
+		{"podman", false},
+		{filepath.Join(bin, "podman"), false},
 	} {
 		t.Run(tc.argv0, func(t *testing.T) {
 			s := Isolate(t)
 			cmd := exec.Command(tc.argv0, "30")
-			release, err := StartIfNix(cmd)
+			release, err := StartChild(cmd)
 			if err != nil {
 				t.Fatal(err)
 			}

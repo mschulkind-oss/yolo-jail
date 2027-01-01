@@ -8,8 +8,8 @@
 // still running after its test had passed). Stop gives each one the interrupt the terminal would
 // have, so it ends the way a Ctrl-C ends it.
 //
-// A nix is in the set when it was started through Start, Run or StartIfNix, and only then. A
-// signal teardown calls Stop: each of a container launch's signal arms calls it first
+// A child is in the set when it was started through Start, Run or StartChild, and only then: every
+// child but a container runtime, which the runtime ends itself. A signal teardown calls Stop: each of a container launch's signal arms calls it first
 // (internal/cli/run's launchSignalArm.terminate), and StopOnSignal is the teardown of a command
 // with no signal arm of its own around the nix it runs.
 //
@@ -54,6 +54,10 @@ type Set struct {
 	// where before the stop it never got past the nix. nil hands nothing off.
 	awaitExit func()
 	running   map[*os.Process]chan struct{}
+	// cut is the children a stop interrupted: only their release hands off to awaitExit. A child
+	// started after the stop (a teardown's own command, such as `systemctl --user stop`) is not cut
+	// short, and its release in the teardown's goroutine must not wait for that goroutine's exit.
+	cut map[*os.Process]bool
 	// exits is where a test's set (Isolate) hears the process exits StopOnSignal's teardown ends
 	// with. nil for the process's own set, whose exit is os.Exit.
 	exits chan int
@@ -73,21 +77,28 @@ var current = processSet
 // ErrStopped is a nix not started because a signal is ending this process.
 var ErrStopped = errors.New("nix not started: a signal is ending yolo")
 
-// start starts cmd and tracks it until release, which the caller calls once cmd's Wait returned,
-// or refuses with ErrStopped once a stop has run. The start happens under the set's lock, so a
-// stop either finds the child registered or keeps it from starting: there is no moment between.
+// start starts cmd and tracks it until release, which the caller calls once cmd's Wait returned.
+// A nix is refused with ErrStopped once a stop has run; any other program starts regardless, since
+// a stop's teardown runs commands of its own. A container runtime (procgroup.ContainerRuntime) is
+// started bare: it is not tracked and not ended as a group, the runtime ends its own containers
+// (GF-D13). The start happens under the set's lock, so a stop either finds the child registered or
+// keeps it from starting: there is no moment between.
 //
-// A release after a stop hands off (awaitExit) before it returns, so a caller does not go on to
-// report the end of a nix the stop caused. A refused start does not: the stop is the teardown's
-// first act, so its own goroutine has no nix to release, but it is the one goroutine that could
-// still ask to start one, and waiting there for its own exit would never end.
+// A release after a stop hands off (awaitExit) before it returns, for a child the stop cut short,
+// so a caller does not go on to report the end of a child the stop caused. A refused start does
+// not: the stop is the teardown's first act, so its own goroutine has no nix to release, but it is
+// the one goroutine that could still ask to start one, and waiting there for its own exit would
+// never end.
 func (s *Set) start(cmd *exec.Cmd) (release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopping {
+	if len(cmd.Args) > 0 && procgroup.ContainerRuntime(cmd.Args[0]) {
+		return func() {}, cmd.Start()
+	}
+	if s.stopping && len(cmd.Args) > 0 && isNix(cmd.Args[0]) {
 		return func() {}, ErrStopped
 	}
-	// A tracked nix leads its own group, so a stop reaches the children it forked too.
+	// A tracked child leads its own group, so a stop reaches the children it forked too.
 	procgroup.LeadGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return func() {}, err
@@ -102,15 +113,16 @@ func (s *Set) start(cmd *exec.Cmd) (release func(), err error) {
 			s.mu.Unlock()
 			close(done)
 		})
-		s.handOff()
+		s.handOff(p)
 	}, nil
 }
 
-// handOff runs the stop's awaitExit once a stop has run, and returns at once before one.
-func (s *Set) handOff() {
+// handOff runs the stop's awaitExit once a stop has run, for a child the stop cut short, and
+// returns at once otherwise.
+func (s *Set) handOff(p *os.Process) {
 	s.mu.Lock()
 	await := s.awaitExit
-	if !s.stopping {
+	if !s.stopping || !s.cut[p] {
 		await = nil
 	}
 	s.mu.Unlock()
@@ -131,8 +143,10 @@ func (s *Set) stop(grace time.Duration, awaitExit func()) {
 	s.stopping = true
 	s.awaitExit = awaitExit
 	running := make(map[*os.Process]chan struct{}, len(s.running))
+	s.cut = make(map[*os.Process]bool, len(s.running))
 	for p, done := range s.running {
 		running[p] = done
+		s.cut[p] = true
 	}
 	s.mu.Unlock()
 	for p := range running {
@@ -159,20 +173,16 @@ func (s *Set) stop(grace time.Duration, awaitExit func()) {
 }
 
 // Start starts cmd, a nix this process runs, and tracks it until release, which the caller calls
-// once cmd's Wait has returned.
+// once cmd's Wait has returned (StartChild for any other child).
 func Start(cmd *exec.Cmd) (release func(), err error) { return current.start(cmd) }
 
-// StartIfNix is Start for a cmd that runs a nix — `nix` itself or one of its `nix-*` tools, by
-// the base name of cmd.Args[0] — and cmd.Start for any other program: for an exec seam that runs
-// nix among other programs, such as `yolo check`'s probes, `yolo prune`'s and a launch's. Its
-// release is the caller's once cmd's Wait has returned, and does nothing for a program that is no
-// nix.
-func StartIfNix(cmd *exec.Cmd) (release func(), err error) {
-	if len(cmd.Args) > 0 && isNix(cmd.Args[0]) {
-		return Start(cmd)
-	}
-	return func() {}, cmd.Start()
-}
+// StartChild starts cmd, a child this process runs, through the tracked set, and tracks it until
+// release, which the caller calls once cmd's Wait has returned. Every child but a container runtime
+// is tracked and led by its own group, so a signal teardown stops it and its group: a nix, which a
+// stop also refuses to start once it has run, and any other program such as git, mise or a probe,
+// which still starts after a stop because a teardown runs commands of its own. A container runtime
+// (podman, container) is neither tracked nor ended as a group (GF-D13).
+func StartChild(cmd *exec.Cmd) (release func(), err error) { return current.start(cmd) }
 
 // isNix reports whether name, a program to run, is a nix: `nix` or a `nix-*` tool such as
 // nix-store, by its base name.

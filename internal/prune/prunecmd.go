@@ -2570,7 +2570,7 @@ func realProbeExec(argv []string, timeout time.Duration) ProbeResult {
 	procgroup.LeadGroup(cmd)
 	var stdout strings.Builder
 	cmd.Stdout = &stdout
-	release, err := nixchildren.StartIfNix(cmd)
+	release, err := nixchildren.StartChild(cmd)
 	if err != nil {
 		return ProbeResult{Ran: false}
 	}

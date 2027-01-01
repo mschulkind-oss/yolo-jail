@@ -1799,7 +1799,7 @@ func (w *execOutput) take() string {
 // when both copies have reached the end of their pipe. Each copy closes its read end there and
 // nowhere sooner: the caller never cuts a pipe off under a process still writing to it.
 //
-// A nix starts through the tracked set (nixchildren.StartIfNix), and release is the caller's
+// A nix starts through the tracked set (nixchildren.StartChild), and release is the caller's
 // once cmd's Wait has returned.
 func startWithPipes(cmd *exec.Cmd, stdout, stderr io.Writer) (drained <-chan struct{}, release func(), err error) {
 	outR, outW, err := os.Pipe()
@@ -1813,7 +1813,7 @@ func startWithPipes(cmd *exec.Cmd, stdout, stderr io.Writer) (drained <-chan str
 		return nil, nil, err
 	}
 	cmd.Stdout, cmd.Stderr = outW, errW
-	release, err = nixchildren.StartIfNix(cmd)
+	release, err = nixchildren.StartChild(cmd)
 	_ = outW.Close()
 	_ = errW.Close()
 	if err != nil {

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"io"
 	"os"
 	"os/exec"
@@ -49,6 +50,9 @@ func newStoreGCScheduler(exe string) *storegc.Scheduler {
 //	--reconcile  bring the scheduler registration to the store_maintenance setting
 //	--uninstall  remove the registration (just undeploy)
 func storeGCMain(args []string, stdout, stderr io.Writer) int {
+	// A signal sent to this process alone stops the nix its pass runs (internal/nixchildren), rather
+	// than leaving it running with no parent.
+	defer nixchildren.StopOnSignal()()
 	if os.Getenv("YOLO_VERSION") != "" {
 		fmt.Fprintln(stderr, "yolo internal store-gc: host-only; a jail does not schedule store maintenance.")
 		return 1

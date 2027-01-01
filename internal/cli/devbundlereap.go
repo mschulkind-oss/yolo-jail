@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"io"
 	"os"
 	"time"
@@ -48,6 +49,9 @@ func defaultDevBundleReapDeps() devBundleReapDeps {
 }
 
 func runDevBundleReap(args []string, stderr io.Writer, d devBundleReapDeps) int {
+	// A signal sent to this sweep alone stops the children it runs (internal/nixchildren), rather
+	// than leaving them running with no parent.
+	defer nixchildren.StopOnSignal()()
 	dir := prune.DevBundlesDirUnder(d.storage())
 	switch {
 	case len(args) == 0:

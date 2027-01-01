@@ -2,6 +2,7 @@ package run
 
 import (
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"io"
 	"os"
 	"runtime"
@@ -139,6 +140,9 @@ func RefuseHostResourceGroup(errw io.Writer, cfg *jsonx.OrderedMap) bool {
 // hostResourceGroupIOPaths observes the selected unit from the host with the same bounded
 // systemd and cgroup-v2 reads a launch uses.
 func hostResourceGroupIOPaths(selection config.ResourceGroupSelection) (resourcegroups.IOPaths, error) {
+	// A signal sent to the launch while these reads run stops the children they started (internal/nixchildren);
+	// the launch arm is not yet installed at this point in the graph.
+	defer nixchildren.StopOnSignal()()
 	mountInfo, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {
 		return resourcegroups.IOPaths{}, fmt.Errorf("cannot read cgroup mount table: %w", err)

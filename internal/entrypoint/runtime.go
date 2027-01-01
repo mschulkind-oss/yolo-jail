@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -734,6 +735,15 @@ func runWithTimeoutSeconds(cmd *exec.Cmd, secs int) error {
 // timeout branch. Seconds remain the spelling at the call sites, because seconds
 // are what the bounds are chosen in.
 func runWithTimeout(cmd *exec.Cmd, limit time.Duration) error {
+	// A group-leading command is ended with its group when this entrypoint is interrupted (the
+	// signal arm below), so a mise the boot was waiting on does not outlive the boot. Armed before
+	// Start, so a signal that lands as the child forks is held for the select rather than lost.
+	var sigs chan os.Signal
+	if cmd.SysProcAttr != nil && cmd.SysProcAttr.Setpgid {
+		sigs = make(chan os.Signal, 1)
+		signal.Notify(sigs, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
+		defer signal.Stop(sigs)
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -742,6 +752,14 @@ func runWithTimeout(cmd *exec.Cmd, limit time.Duration) error {
 	select {
 	case err := <-done:
 		return err
+	case sig := <-sigs:
+		// The group ends first (its own TERM, a bounded wait, then KILL), then the signal is
+		// re-raised so the process ends by it exactly as it did before this arm.
+		procgroup.End(cmd.Process.Pid)
+		<-done
+		signal.Stop(sigs)
+		reraiseSignal(sig)
+		return errInterrupted
 	case <-time.After(limit):
 		// Kill's error is deliberately dropped: the only failure it can report is
 		// that the process already exited (ESRCH), and the `<-done` below is the
@@ -753,6 +771,18 @@ func runWithTimeout(cmd *exec.Cmd, limit time.Duration) error {
 		return errTimeout
 	}
 }
+
+// reraiseSignal sends sig to this process, once its catch is withdrawn, so the signal's default
+// action ends it as it did before runWithTimeout caught it. A variable so a test can observe the
+// re-raise without ending the test binary.
+var reraiseSignal = func(sig os.Signal) {
+	if s, ok := sig.(syscall.Signal); ok {
+		_ = syscall.Kill(os.Getpid(), s)
+	}
+}
+
+// errInterrupted is a bounded command the entrypoint's interrupt ended with its group.
+var errInterrupted = errors.New("interrupted")
 
 var errTimeout = errors.New("timeout")
 

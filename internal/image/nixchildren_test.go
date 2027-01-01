@@ -123,7 +123,12 @@ func TestARunNixBuildAfterTheStopSaysWhy(t *testing.T) {
 	freshNixChildren(t)
 	nixchildren.Stop(nil)
 	ran := filepath.Join(t.TempDir(), "ran")
-	path, tail := runNixBuild([]string{"sh", "-c", "touch " + shquote.Quote(ran)}, t.TempDir(), os.Environ(),
+	// A stand-in named nix: the stop refuses a nix, and a program it does not name still starts.
+	nix := filepath.Join(t.TempDir(), "nix")
+	if err := os.WriteFile(nix, []byte("#!/bin/sh\ntouch "+shquote.Quote(ran)+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path, tail := runNixBuild([]string{nix}, t.TempDir(), os.Environ(),
 		filepath.Join(t.TempDir(), "out"), io.Discard)
 	if path != "" {
 		t.Errorf("a build after the stop returned store path %q", path)

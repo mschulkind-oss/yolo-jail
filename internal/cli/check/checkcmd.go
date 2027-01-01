@@ -492,7 +492,7 @@ func realExec(argv []string, dir string, env []string, timeout time.Duration) Ex
 	// A nix (`nix --version`, the dry-run, `nix config show`) starts through the tracked set
 	// (internal/nixchildren), so a signal sent to the check alone stops it; every other probe
 	// starts bare. Its release is this function's once Wait returned.
-	release, err := nixchildren.StartIfNix(cmd)
+	release, err := nixchildren.StartChild(cmd)
 	if err != nil {
 		return ExecResult{Ran: false}
 	}
