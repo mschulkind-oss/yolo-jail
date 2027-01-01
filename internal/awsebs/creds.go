@@ -6,11 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/awsec2"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 type Credentials struct {
@@ -64,7 +64,7 @@ func ResolveRegion(ctx context.Context, baseEnv []string, fence config.AWSEC2Fen
 }
 
 func runAWS(ctx context.Context, env []string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "aws", args...)
+	cmd := procgroup.Command(ctx, "aws", args...)
 	cmd.Env = env
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout

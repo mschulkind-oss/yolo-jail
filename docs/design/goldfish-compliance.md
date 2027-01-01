@@ -409,7 +409,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/approvalqueue/fakeyolo/fakeyolo.go | startGrandchild | :25 self; no ctx | not-covered: test fixture; uncancellable |
 | internal/approvalqueue/supervisor/supervisor.go | Supervisor.command | :423 yolo; ctx | covered-already-ends-group |
 | internal/awsauth/mint.go | ExecRunner callback | :49 argv; ctx | covered-fixed |
-| internal/awsebs/creds.go | runAWS | :67 aws; ctx | covered-unfixed |
+| internal/awsebs/creds.go | runAWS | :67 aws; ctx | fixed |
 | internal/broker/brokercmd.go | CLIRealDeps.RunTail | :104 tail; no ctx | terminal-exempt |
 | internal/broker/brokerlifecycle.go | pgrepArgv | :249 pgrep; no ctx | not-covered: process query |
 | internal/brokerhook/brokerhook.go | Runner.fire | :396 shell; ctx | covered-already-ends-group |
@@ -492,7 +492,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size :107 | daemon-exempt |
 | internal/entrypoint/identity.go | gitConfigCmd | git config :403 | not-covered: no context or timer |
 | internal/entrypoint/jailmain.go | runProvisionStage | bash -c :572 | terminal-exempt |
-| internal/entrypoint/miseuserecord.go | newMiseUseRecorder.mise | mise ls :83 | covered-unfixed |
+| internal/entrypoint/miseuserecord.go | newMiseUseRecorder.mise | mise ls :83; Ctrl-C via NotifyContext | fixed |
 | internal/entrypoint/nixrootwatcher.go | startNixRootWatcherFn | yolo-jaild nix-roots :49 | daemon-exempt |
 | internal/entrypoint/nodefloor.go | nodeVersionAt | node --version :80 | not-covered: version probe |
 | internal/entrypoint/packbootchecks.go | runPackBootCheck | /bin/sh hook :127 | covered-already-ends-group |
@@ -504,7 +504,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/entrypoint/system_boot.go | generateLdCache | :120 ldconfig; timed | not-covered: simple cache update |
 | internal/execx/nixclosure.go | NixClosureCommand | :58 arbitrary binary | not-covered: no context/deadline here |
 | internal/ghbroker/forward.go | gitOriginRepo | :287 git remote; timed | not-covered: simple query |
-| internal/ghbroker/runner.go | capture | :278 gh; timed | covered-unfixed |
+| internal/ghbroker/runner.go | capture | :278 gh; timed; Ctrl-C via NotifyContext | fixed |
 | internal/ghbroker/runner.go | RunContextWithTimeout | :376 gh; context/timed | covered-already-ends-group |
 | internal/gitbroker/https.go | credentialRunOutput | :384 git credential; timed | covered-already-ends-group |
 | internal/gitbroker/importfetch.go | runImportGit | :475 git; context | covered-fixed |
@@ -568,9 +568,9 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/packmigrate/apply.go | tracked | :148 git ls-files | not-covered: simple query; no context |
 | internal/packmigrate/apply.go | gitMove | :152 git mv | not-covered: no context/timer |
 | internal/packsrc/gitbin.go | askXcrunForGit | :46 xcrun --find; timed | not-covered: simple query |
-| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context | covered-unfixed |
+| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context; Ctrl-C via NotifyContext | fixed |
 | internal/packsrc/replay.go | Store.GitVersionContext | :1255 git version; context | not-covered: version probe |
-| internal/packsrc/store.go | Store.gitCmdWith | :509 git; context | covered-unfixed |
+| internal/packsrc/store.go | Store.gitCmdWith | :509 git; non-Detached owns the terminal, Detached ends its group (DetachGit) | terminal-exempt |
 | internal/procgroup/procgroup.go | Command | :63 arbitrary command; context | covered-already-ends-group |
 | internal/prune/prunecmd.go | realProbeExec | :2568 probe argv; timed | covered-unfixed |
 | internal/prune/skillimports.go | compactSkillImportObjects | :235 git gc | not-covered: no context/timer |
@@ -580,7 +580,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/prune/skillimports.go | syncSkillImportKeepRefs | :316 git update-ref | not-covered: no context/timer |
 | internal/runtime/podmanattempt.go | RunPodmanAttempt | :72 podman probe; deadline | not-covered: readiness queries |
 | internal/sandbox/sandbox_linux.go | Run | :87 self; inherited stdio | terminal-exempt |
-| internal/selfupdate/apply.go | RunStep | :95 update argv; context | covered-unfixed |
+| internal/selfupdate/apply.go | RunStep | :95 update argv; may prompt on the terminal; context source not shown interrupt-aware | terminal-exempt (owner to confirm) |
 | internal/selfupdate/check.go | gitCommand | :128 git; context | covered-already-ends-group |
 | internal/selfupdate/state.go | SpawnBackgroundCheck | :193 detached yolo check | daemon-exempt |
 | internal/skillimports/project.go | Store.gitLimited | :588 git; output bound only | not-covered: no context/timer |
@@ -589,10 +589,10 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/storegc/scheduler.go | ExecCommand | :99 scheduler command | not-covered: no context/timer |
 | internal/supervisor/supervisor.go | child.start | :285 supervised daemon | not-covered: no context/timer; parent-owned |
 | internal/tapprograms/archive.go | ExtractBinary | :54 xz -dc | not-covered: no context/timer; decompressor |
-| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context | covered-unfixed |
+| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context | fixed |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :44 podman inspect; timed | not-covered: simple query |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :61 runtime inspect; timed | not-covered: simple query |
-| internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; context | covered-unfixed |
+| internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; Ctrl-C via NotifyContext | fixed |
 | internal/testsupport/home.go | startingGoCache | :78 go env GOCACHE | not-covered: simple query; no context |
 | internal/testsupport/releasebaseline/releasebaseline.go | git | :94 git | not-covered: no context/timer |
 | internal/testsupport/shellwords.go | ShellWords | :22 sh -c | not-covered: no context/timer |
@@ -602,7 +602,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/version/srcskew.go | gitOut | :154 git; timed | not-covered: repository queries |
 | internal/version/version.go | binaryDescribe | :163 git describe; timed | not-covered: version query |
 | internal/worktreereap/reap.go | ProcessCwds | :643 lsof; timed | not-covered: simple query |
-| internal/worktreereap/reap.go | runGit | :661 git; timed | covered-unfixed |
+| internal/worktreereap/reap.go | runGit | :661 git; timed; Ctrl-C via NotifyContext | fixed |
 | all listed files | worker defaults | no worker-count defaults or NumCPU matches | worker-count-ok |
 
 | Child | Verdict |
@@ -622,6 +622,8 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | Child | Exception |
 | :--- | :--- |
 | The session a launch gives the user's terminal to | Owns the terminal. |
+| `git` run by a pack store, `Store.gitCmdWith` in `internal/packsrc/store.go`, when the store is not `Detached` | Keeps the terminal's group. Its environment sets `GIT_TERMINAL_PROMPT=0`, but ssh can still read a passphrase from `/dev/tty`, so it is not moved to a group of its own. A `Detached` store already ends its whole group on cancel (`DetachGit`). Open: a context cancel that is not a terminal Ctrl-C ends only git, not its transport helper (documented at `store.go`, non-Detached note). |
+| The update step run by `yolo update`, `RunStep` in `internal/selfupdate/apply.go` | Keeps the terminal's group: a step such as a package manager may prompt on `/dev/tty`, so a Ctrl-C from the terminal reaches it and its grandchildren. Open: its context comes from `internal/cli/update.go` and is not shown to be interrupt-aware, so a context-only cancel ends only the direct child. Owner to confirm. |
 | The launch's keeper process, in `internal/cli/run/keeperspawn.go` | Meant to outlive its parent. |
 | The notification guard, in `internal/approvalnotify/guard.go` | Meant to outlive its parent. |
 | Background scratch removal, in `internal/cli/run/scratchremoval.go` | Meant to outlive its parent. |

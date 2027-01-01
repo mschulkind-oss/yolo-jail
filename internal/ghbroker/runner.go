@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // runner.go runs the host's gh the way docs/design/boundary-broker.md §4.1 requires
@@ -273,9 +275,12 @@ func copyHostsFile(getenv func(string) string, dst string) string {
 // capture runs gh once with the broker's environment and returns its stdout, stderr and
 // exit code. It is for the broker's own startup reads, never for a jail's command.
 func (r *Runner) capture(args []string) (string, string, int) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Ctrl-C ends gh and its children too, as the timeout does (GOOD-CITIZEN §4.5).
+	base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(base, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.GhPath, args...)
+	cmd := procgroup.Command(ctx, r.GhPath, args...)
 	cmd.Env, cmd.Dir = r.env, filepath.Join(r.runDir, "cwd")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb

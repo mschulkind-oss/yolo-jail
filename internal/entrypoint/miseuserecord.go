@@ -6,11 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
+	"os/signal"
 	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/miseuse"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // miseuserecord.go is the JAIL'S HALF of the mise use record (internal/miseuse, a term coined
@@ -78,9 +79,12 @@ func newMiseUseRecorder(e *Env) *miseUseRecorder {
 			if bin == "" {
 				return nil, errors.New("mise is not on this jail's PATH")
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), miseUseLsTimeout)
+			// Ctrl-C ends mise and its children too, as the timeout does (GOOD-CITIZEN §4.5).
+			base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			defer stop()
+			ctx, cancel := context.WithTimeout(base, miseUseLsTimeout)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, bin, args...)
+			cmd := procgroup.Command(ctx, bin, args...)
 			cmd.Dir, cmd.Env = dir, env
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr

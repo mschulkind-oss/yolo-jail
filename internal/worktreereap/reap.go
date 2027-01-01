@@ -41,11 +41,14 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // DefaultFloor is how long a worktree must have been idle before it is removed: a day, so a
@@ -656,9 +659,12 @@ func ProcessCwds() ([]string, error) {
 // runGit runs git in dir (`-C`), with no repository chosen by the environment and no optional
 // locks, so a status never contends with the tool's own git calls.
 func runGit(dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	// Ctrl-C ends git and its children too, as the timeout does (GOOD-CITIZEN §4.5).
+	base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(base, gitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := procgroup.Command(ctx, "git", append([]string{"-C", dir}, args...)...)
 	env := make([]string, 0, len(os.Environ())+1)
 	for _, kv := range os.Environ() {
 		switch k, _, _ := strings.Cut(kv, "="); k {

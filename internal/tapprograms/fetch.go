@@ -16,6 +16,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 const (
@@ -162,7 +163,7 @@ func (f *Fetcher) runCmd(ctx context.Context, brewPath string, args []string, en
 	if f.RunCmd != nil {
 		return f.RunCmd(ctx, brewPath, args, env)
 	}
-	cmd := exec.CommandContext(ctx, brewPath, args...)
+	cmd := procgroup.Command(ctx, brewPath, args...)
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

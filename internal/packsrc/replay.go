@@ -54,6 +54,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -62,6 +63,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // replayMinGit is the oldest git whose merge-tree takes --merge-base.
@@ -685,7 +687,10 @@ func (sc *scratch) gitRun(dir string, env []string, stdin io.Reader, args ...str
 	if dir == "" && len(args) > 0 && args[0] != "init" {
 		dir = sc.repo
 	}
-	cmd := exec.CommandContext(sc.b.ctx, sc.gitBin, full...)
+	// Ctrl-C ends the replay's git and its helpers too; the budget's own end still does (GOOD-CITIZEN §4.5).
+	ctx, stop := signal.NotifyContext(sc.b.ctx, os.Interrupt)
+	defer stop()
+	cmd := procgroup.Command(ctx, sc.gitBin, full...)
 	cmd.Dir = dir
 	cmd.Env = append(replayEnv(), env...)
 	cmd.WaitDelay = gitWaitDelay
@@ -695,7 +700,7 @@ func (sc *scratch) gitRun(dir string, env []string, stdin io.Reader, args ...str
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
-	if ctxErr := sc.b.ctx.Err(); ctxErr != nil {
+	if ctxErr := ctx.Err(); ctxErr != nil {
 		if errors.Is(ctxErr, context.Canceled) {
 			return "", -1, fmt.Errorf("the series' replay was cancelled: %w", ctxErr)
 		}

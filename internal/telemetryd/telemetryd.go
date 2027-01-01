@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/jsonx"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 const (
@@ -364,6 +366,9 @@ func FilterMetricsNDJSON(path string, caller CallerIdentity, tail int) ([]json.R
 
 func defaultProbeRunner(yeetBin string) ProbeRunner {
 	return func(ctx context.Context, scriptPath string, req ProbeRequest) ([]byte, error) {
+		// Ctrl-C ends the probe and its children too, as the timeout does (GOOD-CITIZEN §4.5).
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+		defer stop()
 		args := []string{
 			"run", scriptPath,
 			"--",
@@ -372,7 +377,7 @@ func defaultProbeRunner(yeetBin string) ProbeRunner {
 			"--freq", strconv.Itoa(req.Freq),
 			"--top", strconv.Itoa(req.Top),
 		}
-		cmd := exec.CommandContext(ctx, yeetBin, args...)
+		cmd := procgroup.Command(ctx, yeetBin, args...)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
