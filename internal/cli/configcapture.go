@@ -120,6 +120,9 @@ func captureOnTerminateIn(workspace, homeDir, runtime string, warn func(string))
 			sidecarMode: render.Jail(paths.Home(), workspace, nil).SidecarFileMode(),
 			// A provider key the session edited is refused here too, and said (PP-D15).
 			note: warn,
+			// A surface equal to yolo's last render has no edit: skip it and write nothing
+			// (CBT-D16). Only this teardown capture does; the on-demand capture does not.
+			skipUnedited: true,
 		}); err != nil {
 			warn(fmt.Sprintf("could not capture %s/%s: %v (the next launch will capture it)",
 				s.Agent, s.Name, err))

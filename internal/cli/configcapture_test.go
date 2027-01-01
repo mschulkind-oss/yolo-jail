@@ -324,3 +324,69 @@ func TestTerminateCaptureSurfacesCoversCaptureModeAndUserSidecars(t *testing.T) 
 		}
 	}
 }
+
+// writeTeardownSurface seeds one surface's baseline, composed file and a stale overlay
+// sentinel under a podman workspace, as a torn-down jail leaves them. The sentinel is what a
+// skipped capture must leave untouched: a capture that ran would rewrite the overlay.
+func writeTeardownSurface(t *testing.T, ws, agentName, name, rel, baseline, current string) string {
+	t.Helper()
+	prism := filepath.Join(ws, ".yolo", "prism")
+	if err := os.MkdirAll(prism, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sidecar := filepath.Join(prism, agentName+"-"+name)
+	if err := os.WriteFile(sidecar+".last_render", []byte(baseline), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const sentinel = `{"sentinel":true}`
+	if err := os.WriteFile(sidecar+".overlay.json", []byte(sentinel), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	surface := filepath.Join(ws, ".yolo", "home", rel)
+	if err := os.MkdirAll(filepath.Dir(surface), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(surface, []byte(current), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return sidecar + ".overlay.json"
+}
+
+// TestCaptureOnTerminateLeavesAnUneditedSurfaceAlone (CBT-D16): a surface whose file equals
+// yolo's last render byte for byte has no edit, so the teardown capture writes none of its
+// capture files. Red if the teardown drops the comparison and captures every surface.
+func TestCaptureOnTerminateLeavesAnUneditedSurfaceAlone(t *testing.T) {
+	ws := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	const same = `{"model":"base"}`
+	overlay := writeTeardownSurface(t, ws, "claude", "settings",
+		filepath.Join("claude", "settings.json"), same, same)
+
+	captureOnTerminateIn(ws, paths.LegacyHomeState(ws), "podman", func(string) {})
+
+	data, err := os.ReadFile(overlay)
+	if err != nil || string(data) != `{"sentinel":true}` {
+		t.Errorf("an unedited surface's capture file was rewritten: %q, %v", data, err)
+	}
+}
+
+// TestCaptureOnTerminateCapturesOnlyTheEditedSurface (CBT-D16): with one edited and one
+// unedited surface in the same teardown, only the edited one is captured. Both go through the
+// teardown hook, so dropping the comparison fails the unedited half.
+func TestCaptureOnTerminateCapturesOnlyTheEditedSurface(t *testing.T) {
+	ws := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	edited := writeTeardownSurface(t, ws, "claude", "settings",
+		filepath.Join("claude", "settings.json"), `{"model":"base"}`, `{"model":"base","myEdit":"present"}`)
+	unedited := writeTeardownSurface(t, ws, "pi", "settings",
+		filepath.Join("pi", "agent", "settings.json"), `{"theme":"dark"}`, `{"theme":"dark"}`)
+
+	captureOnTerminateIn(ws, paths.LegacyHomeState(ws), "podman", func(string) {})
+
+	if data, err := os.ReadFile(edited); err != nil || !strings.Contains(string(data), "myEdit") {
+		t.Errorf("the edited surface was not captured: %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(unedited); err != nil || string(data) != `{"sentinel":true}` {
+		t.Errorf("the unedited surface's capture file was rewritten: %q, %v", data, err)
+	}
+}

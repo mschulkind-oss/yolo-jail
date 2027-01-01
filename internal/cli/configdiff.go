@@ -15,6 +15,7 @@ package cli
 // file that the file itself cannot account for — so it reads out of the same command.
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -1449,6 +1450,10 @@ type captureLocation struct {
 	// note receives the one line per provider key the capture refused (captureproviderkeys.go);
 	// nil prints nothing, and the key is refused all the same.
 	note func(string)
+	// skipUnedited is set by the teardown capture only (CBT-D16): when the surface file equals
+	// yolo's last render byte for byte there is no edit to record, so nothing is composed or
+	// written. The on-demand capture leaves it false and always captures.
+	skipUnedited bool
 }
 
 // captureFile is one file a `yolo config` verb, or a capture, reads or writes: name below a
@@ -1768,6 +1773,9 @@ func captureSurfaceAt(s manifest.Surface, at captureLocation) (bool, error) {
 	lastRender, err := at.lastRender.read()
 	if err != nil {
 		return false, nil // no baseline: cannot tell an edit from yolo's own output
+	}
+	if at.skipUnedited && bytes.Equal(current, lastRender) {
+		return false, nil // unedited since yolo's last render: nothing to capture (CBT-D16)
 	}
 	overlayJSON, _ := at.overlay.read()
 	var listCaptureJSON []byte
