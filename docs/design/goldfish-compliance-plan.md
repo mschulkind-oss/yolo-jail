@@ -14,7 +14,7 @@ depends-on:
 # Implementation plan: remaining Goldfish compliance work
 
 **Written against:** `2d3ee12bd95b832f00427aba4186c9a24ec7ad68`, 2027-01-01. Planning only; nothing here is built.
-**Design:** [`goldfish-compliance.md`](goldfish-compliance.md), decisions `GF-D1` to `GF-D13`.
+**Design:** [`goldfish-compliance.md`](goldfish-compliance.md), decisions `GF-D1` to `GF-D14`.
 
 **Precedence.** The design wins on behavior. The tree wins on cosmetic facts, such as a moved line. This plan
 is advice and the first thing to be wrong; never twist the code to match it.
@@ -836,8 +836,13 @@ times out, because the grandchild still holds the pipe. No assertion depends on 
   runtime call there names the runtime first, including `podman unshare`.
   `TestRealExecLeavesAGrandchildThatWritesAfterTheCall` runs `sh` today. Run its script through a stand-in program
   named `podman` and keep its assertion.
-- **An interrupt must reach a child in its own group that is not a nix.** `internal/nixchildren` tracks only nix, and after
-  its stop it refuses to start another. A launch's teardown still runs commands such as `systemctl --user stop`
+- **A signal to a launch must end its tracked children before it exits** ([`GF-D14`](goldfish-compliance.md#GF-D14)).
+  Start brew, import git, the aws model-list fetch and the replay git through `nixchildren.StartChild`, and release
+  each once its `Wait` has returned. Make the stop kill a group whose child exited in time. The launch's arm is
+  private to `internal/cli/run`, so its tests go there and reach each function through an exported caller, or
+  through a small exported entry marked as for tests only.
+- **An interrupt must reach a child in its own group that is not a nix.** `internal/nixchildren` tracks every
+  child started through it except a container runtime, and after its stop it refuses to start only another nix. A launch's teardown still runs commands such as `systemctl --user stop`
   through `realExec`, so tracking other programs must not refuse those.
 - A count handed to Apple Container as a CPU limit, or a percentage of the machine, is not a worker count. Leave
   the three listed readers alone.
@@ -1000,6 +1005,7 @@ already filed the same finding, link nothing and do not file again; the search f
   | `GF-D8` | Workers and child processes (`s5`); optional writes and locked fetches (`s6`) |
   | `GF-D9` | The audit's own findings (`s7`) |
   | `GF-D11` | Long-operation survey (landed, `dd740e407`); the `s5` survey; the `s6` survey |
+  | `GF-D14` | Children of an interrupted launch (`s5`) |
 
 - **Landed parts the ledger omits.** At this commit the `GF-D6`, `GF-D7` and `GF-D11` cells do not mention the parts
   marked landed above. The first task to edit such a cell adds the landed part, with its commit, along with its own.

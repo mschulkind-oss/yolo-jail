@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Build the seven remaining items in section 7, in any order, from goldfish-compliance-plan.md"
 tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot, good-citizen]
-summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D13, and declares the remaining build items."
+summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D14, and declares the remaining build items."
 vantage:
   status-chip: true
 ---
@@ -410,6 +410,36 @@ The survey covers `internal/` and `cmd/`. Every non-test file was searched for `
   `internal/cli/run/runcmd.go` and in `internal/cli/check/checkcmd.go`, and `realProbeExec` in
   `internal/prune/prunecmd.go`, end the group for `nix`, `git` and every other program.
 
+**How a signal to a launch ends its children** ([GF-D14](#GF-D14)). A launch here is a `yolo run` whose signal arm
+is installed. The signal arm is the code that catches a signal, tears the launch down and exits
+(`launchSignalArm` in `internal/cli/run/jailmain.go`). Cancelling a child's context is not enough in a launch: the
+arm can exit before the group is killed, and only SIGINT cancels that context. These points add to the list above:
+
+- **SIGINT, SIGTERM and SIGHUP end children the same way.** For each signal the arm acts on, the arm's stop
+  (`nixchildren.Stop`) ends them. It does not matter whether the signal reached the whole terminal group or yolo
+  alone.
+- **A covered child a launch runs is tracked.** It starts through `nixchildren.StartChild` and is released once its
+  `Wait` has returned, so the stop can find it and wait for it.
+- **The stop interrupts, waits, then kills.** It sends SIGINT to each tracked group and waits for the children to be
+  released. All of them share one limit, `stopGrace`, which is 10 seconds. A group whose child is still running then
+  is killed.
+- **A group is also killed when its child exits in time.** A grandchild can ignore the interrupt and outlive the
+  child. Once the child is released, the stop kills whatever is left in its group, with no further wait.
+- **The rest of the exit is unchanged.** The arm then runs its teardown commands and exits with 128 plus the signal
+  number. Commands other than nix may still start after the stop, since the teardown needs them. The stop does not
+  end a command that starts after it.
+- **The context stays as it is.** SIGINT still cancels it, so SIGINT can reach a child both ways. Either may end the
+  group first.
+- **Tracking alone ends nothing.** Only a process that calls the stop ends its tracked children. The aws-auth daemon
+  runs the same `ExecRunner` and never calls it, so on SIGTERM it still finishes a mint in flight.
+
+Container runtime commands stay outside all of this ([GF-D13](#GF-D13)).
+
+*Status:* not yet built for four children a launch can run: `Fetcher.runCmd` (brew), `runImportGit`, `ExecRunner`
+(the aws model-list fetch) and `scratch.gitRun` (the replay git). They are not tracked. Their `covered-fixed` rows
+below describe a cancelled context, not a signal to a launch. The kill of a group whose child exited in time is not
+built for any tracked child.
+
 **What is in this item.** All covered children are, including the npm, approval and nix ones. They share one fix,
 so a second item would repeat the survey and the helper.
 
@@ -689,7 +719,8 @@ the owner's request (*"now I want you to make all yolo-jail pieces goldfish comp
 [GF-D5](#GF-D5) to [GF-D10](#GF-D10) come from the
 [saved request](../intake/item-idea-91c876e177.txt); [GF-D11](#GF-D11) to [GF-D13](#GF-D13) answer
 build workers' questions: who writes the surveys, which Goldfish findings the audit's own item reports, and
-whether a timed-out Podman command is ended with its children.
+whether a timed-out Podman command is ended with its children. [GF-D14](#GF-D14) comes from an operator's
+filed request and answers a build worker's question: how a signal to a launch ends its children.
 
 | ID | Decision | Why | Built |
 | :--- | :--- | :--- | :--- |
@@ -706,6 +737,7 @@ whether a timed-out Podman command is ended with its children.
 | <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). For child processes, a child that yolo can cancel or time out and that can start processes of its own is covered, and one item fixes all of them, including the npm, approval and nix children ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)); a covered child must still end on Ctrl-C. Rejected: timing each operation, since the result depends on the machine; replacing `progressCoordinator` with the build panel, which is built around builds; and a follow-up item for the children the first survey did not examine. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. Two tests decide every child. | No |
 | <a id="GF-D12"></a>**GF-D12** | The audit's own item reports only findings that a run of the installed `goldfish` shows ([§4.6](#46-feedback-to-goldfish-gf-d9)). A gap in Goldfish's Go packages is reported by the item whose code meets it: the missing `ActionResult` assertion in `clitest` belongs to [the everyday actions item](#add-json-results-to-everyday-yolo-actions). Rejected: dropping that gap, since it is real in the installed source. | A run is evidence anyone can repeat, and the worker who needs the assertion can say what it should check. | Not applicable |
 | <a id="GF-D13"></a>**GF-D13** | A timed-out child is ended with its process group unless its program is a container runtime, `podman` or `container`; then only the process yolo started is killed, as today ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)). Rejected: ending the group for every program, which can abort the cleanup Podman does after a reboot; leaving the three mixed functions unfixed, which keeps their `nix` and `git` children running after a timeout; and marking Podman's own child so that it is spared, since yolo does not start that process. | [`podman-readiness.md`](../reference/podman-readiness.md#the-gate) already forbids killing the readiness attempt's process group, for the same reason ([PR-D2](../reference/podman-readiness.md#PR-D2)). | No |
+| <a id="GF-D14"></a>**GF-D14** | SIGINT, SIGTERM and SIGHUP to a launch end its covered children the same way: the launch's stop interrupts each tracked group, waits up to the existing 10 seconds for all of them together, and kills what is left, including a group whose child exited in time ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)). Rejected: cancelling each child's context on SIGTERM and SIGHUP too, since the launch could still exit before the group is killed, and the aws-auth daemon would lose a mint in flight; and refusing every command after the stop, since the teardown runs commands of its own. | The stop already tracks, waits and has a limit, so one mechanism covers every signal. | No: brew, import git, the aws model-list fetch and the replay git are not tracked, and the kill after a child's exit is missing |
 
 ---
 
