@@ -18,6 +18,10 @@ import (
 // delete only a file whose content says it is yolo's, and both answer every doubt — a read
 // failure, a decode failure, a missing record — by leaving the file where it is.
 
+// composeAloneHook is a test seam: it is called each time layersAloneRender composes, so a test
+// can pin that a boot with no old copy composes nothing extra. Nil in production.
+var composeAloneHook func()
+
 // retireMatchingCopies deletes each of the surface's RetireIfMatchesRender siblings that holds
 // exactly yolo's render, compared decoded with the surface's codec
 // (manifest.Surface.RetireIfMatchesRender states the rule and why it is the decoded value).
@@ -38,15 +42,31 @@ func retireMatchingCopies(e *Env, surface manifest.Surface, l surfaceLayers, con
 	if !ok {
 		return
 	}
+	// LOOK FIRST (CBT-D13, §2.13): read every candidate copy before composing anything. A
+	// stateful compose is costly, and most boots have no old copy to retire, so the second
+	// render is composed only when a candidate exists and decodes.
+	dir := filepath.Dir(own)
+	type candidate struct {
+		path string
+		held map[string]any
+	}
+	var candidates []candidate
+	for _, name := range surface.RetireIfMatchesRender {
+		path := filepath.Join(dir, name)
+		if held, ok := decodedSurfaceFile(surface, path); ok {
+			candidates = append(candidates, candidate{path, held})
+		}
+	}
+	if len(candidates) == 0 {
+		return
+	}
 	renders := []map[string]any{rendered}
 	if pure, ok := layersAloneRender(e, surface, l, contribs); ok {
 		renders = append(renders, pure)
 	}
-	dir := filepath.Dir(own)
-	for _, name := range surface.RetireIfMatchesRender {
-		path := filepath.Join(dir, name)
-		held, ok := decodedSurfaceFile(surface, path)
-		if !ok || !matchesAnyRender(held, renders) {
+	for _, c := range candidates {
+		path, held := c.path, c.held
+		if !matchesAnyRender(held, renders) {
 			continue
 		}
 		// Ignored for retireOrphanSidecars' reason: the copy is unread by the surface that
@@ -67,6 +87,9 @@ func layersAloneRender(e *Env, surface manifest.Surface, l surfaceLayers,
 	contribs *surfaceContribs) (map[string]any, bool) {
 	if surface.ResolvedMode() != manifest.ModeStateful {
 		return nil, false
+	}
+	if composeAloneHook != nil {
+		composeAloneHook()
 	}
 	computed, _ := agentcfg.DropSelection(l.computed)
 	prepared, res, err := e.renderTarget().Compose(surface, render.Layers{

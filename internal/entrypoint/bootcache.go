@@ -69,6 +69,7 @@ type bootCacheRecord struct {
 type bootCacheFile struct {
 	Version  int                        `json:"version"`
 	Families map[string]bootCacheRecord `json:"families"`
+	Surfaces map[string]bootCacheRecord `json:"surfaces,omitempty"`
 }
 
 // bootCacheState is the one pass's cache bookkeeping, on the Env the boot runs.

@@ -327,6 +327,8 @@ func loadJailPackSnapshot(dir, name string, disclosed []string) (*packload.Pack,
 // no per-pack branching at all. Failures are collected through genStep, so one boot
 // reports every broken surface rather than one per restart (A12).
 func ConfigurePackSurfaces(e *Env, packs []*packload.Pack) {
+	beginSurfaceCache(e)
+	defer endSurfaceCache(e)
 	about := surfaceStepsAbout(packs)
 	e.remoteMCPWithheld = nil
 	e.remoteMCPRendered = nil
@@ -956,7 +958,14 @@ func renderPlannedSurface(e *Env, pl surfacePlan, src jailLayerSource) error {
 	// CAPTURE FROM SESSION HOMES first (sessioncapture.go, OQ-SP2): an edit a program saved in
 	// another session's own copy of this surface reaches the shared overlay this render folds.
 	captureFromSessionHomes(e, surface, layers, contribs)
-	w, err := writeSurfaceThrough(e, pl.mechanism, surface, layers, contribs)
+	// The record is agent-writable: forging it can preserve an edited managed key
+	// across a restart, or alter replayed lines, until another input changes (CBT-D13).
+	gate := beginSurfaceWrite(e, pl.mechanism, surface, layers, contribs)
+	var w surfaceWrite
+	if !gate.hit {
+		w, err = writeSurfaceThrough(e, pl.mechanism, surface, layers, contribs)
+		gate.finish(e, w, err)
+	}
 	if pl.mechanism == manifest.ModeRMW {
 		// A REFUSAL IS A WARNING HERE, NOT AN A12 BOOT FAILURE, and the distinction is the
 		// difference between the two things that can go wrong with an rmw surface.

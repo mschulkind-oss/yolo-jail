@@ -156,6 +156,9 @@ type surfaceWrite struct {
 	firstMigration bool
 }
 
+// surfaceWriteHook counts dispatches in call-site tests. Nil in production.
+var surfaceWriteHook func()
+
 // writeSurfaceThrough is THE MECHANISM DISPATCH: it writes s through the named engine
 // mechanism, the one the target's census chose (surfacePlan.mechanism). Every notch that
 // writes a pack surface reaches the writers through here, so a mechanism added to the census is
@@ -166,6 +169,9 @@ type surfaceWrite struct {
 // `refused:` row at the host apply.
 func writeSurfaceThrough(e *Env, mechanism string, s manifest.Surface, l surfaceLayers,
 	contribs *surfaceContribs) (surfaceWrite, error) {
+	if surfaceWriteHook != nil {
+		surfaceWriteHook()
+	}
 	switch mechanism {
 	case manifest.ModeComputed:
 		_, err := renderSurfaceStatelessSurface(e, s, l.hostBytes, l.computed, contribs)
@@ -228,6 +234,11 @@ func renderPackSet(e *Env, packs []*packload.Pack,
 	overlays := collect(e.renderTarget().Profile().AgentAutonomy, sets)
 	for _, p := range packs {
 		plans, problems := planPackSurfaces(e, p, overlays)
+		if e.surfaceCache != nil {
+			for _, pl := range plans {
+				e.surfaceCache.planned[surfaceCacheKey(pl.surface)] = true
+			}
+		}
 		for _, prob := range problems {
 			// A malformed surface is fatal: rendering the rest and skipping this one yields a
 			// jail whose config is quietly incomplete.

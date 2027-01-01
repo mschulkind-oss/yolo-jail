@@ -176,6 +176,8 @@ type Env struct {
 
 	// bootCache is this boot pass's artifact-cache bookkeeping (bootcache.go).
 	bootCache *bootCacheState
+	// surfaceCache is non-nil only during ConfigurePackSurfaces, never the check probe.
+	surfaceCache *surfaceCachePass
 	// execInv is this boot pass's executable inventory (executableinventory.go, CBT-D9), nil outside
 	// the launch_dir window.
 	execInv *execInventory

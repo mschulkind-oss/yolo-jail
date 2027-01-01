@@ -10,7 +10,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
 
-// A warm boot over unchanged inputs renders every pack surface but writes no surface file and no
+// A warm boot over unchanged inputs writes no surface file and no
 // side file: the content check (CBT-D10) leaves an identical file's mtime alone. Every file under
 // the home and the context root is aged first, so any rewrite shows up as a fresh mtime.
 func TestWarmBootPackSurfacesRewriteNoFile(t *testing.T) {
@@ -56,6 +56,10 @@ func TestWarmBootPackSurfacesRewriteNoFile(t *testing.T) {
 		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
+			}
+			// The gate records a surface only after its first unchanged write.
+			if p == e.bootCachePath() {
+				return nil
 			}
 			if !before[p] {
 				t.Errorf("warm boot created %s", p)
