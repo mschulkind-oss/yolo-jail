@@ -178,10 +178,16 @@ func MiseToolBin(key string) string {
 // launcherShadows reports WHY a launcher for bin must not be written, or "" when it is
 // safe to write one. The string is a reason, phrased to be dropped into a warning.
 func launcherShadows(bin, probePath string, mise map[string]struct{}) string {
+	return launcherShadowsVia(nil, bin, probePath, mise)
+}
+
+// launcherShadowsVia is launcherShadows asking the image's PATH through the boot pass's executable
+// inventory (executableinventory.go). A nil inventory is the live answer.
+func launcherShadowsVia(inv *execInventory, bin, probePath string, mise map[string]struct{}) string {
 	if _, declared := mise[bin]; declared {
 		return "the workspace declares it as a mise tool"
 	}
-	if p := lookPathIn(probePath, bin); p != "" {
+	if p := inv.lookPath(probePath, bin); p != "" {
 		return "the image provides " + p
 	}
 	return ""

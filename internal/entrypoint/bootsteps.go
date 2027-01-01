@@ -406,7 +406,11 @@ func bootSteps() []bootStep {
 			// a container: that backend bakes no image at all, so a required tool comes from
 			// the user's own machine or not at all.
 			name: "assert_required_bins",
-			run:  func(b *bootRun) { AssertRequiredBins(b.e) },
+			run: func(b *bootRun) {
+				AssertRequiredBins(b.e)
+				// The inventory window closes here (CBT-D9 point 3): later lookups are live.
+				b.e.dropExecInventory()
+			},
 		},
 		{
 			// The orphan catalog is informational too, and for the same reason the need probe is:

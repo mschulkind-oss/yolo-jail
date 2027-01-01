@@ -492,7 +492,7 @@ func launchDirDigest(e *Env) string {
 	digestPackTree(d, e.Getenv("YOLO_PACK_ROOT"))
 	for _, dir := range strings.Split(imageProbePath(e), ":") {
 		if dir != "" {
-			d.listing(dir)
+			digestListing(e, d, dir)
 		}
 	}
 	// generate_shims' blocker and real-binary lookups read BootPath, which includes the per-home
@@ -500,16 +500,16 @@ func launchDirDigest(e *Env) string {
 	// record was written must miss, not replay the old "not installed" verdict.
 	for _, dir := range append(strings.Split(BootPath(e), ":"), e.MiseShims()) {
 		if dir != "" && !isLaunchDirOutput(e, dir) {
-			d.listing(dir)
+			digestListing(e, d, dir)
 		}
 	}
-	d.listing(filepath.Join(e.Home, AgentEnvDirRel))
-	d.listing(filepath.Join(e.Home, AgentEnvDirRel, ProviderKeysSubdir))
+	digestListing(e, d, filepath.Join(e.Home, AgentEnvDirRel))
+	digestListing(e, d, filepath.Join(e.Home, AgentEnvDirRel, ProviderKeysSubdir))
 	if target, err := os.Readlink(imageNodePath); err == nil {
 		d.str("imagenode", target)
 	}
 	d.str("imagenodeversion", imageNodeVersion())
-	d.listing(miseNodeStoreDir())
+	digestListing(e, d, miseNodeStoreDir())
 	for _, bin := range packageFloorNodes() {
 		d.str("floornode", bin, nodeVersionAt(bin))
 	}
@@ -567,6 +567,7 @@ func bootCachedGen(step string, gen func(*Env) error) func(*Env) error {
 func beginLaunchDirFamily(e *Env) {
 	st := &bootCacheState{}
 	e.bootCache = st
+	e.execInv = newExecInventory(e)
 	digest := launchDirDigest(e)
 	st.launchDigest = digest
 	rec, ok := readBootCache(e).Families[familyLaunchDir]

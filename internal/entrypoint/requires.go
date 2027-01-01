@@ -70,7 +70,7 @@ func AssertRequiredBins(e *Env) {
 				e.note("program " + req.Bin + ", needed by pack " + p.Name + ", is provided by pack " + prov)
 				continue
 			}
-			if lookPathIn(path, req.Bin) != "" {
+			if e.execInv.lookPath(path, req.Bin) != "" {
 				continue
 			}
 			msg := "Warning: pack " + p.Name + " needs " + req.Bin +

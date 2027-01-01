@@ -176,6 +176,9 @@ type Env struct {
 
 	// bootCache is this boot pass's artifact-cache bookkeeping (bootcache.go).
 	bootCache *bootCacheState
+	// execInv is this boot pass's executable inventory (executableinventory.go, CBT-D9), nil outside
+	// the launch_dir window.
+	execInv *execInventory
 	// listSkipped records each surface the render loop's `whenListed` gate left unwritten
 	// this render, so `yolo check`'s read-back (EmbeddedPackSurfaces) asks the loop what it
 	// did instead of deciding the condition a second way. Sequential, like warnedOnce.

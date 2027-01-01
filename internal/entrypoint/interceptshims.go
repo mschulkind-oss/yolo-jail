@@ -62,7 +62,7 @@ func generateInterceptsFromPacks(e *Env, packs []*packload.Pack) error {
 				"for it wins, since a refusal is the more specific statement")
 			continue
 		}
-		content := InterceptShimContent(ic.Pack, ic.Name, lookPathIn(behind, ic.Name), ic.Forward)
+		content := InterceptShimContent(ic.Pack, ic.Name, e.execInv.lookPath(behind, ic.Name), ic.Forward)
 		if err := writeExecutable(shimPath, content); err != nil {
 			return err
 		}

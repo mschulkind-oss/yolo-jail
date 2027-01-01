@@ -75,7 +75,7 @@ func generateBlockers(e *Env) error {
 	}
 	agent := agentPath(e)
 	scripts := RenderBlockers(config, BlockerRender{
-		LookPath: func(bin string) string { return lookPathIn(agent, bin) },
+		LookPath: func(bin string) string { return e.execInv.lookPath(agent, bin) },
 		RealBin:  func(name string) (string, bool) { return jailRealBin(e, agent, name) },
 		NoReplacement: func(name, repl string) {
 			e.warn("Note: yolo did not block " + name + ", because the tool it points to instead, " +
@@ -110,7 +110,7 @@ func jailRealBin(e *Env, agent, name string) (string, bool) {
 			dirs = append(dirs, d)
 		}
 	}
-	if found := lookPathIn(strings.Join(dirs, ":"), name); found != "" {
+	if found := e.execInv.lookPath(strings.Join(dirs, ":"), name); found != "" {
 		return found, true
 	}
 	e.warn("not guarding " + name + ": there is no " + name + " on this jail's PATH to pass " +
@@ -642,7 +642,7 @@ func generateAgentLaunchers(e *Env) error {
 			// decision. It WARNS rather than staying silent: a pack asked for a program
 			// and did not get a launcher, which is exactly the kind of omission that
 			// otherwise gets discovered as a tool mysteriously running the wrong version.
-			if why := launcherShadows(inst.Bin, probePath, miseBins); why != "" {
+			if why := launcherShadowsVia(e.execInv, inst.Bin, probePath, miseBins); why != "" {
 				e.warn("Note: pack " + p.Name + ": yolo did not set up " + inst.Bin + ", because " + why +
 					". That copy runs instead.")
 				continue
