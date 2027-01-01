@@ -43,6 +43,18 @@ func killRecordedPids(t *testing.T, pidFile string) {
 	})
 }
 
+// containerStandIn writes a shell program named podman, whose body is script, and returns its path:
+// a command whose argv[0] base name is a container runtime keeps its grandchildren at the timeout
+// (procgroup.ContainerRuntime).
+func containerStandIn(t *testing.T, script string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "podman")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // TestRealExecTimeoutBoundsAChildWhoseGrandchildHoldsItsOutput is the bound itself. The fake
 // command forks a sleeping grandchild that inherits its stdout and stderr, then wedges. The
 // kill at the deadline reaches the direct child alone, and the grandchild keeps both pipes
@@ -106,7 +118,8 @@ func TestRealExecLeavesAGrandchildThatWritesAfterTheCall(t *testing.T) {
 		") & printf 'early\\n'"
 	timeout := 300 * time.Millisecond
 
-	res, _ := realExecWithin(t, timeout+execDrainGrace+5*time.Second, []string{"sh", "-c", script}, timeout)
+	// A container runtime (podman) keeps its grandchild at the timeout: the stand-in is named podman.
+	res, _ := realExecWithin(t, timeout+execDrainGrace+5*time.Second, []string{containerStandIn(t, script)}, timeout)
 
 	if !res.Ran || !res.Timeout || res.RC != 0 {
 		t.Errorf("result = %+v, want Ran and Timeout, with no exit code", res)

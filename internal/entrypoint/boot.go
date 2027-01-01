@@ -8,6 +8,7 @@ import (
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 	"github.com/mschulkind-oss/yolo-jail/internal/tomlx"
 	"github.com/mschulkind-oss/yolo-jail/internal/tty"
@@ -545,6 +546,7 @@ func miseUninstallTools(e *Env, tools []string) {
 		cmd := exec.Command("mise", "uninstall", "--all", toolName)
 		cmd.Stdout = nil
 		cmd.Stderr = nil
+		procgroup.LeadGroup(cmd)
 		runBoundedStep(e, "mise uninstall --all "+toolName+" (retired tool)",
 			miseUninstallToolTimeout, cmd)
 	}

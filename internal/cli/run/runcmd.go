@@ -41,6 +41,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/providerallowlist"
 	"github.com/mschulkind-oss/yolo-jail/internal/repoinstr"
@@ -1712,6 +1713,7 @@ func realExec(argv []string, dir string, env []string, timeout time.Duration) Ex
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
+	procgroup.LeadGroup(cmd)
 	var stdout, stderr execOutput
 	drained, release, err := startWithPipes(cmd, &stdout, &stderr)
 	if err != nil {
@@ -1736,7 +1738,7 @@ func realExec(argv []string, dir string, env []string, timeout time.Duration) Ex
 		}
 		return ExecResult{Stdout: stdout.take(), Stderr: stderr.take(), RC: rc, Ran: true}
 	}
-	_ = cmd.Process.Kill()
+	procgroup.KillTree(cmd)
 	grace := time.NewTimer(execDrainGrace)
 	defer grace.Stop()
 	bothBefore(exited, drained, grace.C)

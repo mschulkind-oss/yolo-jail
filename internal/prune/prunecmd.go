@@ -42,6 +42,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/storegc"
 	// Registers the embedded pack FS, so packload.EmbeddedHash names THIS build's tree and
 	// the embedded-tree sweep can tell it from another build's. Without it the hash is
@@ -2566,6 +2567,7 @@ func realProbeExec(argv []string, timeout time.Duration) ProbeResult {
 		return ProbeResult{}
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
+	procgroup.LeadGroup(cmd)
 	var stdout strings.Builder
 	cmd.Stdout = &stdout
 	release, err := nixchildren.StartIfNix(cmd)
@@ -2579,7 +2581,7 @@ func realProbeExec(argv []string, timeout time.Duration) ProbeResult {
 	}
 	select {
 	case <-time.After(timeout):
-		_ = cmd.Process.Kill()
+		procgroup.KillTree(cmd)
 		<-done
 		release()
 		return ProbeResult{Ran: false} // timeout => degrade

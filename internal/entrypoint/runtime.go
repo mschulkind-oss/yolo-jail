@@ -19,6 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/logcap"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/supervisor"
 )
 
@@ -747,7 +748,7 @@ func runWithTimeout(cmd *exec.Cmd, limit time.Duration) error {
 		// authority on that either way — it cannot return until Wait has reaped the
 		// child, killed or not. Reporting ESRCH here would announce a race we just
 		// won.
-		_ = cmd.Process.Kill()
+		procgroup.KillTree(cmd)
 		<-done
 		return errTimeout
 	}

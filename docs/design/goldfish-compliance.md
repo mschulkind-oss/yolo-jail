@@ -443,7 +443,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/cli/capturehost.go | captureStagingInNamespace callback | :1151 podman unshare rm; no ctx | not-covered: uncancellable |
 | internal/cli/capturelandlock_linux.go | superviseLandlockExec | :91 argv; supervisor | covered-already-ends-group |
 | internal/cli/capturelandlock_linux.go | runLandlockCapture | :187 self; signal-aware | covered-already-ends-group |
-| internal/cli/check/checkcmd.go | realExec | :480 argv; timed | covered-unfixed |
+| internal/cli/check/checkcmd.go | realExec | :480 argv; timed | covered-fixed (container-runtime exception, [GF-D13](#GF-D13)) |
 | internal/cli/commands.go | psRunCmd | :1489 argv; no ctx | not-covered: runtime listing query |
 | internal/cli/forkbuild.go | computeInputTreeSHA | :474 git ls-tree; no ctx | not-covered: uncancellable query |
 | internal/cli/forkbuildchild.go | forkBuildChildExec / runCaptureChild | :105 self; caller ctx/timer | covered-already-ends-group |
@@ -482,7 +482,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/cli/run/proxy_other.go | runWithProxy | session argv :29 | terminal-exempt |
 | internal/cli/run/proxy_other.go | runArmedSession | session argv :56 | terminal-exempt |
 | internal/cli/run/proxy_other.go | runMacosUserProxy | session argv :84 | terminal-exempt |
-| internal/cli/run/runcmd.go | realExec | arbitrary argv :1708 | covered-unfixed |
+| internal/cli/run/runcmd.go | realExec | arbitrary argv :1708 | covered-fixed (container-runtime exception, [GF-D13](#GF-D13)) |
 | internal/cli/run/scratchremoval.go | startDetached | detached argv :255 | daemon-exempt |
 | internal/cli/run/storepackages.go | nixBuildImageExtrasProfile | nix build :308 | not-covered: no context or timer |
 | internal/cli/run/storepackages.go | ResolvePackageLibraries | nix :459 | not-covered: no context or timer |
@@ -500,8 +500,8 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/copilotauth/privatedaemon.go | startPrivateMode | yolo daemon :112 | not-covered: no context or timer |
 | internal/darwinpkg/gcroot.go | addRoot | nix-store :238 | not-covered: no context or timer |
 | internal/darwinpkg/materialize.go | materializeWithArgv | nix build :262 | not-covered: no context or timer |
-| internal/darwinpkg/materialize.go | skippedNames | nix eval :339 | covered-unfixed |
-| internal/entrypoint/boot.go | miseUninstallTools | mise uninstall :545 | covered-unfixed |
+| internal/darwinpkg/materialize.go | skippedNames | nix eval :339 | covered-fixed |
+| internal/entrypoint/boot.go | miseUninstallTools | mise uninstall :545 | covered-fixed |
 | internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size :107 | daemon-exempt |
 | internal/entrypoint/identity.go | gitConfigCmd | git config :403 | not-covered: no context or timer |
 | internal/entrypoint/jailmain.go | runProvisionStage | bash -c :572 | terminal-exempt |
@@ -549,7 +549,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/journald/journaldcmd.go | spawnAndStreamWithStop | :303 journalctl/log; stop channel | not-covered: log query/stream |
 | internal/journald/macoslogcmd.go | lookupSandboxUID | :96 id | not-covered: simple query; no context |
 | internal/launchservice/agent.go | RunAgent | :38 agent; inherited stdio | terminal-exempt |
-| internal/launchservice/launchservice.go | spawn | :716 service; readiness timeout | covered-unfixed |
+| internal/launchservice/launchservice.go | spawn | :716 service; readiness timeout | covered-fixed |
 | internal/loopholes/runtime.go | runOne | :1076 doctor command; timed | covered-already-ends-group |
 | internal/macosuser/guestprocs_darwin.go | sandboxUIDReal | :135 id; timed | not-covered: simple query |
 | internal/macosuser/packtreereap.go | startPackTreeReaperReal | :162 reaper | daemon-exempt |
@@ -585,7 +585,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/packsrc/replay.go | Store.GitVersionContext | :1255 git version; context | not-covered: version probe |
 | internal/packsrc/store.go | Store.gitCmdWith | :509 git; non-Detached owns the terminal, Detached ends its group (DetachGit) | terminal-exempt |
 | internal/procgroup/procgroup.go | Command | :63 arbitrary command; context | covered-already-ends-group |
-| internal/prune/prunecmd.go | realProbeExec | :2568 probe argv; timed | covered-unfixed |
+| internal/prune/prunecmd.go | realProbeExec | :2568 probe argv; timed | covered-fixed (container-runtime exception, [GF-D13](#GF-D13)) |
 | internal/prune/skillimports.go | compactSkillImportObjects | :235 git gc | not-covered: no context/timer |
 | internal/prune/skillimports.go | syncSkillImportKeepRefs | :290 git for-each-ref | not-covered: simple query; no context |
 | internal/prune/skillimports.go | syncSkillImportKeepRefs | :302 git update-ref -d | not-covered: no context/timer |

@@ -18,6 +18,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/nixstderr"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 )
 
@@ -339,6 +340,7 @@ func skippedNames(repoRoot string, env []string, system string) (names []string,
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = repoRoot
 	cmd.Env = env
+	procgroup.LeadGroup(cmd)
 	var stdout strings.Builder
 	cmd.Stdout = &stdout
 	// Tracked while it runs, so a signal that ends the launch stops this eval too
@@ -351,7 +353,7 @@ func skippedNames(repoRoot string, env []string, system string) (names []string,
 	go func() { done <- cmd.Wait() }()
 	select {
 	case <-skipEvalAfter(DefaultSkipEvalTimeout):
-		_ = cmd.Process.Kill()
+		procgroup.KillTree(cmd)
 		<-done
 		release()
 		return nil, true

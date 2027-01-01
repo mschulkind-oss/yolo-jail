@@ -38,6 +38,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/resourcegroups"
@@ -484,6 +485,7 @@ func realExec(argv []string, dir string, env []string, timeout time.Duration) Ex
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
+	procgroup.LeadGroup(cmd)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -498,7 +500,7 @@ func realExec(argv []string, dir string, env []string, timeout time.Duration) Ex
 	go func() { done <- cmd.Wait() }()
 	select {
 	case <-time.After(timeout):
-		_ = cmd.Process.Kill()
+		procgroup.KillTree(cmd)
 		<-done
 		release()
 		return ExecResult{Stdout: stdout.String(), Stderr: stderr.String(), Ran: true, Timeout: true}

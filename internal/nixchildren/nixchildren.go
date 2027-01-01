@@ -21,6 +21,7 @@ package nixchildren
 import (
 	"errors"
 	"fmt"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/sigyield"
 	"os"
 	"os/exec"
@@ -86,6 +87,8 @@ func (s *Set) start(cmd *exec.Cmd) (release func(), err error) {
 	if s.stopping {
 		return func() {}, ErrStopped
 	}
+	// A tracked nix leads its own group, so a stop reaches the children it forked too.
+	procgroup.LeadGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return func() {}, err
 	}
@@ -133,7 +136,7 @@ func (s *Set) stop(grace time.Duration, awaitExit func()) {
 	}
 	s.mu.Unlock()
 	for p := range running {
-		_ = p.Signal(os.Interrupt)
+		_ = syscall.Kill(-p.Pid, syscall.SIGINT)
 	}
 	deadline := time.NewTimer(grace)
 	defer deadline.Stop()
@@ -150,7 +153,7 @@ func (s *Set) stop(grace time.Duration, awaitExit func()) {
 		select {
 		case <-done:
 		default:
-			_ = p.Kill()
+			procgroup.Kill(p.Pid)
 		}
 	}
 }

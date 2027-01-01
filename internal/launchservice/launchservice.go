@@ -49,6 +49,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
@@ -772,18 +773,20 @@ func (r *Running) spawn(verb string) (*serviceProcess, string) {
 // after StopGrace, and returns once it has been reaped.
 func terminate(p *serviceProcess) {
 	_ = p.lifeline.Close()
+	// The service leads its group (spawn), so the signal and the kill reach what it forked too,
+	// including after the service itself exited and left them behind.
+	pgid := p.cmd.Process.Pid
 	select {
 	case <-p.exited:
-		return
 	default:
+		_ = syscall.Kill(-pgid, syscall.SIGTERM)
+		select {
+		case <-p.exited:
+		case <-time.After(StopGrace):
+		}
 	}
-	_ = p.cmd.Process.Signal(syscall.SIGTERM)
-	select {
-	case <-p.exited:
-	case <-time.After(StopGrace):
-		_ = p.cmd.Process.Kill()
-		<-p.exited
-	}
+	procgroup.Kill(pgid)
+	<-p.exited
 }
 
 // run owns the service from its start until it is gone for good: it waits on the current

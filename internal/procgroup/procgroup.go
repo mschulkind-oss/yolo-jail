@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -84,4 +85,41 @@ func OwnInterrupt(cmd *exec.Cmd, waitDelay time.Duration) {
 // Kill ends every process still in group pgid with SIGKILL. A group that is already gone is done.
 func Kill(pgid int) {
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+}
+
+// ContainerRuntime reports whether argv0's base name is `podman` or `container`: a container
+// runtime whose grandchildren are the container's own processes, which the runtime ends itself.
+// Such a command keeps the process-only kill at its timeout (docs/design/goldfish-compliance.md §4.5.1,
+// amendment amend-item-part-end-timed-out-probes-mise-1).
+func ContainerRuntime(argv0 string) bool {
+	switch filepath.Base(argv0) {
+	case "podman", "container":
+		return true
+	}
+	return false
+}
+
+// LeadGroup makes the not-yet-started cmd lead its own process group, so KillTree and a signal
+// to the group reach its grandchildren. It does nothing for a container runtime (ContainerRuntime).
+func LeadGroup(cmd *exec.Cmd) {
+	if len(cmd.Args) == 0 || ContainerRuntime(cmd.Args[0]) {
+		return
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
+}
+
+// KillTree ends a started cmd's process group with SIGKILL when the command leads one (LeadGroup),
+// and the process alone otherwise. A timed-out child's grandchildren end with it.
+func KillTree(cmd *exec.Cmd) {
+	if cmd.Process == nil {
+		return
+	}
+	if cmd.SysProcAttr != nil && cmd.SysProcAttr.Setpgid {
+		Kill(cmd.Process.Pid)
+		return
+	}
+	_ = cmd.Process.Kill()
 }
