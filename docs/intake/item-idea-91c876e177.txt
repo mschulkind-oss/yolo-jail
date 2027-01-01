@@ -1,0 +1,20 @@
+Audit and improve yolo-jail CLIs for Goldfish 0.2.0-dev (Level 3 DecisionEnvelope, ActionResult, GOOD-CITIZEN, live-tail progress) + send feedback to project:goldfish
+
+Audit yolo-jail CLIs (yolo plus companion binaries yolo-ps, yolo-cglimit, yolo-journalctl, yolo-serial, yolo-log) and background/batch surfaces against the newly dropped goldfish 0.2.0-dev release and updated goldfish skill (2026-12-10), building on docs/design/goldfish-compliance.md and item-request-e6e109e14d:
+
+1. Baseline (2026-12-10):
+   - goldfish check yolo --level 1 passes (5/5).
+   - goldfish check yolo --level 2 passes (7/7).
+   - goldfish check yolo --level 3 fails on l3-probes-configured (no goldfish.json probe config / L3 DecisionEnvelope probes).
+   - go.mod currently pins github.com/mschulkind-oss/goldfish v0.0.0-20261208160152-ef224a49f3b8.
+
+2. Audit & improve against new goldfish 0.2.0-dev features:
+   - Level 3 conformance: add goldfish.json and Go clitest conformance tests covering DecisionEnvelope / explain / structured refusals (separation of blocker vs next mover, agent_next/human_next, no bypass flags, untrusted downstream fencing).
+   - Action verb duality (pkg/decision.ActionResult): ensure mutating/action verbs stream human progress in table mode and emit one strict UTF-8 JSON object in --json / --output json mode.
+   - Long-running & parallel commands: audit stacked live-tail progress on TTY stderr vs clean line-oriented output off-TTY / NO_COLOR, elapsed/step timing, and log paths on failure.
+   - GOOD-CITIZEN.md alignment: audit storage tiering, bounded disk growth, split fetch-from-work, cgroup v2 quota awareness, child process group reaping, and quiet degradation on EPERM/EROFS.
+   - Companion binaries (yolo-ps, yolo-cglimit, yolo-journalctl, yolo-serial, yolo-log): verify against goldfish check --level 1..3.
+   - Upgrade vendored github.com/mschulkind-oss/goldfish if newer pkg/decision / pkg/clitest APIs are needed (commit go mod vendor).
+
+3. Feedback to Goldfish (required):
+   - After completing the audit and improvements, file concrete feedback on Flapboard (`--project goldfish`, `--as project:yolo-jail/agent`) covering any bugs, confusing probe errors, schema/API friction, missing checks, or GOOD-CITIZEN.md gaps encountered while adopting goldfish 0.2.0-dev.

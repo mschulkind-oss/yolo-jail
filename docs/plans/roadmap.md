@@ -55,6 +55,7 @@ Select one bounded theme after v0.25.0 ships: zero-restart live operation and JI
 21. Add store headroom share and APFS swap visibility — `renderHeadroomWarning` and `yolo stores --json` show the inventoried-versus-total-used share, and darwin lists APFS `VM` swap siblings via `diskutil apfs list -plist`.
 22. Add per-workspace `$YOLO_DURABLE_DIR` size visibility — budget warnings, plus `yolo durable ls`/`prune` or opt-in TTL markers.
 23. Cache `launch.build_home_overlay` by digest — reuse the overlay on unchanged `seatbelt-self` macOS relaunches, which take 19–22 s today.
+24. [Make refusals, actions and long operations readable by agents](../design/goldfish-compliance.md) — last in this theme because nothing waits on it; its nine items can land in any order, and storage cleanup stays with its own design.
 
 ## Icebox
 

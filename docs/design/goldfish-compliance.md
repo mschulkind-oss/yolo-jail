@@ -3,245 +3,538 @@ title: "Goldfish compliance audit and contract reconciliation"
 date: 2026-12-09
 status: accepted
 stage: DECIDED
-next: "Implement yolo-cli-layer-a, companion-binaries-layer-a, briefings-layer-b, and mechanical-anti-rot"
-tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot]
-summary: "Audits yolo, yolo-ps, yolo-cglimit, yolo-journalctl, yolo-serial, yolo-log, yolo-entrypoint, and yolo-jaild against Goldfish Levels 1-3, reconciles existing yolo-jail CLI contracts and tests, and records settled designer decisions GF-D1 through GF-D4."
+next: "Build the nine items in section 7, in any order"
+tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot, good-citizen]
+summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D10, and declares the remaining build items."
 vantage:
   status-chip: true
 ---
 
 # Goldfish compliance audit and contract reconciliation
 
-> **In short.** `yolo-jail` already meets several Goldfish invariants mechanically — zero-side-effect
-> `--help` on `yolo`, `NO_COLOR` / TTY-gated ANSI via `richtext`, `TestEveryHintedYoloCommandExists`,
-> and single-source `--format json` on several reporting verbs — but fails Goldfish Level 1–3 on
-> root `--help` curation (48 commands dumped at root), missing `docs` / `docs --output json` /
-> `docs --reference` surfaces, inconsistent exit codes and `--help` stream/status hygiene across
-> companion binaries, and missing `DecisionEnvelope` / `clitest` mechanical conformance gates.
+**Status:** 2026-12-31. Levels 1 and 2 are built (`311489ccb`, `8e24c7193`, `8a1b04271`); Level 3, action
+results and the good-citizen work are not. Evidence was read at `05488d63c`. No conformance run was
+repeated for this revision.
 
-This document audits the bounded binary set against Goldfish Levels 1–3, reconciles every
-existing `yolo-jail` contract that interacts with Goldfish, and records the settled designer
-decisions in the [Decision Ledger](#5-decision-ledger). Implementation is split into downstream parts
-for `yolo` Layer A, companion binaries Layer A, Layer B briefings, and mechanical anti-rot tests.
+> **In short.** yolo's commands already explain themselves to a newcomer. What is missing is the
+> other half of the Goldfish contract: a refusal or an action that a program can read as reliably
+> as a person can.
+
+**Why it matters.** No yolo command returns Goldfish's action result today, and an agent whose request
+finds no broker can get only prose. It then has to guess whether to retry, ask or give up.
+
+**The shape.** One refusal document, one action document, one progress renderer, and a short set of
+rules for unattended work. Each reuses something already in the tree.
+
+**Cost.** Three companion binaries gain a read-only `explain` surface, and the acting verbs gain a JSON
+document that has to stay stable afterwards.
+
+**Start at [§4](#4-design-for-the-remaining-work)**, which holds the behavior. [§7](#7-build-items) cuts
+it into work.
+
+**Needs your ruling:** None.
+
+**Reads with:** [`parallel-build-progress-ui.md`](parallel-build-progress-ui.md) (the build panel),
+[`good-citizen-storage-management.md`](good-citizen-storage-management.md) (storage tiers and disk growth),
+[`host-command-checker.md`](host-command-checker.md) (the host-command preflight and its envelope),
+[`item-idea-91c876e177.txt`](../intake/item-idea-91c876e177.txt) (the saved request).
 
 ---
 
 ## 1. Scope
 
-**In scope (audited below):**
+**In scope:**
 - Primary CLI: `yolo` ([`cmd/yolo/main.go`](../../cmd/yolo/main.go), [`internal/cli/`](../../internal/cli/cli.go)).
-- Companion in-jail user-facing binaries: `yolo-ps` ([`cmd/yolo-ps/main.go`](../../cmd/yolo-ps/main.go)),
+- Companion binaries: `yolo-ps` ([`cmd/yolo-ps/main.go`](../../cmd/yolo-ps/main.go)),
   `yolo-cglimit` ([`cmd/yolo-cglimit/main.go`](../../cmd/yolo-cglimit/main.go)),
   `yolo-journalctl` ([`cmd/yolo-journalctl/main.go`](../../cmd/yolo-journalctl/main.go)),
-  `yolo-serial` ([`cmd/yolo-serial/main.go`](../../cmd/yolo-serial/main.go)), and
+  `yolo-serial` ([`cmd/yolo-serial/main.go`](../../cmd/yolo-serial/main.go)) and
   `yolo-log` ([`cmd/yolo-log/main.go`](../../cmd/yolo-log/main.go)).
-- Infrastructure binaries (`--help` and exit-code hygiene only):
+- Infrastructure binaries, for `--help` and exit codes only:
   `yolo-entrypoint` ([`cmd/yolo-entrypoint/main.go`](../../cmd/yolo-entrypoint/main.go)) and
   `yolo-jaild` ([`cmd/yolo-jaild/main.go`](../../cmd/yolo-jaild/main.go)).
 
-**Excluded:** `goprobe` (deployment tripwire excluded from runtime `PATH`).
+**Excluded:** `goprobe`, a deployment tripwire that is not on the runtime `PATH`.
+
+### 1.1 Deliberately not done
+
+- **No goldfish upgrade.** The pinned version already has every API this design needs
+  ([GF-D3](#GF-D3)). An item that finds otherwise upgrades it in its own commit.
+- **No storage-tier or disk-cap item.** [`good-citizen-storage-management.md`](good-citizen-storage-management.md)
+  owns both topics, with owner rulings. A second set of items here would compete with it.
+- **No Level 2 or 3 claim for pass-through wrappers.** `yolo-journalctl` and `yolo-log` stay at Level 1
+  ([GF-D2](#GF-D2)).
+- **No memory-based worker cap.** See [§4.5](#45-rules-for-unattended-work-gf-d8).
+- **No quiet launch.** [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way) stands.
 
 ---
 
 ## 2. Audit against Goldfish Levels 1–3
 
-Goldfish defines three progressive conformance levels across Layer A (bare `PATH` floor),
-structured refusals, and mechanical anti-rot verification:
-- **Level 1 (Discoverable & Safe):** curated front-door `--help` (4–6 daily commands in task order,
-  `>= 2` runnable examples, pointer to `<tool> docs`), `--help` to stdout with exit 0 and zero
-  side effects, zero ANSI on non-TTY or `NO_COLOR`, and non-zero exit on unknown commands/misuse.
-- **Level 2 (Composable & Self-Describing):** complete `docs [topic]` index grouped by user task,
-  `docs --output json` (and/or `__schema`), generated `docs --reference` from the live command
-  tree, honest `--json` / `--format json` on state-reporting and action verbs, clean `stdout` data
-  vs `stderr` diagnostics, and non-TTY stdin safety.
-- **Level 3 (Structured Refusals & Anti-Rot):** single-source projection from typed `DecisionEnvelope` /
-  `ActionResult` structs separating cause (`policy | precondition | downstream-hook | state-hold |
-  runtime-fault`) from next mover (`agent | human | system`) with exact runnable `agent_next` /
-  `human_next` commands, fenced untrusted downstream output, `goldfish.json` probe specs, and
-  `clitest` conformance assertions in `go test -short`.
+Goldfish defines three conformance levels:
+
+- **Level 1 (discoverable and safe):** a short front-door `--help` on stdout with exit 0 and no side
+  effects, no ANSI off a terminal or under `NO_COLOR`, and a non-zero exit on misuse.
+- **Level 2 (composable and self-describing):** a complete `docs` index, `docs --output json`, a generated
+  reference, and data on stdout with diagnostics on stderr.
+- **Level 3 (structured refusals):** a refusal is a `DecisionEnvelope`, the JSON record that separates what
+  blocked the command (`layer`) from who moves next (`actor`), with runnable next steps. `goldfish.json`
+  names *probes*: argument lists that Goldfish runs in an empty home directory, checking the envelope they print.
 
 ### 2.1 Binary-by-binary audit
 
-| Binary | Level 1 (`--help`, stdout/0, no side effects, ANSI, misuse exit) | Level 2 (`docs`, `docs --output json`, `docs --reference`, JSON/pipes) | Level 3 (`DecisionEnvelope`, `goldfish.json`, `clitest`) | Key gaps found |
-| :--- | :--- | :--- | :--- | :--- |
-| `yolo` | Partial | Partial | Missing | `yolo --help` dumps all 48 commands across 4 sections instead of a curated 4–6 command front door; unknown command exits `1` instead of `2` (while `refuseUnknownFlags` and `refuseRenamedVerb` exit `2`); no `docs` / `docs --output json` / `docs --reference`; `config-ref` is hand-maintained prose rather than generated from the command tree; `--json` / `--format json` exists on state verbs (`ps`, `check`, `loopholes`, `host-daemon`, `prune`, `stores`, `nix-roots`, `access`, `features`, `describe`, `apply` dry-run) but not uniformly as `ActionResult` / `DecisionEnvelope`. |
-| `yolo-ps` | Fail | Fail | Missing | Uses `flag.NewFlagSet(..., flag.ExitOnError)` with no explicit `--help` handler: `--help` prints standard `flag` usage to `stderr` and exits `2` instead of `stdout` and exit `0`; no runnable examples; no `docs` or `--json` output mode (streams daemon stdout directly); exit `2` on missing endpoint/dial error, exit `64` on grant/inert refusal. |
-| `yolo-cglimit` | Partial | Fail | Missing | `--help` / `-h` exits `0` to `stdout` with 5 runnable examples, but missing `docs` pointer, usage/misuse errors exit `1` instead of `2` (`no command specified`, `unknown option`, bad `--cpu`/`--pids`/`--weight`/`--join`), and no `--json` output (e.g. for `--join`). |
-| `yolo-journalctl` | Partial | Fail (pass-through) | Missing | `--help` / `-h` as `args[0]` exits `0` to `stdout` with 3 examples (plus `YOLO_JOURNALCTL_PASSTHROUGH_HELP`), but missing `docs` pointer; missing endpoint and dial failures exit `1` instead of `4` / `1` distinction; pass-through args to host `journalctl` constrain bare `docs` subcommand ([GF-D2](#GF-D2)). |
-| `yolo-serial` | Partial | Partial | Missing | `--help` / `-h` / `help` exits `0` **but writes to `os.Stderr`** (`printUsage()` uses `fmt.Fprintf(os.Stderr, ...)`), and bare `yolo-serial` (no args) exits `2` to `stderr`; `list` supports `--json`, while `read`/`write`/`monitor`/`pty` have no `--json` / `ActionResult` mode and no `docs` command. |
-| `yolo-log` | Partial | Fail (pass-through) | Missing | `--help` / `-h` as `args[0]` exits `0` to `stdout` with 2 examples, but missing `docs` pointer; missing endpoint exits `1`; pass-through args to host Apple `log` constrain bare `docs` subcommand ([GF-D2](#GF-D2)). |
-| `yolo-entrypoint` | Fail (hygiene) | N/A (PID 1) | N/A | `entrypoint.Main(os.Args[1:])` has no `--help` / `-h` handler; invoking `yolo-entrypoint --help` attempts container boot and fails or treats `--help` as a command. Needs `--help` / `-h` → `stdout`, exit `0` before `applyIOPriority`/side effects. |
-| `yolo-jaild` | Fail (hygiene) | N/A (daemon) | N/A | `run(args)` prints usage to `stderr` and exits `2` on empty args, `--help`, and `-h` alike (`default: return usage()`). Needs explicit `--help` / `-h` → `stdout`, exit `0` with subcommand summary, keeping unknown/missing subcommand → `stderr`, exit `2`. |
+"Pinned" is the level that the binary's conformance test asserts through
+[`internal/cliconform`](../../internal/cliconform/cliconform.go) or `internal/cli/docs_test.go`.
 
-### 2.2 What already passes
+| Binary | Pinned | Target | What is missing |
+| :--- | :--- | :--- | :--- |
+| `yolo` | 2 | 3 | [`goldfish.json`](../../goldfish.json) has no probes. `yolo access --json -- <command>` prints prose, not an envelope, when no broker is running. Acting verbs have no common JSON result. |
+| `yolo-ps` | 2 | 3 | No probes and no structured refusal. |
+| `yolo-cglimit` | 2 | 3 | No probes and no structured refusal. |
+| `yolo-serial` | 2 | 3 | No probes and no structured refusal. |
+| `yolo-journalctl` | 1 | 1 | Nothing; it forwards its arguments ([GF-D2](#GF-D2)). |
+| `yolo-log` | 1 | 1 | Nothing; it forwards its arguments ([GF-D2](#GF-D2)). |
+| `yolo-entrypoint` | Help only | Help only | Nothing; `answerHelp` prints help to stdout and exits 0 before any boot work. |
+| `yolo-jaild` | Help only | Help only | Nothing; `--help` prints to stdout and exits 0, and an unknown subcommand exits 2. |
 
-- **Zero-side-effect `--help` on `yolo`:** [`internal/cli/subhelp.go`](../../internal/cli/subhelp.go)
-  and `TestEveryRegisteredCommandAnswersHelp` verify that every key in `registry` answers
-  `--help` / `-h` on `stdout`, exit `0`, empty `stderr`, no ANSI, and no filesystem writes in empty
-  `HOME` / `cwd`.
-- **ANSI / `NO_COLOR` discipline on `yolo`:** [`internal/richtext/`](../../internal/richtext/) and
-  `colorForWriter` strip style tags when stdout/stderr is not a TTY or `NO_COLOR` is set.
-  Companion binaries emit plain text without ANSI escapes.
-- **Mechanical hint verification:** `TestEveryHintedYoloCommandExists` and
-  `TestEveryHelpExampleExists` in [`internal/cli/hintcommands_test.go`](../../internal/cli/hintcommands_test.go)
-  already enforce Goldfish's hint-resolution invariant for `yolo` subcommands and help examples.
-- **Layer B briefing shape (partial):** `packs/{claude,git,github,pi}/briefing/*.md` are already
-  1–3 line pointers; [`internal/jailcontent/briefingcore.go`](../../internal/jailcontent/briefingcore.go)
-  and [`briefingtopics.go`](../../internal/jailcontent/briefingtopics.go) already separate an
-  always-loaded core from on-demand topic files, though they must be audited for per-tool brevity
-  and live `--help` / `docs` pointers in the `briefings-layer-b` part.
+### 2.2 What already exists for the remaining work
+
+- **Envelope helpers:** `newDecisionEnvelope`, `newFencedDownstream` and `emitDecision` in
+  [`internal/cli/decision.go`](../../internal/cli/decision.go), used by
+  [`internal/cli/access.go`](../../internal/cli/access.go).
+- **Probe plumbing:** `cliconform.Check` already reads `probes` from `goldfish.json` and passes them to
+  Goldfish. Only the probes are missing.
+- **A bypass-flag rule:** [`HCH-D7`](host-command-checker.md#HCH-D7) keeps `--force` and `--no-verify` out of the
+  next steps that `yolo host-run check` prints, and
+  [`internal/hostcmdcheck/envelope.go`](../../internal/hostcmdcheck/envelope.go) enforces it. `yolo access` and the
+  companion binaries have no such test.
+- **Hint checking:** `TestEveryHintedYoloCommandExists` and `TestEveryHelpExampleExists` in
+  [`internal/cli/hintcommands_test.go`](../../internal/cli/hintcommands_test.go).
+- **Build panel:** `progress.Panel` in [`internal/progress/panel.go`](../../internal/progress/panel.go), started
+  by [`internal/cli/buildpool.go`](../../internal/cli/buildpool.go).
 
 ---
 
 ## 3. Contract reconciliation
 
-Adopting Goldfish Levels 1–3 touches six existing `yolo-jail` contracts and tests. None require
-weakening `yolo-jail`'s security or trust invariants; each has a clean reconciliation path.
+Goldfish touches these existing contracts. None of them has to weaken.
 
 ### 3.1 `self-documenting-cli.md` item 4 and `TestEveryRegisteredCommandIsListedInHelp`
 
-- **Current contract:** [`docs/reference/self-documenting-cli.md`](../reference/self-documenting-cli.md)
-  item 4 requires `yolo --help` (`commandHelp` in [`internal/cli/help.go`](../../internal/cli/help.go))
-  to be exhaustive over `registry` minus `hiddenFromCommandHelp`.
-  `TestEveryRegisteredCommandIsListedInHelp` and `TestEveryListedCommandHasOneSection` in
-  [`internal/cli/help_test.go`](../../internal/cli/help_test.go) enforce this by parsing
-  `usageText()`.
-- **Goldfish requirement:** Level 1 requires a curated front-door `--help` showing 4–6 daily
-  commands in task order, `>= 2` runnable examples, and a pointer to `yolo docs`, never dumping
-  all 48 subcommands at the root. Level 2 puts the exhaustive, task-grouped index in `yolo docs`
-  (and `yolo docs --output json` / `yolo docs --reference`).
-- **Reconciliation:** Move the exhaustive bidirectional sync invariant from `yolo --help` to
-  `yolo docs`. Specifically:
-  1. `yolo --help` renders the curated 4–6 daily commands (e.g., `run`, `host`, `check`, `ps`,
-     `stop`, `config`) plus runnable examples and `Run 'yolo docs' for all commands`.
-  2. `yolo docs` renders the full task-grouped index from `commandSections` / `commandHelp`, so
-     `TestEveryRegisteredCommandIsListedInHelp` and `TestEveryListedCommandHasOneSection` assert
-     against `yolo docs` output instead of root `yolo --help`.
-  3. A new test asserts that every command listed in root `yolo --help` exists in `registry`,
-     stays within the curated 4–6 command budget, and includes the `yolo docs` pointer.
-  4. Update `self-documenting-cli.md` item 4 to reflect the two-tier `yolo --help` (front door)
-     → `yolo docs` (complete registry-synced index) chain. Settled in [GF-D1](#GF-D1).
+`yolo --help` shows six daily commands, and `yolo docs` carries the complete index that stays in step
+with the command registry. Settled in [GF-D1](#GF-D1) and recorded in
+[`self-documenting-cli.md`](../reference/self-documenting-cli.md).
 
 ### 3.2 `TestTheLaunchHasNoQuietFlag` and `report-tiers.md` [`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)
 
-- **Current contract:** [`docs/reference/report-tiers.md`](../reference/report-tiers.md) P4
-  ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)) and `TestTheLaunchHasNoQuietFlag` in
-  [`internal/cli/runcmd_test.go`](../../internal/cli/runcmd_test.go) forbid `--quiet`, `--silent`,
-  and `--no-progress` on `yolo run`. Launch disclosures (pack read/exec banners, cache aliases,
-  passthrough, loopback verdict) are the trust boundary and are never suppressible.
-- **Goldfish requirement:** Level 2 requires clean `stdout` data vs `stderr` diagnostics on
-  composable commands and zero ANSI on non-TTY / `NO_COLOR`.
-- **Reconciliation:** **No conflict; keep `TestTheLaunchHasNoQuietFlag` intact.** `yolo run`
-  launches an interactive or wrapped command whose own stdout/stderr belong to the session, while
-  yolo's own launch disclosures go to `stderr` (and `launch.log`) and respect `NO_COLOR` / TTY
-  detection (`richtext`). Goldfish does not require a `--quiet` flag on a launcher, and
-  disclosures on `stderr` do not pollute `stdout` pipes.
+There is no conflict. Launch disclosures are a trust boundary and go to stderr, so they never pollute a
+pipe. Goldfish does not ask a launcher for a quiet flag.
 
 ### 3.3 `TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas`
 
-- **Current contract:** `TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas` in
-  [`internal/cli/configreftoml_test.go`](../../internal/cli/configreftoml_test.go) pins the
-  `THE TOML FORMAT` section of [`internal/cli/config_ref.txt`](../../internal/cli/config_ref.txt)
-  to `registry` verbs (`allow`, `request`, `active-provider`, and phrase checks for `yolo config`,
-  `yolo pack`, `yolo init`, `yolo setup`).
-- **Goldfish requirement:** Level 2 (`docs --reference`) generates flag/command reference from the
-  live command tree rather than hand-maintained prose.
-- **Reconciliation:** **Keep `TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas` intact.** `yolo config-ref`
-  is the *config file schema* concept manual (`yolo-jail.toml` keys, merge order, legacy JSONC
-  renames), not the CLI command reference. `yolo docs --reference` will be generated from
-  `registry`, `subcommandUsage`, and flag definitions for CLI commands, while `yolo config-ref`
-  remains the config-schema manual (and can be cross-linked from `yolo docs config`). Any new
-  `yolo docs` verbs do not break `TestConfigRefTOMLSectionNamesTheVerbsTheCLIHas` as long as the
-  existing config/pack/broker verbs remain in `registry`.
+There is no conflict. `yolo config-ref` is the manual for the config file, not for the commands. The command
+reference is generated by `yolo docs --reference`.
 
 ### 3.4 Exit-64 broker refusal contracts (`gh`, `yolo-ps`, `yolo-journalctl`, `yolo-serial`, `yolo-log`)
 
-- **Current contract:**
-  - `loopholegrant.RefusedExit = 64` ([`internal/loopholegrant/refusal.go`](../../internal/loopholegrant/refusal.go))
-    is the documented grant/inert refusal exit code for `yolo-ps`, `yolo-journalctl`,
-    `yolo-serial`, and `yolo-log`.
-  - `yolo gh` ([`internal/cli/gh.go`](../../internal/cli/gh.go)) documents exit `64` (refused or
-    out of scope), `69` (no broker or no host login), `75` (pending host approval), and `77`
-    (host policy denied), alongside `gh`'s own exit codes.
-- **Goldfish requirement:** Level 2/3 prescribes `0` ok, `1` runtime fault, `2` usage/misuse, and
-  `4` policy/precondition refusal, while explicitly preserving documented protocol contracts.
-- **Reconciliation:**
-  - **Preserve exit `64` (and `gh`'s `64`/`69`/`75`/`77`)** where broker/grant protocols already
-    document and test them (`loopholegrant.RefusedExit`, `cmd/yolo-ps/main_test.go`,
-    `cmd/yolo-journalctl/main_test.go`, `cmd/yolo-serial/grants_test.go`,
-    `cmd/yolo-log/main_test.go`, `internal/cli/gh.go`).
-  - **Standardize all non-broker exits** across `yolo` and companion binaries: `0` success, `2`
-    usage/unknown-command/bad-flag (fixing `yolo` unknown command `1 → 2`, `yolo-cglimit`
-    usage errors `1 → 2`), `1` runtime/transport fault, and `4` for new policy/precondition
-    refusals outside the exit-64 broker contract.
+Documented broker exits stay as they are: 64 for a refused grant
+([`internal/loopholegrant/refusal.go`](../../internal/loopholegrant/refusal.go)), and 64, 69, 75 and 77 for
+`yolo gh` ([`internal/cli/gh.go`](../../internal/cli/gh.go)). Everywhere else, 0 is success, 1 a runtime
+fault, 2 misuse, and 4 a policy or precondition refusal. Adding an envelope to an existing refusal never
+changes its exit code.
 
 ### 3.5 Happy Path Principle (`docs/reference/happy-path-principle.md`)
 
-- **Current contract:** [`docs/reference/happy-path-principle.md`](../reference/happy-path-principle.md)
-  requires every stop to name the highest-rung next step (do it, one command, exact platform
-  instructions, or name the owner), tested by `TestEveryHintedYoloCommandExists`, without
-  suggesting bypasses as the primary path.
-- **Goldfish requirement:** Structured refusals (`DecisionEnvelope`) separate cause
-  (`policy | precondition | downstream-hook | state-hold | runtime-fault`) from next mover
-  (`agent | human | system`), populate `agent_next` / `human_next` with runnable commands, forbid
-  bypass flags (`--force`, `--no-verify`) in refusal hints, and fence untrusted downstream output
-  (`downstream.trusted = false`).
-- **Reconciliation:** **Direct alignment.** `DecisionEnvelope` is the typed, single-source
-  representation of a Happy Path Principle stop: its `agent_next` / `human_next` fields carry the
-  exact runnable commands that `TestEveryHintedYoloCommandExists` and `clitest.AssertHintsResolve`
-  validate, and its human renderer emits the existing Happy-Path prose while `--json` /
-  `--format json` emits the envelope verbatim. Settled in [GF-D4](#GF-D4).
+The [Happy Path Principle](../reference/happy-path-principle.md) says every stop names an easy next step.
+The envelope's `agent_next` and `human_next` fields are that step in typed form. The default output stays
+prose; the envelope appears when JSON is asked for ([GF-D4](#GF-D4)).
 
 ### 3.6 Hermetic `vendor/` policy for `github.com/mschulkind-oss/goldfish`
 
-- **Current contract:** [`flake.nix`](../../flake.nix) builds Go binaries hermetically with
-  `GOFLAGS="-mod=vendor"` and `GOPROXY=off`, reading `goSrc` (`go.mod`, `go.sum`, `vendor/`,
-  `cmd/`, `internal/`, `packs/`). Today `github.com/mschulkind-oss/goldfish` is absent from
-  [`go.mod`](../../go.mod) and `vendor/`.
-- **Goldfish requirement:** Import `github.com/mschulkind-oss/goldfish/pkg/decision` for
-  `DecisionEnvelope` / `ActionResult` and `github.com/mschulkind-oss/goldfish/pkg/clitest` for
-  in-test conformance assertions.
-- **Reconciliation:** Any direct import of `github.com/mschulkind-oss/goldfish` **must** be
-  accompanied by `go.mod`, `go.sum`, and committed `vendor/` updates in the same commit, or the
-  hermetic nix build breaks while `go test` passes. `github.com/mschulkind-oss/goldfish`
-  (`v0.0.0-20261208160152-ef224a49f3b8`) is present in the Go module cache with both `pkg/decision`
-  and `pkg/clitest`. Settled in [GF-D3](#GF-D3).
+[`go.mod`](../../go.mod) pins `v0.0.0-20261208160152-ef224a49f3b8`, and `vendor/` holds its `pkg/decision` and
+`pkg/clitest`. Any version change commits `go.mod`, `go.sum` and `go mod vendor` together, because the nix
+build has no network ([GF-D3](#GF-D3)).
 
 ---
 
-## 4. Phased implementation plan (handoff to downstream parts)
+## 4. Design for the remaining work
 
-1. **`yolo-cli-layer-a`:** Curate `yolo --help` to 4–6 daily commands + examples + `yolo docs`
-   pointer; add `yolo docs [topic]`, `yolo docs --output json`, and `yolo docs --reference`;
-   standardize unknown-command exit `2`; project `DecisionEnvelope` / `ActionResult` cleanly.
-2. **`companion-binaries-layer-a`:** Fix `yolo-ps` (`--help` to stdout exit `0`), `yolo-serial`
-   (`--help` to stdout), `yolo-cglimit` (usage exit `2`, `docs` pointer), `yolo-journalctl` /
-   `yolo-log` (consistent exit codes and help pointers), and `--help` exit-`0` hygiene on
-   `yolo-entrypoint` and `yolo-jaild`.
-3. **`briefings-layer-b`:** Audit `internal/jailcontent/briefing*` and `packs/*/briefing/` so
-   always-loaded per-tool briefings are 1–3 lines pointing to live `--help` / `docs`, keeping
-   multi-step workflows in on-demand skills.
-4. **`mechanical-anti-rot`:** Add `goldfish.json` probe specs and `clitest` assertions (zero side
-   effects, no ANSI on non-TTY/`NO_COLOR`, hint resolution, JSON/exit-code conformance) wired into
-   `just check-ci` / `go test -short`.
+### 4.1 Level 3 refusals (`GF-D5`)
+
+**`yolo`.** `yolo access --json` is its preflight: it reports whether a request would be served and changes
+nothing. Every refusal it makes itself prints one envelope on stdout, including
+`yolo access --json -- <command>` when no broker is running. Exit codes do not change.
+
+**`yolo-ps`, `yolo-cglimit` and `yolo-serial`.** Each gains a preflight that answers "would this work
+here?" without doing the work. The two flag-style binaries spell it `--explain`; `yolo-serial` has
+subcommands, so it spells it `yolo-serial explain`.
+
+| Situation | Decision | Layer | Actor | Exit |
+| :--- | :--- | :--- | :--- | :--- |
+| The host service's endpoint is not present in this environment | `deny` | `precondition` | `human` | 4 |
+| The endpoint is present | `allow` | `precondition` | `agent` | 0 |
+| The preflight itself failed, for example on an unreadable endpoint file | `blocked` | `runtime-fault` | `agent` | 1 |
+
+- The preflight always prints an envelope as JSON, and takes no other arguments. Extra arguments exit 2.
+- It reads only local facts. It never connects to the host service, because connecting could log, prompt or
+  use a grant. The `allow` text therefore says that the host can still refuse the request.
+- `human_next` names the existing command that turns the service on. `agent_next` on a runtime fault names
+  the binary's `--help`.
+- Ordinary output and ordinary refusals of these binaries do not change.
+
+**Probes.** Each `goldfish.json` with Level 3 as its target declares at least one refusal probe that runs in an
+empty home directory with no broker. The conformance test removes every `YOLO_*` variable first, because
+Goldfish passes the caller's environment through and a jail sets many. Goldfish accepts any non-zero exit
+once a probe allows one, so the Go test asserts the exact code.
+
+**Fencing.** Output from another program goes in the envelope's `downstream` field with `trusted` false, never
+in `why` or a next step. No probe can reach that without a real broker, so a unit test feeds hostile text
+through `newFencedDownstream` and validates the result.
+
+**No bypass flags.** A *bypass flag* is `--force` or `--no-verify`, matched as a whole word, as in
+[`HCH-D7`](host-command-checker.md#HCH-D7). No envelope offers one in `agent_next` or `human_next`, because an
+agent that follows its instructions would then skip the check that stopped it. When the only known way past a
+refusal is a bypass flag, the next step names the command that shows or clears the cause. Goldfish makes this
+check on each probed refusal, but a probe reaches only the refusals that an empty home directory can produce.
+So a Go conformance test builds every refusal the preflight can return and checks each one. The same test
+passes in an envelope that does carry a bypass flag and expects it to be rejected, which shows that the check
+can fail. No preflight accepts a bypass flag as an argument either: both exit as misuse.
+
+### 4.2 Action results (`GF-D6`)
+
+An *acting verb* *(coined here)* is a `yolo` command that changes something and then returns. It is not a
+command that reports state, and not one that wraps a session, such as `run`.
+
+**One flag, three spellings.** `--json`, `--format json` and `--output json` mean the same thing wherever
+`parseOutputFormat` is used. Two spellings that disagree exit 2. A verb that already uses `--output` for a
+path keeps that meaning.
+
+**One document.** In JSON mode, stdout holds exactly one object:
+
+| What happened | stdout | Exit |
+| :--- | :--- | :--- |
+| The action finished | `ActionResult` with `ok: true`, and its steps | The same as in text mode |
+| There was nothing to do | `ActionResult` with `ok: true` and a summary that says so | The same as in text mode |
+| It started, then failed | `ActionResult` with `ok: false`, and the steps that were completed | The same as in text mode |
+| It was refused before changing anything | `DecisionEnvelope` | The same as in text mode |
+| The arguments were wrong | Nothing; usage goes to stderr | 2 |
+
+- A refusal envelope follows the bypass-flag rule in [§4.1](#41-level-3-refusals-gf-d5), even where the text-mode
+  message names `--force`.
+- Text mode keeps its present wording and streams, and prints each line as it happens.
+- Warnings and disclosures still go to stderr in both modes.
+- A verb that would stop to ask a question does not ask in JSON mode. It refuses with an envelope that names
+  the non-interactive spelling, or the human when there is none.
+- An interrupted command may print no object. Callers read the exit code first.
+- **A verb that already prints JSON keeps its own document.** `yolo prune` is the known case. Wrapping it
+  would break its readers and gain nothing.
+
+**Verbs that adopt it:** `stop`, `allow`, `request`, `init`, `init-user-config`, `setup new`,
+`active-provider`, `import`, `skills`, `update`, `host-daemon stop` and `restart`, and the changing
+subcommands of `pack`, `config`, `nix-roots` and `programs`.
+
+**Verbs that keep refusing JSON:** `yolo host apply --assert`, `yolo apply --setup host-self --assert` and the
+macOS guest `yolo apply` ([`OQ-RO4`](../reference/report-tiers.md#why-its-this-way)); `yolo approve <id>`;
+`yolo surface promote` without `--plan`; and `yolo host-daemon logs`. Session, login and pass-through verbs
+are outside the rule: `run`, `host -- <command>`, `try`, `capture`, `wait`, `paste`, `gh`, `git-remote`,
+`host-run`, `mcp-auth`, `yolo-account` and the `*-auth` verbs.
+
+### 4.3 Progress for long and parallel work (`GF-D7`)
+
+The build panel stays the only multi-row renderer, and `progress.Line` stays the only single-row one. Nothing
+here adds a third. The panel's own design already settles how it behaves, and this document changes none of it:
+
+| Decision | What it settles |
+| :--- | :--- |
+| [`BUI-D1`](parallel-build-progress-ui.md#BUI-D1) | Short build names that stay distinct |
+| [`BUI-D2`](parallel-build-progress-ui.md#BUI-D2) | One live section per build, in a fixed order, that collapses to a result row |
+| [`BUI-D3`](parallel-build-progress-ui.md#BUI-D3) | The fixed list of build reasons |
+| [`BUI-D4`](parallel-build-progress-ui.md#BUI-D4) | One quiet status line until the build's container has started |
+| [`BUI-D5`](parallel-build-progress-ui.md#BUI-D5) | How many output lines each build gets for the terminal's height |
+| [`BUI-D6`](parallel-build-progress-ui.md#BUI-D6) | Color, `NO_COLOR` and output that is not a terminal |
+| [`BUI-D7`](parallel-build-progress-ui.md#BUI-D7) | Disclosures, warnings, failure output and log files are kept |
+| [`BUI-D8`](parallel-build-progress-ui.md#BUI-D8) | Locking, redraw rate and cancellation |
+
+**The panel is wired in, with three suspected defects.** They were found by reading code and have not been
+reproduced, so each starts with a failing test:
+
+1. Final summary rows can carry color when output is piped and `NO_COLOR` is unset. `progressConfig` sets
+   `Plain` from `NO_COLOR` alone, and `SummaryLine` colors whenever `Plain` is false.
+2. A build that was skipped can be reported as reused, because `poolItem.end` falls through to the reused state
+   when the host-pin branch of `buildGoBatchForLaunch` returns early.
+3. A batch of Go builds always gives `first build` as its reason, because `buildGoBatchForLaunch` hard-codes it.
+
+**Other long operations follow one rule.** Anything in `yolo` that can run for more than two seconds, which is
+`progress.Line`'s existing silent period:
+
+- shows what it is doing and the elapsed time, on stderr;
+- prints a start line, a heartbeat every 15 seconds and a result line when stderr is not a terminal, with no
+  cursor movement;
+- names its log file when it fails, if it has one.
+
+`progressCoordinator` in `internal/cli/run/launchprogress.go` breaks this rule today: it prints no elapsed
+time and no heartbeat. Pack fetches, store cleanup, `yolo capture`, migration and host apply have not been checked.
+
+### 4.4 Storage and disk growth
+
+[`good-citizen-storage-management.md`](good-citizen-storage-management.md) owns storage tiers, the path report,
+cache caps and durable-directory cleanup. This design adds no rule to it.
+
+### 4.5 Rules for unattended work (`GF-D8`)
+
+Goldfish's `GOOD-CITIZEN.md` is advice for tools that run unattended. Four of its topics apply here and have
+no owner yet. Each is a rule to check the tree against. The tree has not been surveyed for any of them, so
+each item starts with that survey.
+
+| Topic | Rule | Exception |
+| :--- | :--- | :--- |
+| CPU quota | A default worker count comes from `runtime.GOMAXPROCS(0)`, never `runtime.NumCPU()`. The first follows a container's CPU quota from Go 1.25 onward; the second does not. | A count the user set, such as `YOLO_MAX_HOST_BUILDS`, always wins. |
+| Child processes | A cancelled or timed-out child is ended together with its own children: terminate the process group, wait, then kill it. | A child that owns the user's terminal, and a daemon meant to outlive its parent. |
+| Read-only or full disk | A write the command can live without (a cache, a timestamp, a usage record) never fails the command. It prints one stderr line naming the path and what is lost, at most once per run. | A write the command was asked to make fails with the path and the next step. |
+| Network and work | No network call happens inside a sealed build, or while holding a lock that other work needs. | A lock that protects only the thing being fetched. |
+
+Two choices need explaining:
+
+- **Warn once, not silence.** Goldfish asks for quiet degradation. yolo does not hide a lost capability
+  ([`report-tiers.md`](../reference/report-tiers.md)), so one line is the quietest allowed form.
+- **No memory cap on workers.** Builds are the memory-heavy work, and `4fbc57796` already limits them to two
+  at a time by default. A memory heuristic would add a guess where a fixed limit works.
+
+### 4.6 Feedback to Goldfish (`GF-D9`)
+
+Friction is filed when it is met, by whoever meets it. Every item in [§7](#7-build-items) therefore ends by
+filing its own, and one further item files what this audit already found. This way the feedback does not depend
+on which item happens to land last.
+
+These candidates come from reading the vendored version. Each must be confirmed on the installed Goldfish before
+it is filed:
+
+- A probe that allows a non-zero exit accepts any code. It cannot state the code it expects.
+- Probes inherit the caller's environment, apart from the home and XDG directories and `NO_COLOR`, so results can differ
+  inside a jail.
+- The bad-envelope message points to `schemas/decision-envelope.schema.json` without saying that the file is in
+  Goldfish's repository, not the caller's.
+- `clitest` has no assertion for `ActionResult`, so the one-JSON-object promise has to be tested by hand.
+- `GOOD-CITIZEN.md` asks for quiet degradation but does not say how a tool should report a lost capability.
 
 ---
 
 ## 5. Decision Ledger
 
-All four decisions below are **designer decisions** (the owner may overturn any of them) derived
-from the owner's request (*"now I want you to make all yolo-jail pieces goldfish compliant."*) and
-standing `yolo-jail` engineering constraints.
+Every row is a **designer decision** that the owner may overturn. [GF-D1](#GF-D1) to [GF-D4](#GF-D4) come from
+the owner's request (*"now I want you to make all yolo-jail pieces goldfish compliant."*);
+[GF-D5](#GF-D5) to [GF-D10](#GF-D10) come from the
+[saved request](../intake/item-idea-91c876e177.txt).
 
-| ID | Decision | Authority | Rationale |
+| ID | Decision | Why | Built |
 | :--- | :--- | :--- | :--- |
-| <a id="GF-D1"></a>**GF-D1** | Narrow root `yolo --help` to a curated 6-command front door in task order (`run`, `host`, `check`, `ps`, `stop`, `config`), `>= 2` concrete runnable examples, and a pointer to `yolo docs` (pulling descriptions from `commandHelp`). Add `yolo docs` (`docs [topic]`, `docs --output json`, `docs --reference`) rendering the complete task-grouped registry index from `commandSections` / `commandHelp`. Move `TestEveryRegisteredCommandIsListedInHelp` and `TestEveryListedCommandHasOneSection` to assert against `yolo docs`, and add a root-help test pinning the 4–6 command budget, registry membership, `>= 2` examples, and `yolo docs` pointer. Update [`docs/reference/self-documenting-cli.md`](../reference/self-documenting-cli.md) item 4 to the two-tier chain. *(Resolves former OQ-GF1.)* | Designer (owner may overturn; implements owner request) | Meets Goldfish Level 1 ("never dump 30 subcommands at the root") and Level 2 (`docs`) while keeping `self-documenting-cli.md` item 4's bidirectional registry-sync guarantee intact at `yolo docs`. |
-| <a id="GF-D2"></a>**GF-D2** | Require full Goldfish Level 2 (`docs`, `docs --output json`, `docs --reference`) on `yolo` and `yolo-serial` (with flag-based `--docs` / `--json` on `yolo-ps` and `yolo-cglimit`). Keep pass-through wrappers (`yolo-journalctl`, `yolo-log`, `yolo gh`) at `--help` / `-h` (first arg only) + exit-code hygiene so bare `docs` never shadows upstream `journalctl`/`log`/`gh` positional arguments. Keep infrastructure binaries (`yolo-entrypoint`, `yolo-jaild`) at `--help` / `-h` → `stdout` exit `0` (before side effects) + exit-code hygiene. *(Resolves former OQ-GF2.)* | Designer (owner may overturn) | Preserves pass-through CLI compatibility without argument shadowing while bringing every user-facing and infrastructure binary to clean `--help` and exit-code hygiene. |
-| <a id="GF-D3"></a>**GF-D3** | Import `github.com/mschulkind-oss/goldfish/pkg/decision` (`DecisionEnvelope`, `ActionResult`, `ActionPayload`, `DownstreamOutput`, `NewActionResult`) and `github.com/mschulkind-oss/goldfish/pkg/clitest` directly rather than maintaining a local mirror. In the `yolo-cli-layer-a` implementation commit, add `github.com/mschulkind-oss/goldfish` (`v0.0.0-20261208160152-ef224a49f3b8` in the Go module cache) to `go.mod` / `go.sum` and commit `go mod vendor` so `flake.nix`'s hermetic `-mod=vendor` build remains green. *(Resolves former OQ-GF3.)* | Designer (owner may overturn) | The module is already available in the Go module cache and `vendor/` is committed by standing repository rule; direct vendoring avoids schema drift against `goldfish`. |
-| <a id="GF-D4"></a>**GF-D4** | Use single-source refusal projection: construct structured refusals as `decision.DecisionEnvelope`, render Happy Path Principle prose on `stderr` in default mode, and emit the `DecisionEnvelope` JSON on `stdout` when `--json` / `--format json` is requested. Preserve documented broker/grant exit codes (`64` for `loopholegrant.RefusedExit` and `gh`, plus `gh`'s `69`/`75`/`77`) while standardizing all non-broker exits (`0` ok, `1` runtime fault, `2` usage/unknown-command/bad-flag, `4` policy/precondition refusal). *(Resolves former OQ-GF4.)* | Designer (owner may overturn) | Matches both Goldfish's single-source projection / clean-pipes contract and `self-documenting-cli.md` item 7's explicit `--json` / `--format json` opt-in without polluting non-TTY human logs on `stderr`. |
+| <a id="GF-D1"></a><a id="OQ-GF1"></a>**GF-D1** | Root `yolo --help` shows six commands (`run`, `host`, `check`, `ps`, `stop`, `config`), at least two examples and a pointer to `yolo docs`. `yolo docs` carries the complete registry index, as text, JSON and a generated reference. Resolves [`OQ-GF1`](#OQ-GF1). | Meets Levels 1 and 2 while the registry-sync guarantee moves intact to `yolo docs`. | Yes (`311489ccb`) |
+| <a id="GF-D2"></a><a id="OQ-GF2"></a>**GF-D2** | Full Level 2 on `yolo` and `yolo-serial`, and through `--docs` and `--json` flags on `yolo-ps` and `yolo-cglimit`. Pass-through wrappers (`yolo-journalctl`, `yolo-log`, `yolo gh`) keep first-argument `--help` and clean exit codes only. Infrastructure binaries keep `--help` on stdout with exit 0. Resolves [`OQ-GF2`](#OQ-GF2). | A bare `docs` argument would shadow the program being wrapped. | Yes (`8e24c7193`, `8a1b04271`) |
+| <a id="GF-D3"></a><a id="OQ-GF3"></a>**GF-D3** | Import Goldfish's `pkg/decision` and `pkg/clitest` directly, vendored, with no local copy. Upgrade only when an item needs a newer API. Resolves [`OQ-GF3`](#OQ-GF3). | Avoids schema drift. The pinned version already has `ActionResult` and Level 3 probes. | Yes |
+| <a id="GF-D4"></a><a id="OQ-GF4"></a>**GF-D4** | Build a structured refusal once as a `DecisionEnvelope`: prose on stderr by default, the envelope on stdout when JSON is requested. Keep documented broker exits; elsewhere use 0, 1, 2 and 4. Resolves [`OQ-GF4`](#OQ-GF4). | One source for both readers, and no surprise JSON in human logs. | Partly: `yolo access` |
+| <a id="GF-D5"></a>**GF-D5** | `yolo`, `yolo-ps`, `yolo-cglimit` and `yolo-serial` reach Level 3 through a read-only preflight, checked-in probes, and a test that no refusal offers a bypass flag ([§4.1](#41-level-3-refusals-gf-d5)). Rejected: changing ordinary refusals of the companions, which would alter output that callers already read. | A preflight is safe to probe and useful to an agent before it tries. | No |
+| <a id="GF-D6"></a>**GF-D6** | Acting verbs print one `ActionResult` in JSON mode, and `--output json` becomes a third spelling ([§4.2](#42-action-results-gf-d6)). Verbs with their own JSON keep it. Rejected: wrapping every JSON output in one shape, which would break existing readers. | A caller can tell finished, failed and refused apart without parsing prose. | No |
+| <a id="GF-D7"></a>**GF-D7** | Keep the two existing progress renderers, repair the panel, and hold every other long operation to one rule ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: a new stacked renderer, since the panel is already one. | The gap is coverage, not machinery. | Partly: the panel |
+| <a id="GF-D8"></a>**GF-D8** | Apply four `GOOD-CITIZEN.md` topics as rules with named exceptions, and leave storage to its own design ([§4.5](#45-rules-for-unattended-work-gf-d8)). Rejected: silent degradation and a memory-based worker cap. | Gives each survey a fixed rule to judge against. | No |
+| <a id="GF-D9"></a>**GF-D9** | File Goldfish feedback with each item, plus one item for what this audit found ([§4.6](#46-feedback-to-goldfish-gf-d9)). Rejected: one report at the very end, which loses detail and waits on the slowest item. | Friction is described best by whoever just met it. | No |
+| <a id="GF-D10"></a>**GF-D10** | The items in [§7](#7-build-items) can land in any order. An item that needs the shared action-result helper ([§4.2](#42-action-results-gf-d6)) or the shared bypass-flag assertion ([§4.1](#41-level-3-refusals-gf-d5)) adds it if it is not there yet. | No item has to wait for another. | Not applicable |
 
 ---
 
 ## 6. Open questions
 
-None.
+None. Existing rulings and ordinary engineering practice settle every choice above.
+
+---
+
+## 7. Build items
+
+### Add structured refusal probes to yolo
+
+When a broker is missing, an agent that asks `yolo access` whether a command would work can get a paragraph of prose even though it asked for JSON. It cannot tell whether to fix something itself or ask a person, so it tends to retry. Nothing in the test suite notices, because the conformance check stops one level short of refusals. Making every refusal from the preflight a structured record, and probing it in the ordinary test run, lets agents act on a refusal and keeps it from drifting back to prose.
+
+- **Outcomes:**
+  - Return a structured refusal from the access preflight whenever JSON is requested.
+  - Check yolo's refusals at the highest Goldfish level on every test run.
+  - Fail the tests if any refusal tells an agent to bypass a check.
+- **Agent Details:**
+  - **Ref:** [§4.1](#41-level-3-refusals-gf-d5), [GF-D4](#GF-D4), [GF-D5](#GF-D5), [`HCH-D7`](host-command-checker.md#HCH-D7).
+  - **Where:** `goldfish.json`, `internal/cliconform/cliconform.go`, `internal/cli/access.go` (`runAccessCommand`), `internal/cli/decision.go`, `internal/cli/docs_test.go`; the bypass-flag assertion goes in `internal/cliconform/` and its test, `TestAccessRefusalsOfferNoBypassFlags`, in `internal/cli/access_test.go`.
+  - **Verify:** `go test -short ./internal/cliconform ./internal/cli -run 'Goldfish|Conform|Access|Decision'`, which includes `TestAccessRefusalsOfferNoBypassFlags`, then `goldfish check <built yolo> --level 3 --probes goldfish.json`.
+
+<!-- tillr: item id="item-goldfish-yolo-refusal-probes" seat="build" paths="goldfish.json,internal/cliconform/,internal/cli/" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** `yolo access --json -- <command>` with no broker prints one valid `DecisionEnvelope` on stdout and keeps its present exit code. A test that fails before the change pins this.
+- **c2:** `goldfish.json` declares at least one refusal probe for `yolo access --json`, with its expected decision, layer and actor, and yolo's conformance test asserts Level 3.
+- **c3:** The conformance harness removes every `YOLO_*` variable before probing and asserts each probe's exact exit code, so the result is the same inside and outside a jail.
+- **c4:** A unit test passes hostile text through `newFencedDownstream` and shows that it appears only in the `downstream` field, marked untrusted, and that the envelope validates.
+- **c5:** `TestAccessRefusalsOfferNoBypassFlags` builds every refusal envelope that `yolo access --json` can return and fails if any `agent_next` or `human_next` entry contains `--force` or `--no-verify` as a whole word. It also shows that a planted entry of each kind is rejected.
+- **c6:** The same test shows that `yolo access --json --force` and `yolo access --json --no-verify` are refused as misuse, print no envelope, and keep the present usage exit code.
+- **c7:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Add a preflight to the companion binaries
+
+Inside a jail, the process, resource-limit and serial helpers depend on a service the host may not have turned on. Today the only way to find out is to run the real command and read its error. An agent should be able to ask first and learn who has to act. Adding a read-only preflight gives it that answer without contacting the host, and gives the conformance check a safe refusal to test.
+
+- **Outcomes:**
+  - Answer whether each helper can work here, and name who acts next when it cannot.
+  - Check the three helpers at the highest Goldfish level, and keep the two pass-through wrappers at the first.
+- **Agent Details:**
+  - **Ref:** [§4.1](#41-level-3-refusals-gf-d5), [GF-D2](#GF-D2), [GF-D5](#GF-D5).
+  - **Where:** `cmd/yolo-ps/`, `cmd/yolo-cglimit/`, `cmd/yolo-serial/` (each `main.go`, `goldfish.json`, `conformance_test.go`), `internal/companiondocs/`, `internal/cliconform/` (the bypass-flag assertion).
+  - **Verify:** `go test -short ./cmd/yolo-ps ./cmd/yolo-cglimit ./cmd/yolo-serial ./cmd/yolo-journalctl ./cmd/yolo-log`, which includes `TestPreflightOffersNoBypassFlags`, then `goldfish check` at levels 1 to 3 on each built binary.
+
+<!-- tillr: item id="item-goldfish-companion-preflight" seat="build" paths="cmd/yolo-ps/,cmd/yolo-cglimit/,cmd/yolo-serial/,internal/companiondocs/,internal/cliconform/" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** `yolo-ps --explain`, `yolo-cglimit --explain` and `yolo-serial explain` print one `DecisionEnvelope` with the decision, layer, actor and exit code from the table in [§4.1](#41-level-3-refusals-gf-d5).
+- **c2:** Tests show that the preflight never connects to the host service, writes nothing, and exits 2 on extra arguments.
+- **c3:** The help and docs output of each binary lists the preflight, and every `human_next` command exists.
+- **c4:** The three conformance tests assert Level 3 with a checked-in refusal probe. `yolo-journalctl` and `yolo-log` still assert Level 1.
+- **c5:** In each of the three binaries, `TestPreflightOffersNoBypassFlags` builds the refusal and fault envelopes from that table and fails if a next step contains `--force` or `--no-verify` as a whole word. It also shows that the preflight exits 2 when given either flag.
+- **c6:** Ordinary output, refusals and exit codes of all five binaries are unchanged.
+- **c7:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Add JSON results to everyday yolo actions
+
+When an agent stops a jail or asks for access, no command gives it a result in one agreed shape. A script cannot reliably tell a finished action from one that failed halfway or was refused at the start. The everyday verbs should keep printing progress for people, and print one result object when a program asks. The same work settles one meaning for the three common ways of asking for JSON.
+
+- **Outcomes:**
+  - Print one JSON result for the everyday acting verbs, and keep the text output as it is.
+  - Accept the same three JSON spellings wherever yolo already accepts one.
+- **Agent Details:**
+  - **Ref:** [§4.2](#42-action-results-gf-d6), [GF-D6](#GF-D6), [GF-D10](#GF-D10).
+  - **Where:** `internal/cli/outputformat.go` (`parseOutputFormat`), `internal/cli/stop.go`, `allow.go`, `request.go`, `setupcmd.go`, `commands.go` (`runInit`, `runInitUserConfig`, `runHostDaemon`), the handlers for `active-provider`, `import`, `skills` and `update`, and `docs/reference/self-documenting-cli.md`.
+  - **Verify:** `go test -short ./internal/cli`, including a table test over every adopted verb.
+
+<!-- tillr: item id="item-goldfish-action-results-everyday" seat="build" paths="internal/cli/,docs/reference/self-documenting-cli.md" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** `--json`, `--format json` and `--output json` give identical bytes wherever `parseOutputFormat` is used. Conflicting spellings exit 2, and a verb that uses `--output` for a path keeps that meaning.
+- **c2:** `stop`, `allow`, `request`, `init`, `init-user-config`, `setup new`, `active-provider`, `import`, `skills`, `update`, and `host-daemon stop` and `restart` follow the outcome table in [§4.2](#42-action-results-gf-d6).
+- **c3:** A table test decodes stdout for each adopted verb and shows exactly one JSON object for a finished, a failed and a refused action, with the text-mode exit code. Each refusal passes `decision.Validate`, which rejects a next step that offers `--force` or `--no-verify`.
+- **c4:** A verb that would prompt refuses in JSON mode instead of waiting for input.
+- **c5:** Tests for the verbs that refuse JSON, and for `yolo prune`'s existing document, still pass unchanged.
+- **c6:** `self-documenting-cli.md` describes the three spellings and the action result, and no longer says that `yolo docs` has yet to land.
+- **c7:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Add JSON results to pack and config changes
+
+Installing a pack or editing configuration often involves several steps, and a failure partway through leaves some of them done. In prose, an agent can easily miss which ones. These commands also have many subcommands, some of which only report state, so they need more care than the everyday verbs. Giving each changing subcommand one result that lists its completed steps makes a partial failure recoverable.
+
+- **Outcomes:**
+  - Print one JSON result, with completed steps, for every pack, config, root and program change.
+  - Leave the reporting subcommands and their existing JSON alone.
+- **Agent Details:**
+  - **Ref:** [§4.2](#42-action-results-gf-d6), [GF-D6](#GF-D6), [GF-D10](#GF-D10).
+  - **Where:** `internal/cli/pack.go` (`runPack`), `internal/cli/config.go` (`runConfig`), and the handlers for `nix-roots` and `programs`.
+  - **Verify:** `go test -short ./internal/cli`, including a table test over every changing subcommand.
+
+<!-- tillr: item id="item-goldfish-action-results-pack-config" seat="build" paths="internal/cli/" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** Every changing subcommand of `pack`, `config`, `nix-roots` and `programs` follows the outcome table in [§4.2](#42-action-results-gf-d6). Each refusal passes `decision.Validate`, so a command that suggests `--force` in text mode offers the inspecting or fixing command in its envelope.
+- **c2:** A test fails one multi-step change partway and shows `ok: false` with exactly the steps that were completed.
+- **c3:** A test lists the subcommands of all four verbs and fails when a new one is not marked as changing or reporting.
+- **c4:** Subcommands that already print JSON keep their documents byte for byte.
+- **c5:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Prevent wrong colors and results in build progress
+
+The live build panel now runs on every launch with several builds, and reading its code turned up three places where it may mislead. Piped output may contain color codes, a build that never ran may be listed as reused, and a batch of Go builds always claims to be a first build. Each one costs someone time when they are trying to work out why a launch was slow. None has been reproduced yet, so each needs a failing test before a fix.
+
+- **Outcomes:**
+  - Keep color codes out of piped build output.
+  - Report the true result and reason for every build, including skipped and batched ones.
+- **Agent Details:**
+  - **Ref:** [§4.3](#43-progress-for-long-and-parallel-work-gf-d7), [GF-D7](#GF-D7). The defects concern [`BUI-D2`](parallel-build-progress-ui.md#BUI-D2), [`BUI-D3`](parallel-build-progress-ui.md#BUI-D3) and [`BUI-D6`](parallel-build-progress-ui.md#BUI-D6); the plan check in c5 covers those and [`BUI-D1`](parallel-build-progress-ui.md#BUI-D1), [`BUI-D4`](parallel-build-progress-ui.md#BUI-D4), [`BUI-D5`](parallel-build-progress-ui.md#BUI-D5), [`BUI-D7`](parallel-build-progress-ui.md#BUI-D7) and [`BUI-D8`](parallel-build-progress-ui.md#BUI-D8).
+  - **Where:** `internal/progress/panel.go` (`SummaryLine`), `internal/cli/run/launchprogress.go` (`progressConfig`), `internal/cli/buildpool.go` (`poolItem.end`), `internal/cli/` (`buildGoBatchForLaunch`), and the two `docs/design/parallel-build-progress-ui*.md` files.
+  - **Verify:** `go test -short ./internal/progress ./internal/cli ./internal/cli/run`.
+
+<!-- tillr: item id="item-goldfish-build-panel-truth" seat="build" paths="internal/progress/,internal/cli/,docs/design/parallel-build-progress-ui.md,docs/design/parallel-build-progress-ui-plan.md" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** With `NO_COLOR` unset and stderr not a terminal, or with `TERM=dumb`, build output has no escape sequences.
+- **c2:** A build skipped because the host pins its program is not reported as reused, and its row says why it was skipped.
+- **c3:** A batched Go build reports the real reason from the [`BUI-D3`](parallel-build-progress-ui.md#BUI-D3) vocabulary.
+- **c4:** Each fix has a test that failed first. If a suspected defect cannot be reproduced, a passing test pins the correct behavior and the commit body says so.
+- **c5:** The panel's design and plan state what is built, checked against every task criterion in the plan. Anything still unbuilt is named.
+- **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Add elapsed time and heartbeats to long operations
+
+Outside the build panel, some long steps print a line when they start and nothing more until they finish. In a log file or an agent's transcript, a slow step then looks exactly like a hung one, and people cancel work that was going fine. When such a step fails, the log that explains it may not be mentioned. Every long operation should show that it is alive, how long it has been running, and where to look if it fails.
+
+- **Outcomes:**
+  - Show elapsed time and a regular heartbeat for every long operation.
+  - Name the log file whenever a logged operation fails.
+- **Agent Details:**
+  - **Ref:** [§4.3](#43-progress-for-long-and-parallel-work-gf-d7), [GF-D7](#GF-D7), [`report-tiers.md`](../reference/report-tiers.md), [`cli-color.md`](../reference/cli-color.md).
+  - **Where:** `internal/cli/run/launchprogress.go` (`progressCoordinator`), `internal/progress/`, and the callers for image build and load, pack fetch and upgrade, prune, capture, migration and host apply.
+  - **Verify:** `go test -short ./internal/progress ./internal/cli ./internal/cli/run` with injected clocks.
+
+<!-- tillr: item id="item-goldfish-long-operation-progress" seat="build" paths="internal/progress/,internal/cli/,internal/capture/,docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** A table in [§4.3](#43-progress-for-long-and-parallel-work-gf-d7) lists every operation outside the build panel that can exceed two seconds, by file and function, and says whether it meets the rule.
+- **c2:** Concurrent startup steps show elapsed time and, off a terminal, a heartbeat every 15 seconds.
+- **c3:** Every gap in the table is fixed with `progress.Line` or `progress.Panel`. No new renderer is added.
+- **c4:** Tests use an injected clock to show the start, heartbeat and result lines off a terminal, and the log path on a failed operation that has a log.
+- **c5:** `TestTheLaunchHasNoQuietFlag` passes unchanged, and no disclosure is removed or shortened.
+- **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Hold worker counts and child processes within bounds
+
+yolo often runs inside a container that may use only a few of the machine's processors, and alongside other jails doing the same. A worker count taken from the whole machine starts far too many jobs there. Cancelling has a similar blind spot: ending a child process without its own children can leave builds or downloads running after the command appears to have stopped. Both take resources from work the user still wants.
+
+- **Outcomes:**
+  - Size default parallelism from the processors the container may actually use.
+  - End a cancelled command's whole process tree, not just its first child.
+- **Agent Details:**
+  - **Ref:** [§4.5](#45-rules-for-unattended-work-gf-d8), [GF-D8](#GF-D8).
+  - **Where:** non-test callers of `runtime.NumCPU` and of `exec.CommandContext` under `internal/` and `cmd/`; `internal/capture/inner.go` (`endProcessGroup`) as the pattern to reuse.
+  - **Verify:** targeted `go test -short` on each changed package, with tests that wait on events rather than elapsed time.
+
+<!-- tillr: item id="item-goldfish-worker-and-child-bounds" seat="build" paths="internal/,cmd/,docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** [§4.5](#45-rules-for-unattended-work-gf-d8) lists every default worker count and every cancellable long-running child, by file and function, with its verdict against the rule.
+- **c2:** No default worker count uses `runtime.NumCPU`, and a test fails if one is added. `go.mod` declares Go 1.25 or later, or the count reads the quota itself.
+- **c3:** A count the user set explicitly still wins.
+- **c4:** For each child fixed, a test starts a grandchild, cancels the command, and waits on an event that shows the grandchild has ended.
+- **c5:** Children that own the terminal and daemons meant to outlive their parent keep their behavior, and the list names them.
+- **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Prevent optional writes and fetches from blocking work
+
+A command should not fail because it could not save a cache entry or a timestamp, yet a read-only home directory or a full disk can cause exactly that. Slow networks cause a related problem: when a download happens while holding a lock, unrelated work waits for it. In both cases something optional or slow stops something that could have continued. People meet this in sandboxes, in CI and on poor connections, where it is hardest to diagnose.
+
+- **Outcomes:**
+  - Finish a command when only an optional write failed, and say once what was lost.
+  - Keep downloads out of sealed builds and away from locks that other work needs.
+- **Agent Details:**
+  - **Ref:** [§4.5](#45-rules-for-unattended-work-gf-d8), [GF-D8](#GF-D8), [`report-tiers.md`](../reference/report-tiers.md).
+  - **Where:** writers of caches, timestamps and usage records under `internal/`; callers that fetch over the network while holding a file lock.
+  - **Verify:** targeted `go test -short` on each changed package as an unprivileged user, since root ignores directory permissions.
+
+<!-- tillr: item id="item-goldfish-optional-writes-and-fetches" seat="build" paths="internal/,cmd/,docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** [§4.5](#45-rules-for-unattended-work-gf-d8) lists the optional writes, and the network calls made under a lock or in a sealed build, by file and function, with a verdict for each.
+- **c2:** With a read-only or full state directory, each optional write leaves the command's result and exit code unchanged and prints one stderr line that names the path and what is lost.
+- **c3:** A write the command was asked to make still fails, naming the path and a next step.
+- **c4:** No network call runs in a sealed build or under a lock that other work needs. A lock that protects only the thing being fetched is listed as an exception.
+- **c5:** Tests inject the write errors instead of depending on the machine, so they also pass as root.
+- **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
+
+### Route the audit's findings to Goldfish
+
+Adopting a new Goldfish release is the best moment to tell its maintainers what was confusing, and the saved request requires it. This audit already found five candidates, but they came from reading the vendored copy rather than from running the installed release. A report that turns out to be wrong wastes the maintainers' time, so each one has to be confirmed first. Friction that the other items meet is filed by those items.
+
+- **Outcomes:**
+  - Send Goldfish a separate, reproducible report for each confirmed finding.
+  - Keep the design's list of findings accurate by removing any that do not hold.
+- **Agent Details:**
+  - **Ref:** [§4.6](#46-feedback-to-goldfish-gf-d9), [GF-D9](#GF-D9).
+  - **Where:** `docs/design/goldfish-compliance.md` (the candidate list), and the `flapboard` command with `--project goldfish --as project:yolo-jail/agent`.
+  - **Verify:** `goldfish version`, one reproduction command per finding, and a Flapboard search that shows each filed ticket.
+
+<!-- tillr: item id="item-goldfish-audit-feedback" seat="build" paths="docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
+
+- **c1:** Each candidate in [§4.6](#46-feedback-to-goldfish-gf-d9) is tried against the installed `goldfish`, and the run report records the version, command and output.
+- **c2:** Each confirmed candidate is filed on Flapboard under `--project goldfish --as project:yolo-jail/agent`, after a search for duplicates, with its reproduction and a suggested fix.
+- **c3:** The list in [§4.6](#46-feedback-to-goldfish-gf-d9) says which candidates were confirmed and on which version, and drops the others. It contains no ticket numbers.
+- **c4:** The run report names every ticket filed.
