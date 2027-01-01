@@ -61,6 +61,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -554,30 +555,79 @@ func (s *Store) runHeld(repo string, items []refreshItem, outcomes []Outcome, er
 	}
 }
 
-func (s *Store) remoteDefaultBranch(b budget, repo string) (string, error) {
-	out, err := s.runOutsideRepo(b, "ls-remote", "--symref", "--", repo, "HEAD")
-	if err != nil {
-		return "", fmt.Errorf("yolo could not read the default branch of %s (%w). Add ?ref=<branch> (or a tag or commit) to the pack's address", repo, err)
+// remoteListing is what one ls-remote said about a repository's branches, kept so the launch's probe of
+// them (probeBranches) reads it instead of asking the remote again.
+type remoteListing struct {
+	asked map[string]bool // the full branch names the request covered, listed or not
+	out   string          // git's output
+	err   error           // why the request gave no answer
+}
+
+// covers reports whether the request asked about every one of names.
+func (l *remoteListing) covers(names map[string]string) bool {
+	if l == nil {
+		return false
 	}
-	var target string
-	var head bool
+	for name := range names {
+		if !l.asked[name] {
+			return false
+		}
+	}
+	return true
+}
+
+// remoteDefaultBranch asks repo's remote which branch its HEAD names and, in the same ls-remote, where
+// that branch and the branches also names (full ref names) are. The listing is returned whatever the
+// error: a remote that names no default branch has still said where the others are.
+func (s *Store) remoteDefaultBranch(b budget, repo string, also ...string) (string, *remoteListing, error) {
+	listing := &remoteListing{asked: map[string]bool{}}
+	for _, name := range also {
+		listing.asked[name] = true
+	}
+	out, err := s.runOutsideRepo(b, append([]string{"ls-remote", "--symref", "--", repo, "HEAD"}, also...)...)
+	if err != nil {
+		listing.err = err
+		return "", listing, fmt.Errorf("yolo could not read the default branch of %s (%w). Add ?ref=<branch> (or a tag or commit) to the pack's address", repo, err)
+	}
+	listing.out = out
+	var target, head string
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 3 && fields[0] == "ref:" && fields[2] == "HEAD" {
 			target = fields[1]
 		}
 		if len(fields) == 2 && fields[1] == "HEAD" && isFullSHA(fields[0]) {
-			head = true
+			head = fields[0]
 		}
 	}
-	if !head || !strings.HasPrefix(target, "refs/heads/") {
-		return "", fmt.Errorf("%s does not name a default branch. Add ?ref=<branch> (or a tag or commit) to the pack's address", repo)
+	if head == "" || !strings.HasPrefix(target, "refs/heads/") {
+		return "", listing, fmt.Errorf("%s does not name a default branch. Add ?ref=<branch> (or a tag or commit) to the pack's address", repo)
 	}
-	ref := target
-	if _, err := refFromQuery("remote default branch", "ref="+url.QueryEscape(ref), false); err != nil {
-		return "", fmt.Errorf("remote %s advertised an invalid default branch %q: %w", repo, strings.TrimPrefix(ref, "refs/heads/"), err)
+	if _, err := refFromQuery("remote default branch", "ref="+url.QueryEscape(target), false); err != nil {
+		return "", listing, fmt.Errorf("remote %s advertised an invalid default branch %q: %w", repo, strings.TrimPrefix(target, "refs/heads/"), err)
 	}
-	return ref, nil
+	// HEAD's commit is the commit of the branch it names.
+	listing.asked[target] = true
+	listing.out += "\n" + head + "\t" + target + "\n"
+	return target, listing, nil
+}
+
+// branchesToProbe is the full names of the branches items name that the launch may have to ask the
+// remote about, read without starting git. A name that turns out to be no held branch costs nothing:
+// the remote is asked about it in a request that runs anyway.
+func branchesToProbe(mirror string, items []refreshItem) []string {
+	var names []string
+	for _, it := range items {
+		ref := it.addr.Ref
+		if ref == "" || maybePinnedRef(mirror, ref) {
+			continue
+		}
+		name := "refs/heads/" + strings.TrimPrefix(ref, "refs/heads/")
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // refreshMirror is Refresh for every pack on one repository, under that mirror's lock.
@@ -695,18 +745,30 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 	// Resolve each unpinned source from the remote's advertised symbolic HEAD while
 	// holding the mirror lock. No conventional branch name is assumed. Once written,
 	// the lock's commit prevents later launches from re-reading HEAD until Force/update.
-	resolved := make([]refreshItem, 0, len(items))
-	for _, item := range items {
-		if item.addr.Ref == "" {
-			ref, err := s.remoteDefaultBranch(b, item.addr.Repo)
-			if err != nil {
-				outcomes[item.idx].Err = err
-				continue
-			}
-			item.addr.Ref = ref
-			outcomes[item.idx].Ref = strings.TrimPrefix(ref, "refs/heads/")
+	// The remote is asked once for the repository, however many of its packs omit their ref, and the
+	// same request asks about the branches its other packs name, so the probe below asks nothing more.
+	resolved := items
+	var listing *remoteListing
+	if slices.ContainsFunc(items, func(it refreshItem) bool { return it.addr.Ref == "" }) {
+		var also []string
+		if !force && mirrorExists(mirror) { // otherwise a fetch runs and nothing is probed
+			also = branchesToProbe(mirror, items)
 		}
-		resolved = append(resolved, item)
+		var defaultRef string
+		var defaultErr error
+		defaultRef, listing, defaultErr = s.remoteDefaultBranch(b, repo, also...)
+		resolved = make([]refreshItem, 0, len(items))
+		for _, item := range items {
+			if item.addr.Ref == "" {
+				if defaultErr != nil {
+					outcomes[item.idx].Err = defaultErr
+					continue
+				}
+				item.addr.Ref = defaultRef
+				outcomes[item.idx].Ref = strings.TrimPrefix(defaultRef, "refs/heads/")
+			}
+			resolved = append(resolved, item)
+		}
 	}
 	items = resolved
 	if len(items) == 0 {
@@ -724,7 +786,7 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 		fb = budget{ctx: check.Ctx, d: check.Limit}
 	}
 	fetchSp := perfLog.Span("refresh.fetch_step")
-	step := s.fetchStep(fb, repo, addrs, fetchMode{always: force, throttle: throttle}, now)
+	step := s.fetchStep(fb, repo, addrs, fetchMode{always: force, throttle: throttle, listing: listing}, now)
 	fetchSp.End()
 	before := step.before
 	for i, it := range items {
@@ -737,6 +799,7 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 	fetched, needFetch, fetchErr := step.fetched, step.needFetch, step.fetchErr
 
 	matSp := perfLog.Span("refresh.materialize")
+	commits := make([]string, len(items)) // what each pack resolved to; "" for one that did not
 	for i, it := range items {
 		o := &outcomes[it.idx]
 		o.Fetched = fetched
@@ -794,12 +857,20 @@ func (s *Store) refreshMirror(repo string, items []refreshItem, outcomes []Outco
 			}
 			o.Local = s.localCopyFor(it, origin, o.FetchErr, now)
 		}
-		if _, err := s.materialize(b, it.addr, commit); err != nil {
+		commits[i] = commit
+	}
+	s.materializeTogether(b, repo, addrs, commits)
+	for i, it := range items {
+		if commits[i] == "" {
+			continue
+		}
+		o := &outcomes[it.idx]
+		if _, err := s.materialize(b, it.addr, commits[i]); err != nil {
 			o.Err = err
 			continue
 		}
-		o.Commit = commit
-		s.recordDecided(it.addr, commit)
+		o.Commit = commits[i]
+		s.recordDecided(it.addr, commits[i])
 	}
 	matSp.End()
 }
@@ -837,6 +908,9 @@ type fetchMode struct {
 	remoteTracking bool
 	// throttle, when positive and !always, skips probing a branch whose stamp is younger than throttle.
 	throttle time.Duration
+	// listing is what the remote already said under this hold of the mirror's lock, which answers the
+	// probe when it covers every branch the probe would ask about. nil asks the remote.
+	listing *remoteListing
 }
 
 // fetchStepResult is what fetchStep found and did.
@@ -898,7 +972,7 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 	probeReleaseTags := mode.probeTags && len(addrs) > 0 && addrs[0].Ref == ""
 	if !r.needFetch && (len(branches) > 0 || probeReleaseTags) {
 		// Probe the remote with one ls-remote; only a moved branch or newly seen release tag fetches.
-		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags, mode.replaceTags)
+		moved, absent, err := s.probeBranches(b, repo, r.before, branches, mode.probeTags, mode.replaceTags, mode.listing)
 		r.probeErr, r.absent = err, absent
 		r.probed = true
 		r.needFetch = moved
@@ -969,7 +1043,7 @@ func (s *Store) fetchStep(b budget, repo string, addrs []Addr, mode fetchMode, n
 // With tags, refs/tags/* is asked too and a tag NAME the mirror lacks counts as moved; a tag the mirror
 // holds at another object does not (a patched fork never follows a re-pointed tag).
 func (s *Store) probeMoved(b budget, repo string, before []refPre, idx []int, tags bool) (bool, error) {
-	moved, _, err := s.probeBranches(b, repo, before, idx, tags, false)
+	moved, _, err := s.probeBranches(b, repo, before, idx, tags, false, nil)
 	return moved, err
 }
 
@@ -977,7 +1051,8 @@ func (s *Store) probeMoved(b budget, repo string, before []refPre, idx []int, ta
 // ref name): not a move, but what a `local` pack's decision reads as "origin deleted the branch" (localcopy.go).
 // replaceTags compares the complete remote tag namespace; omitted-ref release sources use it so additions,
 // deletions, and re-pointed tags invalidate the local view. Other checks preserve exact held tag pins.
-func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int, tags, replaceTags bool) (bool, map[string]bool, error) {
+// A listing that covers the watched branches is read instead of asking the remote; it never answers for tags.
+func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int, tags, replaceTags bool, listing *remoteListing) (bool, map[string]bool, error) {
 	args := []string{"ls-remote", "--", repo}
 	held := map[string]string{}
 	for _, i := range idx {
@@ -990,7 +1065,13 @@ func (s *Store) probeBranches(b budget, repo string, before []refPre, idx []int,
 		// An unreadable mirror's tags answer nothing, so every remote tag reads as new: a fetch, the safe side.
 		heldTags, _ = s.tagSnapshot(s.mirrorPath(repo))
 	}
-	out, err := s.runOutsideRepo(b, args...)
+	var out string
+	var err error
+	if !tags && listing.covers(held) {
+		out, err = listing.out, listing.err
+	} else {
+		out, err = s.runOutsideRepo(b, args...)
+	}
 	if err != nil {
 		return false, nil, fmt.Errorf("could not check %s: %w", repo, err)
 	}

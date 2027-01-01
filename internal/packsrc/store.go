@@ -44,6 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,6 +54,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/reflink"
 )
 
 // Store is a pack source store rooted at Dir.
@@ -1085,6 +1087,12 @@ func (s *Store) installTree(b budget, a Addr, commit, tree string, repoPaths []s
 	if err := s.checkoutTree(b, s.mirrorPath(a.Repo), staging, commit, a.Path, repoPaths); err != nil {
 		return fmt.Errorf("checking out %s: %w", commit[:min(8, len(commit))], err)
 	}
+	return publishTree(staging, tree, commit)
+}
+
+// publishTree completes a checkout at staging and renames it to tree (installTree says what a
+// reader and a second writer see).
+func publishTree(staging, tree, commit string) error {
 	// The completion marker is written LAST, so an interrupted checkout is
 	// detected as incomplete next time rather than mistaken for a good tree.
 	if err := os.WriteFile(filepath.Join(staging, treeCompleteMarker), []byte(commit+"\n"), 0o644); err != nil {
@@ -1100,6 +1108,168 @@ func (s *Store) installTree(b budget, a Addr, commit, tree string, repoPaths []s
 		return os.Rename(staging, tree)
 	}
 	return nil
+}
+
+// materializeTogether gives the packs of one repository that still need a tree at one commit their trees
+// from ONE git checkout, with one request for their file contents: a repository-root pack, packs in
+// separate subdirectories, and packs whose directories hold each other's alike. Each pack gets the tree
+// of its own that treeDir names, with the bytes a checkout of it alone writes. commits[i] is what addrs[i]
+// resolved to, "" for none. The caller holds the mirror's lock.
+//
+// It is an optimization and reports nothing: a pack it leaves without a tree (one whose subdirectory is
+// not a directory, one a wider pack's attributes would convert, every pack of a checkout that failed) is
+// checked out alone by materialize afterward, which names what went wrong.
+func (s *Store) materializeTogether(b budget, repo string, addrs []Addr, commits []string) {
+	byCommit := map[string][]Addr{}
+	for i, a := range addrs {
+		commit := commits[i]
+		if commit == "" || s.TreeComplete(a, commit) {
+			continue
+		}
+		if !slices.ContainsFunc(byCommit[commit], func(o Addr) bool { return o.Path == a.Path }) {
+			byCommit[commit] = append(byCommit[commit], a)
+		}
+	}
+	mirror := s.mirrorPath(repo)
+	for commit, group := range byCommit {
+		if len(group) < 2 {
+			continue
+		}
+		group = slices.DeleteFunc(group, func(a Addr) bool { return s.checkSubdir(b, mirror, a, commit) != nil })
+		if len(group) >= 2 {
+			_ = s.installTreesTogether(b, mirror, commit, group)
+		}
+	}
+}
+
+// holdsPath reports whether the repository directory outer holds the directory inner, at any depth.
+// "" is the repository root, which holds every other.
+func holdsPath(outer, inner string) bool {
+	return outer != inner && (outer == "" || strings.HasPrefix(inner, outer+"/"))
+}
+
+// installTreesTogether is materializeTogether's checkout of group, no two of one path. It checks out the
+// directories no other pack's holds, COPIES each held pack's directory out while the checkout is whole,
+// and then MOVES the others into place, so no two trees share a file.
+func (s *Store) installTreesTogether(b budget, mirror, commit string, group []Addr) error {
+	var outer, inner []Addr
+	for _, a := range group {
+		if slices.ContainsFunc(group, func(o Addr) bool { return holdsPath(o.Path, a.Path) }) {
+			inner = append(inner, a)
+		} else {
+			outer = append(outer, a)
+		}
+	}
+	trees := filepath.Join(s.Dir, "trees")
+	if err := os.MkdirAll(trees, 0o755); err != nil {
+		return err
+	}
+	shared, err := os.MkdirTemp(trees, commit+".staging-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(shared)
+	if err := os.Chmod(shared, 0o755); err != nil {
+		return err
+	}
+	rest := make([]string, 0, len(outer)-1)
+	for _, a := range outer[1:] {
+		rest = append(rest, a.Path)
+	}
+	if err := s.checkoutTree(b, mirror, shared, commit, outer[0].Path, rest); err != nil {
+		return err
+	}
+	for _, a := range inner {
+		if convertedFromAbove(shared, a.Path) {
+			continue
+		}
+		if err := splitTree(shared, s.treeDir(a, commit), a.Path, commit, copyCheckout); err != nil {
+			return err
+		}
+	}
+	for _, a := range outer {
+		if a.Path == "" { // the root holds every other pack, so it is the only outer one
+			return publishTree(shared, s.treeDir(a, commit), commit)
+		}
+		if err := splitTree(shared, s.treeDir(a, commit), a.Path, commit, os.Rename); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// convertedFromAbove reports whether a regular .gitattributes file sits above sub in the checkout at shared.
+// Any such file may change sub's bytes on their way out of git (line endings through text, eol, crlf, or a
+// binary macro; $Id$ through ident; an encoding; a filter), and a checkout of sub alone never holds it, so
+// its tree would have the unconverted bytes. Whatever a file says is not read: a name list misses rules such
+// as "* eol=lf" and the built-in binary macro, and the cost of asking is one checkout per such pack.
+func convertedFromAbove(shared, sub string) bool {
+	for dir := sub; dir != ""; {
+		if i := strings.LastIndexByte(dir, '/'); i >= 0 {
+			dir = dir[:i]
+		} else {
+			dir = ""
+		}
+		file := filepath.Join(shared, filepath.FromSlash(dir), ".gitattributes")
+		info, err := os.Lstat(file)
+		if err == nil && info.Mode().IsRegular() {
+			return true
+		}
+		// Anything else (a symlink, a directory, no file) is not an attributes file git reads.
+	}
+	return false
+}
+
+// splitTree puts sub of the checkout at shared, by place (a move or a copy), into a complete tree at
+// tree, at the same path.
+func splitTree(shared, tree, sub, commit string, place func(src, dst string) error) error {
+	staging, err := os.MkdirTemp(filepath.Dir(tree), filepath.Base(tree)+".staging-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(staging)
+	if err := os.Chmod(staging, 0o755); err != nil {
+		return err
+	}
+	dst := filepath.Join(staging, filepath.FromSlash(sub))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	if err := place(filepath.Join(shared, filepath.FromSlash(sub)), dst); err != nil {
+		return err
+	}
+	return publishTree(staging, tree, commit)
+}
+
+// copyCheckout copies the directory src of a git checkout to dst, which does not exist: directories,
+// files with their modes, and symlinks as the links they are. Git writes nothing else.
+func copyCheckout(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		to := filepath.Join(dst, rel)
+		switch {
+		case d.IsDir():
+			return os.Mkdir(to, 0o777) // less the umask, as git makes them
+		case d.Type()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, to)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		_, err = reflink.CopyFile(path, to, info.Mode().Perm())
+		return err
+	})
 }
 
 // checkRepoPaths refuses, before anything is staged, a repository path that the commit does not have

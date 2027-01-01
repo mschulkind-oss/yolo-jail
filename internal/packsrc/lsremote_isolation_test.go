@@ -157,7 +157,7 @@ func TestLsRemoteIgnoresAHostileConfigInTheCallersWorkingDirectory(t *testing.T)
 	s := &Store{Dir: t.TempDir(), Env: gitTestEnv()}
 	b, cancel := s.newBudget()
 	defer cancel()
-	ref, err := s.remoteDefaultBranch(b, remote)
+	ref, _, err := s.remoteDefaultBranch(b, remote)
 	if err != nil {
 		t.Fatalf("the hostile config in the working directory changed the probe: %v", err)
 	}
