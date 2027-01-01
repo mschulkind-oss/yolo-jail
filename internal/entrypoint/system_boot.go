@@ -82,6 +82,13 @@ func configureTimezone(e *Env) {
 // test can reach the timeout branch without sleeping for it.
 var ldCacheTimeout = 30 * time.Second
 
+// ldSoCachePath and ldSoConfPath are the ldconfig output and config. They are variables only so a
+// test can point the ld_cache family at a temp directory; the boot never changes them.
+var (
+	ldSoCachePath = "/run/ld.so.cache"
+	ldSoConfPath  = "/etc/ld.so.conf"
+)
+
 func generateLdCache(e *Env, extraDirs ...string) {
 	ldconfig, err := exec.LookPath("ldconfig")
 	if err != nil {
@@ -92,17 +99,31 @@ func generateLdCache(e *Env, extraDirs ...string) {
 		e.note("ld.so.cache: skipped, no ldconfig on PATH")
 		return
 	}
-	argv := []string{"-C", "/run/ld.so.cache", "-f", "/etc/ld.so.conf"}
+	var scan []string
 	for _, d := range extraDirs {
 		if info, err := os.Stat(d); err == nil && info.IsDir() {
-			argv = append(argv, d)
+			scan = append(scan, d)
 		}
 	}
+	argv := append([]string{"-C", ldSoCachePath, "-f", ldSoConfPath}, scan...)
+	key, cacheable := ldCacheInputDigest(e, ldconfig, argv, extraDirs)
+	if cacheable {
+		if restoreLdCache(e, key) {
+			e.note("boot_cache_hit=true family=" + familyLdCache)
+			return
+		}
+		e.note("boot_cache_hit=false family=" + familyLdCache)
+	}
+	// Fail closed: the record is dropped before ldconfig runs, so a run that fails or is killed
+	// leaves nothing to restore on the next boot.
+	dropBootCacheFamily(e, familyLdCache)
 	cmd := exec.Command(ldconfig, argv...)
 	// capture_output=True: discard stdout/stderr.
 	cmd.Stdout = nil
 	cmd.Stderr = nil
-	runBoundedStep(e, "ldconfig (populate /run/ld.so.cache)", ldCacheTimeout, cmd)
+	if err := runBoundedStep(e, "ldconfig (populate /run/ld.so.cache)", ldCacheTimeout, cmd); err == nil && cacheable {
+		storeLdCache(e, key)
+	}
 }
 
 // configureScratchPermissions ensures /tmp and /var/tmp are mode 01777 (sticky + world-writable).

@@ -782,8 +782,9 @@ var boundedStepNow = time.Now
 //     case the terminal gets it too.
 //
 // Callers keep the best-effort POLARITY they had: nothing here refuses a boot. What
-// changes is that the degradation is visible.
-func runBoundedStep(e *Env, what string, limit time.Duration, cmd *exec.Cmd) {
+// changes is that the degradation is visible. The returned error is nil only on success, so a
+// caller that must act on the outcome (the ld_cache family) can.
+func runBoundedStep(e *Env, what string, limit time.Duration, cmd *exec.Cmd) error {
 	start := boundedStepNow()
 	err := runWithTimeout(cmd, limit)
 	took := boundedStepNow().Sub(start)
@@ -803,6 +804,7 @@ func runBoundedStep(e *Env, what string, limit time.Duration, cmd *exec.Cmd) {
 	default:
 		e.note(fmt.Sprintf("%s: ok in %s", what, elapsed))
 	}
+	return err
 }
 
 // envWith returns environ with key set to val (appended or overriding). Mirrors

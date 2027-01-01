@@ -91,8 +91,12 @@ func writeSidecar(t render.Target, path, content string) error {
 		// render.Target.sidecarPath returns "" to prevent.
 		return fmt.Errorf("entrypoint: no capture sidecar store at this target")
 	}
-	if err := WriteStringInPlace(path, content, t.SidecarFileMode()); err != nil {
+	// An identical file is left untouched (CBT-D10), its mode is still enforced below.
+	if _, err := WriteInPlaceContentIfChanged(path, []byte(content), t.SidecarFileMode()); err != nil {
 		return err
+	}
+	if info, err := os.Lstat(path); err == nil && info.Mode().Perm() == t.SidecarFileMode().Perm() {
+		return nil
 	}
 	return os.Chmod(path, t.SidecarFileMode())
 }
@@ -2103,10 +2107,7 @@ func writeListRecord(e *Env, surface manifest.Surface, o rmwListOutcome) {
 		err = os.MkdirAll(filepath.Dir(path), 0o755)
 	}
 	if err == nil {
-		err = WriteStringInPlace(path, string(data)+"\n", t.SidecarFileMode())
-	}
-	if err == nil {
-		err = os.Chmod(path, t.SidecarFileMode())
+		err = writeSidecar(t, path, string(data)+"\n")
 	}
 	if err != nil {
 		e.warn(listRecordWarning(surface.Agent, surface.Name, err.Error()))
@@ -2136,10 +2137,7 @@ func writeStatefulInsertRecord(e *Env, surface manifest.Surface, out *agentcfg.S
 	}
 	err = os.MkdirAll(filepath.Dir(path), 0o755)
 	if err == nil {
-		err = WriteStringInPlace(path, string(data)+"\n", t.SidecarFileMode())
-	}
-	if err == nil {
-		err = os.Chmod(path, t.SidecarFileMode())
+		err = writeSidecar(t, path, string(data)+"\n")
 	}
 	if err != nil {
 		e.warn(listRecordWarning(surface.Agent, surface.Name, err.Error()))

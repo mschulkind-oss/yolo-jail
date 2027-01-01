@@ -418,3 +418,38 @@ func TestLaunchDirDigestIgnoresUnrelatedPackFilesAndTracksManifestsAndCompatibil
 		t.Fatalf("_pack-tree.json change did not change launchDirDigest")
 	}
 }
+
+// THE WARM BOOT SKIPS UNCHANGED SHIMS AND CA BUNDLE (c7): on identical inputs the second pass over
+// the real boot table satisfies generate_shims and generate_ca_bundle from the record. The hit lines
+// are the only evidence a generator did not run, so the test pins them, along with the rule that a
+// warm boot never reinstates a legacy LD_LIBRARY_PATH (packageslib_test.go pins the scrub itself).
+func TestWarmBootSkipsUnchangedShimsAndCABundle(t *testing.T) {
+	home := t.TempDir()
+	vars := map[string]string{"JAIL_HOME": home, "YOLO_WORKSPACE": filepath.Join(home, "ws"),
+		"YOLO_PACK_ROOT": forkPackTree(t), CapturesDirEnv: t.TempDir()}
+	// launch_dir records only when its last member (deliver_launch_flags) runs, so the whole chain.
+	steps := []bootStep{mustBootStep(t, "generate_shims"), mustBootStep(t, "generate_agent_launchers"),
+		mustBootStep(t, "generate_package_manager_launchers"), mustBootStep(t, "deliver_launch_flags"),
+		mustBootStep(t, "generate_ca_bundle")}
+	run := func() (*bytes.Buffer, *Env) {
+		copied := map[string]string{}
+		for k, v := range vars {
+			copied[k] = v
+		}
+		e := NewEnv(copied)
+		var log bytes.Buffer
+		e.Stderr, e.LogOnly = &bytes.Buffer{}, &log
+		runSteps(&bootRun{e: e, target: bootContainer}, steps)
+		return &log, e
+	}
+	run()
+	log, e := run()
+	for _, want := range []string{"boot_cache_hit=true family=launch_dir", "boot_cache_hit=true family=ca_bundle"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("warm boot missing %q:\n%s", want, log.String())
+		}
+	}
+	if got := e.Getenv("LD_LIBRARY_PATH"); got == "/lib" || strings.HasPrefix(got, "/lib:") || strings.HasPrefix(got, "/usr/lib") {
+		t.Errorf("warm boot LD_LIBRARY_PATH = %q names the merged tree", got)
+	}
+}

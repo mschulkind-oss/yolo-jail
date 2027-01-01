@@ -81,6 +81,19 @@ func WriteInPlaceIfChanged(path string, data []byte, perm os.FileMode) (bool, er
 	return true, os.Chmod(path, perm)
 }
 
+// WriteInPlaceContentIfChanged is WriteInPlace that touches nothing when path already is a regular
+// file holding exactly these bytes. Unlike WriteInPlaceIfChanged it neither compares nor sets the
+// mode: WriteInPlace's perm applies at creation only, so a file keeps the mode it has, which is the
+// contract the surface and side-file writers have always had. It reports whether it wrote.
+func WriteInPlaceContentIfChanged(path string, data []byte, perm os.FileMode) (bool, error) {
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() == int64(len(data)) {
+		if cur, err := os.ReadFile(path); err == nil && bytes.Equal(cur, data) {
+			return false, nil
+		}
+	}
+	return true, WriteInPlace(path, data, perm)
+}
+
 // WriteStringInPlace is the string convenience form of WriteInPlace.
 func WriteStringInPlace(path, data string, perm os.FileMode) error {
 	return WriteInPlace(path, []byte(data), perm)

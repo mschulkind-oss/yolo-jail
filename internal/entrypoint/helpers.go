@@ -43,7 +43,8 @@ func writeExecutableIfChanged(path, content string) error {
 // non-executable config files that need no chmod, so the file keeps the mode it
 // had (0o644 on first create).
 func writeInPlaceString(path, content string) error {
-	return WriteStringInPlace(path, content, 0o644)
+	_, err := WriteInPlaceContentIfChanged(path, []byte(content), 0o644)
+	return err
 }
 
 // pyStr renders a decoded JSON scalar as a string: bool -> "True"/"False",

@@ -6,6 +6,7 @@ package entrypoint
 //	launch_dir  generate_shims → generate_agent_launchers → generate_package_manager_launchers
 //	            → deliver_launch_flags, into the block, launch, floor-pending and private dirs
 //	ca_bundle   generate_ca_bundle, into the CA bundle, extras and env files
+//	ld_cache    generate_ld_cache, the saved /run/ld.so.cache (ldcache.go)
 //
 // A record holds the digest of every input the family reads, each output's mode and SHA-256,
 // the CA variables the family exported, and the ordered warnings and notes it printed. A hit
@@ -112,6 +113,22 @@ func readBootCache(e *Env) bootCacheFile {
 func storeBootCache(e *Env, family string, rec bootCacheRecord) {
 	f := readBootCache(e)
 	f.Families[family] = rec
+	writeBootCacheFile(e, f)
+}
+
+// dropBootCacheFamily removes one family's record, best-effort. A family that must not be replayed
+// until it has run again (ld_cache, before its ldconfig starts) is dropped first, so a failed run
+// leaves no record behind.
+func dropBootCacheFamily(e *Env, family string) {
+	f := readBootCache(e)
+	if _, ok := f.Families[family]; !ok {
+		return
+	}
+	delete(f.Families, family)
+	writeBootCacheFile(e, f)
+}
+
+func writeBootCacheFile(e *Env, f bootCacheFile) {
 	raw, err := json.Marshal(f)
 	if err != nil {
 		return
