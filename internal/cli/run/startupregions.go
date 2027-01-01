@@ -207,9 +207,12 @@ func (p *storeProbes) join() { <-p.done }
 // programs and fork plan rather than after. Both are disabled in a jail, which cannot see its siblings,
 // and under the seal, whose /mise is its own.
 //
+// snap is the orphan sweep's listing of the runtime. PRUNE reads the running jails from it, and hands
+// them to MISE, rather than listing the containers again. An unknown snap has PRUNE list them itself.
+//
 // The nodes read a copy of o taken here, on the caller's goroutine, because the launch goes on writing
 // o while they run.
-func (o *Options) startStoreProbes(rt string, coord *progressCoordinator) *storeProbes {
+func (o *Options) startStoreProbes(rt string, coord *progressCoordinator, snap yoloContainerSnapshot) *storeProbes {
 	p := &storeProbes{done: make(chan struct{})}
 	base := *o
 	enabled := !o.inJail() && !o.Sealed
@@ -217,7 +220,13 @@ func (o *Options) startStoreProbes(rt string, coord *progressCoordinator) *store
 		{ID: "PRUNE", Order: 4, Enabled: enabled, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := base.nodeView(out, coord, "PRUNE", 4, "Checking running jails")
 			sp := v.nodeSpan("launch.probe_store_prune")
-			p.live, p.liveKnown = v.liveYoloContainers(rt)
+			// The launch's one container listing, the orphan sweep's (reapSnap), when it answered. Only an
+			// unanswered sweep asks again, so an unknown listing is never read as "nothing live".
+			if live, known := snap.liveNames(); known {
+				p.live, p.liveKnown = live, true
+			} else {
+				p.live, p.liveKnown = v.liveYoloContainers(rt)
+			}
 			sp.End()
 			p.pruneRan = true
 			return nil

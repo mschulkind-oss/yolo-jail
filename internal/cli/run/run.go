@@ -2542,8 +2542,10 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		return 1
 	}
 	o.promptGuard = nil
-	// Only a launch that asked has given the lock up: a quiet one re-checks nothing.
-	if o.earlyApproval == nil && o.approvalAsked && !o.freshLaunchAfterPrompt(cfg, rt, cname) {
+	// Only a launch that asked has given the lock up: a quiet one re-checks nothing. An early approval
+	// asked before the orphan sweep, so that sweep is still this launch's listing.
+	askedSinceReap := o.earlyApproval == nil && o.approvalAsked
+	if askedSinceReap && !o.freshLaunchAfterPrompt(cfg, rt, cname) {
 		cfgCheckSp.End()
 		return 1
 	}
@@ -2830,7 +2832,14 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// every return before that, so no probe outlives the launch.
 	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
 	defer coord.Close() // stops the row timer: elapsed time and heartbeats
-	probes := o.startStoreProbes(rt, coord)
+	// A launch that gave its lock up to ask the config question hands them no listing, so they list the
+	// runtime themselves: the sweep's predates the answer, however long that took, and a jail started
+	// meanwhile would read as not live (releaseLaunchLock drops the early gate's sweep for the same reason).
+	probeSnap := reapSnap
+	if askedSinceReap {
+		probeSnap = yoloContainerSnapshot{}
+	}
+	probes := o.startStoreProbes(rt, coord, probeSnap)
 	defer probes.join()
 	o.withPhaseSpan("launch.auto_capture", "Capturing installer programs", func(sp *perf.Span) bool {
 		o.autoCaptureInstallerPrograms(staged.packs, containerJailPlatform(), sp)

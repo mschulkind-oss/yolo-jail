@@ -355,7 +355,27 @@ type yoloContainerSnapshot struct {
 	all      map[string]struct{}
 	allKnown bool
 	known    bool
-	reaped   map[string]bool
+	// reaped names every jail the orphan sweep tried to stop: a jail it could not prove gone is still
+	// one the early attach must not use.
+	reaped map[string]bool
+	// stopped names the jails whose stop the runtime answered successfully. Only these leave the live set.
+	stopped map[string]bool
+}
+
+// liveNames is the running yolo-* set this snapshot records, net of the jails the sweep stopped and
+// the runtime confirmed gone. A jail whose stop failed or timed out stays live. known is false when the
+// runtime could not be asked, which is never read as "nothing live": the caller then asks again or declines.
+func (s yoloContainerSnapshot) liveNames() (live map[string]struct{}, known bool) {
+	if !s.known {
+		return nil, false
+	}
+	live = make(map[string]struct{}, len(s.live))
+	for name := range s.live {
+		if !s.stopped[name] {
+			live[name] = struct{}{}
+		}
+	}
+	return live, true
 }
 
 type retireProbeState struct {
@@ -513,7 +533,12 @@ func (o *Options) reapOrphanedJailsSnapshot(rt string) yoloContainerSnapshot {
 		}
 		snap.reaped[name] = true
 		out.printf("[dim]Reaping orphaned jail %s (owner pid %d is gone)...[/dim]", name, pid)
-		o.stopJail(name, rt, orphanReapReason(o.Getpid(), pid))
+		if res := o.stopJail(name, rt, orphanReapReason(o.Getpid(), pid)); res.Ran && !res.Timeout && res.RC == 0 {
+			if snap.stopped == nil {
+				snap.stopped = map[string]bool{}
+			}
+			snap.stopped[name] = true
+		}
 		o.stopLoopholes(nil, hostServiceSocketsDir(name, o.IsMacOS), name, rt)
 		clearOwnerPIDIf(name, pid)
 		removeKeeperRecord(name, pid)

@@ -119,6 +119,14 @@ func (o *Options) resolveLaunchMiseStoreWithLive(rt string, out printer, live ru
 		var cerr error
 		if hasLive {
 			mismatches, cerr = checkLiveMiseStoreCutoverWithLive(rt, res.Path, externalOrPinned, o.pruneRunFunc(), live)
+			if live.Known && (cerr != nil || len(mismatches) > 0) {
+				// live is the launch's shared listing, taken by the orphan sweep, so a jail in it may
+				// have ended since: list again before refusing. An unanswered listing proves no jail
+				// gone, so the refusal stands.
+				if fresh := prune.LiveYoloContainers(rt, o.pruneRunFunc()); fresh.Known {
+					mismatches, cerr = checkLiveMiseStoreCutoverWithLive(rt, res.Path, externalOrPinned, o.pruneRunFunc(), fresh)
+				}
+			}
 		} else {
 			mismatches, cerr = CheckLiveMiseStoreCutover(rt, res.Path, externalOrPinned, o.pruneRunFunc())
 		}

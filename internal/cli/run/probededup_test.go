@@ -18,9 +18,8 @@ import (
 
 // TestFreshLaunchDeduplicatesRuntimeProbes verifies that a fresh podman launch
 // satisfies probe_running_container, recheck_running_container, find_stale_container,
-// retire_stale_state, and resolve_mise_store cutover from the two already-executed
-// liveYoloContainers queries (reap_orphaned_jails and probe_store_prune) instead of
-// issuing duplicate podman ps invocations.
+// retire_stale_state, probe_store_prune, and resolve_mise_store cutover from the one
+// listing reap_orphaned_jails made instead of issuing duplicate podman ps invocations.
 func TestFreshLaunchDeduplicatesRuntimeProbes(t *testing.T) {
 	home := packHome(t)
 	writeUserPacks(t, home, `[]`)
@@ -94,9 +93,10 @@ func TestFreshLaunchDeduplicatesRuntimeProbes(t *testing.T) {
 
 	_ = Run(*o)
 
-	// One ps -a --format for reap_orphaned_jails (Window 1) and one for probe_store_prune (Window 2).
-	if psFormatCalls != 2 {
-		t.Errorf("podman ps -a --format calls = %d, want 2 (reap + store_prune)", psFormatCalls)
+	// One ps -a --format for the whole launch: reap_orphaned_jails lists the runtime and probe_store_prune
+	// reads that snapshot instead of listing again (sharedruntimesnapshot_test.go pins the reuse).
+	if psFormatCalls != 1 {
+		t.Errorf("podman ps -a --format calls = %d, want 1 (one shared listing for reap + store_prune)", psFormatCalls)
 	}
 	if psFilterRunningCalls != 0 {
 		t.Errorf("podman ps -q calls = %d, want 0 (reused reap snapshot + continuous launch lock)", psFilterRunningCalls)
