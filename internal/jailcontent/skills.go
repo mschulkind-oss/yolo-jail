@@ -365,6 +365,18 @@ func prepareSkillsWithPlan(cname string, ws *WorkspaceSkills, facts *FactSheet, 
 	if err != nil {
 		return "", nil, err
 	}
+	// The staging gate (stagegate.go): when every input is unchanged and the staged tree is the one
+	// the last complete composition left, the recorded report is returned and nothing is written.
+	digest, gated := stagingDigest(plan, packSkillTargets, preserveMechanics, layer, toolLayer, builtinSet)
+	if gated {
+		if rec, ok := readStagingRecord(staging); ok && rec.Digest == digest && stagedMatches(staging, packSkillTargets, rec) {
+			return staging, rec.Report, nil
+		}
+	}
+	// A rebuild drops the record before it writes a destination.
+	if err := removeStagingRecord(staging); err != nil {
+		return "", nil, err
+	}
 	var notices []PackSkillNotice
 	for i, target := range packSkillTargets {
 		said, err := prepareSkillTarget(plan[i], target, filepath.Join(staging, target.Staging), layer, toolLayer, builtinSet, preserveMechanics)
@@ -376,6 +388,9 @@ func prepareSkillsWithPlan(cname string, ws *WorkspaceSkills, facts *FactSheet, 
 	rep := layer.report()
 	toolLayer.finish(rep)
 	rep.PackNotices = groupPackNotices(notices)
+	if gated {
+		writeStagingRecord(staging, digest, rep, packSkillTargets)
+	}
 	return staging, rep, nil
 }
 

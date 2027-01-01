@@ -178,3 +178,8 @@ func (f followedDirs) enter(path string) (func(), error) {
 	f[resolved] = true
 	return func() { delete(f, resolved) }, nil
 }
+
+// SourceDigest is deliveredDigest of a pack source directory as the copier would deliver it:
+// links read through, no entry omitted. The staging gate (jailcontent) uses it to hash a source's
+// content; a source that cannot be walked is an error, so the gate never keeps a tree it cannot prove.
+func SourceDigest(root string) (string, error) { return deliveredDigest(root, nil, true) }
