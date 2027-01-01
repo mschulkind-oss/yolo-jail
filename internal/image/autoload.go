@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/containerbuilder"
@@ -22,6 +23,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/nixstderr"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
 	"github.com/mschulkind-oss/yolo-jail/internal/reporoot"
 )
@@ -1446,10 +1448,31 @@ func (o *AutoLoadOptions) ctx() context.Context {
 const nixCancelGrace = 10 * time.Second
 
 // interruptOnCancel makes cmd, made with exec.CommandContext, end the way a Ctrl-C ends a nix when
-// its context ends: an interrupt, then a kill once nixCancelGrace has passed. exec's own default is
-// an immediate kill.
+// its context ends: an interrupt to its own process group, then a kill of that group once nixCancelGrace
+// has passed. exec's own default is an immediate kill of the leader only, which leaves nix's descendants
+// running, and a descendant that holds the stderr pipe keeps the reader from reaching EOF.
 func interruptOnCancel(cmd *exec.Cmd) {
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		pgid := cmd.Process.Pid
+		if err := syscall.Kill(-pgid, syscall.SIGINT); errors.Is(err, syscall.ESRCH) {
+			return nil
+		}
+		// A background job in a non-interactive shell ignores SIGINT, so the group is killed after grace.
+		// The escalation runs here, inside the cancellation, and arms nothing that outlives it: the group
+		// is checked before the kill, and a group that has emptied is left alone.
+		deadline := time.Now().Add(nixCancelGrace)
+		for time.Now().Before(deadline) {
+			if errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH) {
+				return nil
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if !errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH) {
+			procgroup.Kill(pgid)
+		}
+		return nil
+	}
 	cmd.WaitDelay = nixCancelGrace
 }
 

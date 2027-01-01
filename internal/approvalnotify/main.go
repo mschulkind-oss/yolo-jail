@@ -15,6 +15,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerstore"
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // Main is the hidden, host-only optional on_request entry point.
@@ -76,12 +77,14 @@ var startGuard = func(bin, address string) func(string, uint32) (func(), error) 
 // A cancelled decision is interrupted, not killed, so the CLI can finish the write it is in.
 func Decision(ctx context.Context, bin string, args []string) (int, string, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = decisionWaitDelay
+	procgroup.OwnInterrupt(cmd, decisionWaitDelay)
 	out := &boundedOutput{}
 	cmd.Stdout = out
 	cmd.Stderr = out
 	err := cmd.Run()
+	if ctx.Err() != nil && cmd.Process != nil {
+		procgroup.Kill(cmd.Process.Pid) // the interrupted CLI's children end with it (GOOD-CITIZEN §4.5)
+	}
 	if err == nil {
 		return 0, string(out.data), nil
 	}

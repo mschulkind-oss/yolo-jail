@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -21,6 +22,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	"github.com/mschulkind-oss/yolo-jail/internal/provision"
 )
 
@@ -290,12 +292,25 @@ var npmCaptureNode = func(ctx context.Context, home, floor, userConfig string, w
 		validateTrust:    validateNPMCaptureTrustStore,
 		resolveNodeFloor: entrypoint.ResolveNodeForFloor,
 		lookPath:         exec.LookPath,
-		runCommand: func(ctx context.Context, name string, args, env []string, stdout, stderr io.Writer) error {
-			cmd := exec.CommandContext(ctx, name, args...)
-			cmd.Env, cmd.Stdout, cmd.Stderr = env, stdout, stderr
-			return cmd.Run()
-		},
+		runCommand:       npmCaptureRunProcess,
 	})
+}
+
+// npmCaptureRunProcess runs one mise command for the npm capture. Its child leads a process group that
+// ends with the context, so a cancelled mise cannot leave its own children holding the output.
+func npmCaptureRunProcess(ctx context.Context, name string, args, env []string, stdout, stderr io.Writer) error {
+	cmd := procgroup.Command(ctx, name, args...)
+	cmd.Env, cmd.Stdout, cmd.Stderr = env, stdout, stderr
+	return cmd.Run()
+}
+
+// npmCaptureCI runs `npm ci` for the sealed install. It is a covered child: cancelling ctx ends npm and
+// the processes npm started.
+func npmCaptureCI(ctx context.Context, npmPath, root string, env []string, w io.Writer) error {
+	cmd := procgroup.Command(ctx, npmPath, "ci", "--prefer-online", "--prefix", root)
+	cmd.Env = env
+	cmd.Stdout, cmd.Stderr = w, w
+	return cmd.Run()
 }
 
 // npmCaptureNodeWithIO keeps trust validation ahead of every resolver command. Its per-call
@@ -417,7 +432,7 @@ func observeNPMCaptureRuntimeWithConfig(ctx context.Context, home, node, userCon
 	if err != nil {
 		return npmCaptureRuntime{}, err
 	}
-	cmd := exec.CommandContext(ctx, node, "-p", "JSON.stringify({node:process.version,abi:process.versions.modules,platform:process.platform,arch:process.arch})")
+	cmd := procgroup.Command(ctx, node, "-p", "JSON.stringify({node:process.version,abi:process.versions.modules,platform:process.platform,arch:process.arch})")
 	cmd.Env = npmCaptureEnvironment(home, node, userConfig)
 	b, err := cmd.Output()
 	if err != nil {
@@ -477,7 +492,7 @@ func resolveNPMCapture(ctx context.Context, in npmCaptureInput, dir, home string
 	if err = os.WriteFile(filepath.Join(dir, "package.json"), pkg, 0644); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(node), "npm"), "install", "--package-lock-only", "--ignore-scripts", "--prefer-online", "--prefix", dir)
+	cmd := procgroup.Command(ctx, filepath.Join(filepath.Dir(node), "npm"), "install", "--package-lock-only", "--ignore-scripts", "--prefer-online", "--prefix", dir)
 	cmd.Env = npmCaptureEnvironment(home, node, userConfig)
 	cmd.Stdout, cmd.Stderr = w, w
 	if err = cmd.Run(); err != nil {
@@ -569,10 +584,7 @@ func installNPMCaptureAt(ctx context.Context, r npmCaptureResolution, identity, 
 	if err = os.WriteFile(filepath.Join(root, "package-lock.json"), r.Lock, 0644); err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(node), "npm"), "ci", "--prefer-online", "--prefix", root)
-	cmd.Env = npmCaptureEnvironment(home, node, userConfig)
-	cmd.Stdout, cmd.Stderr = w, w
-	if err = cmd.Run(); err != nil {
+	if err = npmCaptureCI(ctx, filepath.Join(filepath.Dir(node), "npm"), root, npmCaptureEnvironment(home, node, userConfig), w); err != nil {
 		return err
 	}
 	pkgBytes, err := os.ReadFile(filepath.Join(root, "node_modules", name, "package.json"))
@@ -614,7 +626,8 @@ func runProgramNPM(args []string, w io.Writer) int {
 		fmt.Fprintln(w, err)
 		return 1
 	}
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	home := os.Getenv("HOME")
 	if args[0] == "resolve" {
 		if os.Getenv(entrypoint.SealedBuildEnv) != "1" {

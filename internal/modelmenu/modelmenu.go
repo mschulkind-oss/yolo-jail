@@ -27,12 +27,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // Verb is the `yolo internal` verb the generated launcher runs this package as. Spelled here and
@@ -414,9 +416,19 @@ func cacheKey(spec, list []byte, program string) string {
 // stdout. Its stdin is empty and its stderr discarded: the catalog is all it is asked for. env is
 // its environment, nil for this process's own.
 func runCatalog(program, argv, env []string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), catalogTimeout)
+	// Ctrl-C ends the catalog program and its children too, as the timeout does (GOOD-CITIZEN §4.5).
+	base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(base, catalogTimeout)
 	defer cancel()
+	return runCatalogCtx(ctx, program, argv, env)
+}
+
+// runCatalogCtx is runCatalog under ctx. When ctx ends, the program and every child it started are
+// ended together (procgroup.Own, GOOD-CITIZEN §4.5).
+func runCatalogCtx(ctx context.Context, program, argv, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, program[0], append(append([]string(nil), program[1:]...), argv...)...)
+	procgroup.Own(cmd, procgroup.PipeDelay)
 	cmd.Env = env
 	var out limitedBuffer
 	out.limit = maxCatalogBytes

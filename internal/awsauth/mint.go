@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // mint.go is this package's credential AWS surface: one exec seam, two argv
@@ -44,7 +46,7 @@ type Runner func(ctx context.Context, argv []string) Output
 // diagnosis and discarding it for an *ExitError would throw the message away.
 func ExecRunner() Runner {
 	return func(ctx context.Context, argv []string) Output {
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		cmd := procgroup.Command(ctx, argv[0], argv[1:]...)
 		var stdout, stderr strings.Builder
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr

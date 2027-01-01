@@ -19,6 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	runtimeidentity "github.com/mschulkind-oss/yolo-jail/internal/runtime"
 	"github.com/mschulkind-oss/yolo-jail/internal/shquote"
 )
@@ -471,7 +472,7 @@ func TrustedImportGit(workspace string) (string, error) {
 }
 
 func runImportGit(ctx context.Context, git string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, git, args...)
+	cmd := procgroup.Command(ctx, git, args...) // GIT_TERMINAL_PROMPT=0: git cannot prompt on the terminal
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil {

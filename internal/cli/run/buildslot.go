@@ -49,7 +49,7 @@ const SlotChecks = 8
 // GIT_UPDATE_CONCURRENCY; and one on Apple Container, where a capture jail cannot start beside a
 // running jail (INFERRED, program-delivery.md OQ-PD25) and a second build jail is one.
 func SlotBuildJails(rt string) int {
-	return SlotBuildJailsOn(rt, goruntime.NumCPU())
+	return SlotBuildJailsOn(rt, goruntime.GOMAXPROCS(0))
 }
 
 // SlotBuildJailsOn is SlotBuildJails on a machine of cpus CPUs: the one statement of the rule, which

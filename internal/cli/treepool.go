@@ -53,9 +53,10 @@ func buildSlots(runtime string) int {
 	return run.SlotBuildJailsOn(runtime, poolCPUs())
 }
 
-// poolCPUs is this host's CPU count: a var so a test can stand a machine in, since a pool's bound is
-// one build on a machine of fewer than four CPUs (a 3-CPU CI runner among them).
-var poolCPUs = goruntime.NumCPU
+// poolCPUs is this host's CPU count as a default worker count: GOMAXPROCS(0), which follows a
+// container's CPU quota from Go 1.25 (NumCPU does not). A var so a test can stand a machine
+// in, since a pool's bound is one build on a machine of fewer than four CPUs (a 3-CPU CI runner among them).
+var poolCPUs = func() int { return goruntime.GOMAXPROCS(0) }
 
 // advancePool bounds a pool's concurrent checks and builds. A nil pool bounds nothing.
 type advancePool struct {

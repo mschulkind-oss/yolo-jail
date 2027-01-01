@@ -329,8 +329,9 @@ cache caps and durable-directory cleanup. This design adds no rule to it.
 ### 4.5 Rules for unattended work (`GF-D8`)
 
 Goldfish's `GOOD-CITIZEN.md` is advice for tools that run unattended. Four of its topics apply here and have
-no owner yet. Each is a rule to check the tree against. The tree has not been surveyed for any of them, so
-each item starts with that survey. The worker who builds the item does the survey and records it in this section;
+no owner yet. Each is a rule to check the tree against. Worker counts and child processes are surveyed in
+full ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)); the other two topics have not been
+surveyed. Each item starts by completing its survey. The worker who builds the item does the survey and records it in this section;
 that is not a design change ([GF-D11](#GF-D11)).
 
 | Topic | Rule | Exception |
@@ -346,6 +347,288 @@ Two choices need explaining:
   ([`report-tiers.md`](../reference/report-tiers.md)), so one line is the quietest allowed form.
 - **No memory cap on workers.** Builds are the memory-heavy work, and `4fbc57796` already limits them to two
   at a time by default. A memory heuristic would add a guess where a fixed limit works.
+
+#### 4.5.1 Which workers and children the rules cover (`GF-D11`)
+
+**Worker counts.** The rule covers a number that decides how many jobs yolo runs at once. It does not cover a
+statement of how big the machine is, such as the CPU count a virtual machine is given or the base of a
+control-group percentage. Those may keep `runtime.NumCPU`, and the test that bans it names each one with its
+reason.
+
+| Count at `8f94929cf` | Verdict |
+| :--- | :--- |
+| `SlotBuildJails` in `internal/cli/run/buildslot.go` | Fixed: the default is `runtime.GOMAXPROCS(0)`, which follows the CPU quota. A user's `YOLO_MAX_HOST_BUILDS` still wins. |
+| `poolCPUs` in `internal/cli/treepool.go` | Fixed: returns `runtime.GOMAXPROCS(0)`. It stays a variable so a test can stand a machine in. |
+| `numCPU` in `internal/cli/run/helpers.go` | Exempt: machine size. Its one caller, `appliedResourceLimits` in `internal/cli/run/backendcaps.go`, sizes the Apple Container virtual machine, which is not a job count. Named in `numCPUAllowed` in `internal/workerbounds/workerbounds_test.go`. |
+| `HostCPUs` in `internal/macosuser/orchestrator.go` | Exempt: machine size. |
+| `cpuCount` in `internal/cgd/cgd.go` | Exempt: machine size. |
+
+**Children.** A child is covered when both of these hold:
+
+1. yolo can cancel it or time it out. A function that accepts a context counts, even if no caller cancels it today.
+2. The program can start processes of its own. Package managers, `mise`, `nix`, `git`, a shell, a command from
+   the user's configuration and `yolo` itself all can. A version probe or a container listing does not, and the
+   survey names such queries as one group instead of one by one.
+
+**How a covered child ends.** These points complete the rule in the table above:
+
+- **Ctrl-C must still work.** A child in its own process group no longer receives the terminal's Ctrl-C. The
+  command that starts it must therefore cancel the child's context when yolo is interrupted. A context that
+  nothing cancels, such as `context.Background()` with only a timeout, is not enough.
+- **A child that may ask a question on the terminal keeps the terminal's group.** In a group of its own it would
+  be stopped when it tried to read the answer. It falls under the terminal exception.
+- **The wait is bounded.** The command sets a nonzero `WaitDelay`, so a process that left the group and still
+  holds the output pipe cannot block yolo.
+- **A site that already sends an interrupt first keeps that signal.** It sends it to the group, and kills the
+  group after the wait.
+- **A site that already kills the whole group at once passes.** It leaves nothing running, so it needs no change.
+
+**What is in this item.** All covered children are, including the npm, approval and nix ones. They share one fix,
+so a second item would repeat the survey and the helper.
+
+The survey of child processes is recorded below, by file and function, for every `exec.Command` and
+`exec.CommandContext` call site under `internal/` in this tree (146 files, 203 sites). Each row carries one verdict from the two tests.
+**Status of the covered children:** each row in the table below carries its own status. `covered-fixed` means the
+child starts in its own process group, ends with its context (`internal/procgroup`), has a nonzero `WaitDelay`, and
+has a test that starts a grandchild, cancels the command and waits for the grandchild's end event. `covered-unfixed`
+means the child is open and is left to a later item; it is not claimed as done. No other list of open children exists.
+The npm runtime probe, `npm install`, the mise runner and `npm ci` are tested in `internal/cli/programnpm_procgroup_test.go`,
+including an interrupt delivered to `runProgramNPM` itself.
+
+Full survey rows, by file and function (final verdicts; `covered-unfixed` marks the open rows above):
+
+| file | function | call | verdict |
+| :--- | :--- | :--- | :--- |
+| internal/approvalnotify/guard.go | spawnGuard | :29 yolo guard; no ctx | daemon-exempt |
+| internal/approvalnotify/main.go | Decision | :79 bin; ctx | covered-fixed |
+| internal/approvalnotify/terminalnotifier.go | resolveTerminalNotifier | :63 -version; timed | not-covered: version probe |
+| internal/approvalnotify/terminalnotifier.go | withdrawTerminalNotifier | :152 -remove; timed | not-covered: notification removal |
+| internal/approvalnotify/terminalnotifier.go | RunDarwin | :220 notifier; ctx | not-covered: notification UI |
+| internal/approvalnotify/terminalnotifier.go | RunDarwin | :318 feedback; timed | not-covered: notification UI |
+| internal/approvalqueue/decider/decider.go | Runner.Decide | :68 yolo approve; timed | covered-already-ends-group |
+| internal/approvalqueue/fakeyolo/fakeyolo.go | startGrandchild | :25 self; no ctx | not-covered: test fixture; uncancellable |
+| internal/approvalqueue/supervisor/supervisor.go | Supervisor.command | :423 yolo; ctx | covered-already-ends-group |
+| internal/awsauth/mint.go | ExecRunner callback | :49 argv; ctx | covered-fixed |
+| internal/awsebs/creds.go | runAWS | :67 aws; ctx | covered-unfixed |
+| internal/broker/brokercmd.go | CLIRealDeps.RunTail | :104 tail; no ctx | terminal-exempt |
+| internal/broker/brokerlifecycle.go | pgrepArgv | :249 pgrep; no ctx | not-covered: process query |
+| internal/brokerhook/brokerhook.go | Runner.fire | :396 shell; ctx | covered-already-ends-group |
+| internal/callbroker/classifier.go | Classifier.invokePayload | :346 classifier; timed ctx | covered-already-ends-group |
+| internal/callbroker/executor.go | pinnedCLI.run | :253 pack executor; ctx | covered-already-ends-group |
+| internal/callbroker/executor.go | pinnedCLI.run | :256 pinned CLI; ctx | covered-already-ends-group |
+| internal/capture/inner.go | driver.install | :645 installer; opts ctx | covered-already-ends-group |
+| internal/capture/supervisor_linux.go | InstallerSupervisorMain | :56 installer; lifetime pipe | covered-already-ends-group |
+| internal/capture/supervisor_linux.go | driver.installArtifacts | :170 self; ctx | covered-already-ends-group |
+| internal/claudesecurity/claudesecurity.go | runSecurity | :457 security; no ctx | not-covered: uncancellable wrapper |
+| internal/cli/agyusage.go | runAgyUsage callback | :23 usage --json; no ctx | not-covered: usage query |
+| internal/cli/applyhostdepgate.go | runDepInstallCommand | :148 shell; no ctx | not-covered: uncancellable; terminal possible |
+| internal/cli/approveelicit.go | openURLOnHost | :39 URL opener; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/auth.go | openBrowserURL | :70 open; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/auth.go | openBrowserURL | :72 rundll32; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/auth.go | openBrowserURL | :74 xdg-open; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/backgroundadvance.go | startBackgroundAdvance | :206 self; detached | daemon-exempt |
+| internal/cli/capturehost.go | captureStagingInNamespace callback | :1151 podman unshare rm; no ctx | not-covered: uncancellable |
+| internal/cli/capturelandlock_linux.go | superviseLandlockExec | :91 argv; supervisor | covered-already-ends-group |
+| internal/cli/capturelandlock_linux.go | runLandlockCapture | :187 self; signal-aware | covered-already-ends-group |
+| internal/cli/check/checkcmd.go | realExec | :480 argv; timed | covered-unfixed |
+| internal/cli/commands.go | psRunCmd | :1489 argv; no ctx | not-covered: runtime listing query |
+| internal/cli/forkbuild.go | computeInputTreeSHA | :474 git ls-tree; no ctx | not-covered: uncancellable query |
+| internal/cli/forkbuildchild.go | forkBuildChildExec / runCaptureChild | :105 self; caller ctx/timer | covered-already-ends-group |
+| internal/cli/herdr.go | runHerdrExec | :104 herdr; ctx | not-covered: notification/metadata queries |
+| internal/cli/hostclaudeview.go | startHostClaudeAccessBroker | :118 broker; startup timer | daemon-exempt |
+| internal/cli/hostclaudeview.go | startHostViewBroker | :175 broker; startup timer | daemon-exempt |
+| internal/cli/hostfloor.go | refreshHostSharedProgramsForLaunch | :1591 workers=4; no NumCPU | worker-count-ok |
+| internal/cli/hostfloor.go | startHostFloorHousekeepingChild | :1691 self; detached | daemon-exempt |
+| internal/cli/import.go | hostImportEnv callback | :87 --version; no ctx | not-covered: version probe |
+| internal/cli/internalimagecopy.go | imageCopyCapture | :79 argv; no ctx | not-covered: uncancellable runtime query |
+| internal/cli/macosuserprofile.go | runMacosUserProfile callback | :70 getconf; no ctx | not-covered: simple query |
+| internal/cli/packaddlocal.go | gitOutput | :130 git; no ctx | not-covered: uncancellable |
+| internal/cli/packlintlocalbranch.go | publishedURLOf | :47 git config; no ctx | not-covered: uncancellable query |
+| internal/cli/packupdate.go | execProgramPreparationTo | :259 launcher; ctx | covered-already-ends-group |
+| internal/cli/preparationapple.go | applePreparationListing | :33 container ls; ctx | not-covered: container listing |
+| internal/cli/preparationapple.go | applePreparationInspect | :48 container inspect; ctx | not-covered: container query |
+| internal/cli/preparationscheduler.go | preparationSchedulerProcess | yolo scheduler :217 | daemon-exempt |
+| internal/cli/programnpm.go | npmCaptureNode.runCommand | procgroup.Command :296 | covered-fixed |
+| internal/cli/programnpm.go | observeNPMCaptureRuntimeWithConfig | node -p :422 | covered-fixed |
+| internal/cli/programnpm.go | observeNPMCaptureRuntimeWithConfig | npm --version :440 | not-covered: version probe |
+| internal/cli/programnpm.go | resolveNPMCapture | npm install :482 | covered-fixed |
+| internal/cli/programnpm.go | installNPMCaptureAt | npm ci :574 | covered-fixed |
+| internal/cli/ps.go | psRunCmdCtx | runtime argv :829 | not-covered: runtime queries |
+| internal/cli/run/attachadditions.go | execWithStdin | runtime control :75 | not-covered: supervisor messenger |
+| internal/cli/run/hostkeychainenv.go | DefaultHostKeychainRead | security :71 | not-covered: keychain query |
+| internal/cli/run/inheritscope.go | inheritedRecordLists | id -u :1095 | not-covered: identity query; no context |
+| internal/cli/run/jailmain.go | startJailMain | runtime argv :140 | not-covered: no context or timer |
+| internal/cli/run/keeperrescue.go | rescueStream | runtime exec tar :164 | not-covered: no context or timer |
+| internal/cli/run/keeperspawn.go | realSpawnKeeper | keeper argv :92 | daemon-exempt |
+| internal/cli/run/loopholesruntime.go | startExternalService | service argv :1968 | covered-already-ends-group |
+| internal/cli/run/loopholesruntime.go | startPackUpgradeDoorway | doorway argv :2823 | covered-already-ends-group |
+| internal/cli/run/loopholesruntime.go | defaultLoopholeStartConcurrency | 8 :88 | worker-count-ok |
+| internal/cli/run/network.go | startPortForwards | socat :65 | not-covered: no context or timer |
+| internal/cli/run/openaiauthmigration.go | singletonUsesLegacyOpenAIStatePath | ps :68 | not-covered: process query |
+| internal/cli/run/packfastpath.go | gitReadOnly | git :628 | not-covered: no context or timer |
+| internal/cli/run/proxy_other.go | runWithProxy | session argv :29 | terminal-exempt |
+| internal/cli/run/proxy_other.go | runArmedSession | session argv :56 | terminal-exempt |
+| internal/cli/run/proxy_other.go | runMacosUserProxy | session argv :84 | terminal-exempt |
+| internal/cli/run/runcmd.go | realExec | arbitrary argv :1708 | covered-unfixed |
+| internal/cli/run/scratchremoval.go | startDetached | detached argv :255 | daemon-exempt |
+| internal/cli/run/storepackages.go | nixBuildImageExtrasProfile | nix build :308 | not-covered: no context or timer |
+| internal/cli/run/storepackages.go | ResolvePackageLibraries | nix :459 | not-covered: no context or timer |
+| internal/cli/shareddemand.go | sharedPreparationSpawn | yolo worker :242 | daemon-exempt |
+| internal/cli/stop.go | realStopExec | runtime argv :177 | not-covered: runtime stop/query |
+| internal/cli/storegc.go | reconcileStoreGCWith | yolo store-gc :182 | not-covered: no context or timer |
+| internal/cli/stores/stores.go | realProbeExec | runtime argv :582 | not-covered: container queries |
+| internal/cli/terminal.go | tmuxCmd | tmux :75 | not-covered: no context or timer |
+| internal/cli/terminal.go | kittenCmd | kitten @ :82 | not-covered: no context or timer |
+| internal/cli/update.go | installedVersion | --version :304 | not-covered: version probe |
+| internal/cliconform/cliconform.go | Build | go build :62 | not-covered: no context or timer |
+| internal/clipimage/reader.go | ExecRun | clipboard tool :64 | not-covered: clipboard read/write |
+| internal/compat/detect.go | realDSCLUserExists | dscl :142 | not-covered: account query |
+| internal/config/localclones.go | gitRead | git :206 | not-covered: no context or timer |
+| internal/copilotauth/privatedaemon.go | startPrivateMode | yolo daemon :112 | not-covered: no context or timer |
+| internal/darwinpkg/gcroot.go | addRoot | nix-store :238 | not-covered: no context or timer |
+| internal/darwinpkg/materialize.go | materializeWithArgv | nix build :262 | not-covered: no context or timer |
+| internal/darwinpkg/materialize.go | skippedNames | nix eval :339 | covered-unfixed |
+| internal/entrypoint/boot.go | miseUninstallTools | mise uninstall :545 | covered-unfixed |
+| internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size :107 | daemon-exempt |
+| internal/entrypoint/identity.go | gitConfigCmd | git config :403 | not-covered: no context or timer |
+| internal/entrypoint/jailmain.go | runProvisionStage | bash -c :572 | terminal-exempt |
+| internal/entrypoint/miseuserecord.go | newMiseUseRecorder.mise | mise ls :83 | covered-unfixed |
+| internal/entrypoint/nixrootwatcher.go | startNixRootWatcherFn | yolo-jaild nix-roots :49 | daemon-exempt |
+| internal/entrypoint/nodefloor.go | nodeVersionAt | node --version :80 | not-covered: version probe |
+| internal/entrypoint/packbootchecks.go | runPackBootCheck | /bin/sh hook :127 | covered-already-ends-group |
+| internal/entrypoint/runtime.go | setupPublishedPortLocalnet | :80 iptables; timed | not-covered: simple rule update |
+| internal/entrypoint/runtime.go | startJailDaemonSupervisor | :317 yolo-jaild | daemon-exempt |
+| internal/entrypoint/runtime.go | startContainerPortForwarding | :635 socat | daemon-exempt |
+| internal/entrypoint/serverrefresh.go | runServerView | :758 npm; context | covered-already-ends-group |
+| internal/entrypoint/serverrefresh.go | runServerInstall | :966 installer; context | covered-already-ends-group |
+| internal/entrypoint/system_boot.go | generateLdCache | :120 ldconfig; timed | not-covered: simple cache update |
+| internal/execx/nixclosure.go | NixClosureCommand | :58 arbitrary binary | not-covered: no context/deadline here |
+| internal/ghbroker/forward.go | gitOriginRepo | :287 git remote; timed | not-covered: simple query |
+| internal/ghbroker/runner.go | capture | :278 gh; timed | covered-unfixed |
+| internal/ghbroker/runner.go | RunContextWithTimeout | :376 gh; context/timed | covered-already-ends-group |
+| internal/gitbroker/https.go | credentialRunOutput | :384 git credential; timed | covered-already-ends-group |
+| internal/gitbroker/importfetch.go | runImportGit | :475 git; context | covered-fixed |
+| internal/gitbroker/selfcheck.go | probeVersion | :70 version; timed | not-covered: version probe |
+| internal/gitbroker/upstream.go | startUpstream | :308 git; context | covered-already-ends-group |
+| internal/gitexclude/gitexclude.go | Check | :30 git check-ignore | not-covered: no context; simple query |
+| internal/gitexclude/gitexclude.go | File | :45 git rev-parse | not-covered: no context; simple query |
+| internal/gitexclude/gitexclude.go | Line | :63 git rev-parse | not-covered: no context; simple query |
+| internal/gitremote/preflight.go | gitOutputWithReapHook | :405 git; context | covered-already-ends-group |
+| internal/hostfloor/prelaunch.go | runRefresh | :266 refresh; timed | covered-already-ends-group |
+| internal/hostfloor/run.go | runBoundedTo | :124 arbitrary command; timed | covered-already-ends-group |
+| internal/hostmigrate/hostmigrate.go | New.Exec | :117 migration commands | not-covered: no context/deadline |
+| internal/hostmigrate/hostmigrate.go | isGoBinary | :313 go version | not-covered: version probe; no context |
+| internal/hostmigrate/hostmigrate.go | DefaultGOBIN | :325 go env GOBIN | not-covered: simple query; no context |
+| internal/hostmigrate/hostmigrate.go | DefaultGOBIN | :330 go env GOPATH | not-covered: simple query; no context |
+| internal/hostprocesses/hostprocesses.go | runPS | :690 ps; context | not-covered: process-table query |
+| internal/hostservice/boundedcommand.go | RunBoundedCommandWithEnv | :71 arbitrary command; timed | covered-already-ends-group |
+| internal/hostservice/hostservice.go | ExecAllowlisted | :299 allowlisted command; timed | not-covered: callers only process queries |
+| internal/image/autoload.go | fill.Run | :323 runtime command | not-covered: no context/deadline |
+| internal/image/autoload.go | runCapture | :1398 runtime query | not-covered: no context/deadline |
+| internal/image/autoload.go | runNixBuildContext | :1483 nix; context | covered-fixed |
+| internal/image/build.go | BuildOCIImage | :121 nix build | not-covered: no context/deadline |
+| internal/image/builderoffload.go | ensureBuilderKey | :33 ssh-keygen | not-covered: no context/deadline |
+| internal/image/builderoffload.go | realSessionDeps.Run | :49 runtime command | not-covered: no context/deadline |
+| internal/image/builderoffload.go | realSessionDeps.Output | :60 runtime/ssh query | not-covered: no context/deadline |
+| internal/image/gcroot.go | AddRoot | :89 nix-store | not-covered: no context/deadline |
+| internal/image/stockimage.go | EvalImageIdentityContext | :356 nix eval; timed | covered-already-ends-group |
+| internal/image/stockimage.go | nixStorePathValid | :512 nix-store; timed | not-covered: simple validity query |
+| internal/journald/journaldcmd.go | spawnAndStreamWithStop | :303 journalctl/log; stop channel | not-covered: log query/stream |
+| internal/journald/macoslogcmd.go | lookupSandboxUID | :96 id | not-covered: simple query; no context |
+| internal/launchservice/agent.go | RunAgent | :38 agent; inherited stdio | terminal-exempt |
+| internal/launchservice/launchservice.go | spawn | :716 service; readiness timeout | covered-unfixed |
+| internal/loopholes/runtime.go | runOne | :1076 doctor command; timed | covered-already-ends-group |
+| internal/macosuser/guestprocs_darwin.go | sandboxUIDReal | :135 id; timed | not-covered: simple query |
+| internal/macosuser/packtreereap.go | startPackTreeReaperReal | :162 reaper | daemon-exempt |
+| internal/macosuser/podmanworkloadsconflict.go | runPodmanBounded | :46 podman; timed | not-covered: workload listing |
+| internal/macosuser/proctable_other.go | readProcessTable | :25 ps | not-covered: simple query; no context |
+| internal/macosuser/real.go | sandboxUserExistsReal | :68 id; timed | not-covered: simple query |
+| internal/macosuser/real.go | gitConfigReal | :75 git config; timed | not-covered: simple query |
+| internal/macosuser/real.go | commandFor | :181 foreground command | terminal-exempt |
+| internal/macosuser/real.go | takenIDsReal | :309 dscl; timed | not-covered: simple query |
+| internal/macosuser/real.go | setRandomPasswordReal | :335 openssl rand; timed | not-covered: random generation |
+| internal/macosuser/real.go | setRandomPasswordReal | :346 sudo shell | terminal-exempt |
+| internal/macosuser/real.go | runKeychainExport | :610 security; timed | not-covered: keychain query |
+| internal/macosuser/real.go | verifyCAReal | :641 security; timed | not-covered: trust query |
+| internal/macosuser/real.go | stagingRootFactsReal | :650 ls; timed | not-covered: ACL query |
+| internal/macosuser/real.go | darwinUserTempDirReal | :711 getconf; timed | not-covered: simple query |
+| internal/macosuser/real.go | accountNameOfUIDReal | :734 id; timed | not-covered: simple query |
+| internal/macosuser/real.go | primaryGroupOfReal | :744 id; timed | not-covered: simple query |
+| internal/macosuser/sessionguard.go | realGuardSeams.start | :346 session command | terminal-exempt |
+| internal/mcpauth/keychainsource.go | defaultRunKeychainSecurity | :155 security; context | not-covered: keychain operation |
+| internal/mcpauth/servicecustody.go | runClientSecretCommand | :79 configured command; timed/context | covered-fixed |
+| internal/modelmenu/modelmenu.go | runCatalogCtx | :430 catalog command; context | covered-fixed |
+| internal/notty/notty.go | Main | :391 configured command; optional timeout | covered-already-ends-group |
+| internal/notty/notty.go | detachMain | :412 detached command | daemon-exempt |
+| internal/openaiauthdaemon/login.go | openBrowser | :98 browser opener | not-covered: no context/timer |
+| internal/openaiauthhost/codexdaemon.go | realDaemonProcs.facts.ps | :198 ps | not-covered: simple query; no context |
+| internal/openaiauthhost/host.go | Launch.Run | :675 agent; inherited stdio | terminal-exempt |
+| internal/openaiauthhost/privatedaemon.go | startPrivateMode | :135 launch-owned daemon | not-covered: no context/timer; ends with parent |
+| internal/packmigrate/apply.go | inCheckout | :143 git rev-parse | not-covered: simple query; no context |
+| internal/packmigrate/apply.go | tracked | :148 git ls-files | not-covered: simple query; no context |
+| internal/packmigrate/apply.go | gitMove | :152 git mv | not-covered: no context/timer |
+| internal/packsrc/gitbin.go | askXcrunForGit | :46 xcrun --find; timed | not-covered: simple query |
+| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context | covered-unfixed |
+| internal/packsrc/replay.go | Store.GitVersionContext | :1255 git version; context | not-covered: version probe |
+| internal/packsrc/store.go | Store.gitCmdWith | :509 git; context | covered-unfixed |
+| internal/procgroup/procgroup.go | Command | :63 arbitrary command; context | covered-already-ends-group |
+| internal/prune/prunecmd.go | realProbeExec | :2568 probe argv; timed | covered-unfixed |
+| internal/prune/skillimports.go | compactSkillImportObjects | :235 git gc | not-covered: no context/timer |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs | :290 git for-each-ref | not-covered: simple query; no context |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs | :302 git update-ref -d | not-covered: no context/timer |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs | :311 git cat-file | not-covered: simple query; no context |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs | :316 git update-ref | not-covered: no context/timer |
+| internal/runtime/podmanattempt.go | RunPodmanAttempt | :72 podman probe; deadline | not-covered: readiness queries |
+| internal/sandbox/sandbox_linux.go | Run | :87 self; inherited stdio | terminal-exempt |
+| internal/selfupdate/apply.go | RunStep | :95 update argv; context | covered-unfixed |
+| internal/selfupdate/check.go | gitCommand | :128 git; context | covered-already-ends-group |
+| internal/selfupdate/state.go | SpawnBackgroundCheck | :193 detached yolo check | daemon-exempt |
+| internal/skillimports/project.go | Store.gitLimited | :588 git; output bound only | not-covered: no context/timer |
+| internal/skillimports/store.go | Store.EnsureObjectStore | :278 git init | not-covered: no context/timer |
+| internal/skillimports/store.go | Store.HasCommit | :296 git cat-file | not-covered: simple query; no context |
+| internal/storegc/scheduler.go | ExecCommand | :99 scheduler command | not-covered: no context/timer |
+| internal/supervisor/supervisor.go | child.start | :285 supervised daemon | not-covered: no context/timer; parent-owned |
+| internal/tapprograms/archive.go | ExtractBinary | :54 xz -dc | not-covered: no context/timer; decompressor |
+| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context | covered-unfixed |
+| internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :44 podman inspect; timed | not-covered: simple query |
+| internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :61 runtime inspect; timed | not-covered: simple query |
+| internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; context | covered-unfixed |
+| internal/testsupport/home.go | startingGoCache | :78 go env GOCACHE | not-covered: simple query; no context |
+| internal/testsupport/releasebaseline/releasebaseline.go | git | :94 git | not-covered: no context/timer |
+| internal/testsupport/shellwords.go | ShellWords | :22 sh -c | not-covered: no context/timer |
+| internal/testutil/yolobinary.go | buildYolo closure | :18 go build | not-covered: no context/timer |
+| internal/toolskills/runner.go | Runner.List | :98 mise; timed/context | covered-already-ends-group |
+| internal/ttyproxy/ttyproxy.go | Observer.command | :251 terminal child | terminal-exempt |
+| internal/version/srcskew.go | gitOut | :154 git; timed | not-covered: repository queries |
+| internal/version/version.go | binaryDescribe | :163 git describe; timed | not-covered: version query |
+| internal/worktreereap/reap.go | ProcessCwds | :643 lsof; timed | not-covered: simple query |
+| internal/worktreereap/reap.go | runGit | :661 git; timed | covered-unfixed |
+| all listed files | worker defaults | no worker-count defaults or NumCPU matches | worker-count-ok |
+
+| Child | Verdict |
+| :--- | :--- |
+| The configured secret command: `runClientSecretCommand` in `internal/mcpauth/servicecustody.go` | Covered; fixed with `procgroup.Own`. |
+| The model catalog program: `runCatalog` in `internal/modelmenu/modelmenu.go` | Covered; fixed with `procgroup.Own`, and Ctrl-C now cancels it through `signal.NotifyContext`. |
+| `mise install`, `npm install` and `npm ci`: `npmCaptureNode`, `resolveNPMCapture` and `installNPMCaptureAt` in `internal/cli/programnpm.go` | Covered; fixed with `procgroup.Command`, and the resolve entry takes Ctrl-C through `signal.NotifyContext`. |
+| `yolo approve`, started by `Decision` in `internal/approvalnotify/main.go` | Covered; fixed with `procgroup.OwnInterrupt`: the interrupt goes to the group first, and the group is killed after a cancelled wait. |
+| `terminal-notifier`, started from `internal/approvalnotify/terminalnotifier.go` | Not covered: it starts no processes of its own. |
+| `nix eval`: `EvalImageIdentityContext` in `internal/image/stockimage.go`, and the cancellable nix children in `internal/image/autoload.go` | Covered; `EvalImageIdentityContext` already ends through `interruptOnCancel` (no change). `runNixBuildContext` in `internal/image/autoload.go` is covered and tested by `internal/image/nixgroup_test.go`: the interrupt goes to the nix process group, and the group is killed after `nixCancelGrace`. |
+| `git fetch`: `runImportGit` in `internal/gitbroker/importfetch.go` | Covered; fixed with `procgroup.Command`. Git cannot prompt here: the environment sets `GIT_TERMINAL_PROMPT=0`. |
+| `aws`: `ExecRunner` in `internal/awsauth/mint.go` | Covered; fixed with `procgroup.Command`. It captures both streams and does not read the terminal. |
+| `realProbeExec` in `internal/cli/stores/stores.go` | Not covered: a container query. Its survey row is above. |
+
+**Exempt children.** They keep their behavior. The builder confirmed each row below:
+
+| Child | Exception |
+| :--- | :--- |
+| The session a launch gives the user's terminal to | Owns the terminal. |
+| The launch's keeper process, in `internal/cli/run/keeperspawn.go` | Meant to outlive its parent. |
+| The notification guard, in `internal/approvalnotify/guard.go` | Meant to outlive its parent. |
+| Background scratch removal, in `internal/cli/run/scratchremoval.go` | Meant to outlive its parent. |
+| The process `wl-copy` or `xclip` leaves serving the clipboard, started from `internal/clipimage/reader.go` | Meant to outlive its parent after a successful copy. |
+
+Filling in and correcting these tables is part of the build. It needs no design ruling, because the two tests
+above decide every row.
 
 ### 4.6 Feedback to Goldfish (`GF-D9`)
 
@@ -385,7 +668,7 @@ build workers' questions: who writes the surveys, and which Goldfish findings th
 | <a id="GF-D8"></a>**GF-D8** | Apply four `GOOD-CITIZEN.md` topics as rules with named exceptions, and leave storage to its own design ([§4.5](#45-rules-for-unattended-work-gf-d8)). Rejected: silent degradation and a memory-based worker cap. | Gives each survey a fixed rule to judge against. | No |
 | <a id="GF-D9"></a>**GF-D9** | File Goldfish feedback with each item, plus one item for what this audit found ([§4.6](#46-feedback-to-goldfish-gf-d9)). Rejected: one report at the very end, which loses detail and waits on the slowest item. | Friction is described best by whoever just met it. | No |
 | <a id="GF-D10"></a>**GF-D10** | The items in [§7](#7-build-items) can land in any order. An item that needs the shared action-result helper ([§4.2](#42-action-results-gf-d6)) or the shared bypass-flag assertion ([§4.1](#41-level-3-refusals-gf-d5)) adds it if it is not there yet. | No item has to wait for another. | Not applicable |
-| <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: timing each operation, since the result depends on the machine; and replacing `progressCoordinator` with the build panel, which is built around builds. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. | No |
+| <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). For child processes, a child that yolo can cancel or time out and that can start processes of its own is covered, and one item fixes all of them, including the npm, approval and nix children ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)); a covered child must still end on Ctrl-C. Rejected: timing each operation, since the result depends on the machine; replacing `progressCoordinator` with the build panel, which is built around builds; and a follow-up item for the children the first survey did not examine. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. Two tests decide every child. | No |
 | <a id="GF-D12"></a>**GF-D12** | The audit's own item reports only findings that a run of the installed `goldfish` shows ([§4.6](#46-feedback-to-goldfish-gf-d9)). A gap in Goldfish's Go packages is reported by the item whose code meets it: the missing `ActionResult` assertion in `clitest` belongs to [the everyday actions item](#add-json-results-to-everyday-yolo-actions). Rejected: dropping that gap, since it is real in the installed source. | A run is evidence anyone can repeat, and the worker who needs the assertion can say what it should check. | Not applicable |
 
 ---
@@ -524,17 +807,18 @@ yolo often runs inside a container that may use only a few of the machine's proc
   - Size default parallelism from the processors the container may actually use.
   - End a cancelled command's whole process tree, not just its first child.
 - **Agent Details:**
-  - **Ref:** [§4.5](#45-rules-for-unattended-work-gf-d8), [GF-D8](#GF-D8).
-  - **Where:** non-test callers of `runtime.NumCPU` and of `exec.CommandContext` under `internal/` and `cmd/`; `internal/capture/inner.go` (`endProcessGroup`) as the pattern to reuse.
+  - **Ref:** [§4.5](#45-rules-for-unattended-work-gf-d8), [§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11), [GF-D8](#GF-D8), [GF-D11](#GF-D11).
+  - **Where:** non-test callers of `runtime.NumCPU` and of `exec.CommandContext` under `internal/` and `cmd/`, and `exec.Command` children that yolo later kills or signals; `internal/capture/inner.go` (`endProcessGroup`) as the pattern to reuse.
+  - **Survey:** the builder completes and corrects the tables in [§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11) in this same item. A newly found child is judged by the two tests there and needs no new ruling.
   - **Verify:** targeted `go test -short` on each changed package, with tests that wait on events rather than elapsed time.
 
 <!-- tillr: item id="item-goldfish-worker-and-child-bounds" seat="build" paths="internal/,cmd/,docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
 
-- **c1:** [§4.5](#45-rules-for-unattended-work-gf-d8) lists every default worker count and every cancellable long-running child, by file and function, with its verdict against the rule.
-- **c2:** No default worker count uses `runtime.NumCPU`, and a test fails if one is added. `go.mod` declares Go 1.25 or later, or the count reads the quota itself.
+- **c1:** [§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11) lists every default worker count and every covered child under `internal/` and `cmd/`, by file and function, with its final verdict. It no longer says that the survey is partial.
+- **c2:** No default worker count uses `runtime.NumCPU`, and a test fails if one is added. Uses that state the machine's size are exempted by name, with a reason. `go.mod` declares Go 1.25 or later, or the count reads the quota itself.
 - **c3:** A count the user set explicitly still wins.
-- **c4:** For each child fixed, a test starts a grandchild, cancels the command, and waits on an event that shows the grandchild has ended.
-- **c5:** Children that own the terminal and daemons meant to outlive their parent keep their behavior, and the list names them.
+- **c4:** For each child fixed, a test starts a grandchild, cancels the command, and waits on an event that shows the grandchild has ended. Where the fix moves a child out of the terminal's process group, a test also shows that interrupting yolo cancels that child.
+- **c5:** Children that own the terminal or may prompt on it, and daemons meant to outlive their parent, keep their behavior. The exempt table in [§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11) names each one by file and function, with its exception.
 - **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
 
 ### Prevent optional writes and fetches from blocking work

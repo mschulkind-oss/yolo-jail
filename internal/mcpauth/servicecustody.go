@@ -17,6 +17,7 @@ import (
 
 	"github.com/mschulkind-oss/yolo-jail/internal/httpauthproxy"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
+	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
 // MaxClientSecretSize is the maximum allowed size in bytes for a host-only client_secret
@@ -76,6 +77,7 @@ func runClientSecretCommand(ctx context.Context, argv []string) (string, error) 
 	defer cancel()
 
 	cmd := exec.CommandContext(runCtx, argv[0], argv[1:]...)
+	procgroup.Own(cmd, procgroup.PipeDelay) // a timed-out command's children end with it (GOOD-CITIZEN §4.5)
 	var stdout bytes.Buffer
 	cmd.Stdout = &limitedWriter{w: &stdout, limit: MaxClientSecretSize + 1}
 	cmd.Stderr = io.Discard
