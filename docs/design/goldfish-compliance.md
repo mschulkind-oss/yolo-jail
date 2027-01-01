@@ -360,29 +360,30 @@ The survey covers `internal/` and `cmd/`. Every non-test file was searched for `
 `cmd/` holds no worker count and no `exec.Command` site; its only `exec` use is `syscall.Exec` in
 `cmd/yolo-cglimit/main.go`, which replaces the process and starts no child. The six `syscall.Exec` sites under `internal/` (see the group row in the survey) do the same.
 
-| Count at `8f94929cf` | Verdict |
+| Count, and the function that sets or applies it | Verdict |
 | :--- | :--- |
-| `SlotBuildJailsOn` and `SlotBuildJails` in `internal/cli/run/buildslot.go` | Covered-fixed: the default count is from `runtime.GOMAXPROCS(0)` (`SlotBuildJails`), or from the count its caller passes (`SlotBuildJailsOn`). |
-| `SlotChecks` in `internal/cli/run/buildslot.go` | Worker-count-ok: a constant of 8 checks, network-bound, not sized from the machine. |
-| `treeCheckSlots` and `buildSlots` in `internal/cli/treepool.go` | Covered-fixed: `buildSlots` is `run.SlotBuildJailsOn` on `poolCPUs`. `treeCheckSlots` is a constant of 8. |
-| `poolCPUs` in `internal/cli/treepool.go` | Covered-fixed: returns `runtime.GOMAXPROCS(0)`. It stays a variable so a test can stand a machine in. |
-| `defaultMaxHostBuildSlots` and `hostBuildSlots` in `internal/cli/hostbuildslot.go` | Covered-fixed: the default is `min(2, SlotBuildJailsOn(rt, cpus))`, and `hostBuildSlots` is called with `poolCPUs()`. A positive `YOLO_MAX_HOST_BUILDS` overrides the default cap when the runtime runs build jails side by side. That override is a user count and wins. It caps the host, not `SlotBuildJails`. |
-| `copyTreeWorkers` in `internal/capture/treecopy.go` | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 4..16 and to the entry count. |
-| `newCopyPool` in `internal/packstage/packstage.go` (used by `internal/packstage/fileplan.go`) | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 4..16. |
+| `SlotBuildJailsOn` and `SlotBuildJails` in `internal/cli/run/buildslot.go`: `SlotBuildJails` sets the default, applied by `runForkBuildSlot` (`internal/cli/run/buildslot.go`) and `forkDeliveriesFor` (`internal/cli/run/forkbuild.go`) | Covered-fixed: the default count is from `runtime.GOMAXPROCS(0)` (`SlotBuildJails`), or from the count its caller passes (`SlotBuildJailsOn`). |
+| `SlotChecks` in `internal/cli/run/buildslot.go`: passed by `runForkBuildSlot` (`internal/cli/run/buildslot.go`) and `runPlainForkPreparation` (`internal/cli/preparationforks.go`), and the fallback of `newBuildPool` (`internal/cli/buildpool.go`) | Worker-count-ok: a constant of 8 checks, network-bound, not sized from the machine. |
+| `treeCheckSlots` and `buildSlots` in `internal/cli/treepool.go`: applied by `newAdvancePool`, and `buildSlots` also by `newBuildPool` (`internal/cli/buildpool.go`) | Covered-fixed: `buildSlots` is `run.SlotBuildJailsOn` on `poolCPUs`. `treeCheckSlots` is a constant of 8. |
+| `poolCPUs` in `internal/cli/treepool.go`: read by `buildSlots` and by `acquireHostBuildSlot` (`internal/cli/hostbuildslot.go`) | Covered-fixed: returns `runtime.GOMAXPROCS(0)`. It stays a variable so a test can stand a machine in. |
+| `defaultMaxHostBuildSlots` and `hostBuildSlots` in `internal/cli/hostbuildslot.go`: `hostBuildSlots` is called by `acquireHostBuildSlot` | Covered-fixed: the default is `min(2, SlotBuildJailsOn(rt, cpus))`, and `hostBuildSlots` is called with `poolCPUs()`. A positive `YOLO_MAX_HOST_BUILDS` overrides the default cap when the runtime runs build jails side by side. That override is a user count and wins. It caps the host, not `SlotBuildJails`. |
+| `copyTreeWorkers` in `internal/capture/treecopy.go`, applied by `CopyTree` | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 4..16 and to the entry count. |
+| `newCopyPool` in `internal/packstage/packstage.go`, called by `walk` (`internal/packstage/packstage.go`) and `FilePlan.Stage` (`internal/packstage/fileplan.go`) | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 4..16. |
 | `statTreeDigest` in `internal/cli/treecopyreuse.go` | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 2..8. |
-| `hostSharedRefreshWorkers` (`internal/cli/hostfloor.go`, constant 4, used by `refreshHostSharedProgramsForLaunch`) and `floorStatusProbes` in `internal/cli/hostfloor.go` | Worker-count-ok: constants of 4. |
-| `defaultLoopholeStartConcurrency` in `internal/cli/run/loopholesruntime.go` | Worker-count-ok: a constant of 8. |
-| `skillGroupResolves` in `internal/packsrc/skillpayload.go` and `skillPayloadCopyLimit` in `internal/packload/skillpayloadtree.go` | Worker-count-ok: constants of 4. |
-| `DefaultConcurrency` in `internal/awsebs/upload.go` | Worker-count-ok: a constant of 16 for upload parts (`MaxConcurrency` is 32). |
+| `hostSharedRefreshWorkers` in `internal/cli/hostfloor.go`, applied by `refreshHostSharedProgramsForLaunch`, and `floorStatusProbes` in `internal/cli/hostfloor.go`, applied by `floorStatuses` | Worker-count-ok: constants of 4. |
+| `defaultLoopholeStartConcurrency` in `internal/cli/run/loopholesruntime.go`, applied by `startLoopholesMatching` | Worker-count-ok: a constant of 8. |
+| `skillGroupResolves` in `internal/packsrc/skillpayload.go`, applied by `Store.ResolveSkillPayloads`, and `skillPayloadCopyLimit` in `internal/packload/skillpayloadtree.go`, applied by `StageSkillPayloads` | Worker-count-ok: constants of 4. |
+| `DefaultConcurrency` in `internal/awsebs/upload.go`, applied by `Upload` (`internal/awsebs/upload.go`), which uses it when the request gives no count, caps any count at `MaxConcurrency` and starts the workers | Worker-count-ok: a constant of 16 for upload parts (`MaxConcurrency` is 32). |
 | `maxJobs` in `BuildersLine` in `internal/containerbuilder/containerbuilder.go` | Worker-count-ok: default of 4 when the caller sets none. |
 | `servePreparationControl` in `internal/cli/preparationcontrol.go` | Worker-count-ok: `slots` of 8 bounds connections, not jobs. |
-| `numCPU` in `internal/cli/run/helpers.go` | Exempt: machine size. Its one caller, `appliedResourceLimits` in `internal/cli/run/backendcaps.go`, sizes the Apple Container virtual machine, which is not a job count. Named in `numCPUAllowed` in `internal/workerbounds/workerbounds_test.go`. |
-| `HostCPUs` in `internal/macosuser/orchestrator.go` | Exempt: machine size. It caps a declared `resources.cpus` at this Mac's CPU count. Named in `numCPUAllowed`. |
-| `cpuCount` in `internal/cgd/cgd.go` | Exempt: machine size. It is the base of a cgroup `cpu_pct` percentage. Named in `numCPUAllowed`. |
+| `numCPU` in `internal/cli/run/helpers.go`, called only by `appliedResourceLimits` in `internal/cli/run/backendcaps.go`. It sizes the Apple Container virtual machine, which is not a job count. | Exempt: machine size. Named in `numCPUAllowed` in `internal/workerbounds/workerbounds_test.go` as `internal/cli/run/helpers.go::numCPU`. |
+| `HostCPUs` in `internal/macosuser/orchestrator.go`, set to `runtime.NumCPU` by `RealDeps`. It caps a declared `resources.cpus` at this Mac's CPU count. | Exempt: machine size. Named in `numCPUAllowed` as `internal/macosuser/orchestrator.go::RealDeps`. |
+| `cpuCount` in `internal/cgd/cgd.go`, called only by `prepareJob` in `internal/cgd/ops.go`. It is the base of a cgroup `cpu_pct` percentage. | Exempt: machine size. Named in `numCPUAllowed` as `internal/cgd/cgd.go::cpuCount`. |
+| `readers` in `RunBoundedCommandWithEnv` in `internal/hostservice/boundedcommand.go`, which starts one reader per output pipe (stdout, stderr) | Worker-count-ok: two readers, one for each pipe, not sized by the machine. |
 | `startEgressProbeAsync` in `internal/entrypoint/egress.go` | Worker-count-ok: one probe per target, at most 4 (`egressNeutralHost` plus at most `egressMaxPackTargets`, which is 3), under one shared budget. |
-| `parallelReadinessChecks` in `internal/entrypoint/readiness.go` (builds the generated shell script, :302) | Worker-count-ok: at most `maxReadyLanes` (4) background lanes at a time. |
+| `parallelReadinessChecks` in `internal/entrypoint/readiness.go` (builds the generated shell script) | Worker-count-ok: at most `maxReadyLanes` (4) background lanes at a time. |
 | `ModelLister.Fetch` in `internal/awsauth/modellist.go` | Worker-count-ok: a fixed set of AWS calls. |
-| `(*buildPool).runUnder` in `internal/cli/buildpool.go` | Worker-count-ok: one goroutine per non-`preResolved` item, behind the FIFO check and build slots. |
+| `(*buildPool).runUnder` in `internal/cli/buildpool.go`, behind the `fifoSem` checks and builds (`newBuildPool`) | Worker-count-ok: one goroutine per non-`preResolved` item, behind the FIFO check and build slots. |
 | `runTreesUnder` and `newAdvancePool` in `internal/cli/treepool.go` | Worker-count-ok: one goroutine per `trees` fork, behind the check pool and build slots. |
 | `runPreparationScheduler` in `internal/cli/preparationscheduler.go` | Worker-count-ok: one active preparation task at a time. |
 | `psDiscover` in `internal/cli/ps.go` | Worker-count-ok: one job per applicable source. |
@@ -395,7 +396,7 @@ The survey covers `internal/` and `cmd/`. Every non-test file was searched for `
 | `stageFromPlan` in `internal/cli/run/packstageplan.go` | Worker-count-ok: one job per planned pack. |
 | `writePackTreeDigests` in `internal/cli/run/packtree.go` | Worker-count-ok: one job per pack when there is more than one. |
 | `diffPackSetsWithMeta` in `internal/cli/run/packtree.go` | Worker-count-ok: two jobs per digest pair that needs comparing. |
-| `startNode` in `internal/cli/run/startupdag.go` | Worker-count-ok: one job per dependency-ready node. A positive `dag.MaxParallel` caps the in-flight nodes; no production caller sets it. |
+| `runDAG` in `internal/cli/run/startupdag.go` (`startNode` is a closure in it) | Worker-count-ok: one job per dependency-ready node. A positive `dag.MaxParallel` caps the in-flight nodes; no production caller sets it. |
 | `cachedEmbeddedProfileCLIs` in `internal/config/packs.go` | Worker-count-ok: one job per embedded pack name, once per embedded generation. |
 | `useProfileCLIs` in `internal/config/packs.go` | Worker-count-ok: one job per configured non-embedded entry. |
 | `selectPacksWithEmbeddedLookup` in `internal/config/packselection.go` | Worker-count-ok: one job per configured entry, and one per closure-added pack, in concurrent mode only. |
@@ -404,7 +405,7 @@ The survey covers `internal/` and `cmd/`. Every non-test file was searched for `
 | `refreshGrouped` in `internal/packsrc/refresh.go` | Worker-count-ok: one refresh job per distinct repository mirror, with no cap; mirror locks and budgets apply. |
 | child teardown in `run` in `internal/supervisor/supervisor.go` | Worker-count-ok: one termination job per child. |
 
-**Goroutines that are not worker counts.** A goroutine per connection, per long-lived process or per stream is not a job count, and a list of several items does not turn it into one. Server per connection: `internal/hostservice/hostservice.go:663`. Watcher or supervisor per long-lived process: `internal/supervisor/supervisor.go:581`. Process reaper: `internal/cli/run/network.go:84`. Output copier: `internal/cli/run/jailmain.go:180`. The `housekeepingSlots` WaitGroup (`internal/cli/run/housekeeping.go:365`) runs one background task per invocation. To find the batch sites, search `rg -n 'go func|\.Go\(' internal cmd --glob '!*_test.go'` (260 hits, read each one) and `rg -n 'orderedpar.Map|make\(chan struct\{\}' internal cmd --glob '!*_test.go'`.
+**Goroutines that are not worker counts.** A goroutine per connection, per long-lived process or per stream is not a job count, and a list of several items does not turn it into one. Server per connection: `serveListenerWithRequestLimit` in `internal/hostservice/hostservice.go`. Watcher or supervisor per long-lived process: `run` in `internal/supervisor/supervisor.go`. Process reaper: `startPortForwards` in `internal/cli/run/network.go`. Output copier: `startJailMain` in `internal/cli/run/jailmain.go`. The `housekeepingSlots` WaitGroup (`internal/cli/run/housekeeping.go`, started by `startMacosUserHousekeeping`) runs one background task per invocation. To find the batch sites, search `rg -n 'go func|\.Go\(' internal cmd --glob '!*_test.go'` (read each hit) and `rg -n 'orderedpar.Map|make\(chan struct\{\}' internal cmd --glob '!*_test.go'`.
 
 **Children.** A child is covered when both of these hold:
 
