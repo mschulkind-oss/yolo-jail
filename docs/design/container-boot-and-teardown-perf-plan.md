@@ -4,7 +4,7 @@ date: 2026-12-11
 status: draft
 stage: DESIGN
 tags: [plan, startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
-summary: "Implementation seed for CBT-D1–CBT-D8 parked during design; expand against the live tree before building."
+summary: "Implementation seed for CBT-D1–CBT-D12 parked during design; expand against the live tree before building."
 next: "Expand this seed into a tree-grounded implementation plan or execute directly from the three hand-off items in container-boot-and-teardown-perf.md"
 depends-on:
   - container-boot-and-teardown-perf.md
@@ -12,7 +12,7 @@ depends-on:
 
 # Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency: build seed
 
-**Status:** 2026-12-11 — seeded during design; not a hand-off, and incomplete until expanded against the live tree. **Design:** [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`–`CBT-D8` settled as designer decisions on 2026-12-11, reversible by the owner). Precedence: the design wins on behavior; the tree wins on cosmetic facts.
+**Status:** 2026-12-11 — seeded during design; not a hand-off, and incomplete until expanded against the live tree. **Design:** [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`–`CBT-D8` settled as designer decisions on 2026-12-11 and `CBT-D9`–`CBT-D12` on 2027-01-01, reversible by the owner). Precedence: the design wins on behavior; the tree wins on cosmetic facts.
 
 ## Surfaces noticed during design
 
@@ -29,6 +29,15 @@ depends-on:
   - `internal/entrypoint/fsx.go` (`WriteInPlace`, `ClearContents`) and `internal/entrypoint/helpers.go` (`writeExecutable`, `writeInPlaceString`).
   - `internal/entrypoint/shims.go` (`resetAnchorDir`, `GenerateShims`, `GenerateAgentLaunchers`, `GeneratePackageManagerLaunchers`), `internal/entrypoint/launchwrapper.go` (`DeliverLaunchFlags`), `internal/entrypoint/shell.go` (`GenerateBashrc`, `GenerateBootstrapScript`, `GenerateVenvPrecreateScript`), `internal/entrypoint/mcp_wrappers.go` (`GenerateMCPWrappers`), `internal/entrypoint/catrust.go` (`applyCATrust`, `GenerateCABundle`).
   - `internal/cli/check/entrypoint.go` and `internal/cli/check/preflightgenerators_test.go` (`TestThePreflightRunsEveryBootGenerator`).
+- **Shared executable inventory (`CBT-D9`):**
+  - `internal/entrypoint/requires.go` (`lookPathIn`, `isExecutableFile`, `agentPath`, `AssertRequiredBins`), `internal/entrypoint/launchercollision.go` (`imageProbePath`), `internal/entrypoint/shims.go` (`generateBlockers`, `jailRealBin`, `generateAgentLaunchers`), `internal/entrypoint/launchwrapper.go`, `internal/entrypoint/interceptshims.go`, `internal/entrypoint/bootcache.go` (`launchDirDigest`, `beginLaunchDirFamily`).
+  - Test that a program present only in a home install directory satisfies `assert_required_bins` and still gets its launcher, and that a file written to `LaunchDir` mid-chain is seen.
+- **Library cache and surface writes (`CBT-D10`):**
+  - `internal/entrypoint/system_boot.go` (`generateLdCache`, which drops `runBoundedStep`'s outcome), `internal/entrypoint/bootcache.go` (new `ld_cache` family), and the three surface writers reached from `internal/entrypoint/surfaceloop.go`.
+  - Test that an unchanged second render of every surface mode leaves each file's inode and modification time alone.
+- **Provisioning warm cache (`CBT-D11`) and Python environment skip (`CBT-D12`):**
+  - `internal/entrypoint/jailmain.go` (`provisionThisSession`, `runProvisionStage`), `internal/provision/provision.go` (`StepMiseInstall`, `StepRunBootstrap`), `internal/entrypoint/readiness.go`, `internal/entrypoint/nodefloor.go` (`ResolveNodeForFloor`), `internal/entrypoint/shell.go` (`BootstrapScript`, `venvPrecreateScript`).
+  - Not read during design: `programCaptureShell`'s effects when an npm program is already present, and the tests that pin the stage's bytes. Read both before editing.
 - **Podman keeper and `yolo stop` teardown latency (`CBT-D6`, `CBT-D7`, `CBT-D8`):**
   - `internal/cli/run/keeper.go` (`endJail`, `confirmGone`, `keeperGoneAttempts`, `finish`).
   - `internal/cli/run/lifecycle.go` (`TeardownStopTimeoutSeconds`, `stopJail`, `probeExistingContainer`, `probeRunningContainer`).

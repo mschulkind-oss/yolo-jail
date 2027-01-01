@@ -3,7 +3,7 @@ title: "Container boot parallelism, unchanged boot artifact caching, and Podman 
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; and CBT-D5 in internal/entrypoint"
+next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; and CBT-D9 to CBT-D12 in internal/entrypoint and internal/provision under the filed request"
 tags: [startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
 summary: "Consolidated design for container lifecycle performance: declarative parallel lanes for independent container.boot.* steps in yolo-entrypoint with honest per-step timing, single-load pack sharing plus convergent writes and fail-closed caching for unchanged boot artifacts (including generate_agent_launchers), and lower Podman jail teardown latency across keeper_teardown, yolo stop, and podman_teardown contention."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency
 
-**Status:** 2026-12-11. `CBT-D3` and `CBT-D4` (`17996420f`), and `CBT-D6`–`CBT-D8` (`0fbd15d3b`) built on trunk; `CBT-D1`, `CBT-D2`, and `CBT-D5` pending. Initial evidence verified against `5f3d601ee`.
+**Status:** 2027-01-01. `CBT-D3` and `CBT-D4` (`17996420f`), and `CBT-D6`–`CBT-D8` (`0fbd15d3b`) built on trunk, and `CBT-D5` is in the tree at `05488d63c`; `CBT-D1`, `CBT-D2`, and `CBT-D9`–`CBT-D12` pending. Initial evidence verified against `5f3d601ee`; `CBT-D9`–`CBT-D12` against `05488d63c`.
 
 > **In short.** Container startup and shutdown spend avoidable wall time running independent `yolo-entrypoint` boot steps in series, re-parsing the staged pack tree ten times per boot while deleting and rewriting unchanged scripts on persistent storage, and running redundant sequential Podman probes during keeper teardown. Running independent boot lanes concurrently behind a frozen environment spine, converging and caching unchanged boot artifacts fail-closed, and eliminating redundant Podman teardown round-trips cut both ends of the container lifecycle down to their real critical paths without weakening isolation, disclosures, or refusal guarantees.
 
@@ -22,9 +22,9 @@ vantage:
 
 **Cost.** One small per-step buffering layer inside `internal/entrypoint/bootsteps.go`, one optional explicit-duration column read by `internal/cli/run/jailperf.go`, one fail-closed artifact digest record under persistent/runtime boot state, and a tightened 2-second hold-main stop grace. Zero `flake.nix`, image-layer, config-schema, or CLI-flag changes.
 
-**Start at [§2](#2-design-decisions)** — the eight decisions (`CBT-D1`–`CBT-D8`). Everything else follows from them.
+**Start at [§2](#2-design-decisions)** — the decisions (`CBT-D1`–`CBT-D12`). Everything else follows from them.
 
-**Needs your ruling:** None. `CBT-D1`–`CBT-D8` are designer decisions grounded in the saved request ([`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt)) and standing repository invariants; the owner may overturn any of them.
+**Needs your ruling:** None. `CBT-D1`–`CBT-D12` are designer decisions grounded in two operator requests and standing repository invariants; the owner may overturn any of them.
 
 **Reads with:** [`container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md) (companion implementation seed), [`concurrent-startup-dag.md`](concurrent-startup-dag.md) (sibling host-side startup DAG design), [`host-launch-coalescing.md`](host-launch-coalescing.md) (host-side pack/config caching), [`macos-user-provision-perf.md`](macos-user-provision-perf.md) (macOS non-VM provisioning fast path), [`jail-keeper.md`](../reference/jail-keeper.md) (keeper lifecycle, lock ordering, and hold signals), [`perf-logging.md`](../reference/perf-logging.md) (`container.boot.*`, Window A, and `keeper_teardown` spans), and [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`boot.log` and always-on refusal snapshots).
 
@@ -53,7 +53,7 @@ Inspection of the tree at `5f3d601ee` pinpoints the concrete causes behind all t
 
 ## 2. Design decisions
 
-All eight decisions below are **designer's decisions** grounded in [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) and standing repository invariants, reversible by the owner.
+All the decisions below are **designer's decisions**, reversible by the owner. `CBT-D1`–`CBT-D8` come from [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt); `CBT-D9`–`CBT-D12` come from a later operator request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md).
 
 ### 2.1 Declarative parallel container boot lanes behind a frozen env spine (`CBT-D1`)
 
@@ -195,6 +195,95 @@ Remove serial wait time from `session.keeper_teardown` while preserving every st
 - *Skipping `stopContainerGone` unconditionally on all `yolo stop` paths.* Would miss an unkept, forced, or timed-out container that is still running when no live keeper confirmed its removal.
 - *Keeping the 3-second `attributeWindowA` timeout inside keeper teardown or dropping Window A attribution there.* Keeping 3 seconds stalls `session.keeper_teardown` for 3 full seconds on quiet quits whenever Podman's event log is slow, while dropping Window A attribution altogether would blind performance traces to `podman_teardown` regressions; capping keeper-side `attributeWindowA` at `1500ms` preserves >75x headroom over the measured 19ms healthy query while bounding the tail.
 
+### 2.9 One directory inventory for the launcher chain (`CBT-D9`)
+
+`generate_shims`, `generate_agent_launchers` and `assert_required_bins` each look programs up one path at a time, and `launchDirDigest` ([`bootcache.go`](../../internal/entrypoint/bootcache.go)) lists many of the same directories again. They share one **executable inventory** (a term coined here): an in-memory map, held on `*Env`, from a directory to its entries' names and types, plus the executable verdict of each entry that was asked about.
+
+1. **Keyed by directory, never by program name.** The callers search different paths on purpose: launchers search `imageProbePath`, while shims and the required-program check search `agentPath`. Each caller still passes its own path, and the lookup walks that path in order and returns the first executable match, exactly as `lookPathIn` does. A single name-to-path map would merge the paths, and a program already installed in the home would then suppress its own launcher.
+2. **One directory read each.** A directory is read the first time it is needed. A name absent from the listing needs no further system call. A name present is checked once with `isExecutableFile`, which follows symlinks, and the verdict is kept.
+3. **Lifetime.** It is created when the `launch_dir` family opens, before its digest, and dropped after `assert_required_bins`. It is never written to disk and never shared between passes. `generate_package_manager_launchers` and `deliver_launch_flags` run inside that window and use it too. Outside the boot table (`yolo check`, a test) there is no inventory and every lookup is live.
+4. **Directories the boot itself writes are never held.** `BlockDir`, `LiveDir`, `LaunchDir`, `FloorPendingDir` and `PrivateClientDir` are always checked live, because an earlier step in the same chain can change them.
+5. **Doubt means a live check.** A directory that exists but cannot be listed is checked live. On macOS a name absent from the listing is also checked live, because its filesystem may ignore case.
+6. **The digest reads the same listings.** `launchDirDigest` takes the directories it shares with the inventory from it, so a cache miss does not list them twice. The digest's value for a given tree does not change.
+
+Both boots get this, since both run these steps.
+
+**Rejected alternatives:**
+
+- *One map from program name to path.* It loses the difference between the callers' paths (point 1).
+- *Scanning every directory and checking every entry up front.* It would check every program in `/bin` to answer a handful of questions.
+
+### 2.10 Which unchanged boot work is skipped, and how (`CBT-D10`)
+
+| Step | What a warm boot skips | State at `05488d63c` |
+| :--- | :--- | :--- |
+| `generate_shims` | the whole generator, through the `launch_dir` family (`CBT-D5`) | in the tree |
+| `generate_ca_bundle` | the whole generator, through the `ca_bundle` family (`CBT-D5`) | in the tree |
+| `generate_ld_cache` | the `ldconfig` run, through a new `ld_cache` family | not built |
+| `configure_pack_surfaces` | every file write whose bytes and mode already match | to be confirmed writer by writer |
+
+**The `ld_cache` family.** `/run` starts empty in every container, so skipping `ldconfig` needs the previous result kept somewhere that survives.
+
+1. After a successful `ldconfig`, copy `/run/ld.so.cache` to `.ld.so.cache` beside `.boot-cache.json`, and record its SHA-256. A failed or timed-out run records nothing, so the step has to learn `ldconfig`'s result, which `generateLdCache` discards today.
+2. The digest covers the entrypoint's build stamp, the resolved `ldconfig` path, the arguments, the bytes of `/etc/ld.so.conf`, and every directory `ldconfig` will scan, including `glibc-hwcaps` subdirectories.
+3. A directory that resolves into `/nix/store` is identified by its resolved path. In any other directory, each `*.so*` entry is identified by its resolved path when that is in `/nix/store`, and by its content hash otherwise. Modification times are not used: files from the Nix store all carry the same one.
+4. An `/etc/ld.so.conf` with a line that is not a comment or an absolute directory (`include`, for example) is never cached.
+5. On a hit, check the saved copy's hash and write it to `/run/ld.so.cache`. On any mismatch or error, run `ldconfig`.
+
+The saved copy sits in agent-writable storage. That grants nothing new: the agent can already write `/run/ld.so.cache` in its own jail, and nixpkgs' loader does not read that file (see the comment on `generateLdCache` in [`system_boot.go`](../../internal/entrypoint/system_boot.go)). Nothing here changes `LD_LIBRARY_PATH`, which must never name `/lib` or `/usr/lib`.
+
+**Pack surfaces skip writes, not the render.** The saved request asks to skip "unchanged outputs", and for this step the output is the file. The render still runs on every pass. Every surface writer, and every writer of a surface's side files, goes through the content check of `CBT-D4`, so a boot that changes nothing writes nothing. Session capture, pack hooks, reconciliation and printed notices are untouched.
+
+**Shared record file.** `storeBootCache` reads, changes and rewrites one JSON file. That is safe while boot steps run one at a time. Once `CBT-D1` runs them in parallel, the read and write must happen under one lock, or two families finishing together lose one record.
+
+**Rejected alternatives:**
+
+- *Skipping the whole `configure_pack_surfaces` step on a digest match.* A surface's render reads the file's previous contents (`savedSurfaceStrings` in [`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)), which the agent edits while it runs, and it sets in-memory results that later notices read. No complete list of its inputs exists, so a hit could not be proven safe. The audit also puts the step's median at 0.0 ms ([`startup-trace-audit.md`](../research/startup-trace-audit.md)).
+- *Building the base library cache into the image.* It needs a `flake.nix` change, which [§3](#3-non-goals-and-forbidden-behavior) rules out.
+
+### 2.11 Skip a proven `mise install` and bootstrap in the container's provisioning stage (`CBT-D11`)
+
+The container's first session runs the provisioning stage once per container. On an unchanged home it asks mise what is missing, runs `mise install`, then runs the bootstrap script to confirm every Node version and program is present. A script hash cannot replace that last check: the text is the same after a program has been deleted. So a hash match is required but never enough, and a hit must prove again what the step would have proved.
+
+**Where it runs.** Go code in `provisionThisSession` ([`jailmain.go`](../../internal/entrypoint/jailmain.go)) decides both answers just before the stage starts and passes them to the stage as two variables. The steps in [`provision.go`](../../internal/provision/provision.go) test them inside their existing timing wrapper, so each step still writes its timing line. With a variable unset, the step behaves as it does now; macos-user and a later session's `mise install` never set them. macos-user has its own fast path ([`macos-user-provision-perf.md`](macos-user-provision-perf.md)).
+
+**The record** is `.provision-cache.json` beside `.boot-cache.json`, written best-effort. The stage's exit status is not evidence, because a failure the user accepted also ends in 0. Each step instead leaves a success marker in the container's `/run/yolo/main`, only when its own command exited 0, and Go writes the record from those markers after the stage.
+
+**The mise answer is a hit when all of these hold:**
+
+1. The digest matches. It covers the resolved mise binary, every `MISE_*` variable, and the presence and bytes of every file mise can read its configuration, tool versions or lock from: the stage's working directory and each parent, the global directory and the system directory.
+2. Every tool directory recorded after the last success still exists, following symlinks. The tool store is shared between jails, so another jail may have removed one.
+3. The launch is not `--update`.
+
+Nothing is recorded when mise reports a configuration file the digest did not cover, when a configuration file has a `[hooks]` table or a template other than `{{config_root}}`, or when version files such as `.nvmrc` are enabled. Those launches run the step as today. Before coding the file list, check it against the documentation of the mise version the image ships.
+
+**The bootstrap answer is a hit when all of these hold:**
+
+1. The mise answer is a hit, so no Node version can have changed since the check.
+2. The script's digest matches, leaving out the retry hint, which quotes the launch's own command line.
+3. Every readiness program's launcher is byte-identical to the one recorded, and its program is executable at the real path that launcher uses.
+4. Every declared Node floor resolves now through `ResolveNodeForFloor`, and `FloorPendingDir` is empty.
+5. The last run installed everything. A run that continued with programs missing under `YOLO_ALLOW_MISSING_PROGRAMS` leaves no marker.
+
+Only plain npm and native programs qualify. If any selected program is built from source, delivered by the host, served from a program capture, overridden for development, or carries a version-compatibility or patched-extension check, the whole script runs, because its launcher proves more than presence.
+
+On a hit the stage runs `fc-cache` alone in place of the script. It takes about 4 ms when nothing changed, and the font directories are not part of the digest.
+
+**Why this respects the recorded rulings.** [`OQ-JR1`](../reference/program-readiness.md#OQ-JR1) refuses a launch whose declared program is missing. [`OQ-AR2`](../reference/agent-program-runtimes.md#oq-ar2) and [`OQ-AR3`](../reference/agent-program-runtimes.md#oq-ar3) install Node floors eagerly and refuse an unmet one with no escape hatch. A hit checks both conditions live, and any failure runs the script, which installs or refuses as it does today. A forged record can therefore not silence a refusal.
+
+**Measure it.** The build records `container.provision` on a warm home, with the cache hitting and missing, in its commit message. Both halves are required whatever the numbers say; dropping one would be a new decision here.
+
+**Rejected alternatives:**
+
+- *Skipping on the script hash alone.* It would start a jail with a declared program or Node version missing, against [`OQ-JR1`](../reference/program-readiness.md#OQ-JR1) and [`OQ-AR3`](../reference/agent-program-runtimes.md#oq-ar3).
+- *A `yolo internal` command run from the stage.* Starting a process for the check spends part of what it saves; the Go code before the stage is already running.
+
+### 2.12 Skip the Python environment step when nothing declares one (`CBT-D12`)
+
+`~/.yolo-venv-precreate.sh` already stops when the workspace has no mise file. With one, it runs `mise which uv` and `mise which python` before looking for a declaration, so every mise workspace pays for both.
+
+The script looks for the declaration first. If none of the four mise files it reads contains the text `venv` or a `\u` or `\U` escape, it exits 0 before starting mise or Python. Otherwise it continues as today. The text test can only let extra cases through, since the full parser still decides; the escape clause covers a key spelled with TOML escapes. The test uses bash alone, because `grep` may be blocked in a jail.
+
 ---
 
 ## 3. Non-goals and forbidden behavior
@@ -204,14 +293,14 @@ Remove serial wait time from `session.keeper_teardown` while preserving every st
 - **Do not guess through symlinks.** `WriteInPlaceIfChanged`, `syncAnchorDir`, and `bootcache.go` must use `os.Lstat` and treat symlinks as non-matching regular files.
 - **Do not trust agent-writable cache files without verifying outputs (`CBT-D5`).** Every boot-cache hit must verify regular-file `Lstat`, permissions, and content hashes on disk and replay all recorded disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)).
 - **Do not delete `socketsDir`, pack trees, or home skeletons before confirming container absence ([`HSD-1`](../reference/jail-home.md#why-its-this-way), [`OQ-PK2`](../reference/pack-system.md#oq-pk2), [`JL-D28`](../reference/jail-keeper.md#JL-D28)).**
-- **Do not add sleep-based or elapsed-time-bound tests.** Every concurrency, barrier, cache, and teardown test must use channels, barriers, and injected fakes/clocks per [AGENTS.md](../../AGENTS.md#testing).
+- **Do not add sleep-based or elapsed-time-bound tests.** Every concurrency, barrier, cache, and teardown test must use channels, barriers, and injected fakes/clocks per [AGENTS.md](../../AGENTS.md#testing--workflow).
 - **Do not change `flake.nix`, `imageIdentity`, CLI flags, or user config schemas.**
 
 ---
 
 ## 4. Decision Ledger
 
-All `CBT-D*` rows below are **designer's decisions** grounded in the saved request ([`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt)) and standing repository invariants; none is an owner ruling, and the owner may overturn any of them.
+All `CBT-D*` rows below are **designer's decisions** grounded in standing repository invariants and an operator's request: [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) for `CBT-D1`–`CBT-D8`, and a later filed request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md) for `CBT-D9`–`CBT-D12`. None is an owner ruling, and the owner may overturn any of them.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -219,14 +308,20 @@ All `CBT-D*` rows below are **designer's decisions** grounded in the saved reque
 | <a id="CBT-D2"></a>`CBT-D2` | **Designer's decision (reversible by owner):** Record explicit per-step durations on `perfEntry`, emit them in the `+%.3fs` column with monotonic `elapsed` in `~/.yolo-perf.log`, and teach `parseJailPerfMark` and `perf.StepsFromMarks` (`ForeignMark.Dur`/`HasDur`) to use explicit durations when present while falling back to `m.At - prev` for legacy logs. | 2026-12-11 | [§2.2](#22-explicit-per-step-durations-in-perflog-and-containerboot-spans-cbt-d2) | No |
 | <a id="CBT-D3"></a>`CBT-D3` | **Designer's decision (reversible by owner):** Memoize `LoadJailPacks(e)` on `*Env` (keyed by pack root, workspace, and repo instructions; populated once from `bootRun.jailPacks()`) and memoize `ResolveNodeForFloor` per boot pass so pack parsing runs once instead of 10+ times and Node-floor probes run once per distinct floor. | 2026-12-11 | [§2.3](#23-single-load-pack-caching-on-env-and-per-boot-resolvenodeforfloor-memoization-cbt-d3) | Yes (`17996420f`) |
 | <a id="CBT-D4"></a>`CBT-D4` | **Designer's decision (reversible by owner):** Add `WriteInPlaceIfChanged` / `writeExecutableIfChanged` (using `os.Lstat`, regular-file, mode, and byte checks) and convergent `syncAnchorDir` to replace destructive `resetAnchorDir` + unconditional rewrites across shims, launchers, bashrc, bootstrap, venv-precreate, and MCP wrappers while preserving inodes and mount anchors. | 2026-12-11 | [§2.4](#24-convergent-anchor-directory-sync-and-content-checked-in-place-writes-cbt-d4) | Yes (`17996420f`) |
-| <a id="CBT-D5"></a>`CBT-D5` | **Designer's decision (reversible by owner):** Add a fail-closed input-digest cache (`bootcache.go`) for the `launch_dir` and `ca_bundle` artifact families that verifies on-disk regular-file `Lstat`, mode, and SHA-256 hashes, ensures no unexpected extra files exist, replays recorded disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and falls back cleanly to full generation on any mismatch or error. | 2026-12-11 | [§2.5](#25-fail-closed-boot-artifact-digest-cache-for-unchanged-warm-restarts-and-session-passes-cbt-d5) | No |
+| <a id="CBT-D5"></a>`CBT-D5` | **Designer's decision (reversible by owner):** Add a fail-closed input-digest cache (`bootcache.go`) for the `launch_dir` and `ca_bundle` artifact families that verifies on-disk regular-file `Lstat`, mode, and SHA-256 hashes, ensures no unexpected extra files exist, replays recorded disclosures ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)), and falls back cleanly to full generation on any mismatch or error. | 2026-12-11 | [§2.5](#25-fail-closed-boot-artifact-digest-cache-for-unchanged-warm-restarts-and-session-passes-cbt-d5) | In the tree at `05488d63c` (`bootcache.go`, both families) |
 | <a id="CBT-D6"></a>`CBT-D6` | **Designer's decision (reversible by owner):** Unify `keeper.confirmGone()`'s two `podman ps` calls into one tri-state `probeContainerState` call with short initial backoff (`50ms` → `100ms` → `200ms`, 15s cap), and forward the keeper's proven-absent probe into `teardownAfterExit` → `stopLoopholesWithProbe` (keeping the non-blocking workspace relaunch lock) to eliminate the redundant post-`confirmGone` `podman ps`. | 2026-12-11 | [§2.6](#26-single-call-confirmgone-probe-and-probe-reuse-in-keeper-teardown-cbt-d6) | Yes (`0fbd15d3b`) |
 | <a id="CBT-D7"></a>`CBT-D7` | **Designer's decision (reversible by owner):** Overlap `cleanupPortForwarding` and host-service process stops with `keeper.stop_jail` + `confirmGone()` (after `rescueIfMoved()`, while gating `socketsDir` removal, `forgetGoneContainer`, [E3 config capture](../reference/jail-keeper.md#terms), and `recordWindowA` strictly after `confirmGone()`), and tighten `TeardownStopTimeoutSeconds` from `5` to `2` seconds for hold-main stops. | 2026-12-11 | [§2.7](#27-overlap-host-serviceport-forward-shutdown-with-keeperstop_jail-and-tighten-hold-main-stop-grace-cbt-d7) | Yes (`0fbd15d3b`) |
 | <a id="CBT-D8"></a>`CBT-D8` | **Designer's decision (reversible by owner):** Skip `yolo stop`'s trailing `stopContainerGone` probe when `FinishStop` confirmed a clean keeper drain, cap keeper-side `attributeWindowA` at `1500ms`, and record that Podman/conmon's internal `died` → `remove` teardown (`podman_teardown`) is out of `yolo-jail` scope beyond eliminating self-inflicted Podman DB-lock contention. | 2026-12-11 | [§2.8](#28-trim-redundant-yolo-stop-re-probe-keep-non-reporting-recordwindowa-off-the-terminal-tail-and-state-the-podman_teardown-boundary-cbt-d8) | Yes (`0fbd15d3b`) |
+| <a id="CBT-D9"></a>`CBT-D9` | **Designer's decision, from an operator request (reversible by owner):** Share one in-memory inventory, keyed by directory, across `launchDirDigest` and the steps from `generate_shims` to `assert_required_bins`. Each caller keeps its own search path, and directories the boot writes are always checked live. | 2027-01-01 | [§2.9](#29-one-directory-inventory-for-the-launcher-chain-cbt-d9) | No |
+| <a id="CBT-D10"></a>`CBT-D10` | **Designer's decision, from an operator request (reversible by owner):** Add a fail-closed `ld_cache` family that restores a saved `/run/ld.so.cache` and runs `ldconfig` only when its inputs change. For `configure_pack_surfaces`, skip unchanged file writes and always run the render. | 2027-01-01 | [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) | No |
+| <a id="CBT-D11"></a>`CBT-D11` | **Designer's decision, from an operator request (reversible by owner):** In the container's provisioning stage, skip `mise install` and the bootstrap script only when their digests match and the tools, programs and Node floors they guarantee are proven present again. Never skip on a hash alone. | 2027-01-01 | [§2.11](#211-skip-a-proven-mise-install-and-bootstrap-in-the-containers-provisioning-stage-cbt-d11) | No |
+| <a id="CBT-D12"></a>`CBT-D12` | **Designer's decision, from an operator request (reversible by owner):** The Python environment script looks for a `venv` declaration before it starts mise or Python, and exits when there is none. | 2027-01-01 | [§2.12](#212-skip-the-python-environment-step-when-nothing-declares-one-cbt-d12) | No |
 
 ---
 
 ## 5. Queue hand-off
+
+`CBT-D9`–`CBT-D12` are not built yet. The filed request that asked for them will carry that work, so they have no entry here.
 
 ### Add parallel container boot lanes and per-step timing
 
