@@ -76,6 +76,11 @@ var (
 	RestartBackoffMax = 30 * time.Second
 )
 
+// readyWait returns the channel spawn ends its readiness wait on: ReadyTimeout from now. A var so
+// a test can replace it with a channel it closes once the service's grandchild is known to run,
+// instead of waiting out the production bound.
+var readyWait = func() <-chan time.Time { return time.After(ReadyTimeout) }
+
 // restartSleep waits d before a restart, or until stop closes, and reports whether the wait ran
 // out (false: the service was stopped meanwhile). A var so a test can record the waits and skip
 // them.
@@ -762,7 +767,7 @@ func (r *Running) spawn(verb string) (*serviceProcess, string) {
 		default:
 			return failed(fmt.Sprintf("it answered %q, which is not a readiness line", line))
 		}
-	case <-time.After(ReadyTimeout):
+	case <-readyWait():
 		return failed(fmt.Sprintf("it was not listening within %s", ReadyTimeout))
 	case <-r.stopping:
 		return failed("it was stopped before it reported listening")

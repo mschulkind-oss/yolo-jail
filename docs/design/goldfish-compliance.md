@@ -471,7 +471,7 @@ the launch alone, each child) and `TestStopKillsTheGroupOfATrackedChildThatExite
 so a second item would repeat the survey and the helper.
 
 The survey of child processes is recorded below, by file and function, for every `exec.Command` and
-`exec.CommandContext` call site under `internal/` in this tree (146 files, 203 sites). Each row carries one verdict from the two tests.
+`exec.CommandContext` call site under `internal/` in this tree. Each row carries one verdict from the two tests.
 **Status of the covered children:** each row in the table below carries its own status. `covered-fixed` means the
 child starts in its own process group, ends with its context (`internal/procgroup`), has a nonzero `WaitDelay`, and
 has a test that starts a grandchild, cancels the command and waits for the grandchild's end event. For a child
@@ -479,228 +479,227 @@ started without a context, its timeout or stop takes the context's place, and yo
 A child moved out of the terminal's process group is `covered-fixed` only when its row names a trunk test that interrupts yolo and shows the grandchild ending. A function that also runs container runtime commands is `covered-fixed` when its other programs meet this, and its
 row names the exception ([GF-D13](#GF-D13)). No child is left open: every covered row is `covered-fixed`, and every
 other row is one of the not-covered or exempt verdicts below.
-The npm runtime probe, `npm install`, the mise runner and `npm ci` are tested in `internal/cli/programnpm_procgroup_test.go`,
-including an interrupt delivered to `runProgramNPM` itself.
+The npm runtime probe, `npm install`, the mise runner and `npm ci` are tested in `internal/cli/programnpm_procgroup_test.go` and `internal/cli/programnpm_signal_test.go`, including an interrupt delivered to `runProgramNPM` itself. `covered-already-ends-group` means the child starts in its own process group through `internal/procgroup` or `nixchildren`, and its existing cancel or timeout path already ends that group, so its row names no new test.
 
 Full survey rows, by file and function (final verdicts):
 
 | file | function | call | verdict |
 | :--- | :--- | :--- | :--- |
-| internal/approvalnotify/guard.go | spawnGuard | :29 yolo guard; no ctx | daemon-exempt |
-| internal/approvalnotify/main.go | Decision | :79 bin; ctx | covered-fixed; trunk test `TestInterruptOfDecisionEndsItsGrandchild`. |
-| internal/approvalnotify/terminalnotifier.go | resolveTerminalNotifier | :63 -version; timed | not-covered: version probe |
-| internal/approvalnotify/terminalnotifier.go | withdrawTerminalNotifier | :152 -remove; timed | not-covered: notification removal |
-| internal/approvalnotify/terminalnotifier.go | RunDarwin | :220 notifier; ctx | not-covered: notification UI |
-| internal/approvalnotify/terminalnotifier.go | RunDarwin | :318 feedback; timed | not-covered: notification UI |
-| internal/approvalqueue/decider/decider.go | Runner.Decide | :68 yolo approve; timed | covered-already-ends-group |
-| internal/approvalqueue/fakeyolo/fakeyolo.go | startGrandchild | :25 self; no ctx | not-covered: test fixture; uncancellable |
-| internal/approvalqueue/supervisor/supervisor.go | Supervisor.command | :423 yolo; ctx | covered-already-ends-group |
-| internal/awsauth/mint.go | ExecRunner callback | :49 argv; ctx | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfAWSModelListEndsItsGrandchild`. |
-| internal/awsebs/creds.go | runAWS | :67 aws; ctx; Ctrl-C via InterruptContext | covered-fixed; trunk test `TestInterruptOfAWSEndsItsGrandchild`. |
-| internal/broker/brokercmd.go | CLIRealDeps.RunTail | :104 tail; no ctx | terminal-exempt |
-| internal/broker/brokerlifecycle.go | pgrepArgv | :249 pgrep; no ctx | not-covered: process query |
-| internal/brokerhook/brokerhook.go | Runner.fire | :396 shell; ctx | covered-already-ends-group |
-| internal/callbroker/classifier.go | Classifier.invokePayload | :346 classifier; timed ctx | covered-already-ends-group |
-| internal/callbroker/executor.go | pinnedCLI.run | :253 pack executor; ctx | covered-already-ends-group |
-| internal/callbroker/executor.go | pinnedCLI.run | :256 pinned CLI; ctx | covered-already-ends-group |
-| internal/capture/inner.go | driver.install | :645 installer; opts ctx | covered-already-ends-group |
-| internal/capture/supervisor_linux.go | InstallerSupervisorMain | :56 installer; lifetime pipe | covered-already-ends-group |
-| internal/capture/supervisor_linux.go | driver.installArtifacts | :170 self; ctx | covered-already-ends-group |
-| internal/claudesecurity/claudesecurity.go | runSecurity | :457 security; no ctx | not-covered: uncancellable wrapper |
-| internal/cli/agyusage.go | runAgyUsage callback | :23 usage --json; no ctx | not-covered: usage query |
-| internal/cli/applyhostdepgate.go | runDepInstallCommand | :148 shell; no ctx | not-covered: uncancellable; terminal possible (the package-manager branch keeps the terminal; the vendor branch runs through `notty`, see the exempt table) |
-| internal/cli/approveelicit.go | openURLOnHost | :39 URL opener; no ctx | not-covered: uncancellable browser launch |
-| internal/cli/auth.go | openBrowserURL | :70 open; no ctx | not-covered: uncancellable browser launch |
-| internal/cli/auth.go | openBrowserURL | :72 rundll32; no ctx | not-covered: uncancellable browser launch |
-| internal/cli/auth.go | openBrowserURL | :74 xdg-open; no ctx | not-covered: uncancellable browser launch |
-| internal/cli/backgroundadvance.go | startBackgroundAdvance | :206 self; detached | daemon-exempt |
-| internal/cli/capturehost.go | captureStagingInNamespace callback | :1151 podman unshare rm; no ctx | not-covered: uncancellable |
-| internal/cli/capturelandlock_linux.go | superviseLandlockExec | :91 argv; supervisor | covered-already-ends-group |
-| internal/cli/capturelandlock_linux.go | runLandlockCapture | :187 self; signal-aware | covered-already-ends-group |
-| internal/cli/check/checkcmd.go | realExec | :480 argv; timed | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToCheckEndsItsProbesGrandchild`. |
-| internal/cli/commands.go | psRunCmd | :1489 argv; no ctx | not-covered: runtime listing query |
-| internal/cli/forkbuild.go | computeInputTreeSHA | :474 git ls-tree; no ctx | not-covered: uncancellable query |
-| internal/cli/forkbuildchild.go | forkBuildChildExec / runCaptureChild | :105 self; caller ctx/timer | covered-already-ends-group |
-| internal/cli/herdr.go | runHerdrExec | :104 herdr; ctx | not-covered: notification/metadata queries |
-| internal/cli/hostclaudeview.go | startHostClaudeAccessBroker | :118 broker; startup timer | daemon-exempt |
-| internal/cli/hostclaudeview.go | startHostViewBroker | :175 broker; startup timer | daemon-exempt |
-| internal/cli/hostfloor.go | startHostFloorHousekeepingChild | :1691 self; detached | daemon-exempt |
-| internal/cli/import.go | hostImportEnv callback | :87 --version; no ctx | not-covered: version probe |
-| internal/cli/internalimagecopy.go | imageCopyCapture | :79 argv; no ctx | not-covered: uncancellable runtime query |
-| internal/cli/internalimagecopy.go | imageCopyRun | :90 copier argv; no ctx; inherited stdio | not-covered: no context or timer; synchronous copy, no own group |
-| internal/cli/macosuserprofile.go | runMacosUserProfile callback | :70 getconf; no ctx | not-covered: simple query |
-| internal/cli/packaddlocal.go | gitOutput | :130 git; no ctx | not-covered: uncancellable |
-| internal/cli/packlintlocalbranch.go | publishedURLOf | :47 git config; no ctx | not-covered: uncancellable query |
-| internal/cli/packupdate.go | execProgramPreparationTo | :259 launcher; ctx | covered-already-ends-group |
-| internal/cli/preparationapple.go | applePreparationListing | :33 container ls; ctx | not-covered: container listing |
-| internal/cli/preparationapple.go | applePreparationInspect | :48 container inspect; ctx | not-covered: container query |
-| internal/cli/preparationscheduler.go | preparationSchedulerProcess | yolo scheduler :217 | daemon-exempt |
-| internal/cli/programnpm.go | npmCaptureNode.runCommand | procgroup.Command :296 | covered-fixed; trunk test `TestInterruptOfRunProgramNPMEndsItsGrandchild`. |
-| internal/cli/programnpm.go | observeNPMCaptureRuntimeWithConfig | node -p :422 | covered-fixed; trunk test `TestInterruptOfRunProgramNPMEndsItsGrandchild`. |
-| internal/cli/programnpm.go | observeNPMCaptureRuntimeWithConfig | npm --version :440 | not-covered: version probe |
-| internal/cli/programnpm.go | resolveNPMCapture | npm install :482 | covered-fixed; trunk test `TestInterruptOfRunProgramNPMEndsItsGrandchild`. |
-| internal/cli/programnpm.go | installNPMCaptureAt | npm ci :574 | covered-fixed; trunk test `TestInterruptOfRunProgramNPMEndsItsGrandchild`. |
-| internal/cli/ps.go | psRunCmdCtx | runtime argv :829 | not-covered: runtime queries |
-| internal/cli/run/attachadditions.go | execWithStdin | runtime control :75 | not-covered: supervisor messenger |
-| internal/cli/run/hostkeychainenv.go | DefaultHostKeychainRead | security :71 | not-covered: keychain query |
-| internal/cli/run/inheritscope.go | inheritedRecordLists | id -u :1095 | not-covered: identity query; no context |
-| internal/cli/run/jailmain.go | startJailMain | runtime argv :140 | not-covered: no context or timer |
-| internal/cli/run/keeperrescue.go | rescueStream | runtime exec tar :164 | not-covered: no context or timer |
-| internal/cli/run/keeperspawn.go | realSpawnKeeper | keeper argv :92 | daemon-exempt |
-| internal/cli/run/loopholesruntime.go | startExternalService | service argv :1968 | covered-already-ends-group |
-| internal/cli/run/loopholesruntime.go | startPackUpgradeDoorway | doorway argv :2823 | covered-already-ends-group |
-| internal/cli/run/network.go | startPortForwards | socat :65 | not-covered: no context or timer |
-| internal/cli/run/openaiauthmigration.go | singletonUsesLegacyOpenAIStatePath | ps :68 | not-covered: process query |
-| internal/cli/run/packfastpath.go | gitReadOnly | git :628 | not-covered: no context or timer |
-| internal/cli/run/proxy_other.go | runWithProxy | session argv :29 | terminal-exempt |
-| internal/cli/run/proxy_other.go | runArmedSession | session argv :56 | terminal-exempt |
-| internal/cli/run/proxy_other.go | runMacosUserProxy | session argv :84 | terminal-exempt |
-| internal/cli/run/runcmd.go | realExec | arbitrary argv :1708 | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToRunEndsItsProbesGrandchild`. |
-| internal/cli/run/scratchremoval.go | startDetached | detached argv :255 | daemon-exempt |
-| internal/cli/run/storepackages.go | nixBuildImageExtrasProfile | nix build :308 | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
-| internal/cli/run/storepackages.go | ResolvePackageLibraries | nix :459 | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
-| internal/cli/shareddemand.go | sharedPreparationSpawn | yolo worker :242 | daemon-exempt |
-| internal/cli/stop.go | realStopExec | runtime argv :177 | not-covered: runtime stop/query |
-| internal/cli/storegc.go | reconcileStoreGCWith | yolo store-gc :182 | not-covered: no context or timer |
-| internal/cli/stores/stores.go | realProbeExec | runtime argv :582 | not-covered: container queries |
-| internal/cli/terminal.go | tmuxCmd | tmux :75 | not-covered: no context or timer |
-| internal/cli/terminal.go | kittenCmd | kitten @ :82 | not-covered: no context or timer |
-| internal/cli/update.go | installedVersion | --version :304 | not-covered: version probe |
-| internal/cliconform/cliconform.go | Build | go build :62 | not-covered: no context or timer |
-| internal/clipimage/reader.go | ExecRun | clipboard tool :64, called by `CopyText` | daemon-exempt: the writer leaves wl-copy or xclip serving the clipboard |
-| internal/compat/detect.go | realDSCLUserExists | dscl :142 | not-covered: account query |
-| internal/config/localclones.go | gitRead | git :206 | not-covered: no context or timer |
-| internal/copilotauth/privatedaemon.go | startPrivateMode | yolo daemon :112 | not-covered: no context or timer |
-| internal/darwinpkg/gcroot.go | addRoot | nix-store :238 | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
-| internal/darwinpkg/materialize.go | materializeWithArgv | nix build :262 | not-covered: no context or timer; leads its own group (`nixchildren.Start`), ended by the launch signal arm when one is armed |
-| internal/darwinpkg/materialize.go | skippedNames | nix eval :339 | covered-fixed; trunk test `TestASigtermToSkippedNamesEndsItsNixGrandchild`. |
-| internal/entrypoint/boot.go | miseUninstallTools | mise uninstall :545 | covered-fixed: its timeout and an interrupt of the entrypoint both end the group (`runWithTimeout`, [runtime.go](../../internal/entrypoint/runtime.go)); the boot is still ended by the signal; trunk test `TestASignalToTheEntrypointEndsItsMiseUninstallsGrandchild`. |
-| internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size :107 | daemon-exempt |
-| internal/entrypoint/identity.go | gitConfigCmd | git config :403 | not-covered: no context or timer |
-| internal/entrypoint/jailmain.go | runProvisionStage | bash -c :572 | terminal-exempt |
-| internal/entrypoint/miseuserecord.go | newMiseUseRecorder.mise | mise ls :83; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfMiseUseLsEndsItsGrandchild`. |
-| internal/entrypoint/nixrootwatcher.go | startNixRootWatcherFn | yolo-jaild nix-roots :49 | daemon-exempt |
-| internal/entrypoint/nodefloor.go | nodeVersionAt | node --version :80 | not-covered: version probe |
-| internal/entrypoint/packbootchecks.go | runPackBootCheck | /bin/sh hook :127 | covered-already-ends-group |
-| internal/entrypoint/runtime.go | setupPublishedPortLocalnet | :80 iptables; timed | not-covered: simple rule update |
-| internal/entrypoint/runtime.go | startJailDaemonSupervisor | :317 yolo-jaild | daemon-exempt |
-| internal/entrypoint/runtime.go | startContainerPortForwarding | :635 socat | daemon-exempt |
-| internal/entrypoint/serverrefresh.go | runServerView | :758 npm; context | covered-already-ends-group |
-| internal/entrypoint/serverrefresh.go | runServerInstall | :966 installer; context | covered-already-ends-group |
-| internal/entrypoint/system_boot.go | generateLdCache | :120 ldconfig; timed | not-covered: simple cache update |
-| internal/execx/nixclosure.go | NixClosureCommand | :58 arbitrary binary | not-covered: no context/deadline here |
-| internal/ghbroker/forward.go | gitOriginRepo | :287 git remote; timed | not-covered: simple query |
-| internal/ghbroker/runner.go | capture | :278 gh; timed; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfGHCaptureEndsItsGrandchild`. |
-| internal/ghbroker/runner.go | RunContextWithTimeout | :376 gh; context/timed | covered-already-ends-group |
-| internal/gitbroker/https.go | credentialRunOutput | :384 git credential; timed | covered-already-ends-group |
-| internal/gitbroker/importfetch.go | runImportGit | :475 git; context | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfImportGitEndsItsGrandchild`. |
-| internal/gitbroker/selfcheck.go | probeVersion | :70 version; timed | not-covered: version probe |
-| internal/gitbroker/upstream.go | startUpstream | :308 git; context | covered-already-ends-group |
-| internal/gitexclude/gitexclude.go | Check | :30 git check-ignore | not-covered: no context; simple query |
-| internal/gitexclude/gitexclude.go | File | :45 git rev-parse | not-covered: no context; simple query |
-| internal/gitexclude/gitexclude.go | Line | :63 git rev-parse | not-covered: no context; simple query |
-| internal/gitremote/preflight.go | gitOutputWithReapHook | :405 git; context | covered-already-ends-group |
-| internal/hostfloor/prelaunch.go | runRefresh | :266 refresh; timed | covered-already-ends-group |
-| internal/hostfloor/run.go | runBoundedTo | :124 arbitrary command; timed | covered-already-ends-group |
-| internal/hostmigrate/hostmigrate.go | New.Exec | :117 migration commands | not-covered: no context/deadline |
-| internal/hostmigrate/hostmigrate.go | isGoBinary | :313 go version | not-covered: version probe; no context |
-| internal/hostmigrate/hostmigrate.go | DefaultGOBIN | :325 go env GOBIN | not-covered: simple query; no context |
-| internal/hostmigrate/hostmigrate.go | DefaultGOBIN | :330 go env GOPATH | not-covered: simple query; no context |
-| internal/hostprocesses/hostprocesses.go | runPS | :690 ps; context | not-covered: process-table query |
-| internal/hostservice/boundedcommand.go | RunBoundedCommandWithEnv | :71 arbitrary command; timed | covered-already-ends-group |
-| internal/hostservice/hostservice.go | ExecAllowlisted | :299 allowlisted command; timed | not-covered: callers only process queries |
-| internal/image/autoload.go | fill.Run | :323 runtime command | not-covered: no context/deadline |
-| internal/image/autoload.go | runCapture | :1398 runtime query | not-covered: no context/deadline |
-| internal/hostrun/host.go | hostRun.execute | &exec.Cmd literal :371 | terminal-exempt |
-| internal/image/autoload.go | runNixBuildContext | :1483 nix; context | covered-fixed; trunk test `TestASigtermEndsTheImageBuildsNixGrandchild`. |
-| internal/image/build.go | BuildOCIImage | :121 nix build | not-covered: no context/deadline; leads its own group (`nixchildren.Start`), ended by the launch signal arm when one is armed |
-| internal/image/builderoffload.go | ensureBuilderKey | :33 ssh-keygen | not-covered: no context/deadline; no terminal (it runs only when the public key is missing, with `-N ""` and no passphrase prompt) |
-| internal/image/builderoffload.go | realSessionDeps.Run | :49 runtime command | not-covered: no context/deadline |
-| internal/image/builderoffload.go | realSessionDeps.Output | :60 runtime/ssh query | not-covered: no context/deadline |
-| internal/image/gcroot.go | AddRoot | :89 nix-store | not-covered: no context/deadline; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
-| internal/image/layercopy.go | copyImageWatched | :373 copier argv (`execx.NixClosureCommand`); no ctx | not-covered: no context or timer; synchronous copy, no own group (`copier` or `podman unshare -- copier`) |
-| internal/image/stockimage.go | EvalImageIdentityContext | :356 nix eval; timed | covered-already-ends-group |
-| internal/image/stockimage.go | nixStorePathValid | :512 nix-store; timed | not-covered: simple validity query |
-| internal/journald/journaldcmd.go | spawnAndStreamWithStop | :303 journalctl/log; stop channel | not-covered: log query/stream |
-| internal/journald/macoslogcmd.go | lookupSandboxUID | :96 id | not-covered: simple query; no context |
-| internal/launchservice/agent.go | RunAgent | :38 agent; inherited stdio | terminal-exempt |
-| internal/launchservice/launchservice.go | spawn | :716 service; readiness timeout | covered-fixed; trunk test `TestASigtermToTheRunAgentProcessEndsTheServicesGrandchild`. |
-| internal/loopholes/runtime.go | runOne | :1076 doctor command; timed | covered-already-ends-group |
-| internal/macosuser/guestprocs_darwin.go | sandboxUIDReal | :135 id; timed | not-covered: simple query |
-| internal/macosuser/packtreereap.go | startPackTreeReaperReal | :162 reaper | daemon-exempt |
-| internal/macosuser/podmanworkloadsconflict.go | runPodmanBounded | :46 podman; timed | not-covered: workload listing |
-| internal/macosuser/proctable_other.go | readProcessTable | :25 ps | not-covered: simple query; no context |
-| internal/macosuser/real.go | sandboxUserExistsReal | :68 id; timed | not-covered: simple query |
-| internal/macosuser/real.go | gitConfigReal | :75 git config; timed | not-covered: simple query |
-| internal/macosuser/real.go | commandFor | :181 foreground command | terminal-exempt |
-| internal/macosuser/real.go | takenIDsReal | :309 dscl; timed | not-covered: simple query |
-| internal/macosuser/real.go | setRandomPasswordReal | :335 openssl rand; timed | not-covered: random generation |
-| internal/macosuser/real.go | setRandomPasswordReal | :346 sudo shell | terminal-exempt |
-| internal/macosuser/real.go | runKeychainExport | :610 security; timed | not-covered: keychain query |
-| internal/macosuser/real.go | verifyCAReal | :641 security; timed | not-covered: trust query |
-| internal/macosuser/real.go | stagingRootFactsReal | :650 ls; timed | not-covered: ACL query |
-| internal/macosuser/real.go | darwinUserTempDirReal | :711 getconf; timed | not-covered: simple query |
-| internal/macosuser/real.go | accountNameOfUIDReal | :734 id; timed | not-covered: simple query |
-| internal/macosuser/real.go | primaryGroupOfReal | :744 id; timed | not-covered: simple query |
-| internal/macosuser/sessionguard.go | realGuardSeams.start | :346 session command | terminal-exempt |
-| internal/mcpauth/keychainsource.go | defaultRunKeychainSecurity | :155 security; context | not-covered: keychain operation |
-| internal/mcpauth/servicecustody.go | runClientSecretCommand | :79 configured command; timed/context | covered-fixed; trunk test `TestInterruptOfClientSecretCommandEndsItsGrandchild`. |
-| internal/modelmenu/modelmenu.go | runCatalogCtx | :430 catalog command; context | covered-fixed; trunk test `TestInterruptOfRunCatalogEndsItsGrandchild`. |
-| internal/notty/notty.go | Main | :391 configured command; optional timeout | covered-already-ends-group |
-| internal/notty/notty.go | detachMain | :412 detached command | daemon-exempt |
-| internal/openaiauthdaemon/login.go | openBrowser | :98 browser opener | not-covered: no context/timer |
-| internal/openaiauthhost/codexdaemon.go | realDaemonProcs.facts.ps | :198 ps | not-covered: simple query; no context |
-| internal/openaiauthhost/host.go | Launch.Run | :675 agent; inherited stdio | terminal-exempt |
-| internal/openaiauthhost/privatedaemon.go | startPrivateMode | :135 launch-owned daemon | not-covered: no context/timer; ends with parent |
-| internal/packmigrate/apply.go | inCheckout | :143 git rev-parse | not-covered: simple query; no context |
-| internal/packmigrate/apply.go | tracked | :148 git ls-files | not-covered: simple query; no context |
-| internal/packmigrate/apply.go | gitMove | :152 git mv | not-covered: no context/timer |
-| internal/packsrc/gitbin.go | askXcrunForGit | :46 xcrun --find; timed | not-covered: simple query |
-| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context; Ctrl-C via NotifyContext | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfReplayGitEndsItsGrandchild`. |
-| internal/packsrc/replay.go | Store.GitVersionContext | :1255 git version; context | not-covered: version probe |
-| internal/packsrc/store.go | Store.gitCmdWith | :509 git; non-Detached owns the terminal, Detached ends its group (DetachGit) | terminal-exempt |
-| internal/procgroup/procgroup.go | Command | :63 arbitrary command; context | covered-already-ends-group |
-| internal/prune/prunecmd.go | realProbeExec | :2568 probe argv; timed | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToPruneEndsItsProbesGrandchild`. |
-| internal/prune/skillimports.go | compactSkillImportObjects | :235 git gc | not-covered: no context/timer |
-| internal/prune/skillimports.go | syncSkillImportKeepRefs | :290 git for-each-ref | not-covered: simple query; no context |
-| internal/prune/skillimports.go | syncSkillImportKeepRefs | :302 git update-ref -d | not-covered: no context/timer |
-| internal/prune/skillimports.go | syncSkillImportKeepRefs | :311 git cat-file | not-covered: simple query; no context |
-| internal/prune/skillimports.go | syncSkillImportKeepRefs | :316 git update-ref | not-covered: no context/timer |
-| internal/runtime/podmanattempt.go | RunPodmanAttempt | :72 podman probe; deadline | not-covered: readiness queries |
-| internal/sandbox/sandbox_linux.go | Run | :87 self; inherited stdio | terminal-exempt |
-| internal/selfupdate/apply.go | RunStep | :95 update argv; may prompt on the terminal; context source not shown interrupt-aware | terminal-exempt |
-| internal/selfupdate/check.go | gitCommand | :128 git; context | covered-already-ends-group |
-| internal/selfupdate/state.go | SpawnBackgroundCheck | :193 detached yolo check | daemon-exempt |
-| internal/skillimports/project.go | Store.gitLimited | :588 git; output bound only | not-covered: no context/timer |
-| internal/skillimports/store.go | Store.EnsureObjectStore | :278 git init | not-covered: no context/timer |
-| internal/skillimports/store.go | Store.HasCommit | :296 git cat-file | not-covered: simple query; no context |
-| internal/storegc/scheduler.go | ExecCommand | :99 scheduler command | not-covered: no context/timer |
-| internal/supervisor/supervisor.go | child.start | :285 supervised daemon | not-covered: no context/timer; parent-owned |
-| internal/tapprograms/archive.go | ExtractBinary | :54 xz -dc | not-covered: no context/timer; decompressor |
-| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context; Ctrl-C via InterruptContext | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfBrewEndsItsGrandchild`. |
-| internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :44 podman inspect; timed | not-covered: simple query |
-| internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :61 runtime inspect; timed | not-covered: simple query |
-| internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfDeepProbeEndsItsGrandchild`. |
-| internal/testsupport/home.go | startingGoCache | :78 go env GOCACHE | not-covered: simple query; no context |
-| internal/testsupport/releasebaseline/releasebaseline.go | git | :94 git | not-covered: no context/timer |
-| internal/testsupport/shellwords.go | ShellWords | :22 sh -c | not-covered: no context/timer |
-| internal/testutil/yolobinary.go | buildYolo closure | :18 go build | not-covered: no context/timer |
-| internal/toolskills/runner.go | Runner.List | :98 mise; timed/context | covered-already-ends-group |
-| internal/ttyproxy/ttyproxy.go | Observer.command | :251 terminal child | terminal-exempt |
-| internal/version/srcskew.go | gitOut | :154 git; timed | not-covered: repository queries |
-| internal/version/version.go | binaryDescribe | :163 git describe; timed | not-covered: version query |
-| internal/worktreereap/reap.go | ProcessCwds | :643 lsof; timed | not-covered: simple query |
-| `cmd/yolo-cglimit/main.go`, `internal/capture/landlock_linux.go`, `internal/entrypoint/exec.go`, `internal/entrypoint/iopriority.go`, `internal/sandbox/sandbox_linux.go`, `internal/cli/internal.go` | syscall.Exec group (six sites, lines 449, 285, 15, 53, 285, 885) | terminal-exempt: replaces the process and starts no child. |
-| internal/worktreereap/reap.go | runGit | :661 git; timed; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfRunGitEndsItsGrandchild`. |
+| internal/approvalnotify/guard.go | spawnGuard |  yolo guard; no ctx | daemon-exempt |
+| internal/approvalnotify/main.go | Decision |  bin; ctx | covered-fixed; trunk test `TestInterruptOfDecisionEndsItsGrandchild`. |
+| internal/approvalnotify/terminalnotifier.go | resolveTerminalNotifier |  -version; timed | not-covered: version probe |
+| internal/approvalnotify/terminalnotifier.go | withdrawTerminalNotifier |  -remove; timed | not-covered: notification removal |
+| internal/approvalnotify/terminalnotifier.go | RunDarwin |  notifier; ctx | not-covered: notification UI |
+| internal/approvalnotify/terminalnotifier.go | RunDarwin |  feedback; timed | not-covered: notification UI |
+| internal/approvalqueue/decider/decider.go | Runner.Decide |  yolo approve; timed | covered-already-ends-group |
+| internal/approvalqueue/fakeyolo/fakeyolo.go | startGrandchild |  self; no ctx | not-covered: test fixture; uncancellable |
+| internal/approvalqueue/supervisor/supervisor.go | Supervisor.command |  yolo; ctx | covered-already-ends-group |
+| internal/awsauth/mint.go | ExecRunner |  argv; ctx | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfAWSModelListEndsItsGrandchild`. |
+| internal/awsebs/creds.go | runAWS |  aws; ctx; Ctrl-C via InterruptContext | covered-fixed; trunk test `TestInterruptOfAWSEndsItsGrandchild`. |
+| internal/broker/brokercmd.go | CLIRealDeps |  tail; no ctx | terminal-exempt |
+| internal/broker/brokerlifecycle.go | pgrepArgv |  pgrep; no ctx | not-covered: process query |
+| internal/brokerhook/brokerhook.go | Runner.fire |  shell; ctx | covered-already-ends-group |
+| internal/callbroker/classifier.go | Classifier.invokePayload |  classifier; timed ctx | covered-already-ends-group |
+| internal/callbroker/executor.go | pinnedCLI.run |  pack executor; ctx | covered-already-ends-group |
+| internal/callbroker/executor.go | pinnedCLI.run |  pinned CLI; ctx | covered-already-ends-group |
+| internal/capture/inner.go | driver.install |  installer; opts ctx | covered-already-ends-group |
+| internal/capture/supervisor_linux.go | InstallerSupervisorMain |  installer; lifetime pipe | covered-already-ends-group |
+| internal/capture/supervisor_linux.go | driver.installArtifacts |  self; ctx | covered-already-ends-group |
+| internal/claudesecurity/claudesecurity.go | runSecurity |  security; no ctx | not-covered: uncancellable wrapper |
+| internal/cli/agyusage.go | runAgyUsage |  usage --json; no ctx | not-covered: usage query |
+| internal/cli/applyhostdepgate.go | runDepInstallCommand |  shell; no ctx | not-covered: uncancellable; terminal possible (the package-manager branch keeps the terminal; the vendor branch runs through `notty`, see the exempt table) |
+| internal/cli/approveelicit.go | openURLOnHost |  URL opener; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/auth.go | openBrowserURL |  open; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/auth.go | openBrowserURL |  rundll32; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/auth.go | openBrowserURL |  xdg-open; no ctx | not-covered: uncancellable browser launch |
+| internal/cli/backgroundadvance.go | startBackgroundAdvance |  self; detached | daemon-exempt |
+| internal/cli/capturehost.go | captureStagingInNamespace |  podman unshare rm; no ctx | not-covered: uncancellable |
+| internal/cli/capturelandlock_linux.go | superviseLandlockExec |  argv; supervisor | covered-already-ends-group |
+| internal/cli/capturelandlock_linux.go | runLandlockCapture |  self; signal-aware | covered-already-ends-group |
+| internal/cli/check/checkcmd.go | realExec |  argv; timed | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToCheckEndsItsProbesGrandchild`. |
+| internal/cli/commands.go | psRunCmd |  argv; no ctx | not-covered: runtime listing query |
+| internal/cli/forkbuild.go | computeInputTreeSHA |  git ls-tree; no ctx | not-covered: uncancellable query |
+| internal/cli/forkbuildchild.go | forkBuildChildExec |  self; caller ctx/timer | covered-already-ends-group |
+| internal/cli/herdr.go | runHerdrExec |  herdr; ctx | not-covered: notification/metadata queries |
+| internal/cli/hostclaudeview.go | startHostClaudeAccessBroker |  broker; startup timer | daemon-exempt |
+| internal/cli/hostclaudeview.go | startHostViewBroker |  broker; startup timer | daemon-exempt |
+| internal/cli/hostfloor.go | startHostFloorHousekeepingChild |  self; detached | daemon-exempt |
+| internal/cli/import.go | hostImportEnv |  --version; no ctx | not-covered: version probe |
+| internal/cli/internalimagecopy.go | imageCopyCapture |  argv; no ctx | not-covered: uncancellable runtime query |
+| internal/cli/internalimagecopy.go | imageCopyRun |  copier argv; no ctx; inherited stdio | not-covered: no context or timer; synchronous copy, no own group |
+| internal/cli/macosuserprofile.go | runMacosUserProfile |  getconf; no ctx | not-covered: simple query |
+| internal/cli/packaddlocal.go | gitOutput |  git; no ctx | not-covered: uncancellable |
+| internal/cli/packlintlocalbranch.go | publishedURLOf |  git config; no ctx | not-covered: uncancellable query |
+| internal/cli/packupdate.go | execProgramPreparationTo |  launcher; ctx | covered-already-ends-group |
+| internal/cli/preparationapple.go | applePreparationListing |  container ls; ctx | not-covered: container listing |
+| internal/cli/preparationapple.go | applePreparationInspect |  container inspect; ctx | not-covered: container query |
+| internal/cli/preparationscheduler.go | preparationSchedulerProcess | yolo scheduler | daemon-exempt |
+| internal/cli/programnpm.go | npmCaptureRunProcess | procgroup.Command | covered-fixed; trunk test `TestInterruptOfRunProgramNPMMiseEndsItsGrandchild`. |
+| internal/cli/programnpm.go | observeNPMCaptureRuntimeWithConfig | node -p | covered-fixed; trunk test `TestInterruptOfRunProgramNPMProbeEndsItsGrandchild`. |
+| internal/cli/programnpm.go | observeNPMCaptureRuntimeWithConfig | npm --version | not-covered: version probe |
+| internal/cli/programnpm.go | resolveNPMCapture | npm install | covered-fixed; trunk test `TestInterruptOfRunProgramNPMEndsItsGrandchild`. |
+| internal/cli/programnpm.go | npmCaptureCI | npm ci | covered-fixed; trunk test `TestInterruptOfRunProgramNPMCIEndsItsGrandchild`. |
+| internal/cli/ps.go | psRunCmdCtx | runtime argv | not-covered: runtime queries |
+| internal/cli/run/attachadditions.go | execWithStdin | runtime control | not-covered: supervisor messenger |
+| internal/cli/run/hostkeychainenv.go | DefaultHostKeychainRead | security | not-covered: keychain query |
+| internal/cli/run/inheritscope.go | inheritedSandboxUID | id -u | not-covered: identity query; no context |
+| internal/cli/run/jailmain.go | startJailMain | runtime argv | not-covered: no context or timer |
+| internal/cli/run/keeperrescue.go | rescueStream | runtime exec tar | not-covered: no context or timer |
+| internal/cli/run/keeperspawn.go | realSpawnKeeper | keeper argv | daemon-exempt |
+| internal/cli/run/loopholesruntime.go | Options.startExternalService | service argv | covered-already-ends-group |
+| internal/cli/run/loopholesruntime.go | Options.startPackUpgradeDoorway | doorway argv | covered-already-ends-group |
+| internal/cli/run/network.go | Options.startPortForwards | socat | not-covered: no context or timer |
+| internal/cli/run/openaiauthmigration.go | singletonUsesLegacyOpenAIStatePath | ps | not-covered: process query |
+| internal/cli/run/packfastpath.go | gitReadOnly | git | not-covered: no context or timer |
+| internal/cli/run/proxy_other.go | runWithProxy | session argv | terminal-exempt |
+| internal/cli/run/proxy_other.go | runArmedSession | session argv | terminal-exempt |
+| internal/cli/run/proxy_other.go | runMacosUserProxy | session argv | terminal-exempt |
+| internal/cli/run/runcmd.go | realExec | arbitrary argv | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToRunEndsItsProbesGrandchild`. |
+| internal/cli/run/scratchremoval.go | startDetached | detached argv | daemon-exempt |
+| internal/cli/run/storepackages.go | nixBuildImageExtrasProfile | nix build | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/cli/run/storepackages.go | ResolvePackageLibraries | nix | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/cli/shareddemand.go | sharedPreparationSpawn | yolo worker | daemon-exempt |
+| internal/cli/stop.go | realStopExec | runtime argv | not-covered: runtime stop/query |
+| internal/cli/storegc.go | reconcileStoreGCWith | yolo store-gc | not-covered: no context or timer |
+| internal/cli/stores/stores.go | realProbeExec | runtime argv | not-covered: container queries |
+| internal/cli/terminal.go | tmuxCmd | tmux | not-covered: no context or timer |
+| internal/cli/terminal.go | kittenCmd | kitten @ | not-covered: no context or timer |
+| internal/cli/update.go | installedVersion | --version | not-covered: version probe |
+| internal/cliconform/cliconform.go | Build | go build | not-covered: no context or timer |
+| internal/clipimage/reader.go | ExecRun | clipboard tool, called by `CopyText` | daemon-exempt: the writer leaves wl-copy or xclip serving the clipboard |
+| internal/compat/detect.go | realDSCLUserExists | dscl | not-covered: account query |
+| internal/config/localclones.go | gitRead | git | not-covered: no context or timer |
+| internal/copilotauth/privatedaemon.go | startPrivateMode | yolo daemon | not-covered: no context or timer |
+| internal/darwinpkg/gcroot.go | addRoot | nix-store | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/darwinpkg/materialize.go | materializeWithArgv | nix build | not-covered: no context or timer; leads its own group (`nixchildren.Start`), ended by the launch signal arm when one is armed |
+| internal/darwinpkg/materialize.go | skippedNames | nix eval | covered-fixed; trunk test `TestASigtermToSkippedNamesEndsItsNixGrandchild`. |
+| internal/entrypoint/boot.go | miseUninstallTools | mise uninstall | covered-fixed: its timeout and an interrupt of the entrypoint both end the group (`runWithTimeout`, [runtime.go](../../internal/entrypoint/runtime.go)); the boot is still ended by the signal; trunk test `TestASignalToTheEntrypointEndsItsMiseUninstallsGrandchild`. |
+| internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size | daemon-exempt |
+| internal/entrypoint/identity.go | gitConfigCmd | git config | not-covered: no context or timer |
+| internal/entrypoint/jailmain.go | runProvisionStage | bash -c | terminal-exempt |
+| internal/entrypoint/miseuserecord.go | newMiseUseRecorder | mise ls; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfMiseUseLsEndsItsGrandchild`. |
+| internal/entrypoint/nixrootwatcher.go | startNixRootWatcherFn | yolo-jaild nix-roots | daemon-exempt |
+| internal/entrypoint/nodefloor.go | nodeVersionAt | node --version | not-covered: version probe |
+| internal/entrypoint/packbootchecks.go | runPackBootCheck | /bin/sh hook | covered-already-ends-group |
+| internal/entrypoint/runtime.go | setupPublishedPortLocalnet |  iptables; timed | not-covered: simple rule update |
+| internal/entrypoint/runtime.go | startJailDaemonSupervisor |  yolo-jaild | daemon-exempt |
+| internal/entrypoint/runtime.go | startContainerPortForwarding |  socat | daemon-exempt |
+| internal/entrypoint/serverrefresh.go | runServerView |  npm; context | covered-already-ends-group |
+| internal/entrypoint/serverrefresh.go | runServerInstall |  installer; context | covered-already-ends-group |
+| internal/entrypoint/system_boot.go | generateLdCache |  ldconfig; timed | not-covered: simple cache update |
+| internal/execx/nixclosure.go | NixClosureCommand |  arbitrary binary | not-covered: no context/deadline here |
+| internal/ghbroker/forward.go | gitOriginRepo |  git remote; timed | not-covered: simple query |
+| internal/ghbroker/runner.go | Runner.capture |  gh; timed; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfGHCaptureEndsItsGrandchild`. |
+| internal/ghbroker/runner.go | Runner.RunContextWithTimeout |  gh; context/timed | covered-already-ends-group |
+| internal/gitbroker/https.go | httpsLeg.credentialRunOutput |  git credential; timed | covered-already-ends-group |
+| internal/gitbroker/importfetch.go | runImportGit |  git; context | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfImportGitEndsItsGrandchild`. |
+| internal/gitbroker/selfcheck.go | probeVersion |  version; timed | not-covered: version probe |
+| internal/gitbroker/upstream.go | startUpstream |  git; context | covered-already-ends-group |
+| internal/gitexclude/gitexclude.go | Check |  git check-ignore | not-covered: no context; simple query |
+| internal/gitexclude/gitexclude.go | File |  git rev-parse | not-covered: no context; simple query |
+| internal/gitexclude/gitexclude.go | Line |  git rev-parse | not-covered: no context; simple query |
+| internal/gitremote/preflight.go | gitOutputWithReapHook |  git; context | covered-already-ends-group |
+| internal/hostfloor/prelaunch.go | Floor.runRefresh |  refresh; timed | covered-already-ends-group |
+| internal/hostfloor/run.go | Floor.runBoundedTo |  arbitrary command; timed | covered-already-ends-group |
+| internal/hostmigrate/hostmigrate.go | New |  migration commands | not-covered: no context/deadline |
+| internal/hostmigrate/hostmigrate.go | isGoBinary |  go version | not-covered: version probe; no context |
+| internal/hostmigrate/hostmigrate.go | DefaultGOBIN |  go env GOBIN | not-covered: simple query; no context |
+| internal/hostmigrate/hostmigrate.go | DefaultGOBIN |  go env GOPATH | not-covered: simple query; no context |
+| internal/hostprocesses/hostprocesses.go | runPS |  ps; context | not-covered: process-table query |
+| internal/hostservice/boundedcommand.go | RunBoundedCommandWithEnv |  arbitrary command; timed | covered-already-ends-group |
+| internal/hostservice/hostservice.go | Session.ExecAllowlisted |  allowlisted command; timed | not-covered: callers only process queries |
+| internal/image/autoload.go | AutoLoadOptions.fill |  runtime command | not-covered: no context/deadline |
+| internal/image/autoload.go | runCapture |  runtime query | not-covered: no context/deadline |
+| internal/hostrun/host.go | hostRun.execute | &exec.Cmd literal | terminal-exempt |
+| internal/image/autoload.go | runNixBuildContext |  nix; context | covered-fixed; trunk test `TestASigtermEndsTheImageBuildsNixGrandchild`. |
+| internal/image/build.go | BuildOCIImage |  nix build | not-covered: no context/deadline; leads its own group (`nixchildren.Start`), ended by the launch signal arm when one is armed |
+| internal/image/builderoffload.go | ensureBuilderKey |  ssh-keygen | not-covered: no context/deadline; no terminal (it runs only when the public key is missing, with `-N ""` and no passphrase prompt) |
+| internal/image/builderoffload.go | realSessionDeps |  runtime command | not-covered: no context/deadline |
+| internal/image/builderoffload.go | realSessionDeps |  runtime/ssh query | not-covered: no context/deadline |
+| internal/image/gcroot.go | AddRoot |  nix-store | not-covered: no context/deadline; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/image/layercopy.go | copyImageWatched |  copier argv (`execx.NixClosureCommand`); no ctx | not-covered: no context or timer; synchronous copy, no own group (`copier` or `podman unshare -- copier`) |
+| internal/image/stockimage.go | EvalImageIdentityContext |  nix eval; timed | covered-fixed; trunk tests `TestCancelledNixEvalEndsItsGrandchild` and `TestASigtermEndsTheImageIdentityEvalsNixGrandchild`. |
+| internal/image/stockimage.go | nixStorePathValid |  nix-store; timed | not-covered: simple validity query |
+| internal/journald/journaldcmd.go | spawnAndStreamWithStop |  journalctl/log; stop channel | not-covered: log query/stream |
+| internal/journald/macoslogcmd.go | lookupSandboxUID |  id | not-covered: simple query; no context |
+| internal/launchservice/agent.go | RunAgent |  agent; inherited stdio | terminal-exempt |
+| internal/launchservice/launchservice.go | Running.spawn |  service; readiness timeout | covered-fixed; trunk test `TestASigtermToTheRunAgentProcessEndsTheServicesGrandchild`. |
+| internal/loopholes/runtime.go | runOne |  doctor command; timed | covered-already-ends-group |
+| internal/macosuser/guestprocs_darwin.go | sandboxUIDReal |  id; timed | not-covered: simple query |
+| internal/macosuser/packtreereap.go | startPackTreeReaperReal |  reaper | daemon-exempt |
+| internal/macosuser/podmanworkloadsconflict.go | runPodmanBounded |  podman; timed | not-covered: workload listing |
+| internal/macosuser/proctable_other.go | readProcessTable |  ps | not-covered: simple query; no context |
+| internal/macosuser/real.go | sandboxUserExistsReal |  id; timed | not-covered: simple query |
+| internal/macosuser/real.go | gitConfigReal |  git config; timed | not-covered: simple query |
+| internal/macosuser/real.go | commandFor |  foreground command | terminal-exempt |
+| internal/macosuser/real.go | takenIDsReal |  dscl; timed | not-covered: simple query |
+| internal/macosuser/real.go | setRandomPasswordReal |  openssl rand; timed | not-covered: random generation |
+| internal/macosuser/real.go | setRandomPasswordReal |  sudo shell | terminal-exempt |
+| internal/macosuser/real.go | runKeychainExport |  security; timed | not-covered: keychain query |
+| internal/macosuser/real.go | verifyCAReal |  security; timed | not-covered: trust query |
+| internal/macosuser/real.go | stagingRootFactsReal |  ls; timed | not-covered: ACL query |
+| internal/macosuser/real.go | darwinUserTempDirReal |  getconf; timed | not-covered: simple query |
+| internal/macosuser/real.go | accountNameOfUIDReal |  id; timed | not-covered: simple query |
+| internal/macosuser/real.go | primaryGroupOfReal |  id; timed | not-covered: simple query |
+| internal/macosuser/sessionguard.go | realGuardSeams |  session command | terminal-exempt |
+| internal/mcpauth/keychainsource.go | defaultRunKeychainSecurity |  security; context | not-covered: keychain operation |
+| internal/mcpauth/servicecustody.go | runClientSecretCommand |  configured command; timed/context | covered-fixed; trunk test `TestInterruptOfClientSecretCommandEndsItsGrandchild`. |
+| internal/modelmenu/modelmenu.go | runCatalogCtx |  catalog command; context | covered-fixed; trunk test `TestInterruptOfRunCatalogEndsItsGrandchild`. |
+| internal/notty/notty.go | Main |  configured command; optional timeout | covered-already-ends-group |
+| internal/notty/notty.go | detachMain |  detached command | daemon-exempt |
+| internal/openaiauthdaemon/login.go | openBrowser |  browser opener | not-covered: no context/timer |
+| internal/openaiauthhost/codexdaemon.go | realDaemonProcs |  ps | not-covered: simple query; no context |
+| internal/openaiauthhost/host.go | Launch.Run |  agent; inherited stdio | terminal-exempt |
+| internal/openaiauthhost/privatedaemon.go | startPrivateMode |  launch-owned daemon | not-covered: no context/timer; ends with parent |
+| internal/packmigrate/apply.go | inCheckout |  git rev-parse | not-covered: simple query; no context |
+| internal/packmigrate/apply.go | tracked |  git ls-files | not-covered: simple query; no context |
+| internal/packmigrate/apply.go | gitMove |  git mv | not-covered: no context/timer |
+| internal/packsrc/gitbin.go | askXcrunForGit |  xcrun --find; timed | not-covered: simple query |
+| internal/packsrc/replay.go | scratch.gitRun |  git; budget context; Ctrl-C via NotifyContext | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfReplayGitEndsItsGrandchild`. |
+| internal/packsrc/replay.go | Store.GitVersionContext |  git version; context | not-covered: version probe |
+| internal/packsrc/store.go | Store.gitCmdWith |  git; non-Detached owns the terminal, Detached ends its group (DetachGit) | terminal-exempt |
+| internal/procgroup/procgroup.go | Command |  arbitrary command; context | covered-already-ends-group |
+| internal/prune/prunecmd.go | realProbeExec |  probe argv; timed | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToPruneEndsItsProbesGrandchild`. |
+| internal/prune/skillimports.go | compactSkillImportObjects |  git gc | not-covered: no context/timer |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs |  git for-each-ref | not-covered: simple query; no context |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs |  git update-ref -d | not-covered: no context/timer |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs |  git cat-file | not-covered: simple query; no context |
+| internal/prune/skillimports.go | syncSkillImportKeepRefs |  git update-ref | not-covered: no context/timer |
+| internal/runtime/podmanattempt.go | RunPodmanAttempt |  podman probe; deadline | not-covered: readiness queries |
+| internal/sandbox/sandbox_linux.go | Run |  self; inherited stdio | terminal-exempt |
+| internal/selfupdate/apply.go | RunStep |  update argv; may prompt on the terminal; context source not shown interrupt-aware | terminal-exempt |
+| internal/selfupdate/check.go | gitCommand |  git; context | covered-already-ends-group |
+| internal/selfupdate/state.go | SpawnBackgroundCheck |  detached yolo check | daemon-exempt |
+| internal/skillimports/project.go | Store.gitLimited |  git; output bound only | not-covered: no context/timer |
+| internal/skillimports/store.go | Store.EnsureObjectStore |  git init | not-covered: no context/timer |
+| internal/skillimports/store.go | Store.HasCommit |  git cat-file | not-covered: simple query; no context |
+| internal/storegc/scheduler.go | ExecCommand |  scheduler command | not-covered: no context/timer |
+| internal/supervisor/supervisor.go | child.start |  supervised daemon | not-covered: no context/timer; parent-owned |
+| internal/tapprograms/archive.go | ExtractBinary |  xz -dc | not-covered: no context/timer; decompressor |
+| internal/tapprograms/fetch.go | Fetcher.runCmd |  brew; context; Ctrl-C via InterruptContext | covered-fixed; tracked by the launch stop (`RunChild`); trunk test `TestInterruptOfBrewEndsItsGrandchild`. |
+| internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost |  podman inspect; timed | not-covered: simple query |
+| internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost |  runtime inspect; timed | not-covered: simple query |
+| internal/telemetryd/telemetryd.go | defaultProbeRunner |  yeet run; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfDeepProbeEndsItsGrandchild`. |
+| internal/testsupport/home.go | startingGoCache |  go env GOCACHE | not-covered: simple query; no context |
+| internal/testsupport/releasebaseline/releasebaseline.go | git |  git | not-covered: no context/timer |
+| internal/testsupport/shellwords.go | ShellWords |  sh -c | not-covered: no context/timer |
+| internal/testutil/yolobinary.go | buildYolo |  go build | not-covered: no context/timer |
+| internal/toolskills/runner.go | Runner.List |  mise; timed/context | covered-already-ends-group |
+| internal/ttyproxy/ttyproxy.go | Observer.command |  terminal child | terminal-exempt |
+| internal/version/srcskew.go | gitOut |  git; timed | not-covered: repository queries |
+| internal/version/version.go | binaryDescribe |  git describe; timed | not-covered: version query |
+| internal/worktreereap/reap.go | ProcessCwds |  lsof; timed | not-covered: simple query |
+| `cmd/yolo-cglimit/main.go`, `internal/capture/landlock_linux.go`, `internal/entrypoint/exec.go`, `internal/entrypoint/iopriority.go`, `internal/sandbox/sandbox_linux.go`, `internal/cli/internal.go` | syscall.Exec group | terminal-exempt: replaces the process and starts no child. |
+| internal/worktreereap/reap.go | runGit |  git; timed; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfRunGitEndsItsGrandchild`. |
 
 | Child | Verdict |
 | :--- | :--- |
 | The configured secret command: `runClientSecretCommand` in `internal/mcpauth/servicecustody.go` | Covered; fixed with `procgroup.Own`. |
 | The model catalog program: `runCatalog` in `internal/modelmenu/modelmenu.go` | Covered; fixed with `procgroup.Own`, and Ctrl-C now cancels it through `signal.NotifyContext`. |
-| `mise install`, `npm install` and `npm ci`: `npmCaptureNode`, `resolveNPMCapture` and `installNPMCaptureAt` in `internal/cli/programnpm.go` | Covered; fixed with `procgroup.Command`, and the resolve entry takes Ctrl-C through `signal.NotifyContext`. |
+| `mise install`, `npm install` and `npm ci`: `npmCaptureRunProcess`, `resolveNPMCapture` and `npmCaptureCI` in `internal/cli/programnpm.go` | Covered; fixed with `procgroup.Command`, and the resolve entry takes Ctrl-C through `signal.NotifyContext`. |
 | `yolo approve`, started by `Decision` in `internal/approvalnotify/main.go` | Covered; fixed with `procgroup.OwnInterrupt`: the interrupt goes to the group first, and the group is killed after a cancelled wait. |
 | `terminal-notifier`, started from `internal/approvalnotify/terminalnotifier.go` | Not covered: it starts no processes of its own. |
-| `nix eval`: `EvalImageIdentityContext` in `internal/image/stockimage.go`, and the cancellable nix children in `internal/image/autoload.go` | Covered; `EvalImageIdentityContext` already ends through `interruptOnCancel` (no change). `runNixBuildContext` in `internal/image/autoload.go` is covered and tested by `internal/image/nixgroup_test.go`: the interrupt goes to the nix process group, and the group is killed after `nixCancelGrace`. |
+| `nix eval`: `EvalImageIdentityContext` in `internal/image/stockimage.go`, and the cancellable nix children in `internal/image/autoload.go` | Covered; `EvalImageIdentityContext` ends its nix child through `interruptOnCancel`, and is tested by `TestCancelledNixEvalEndsItsGrandchild` and `TestASigtermEndsTheImageIdentityEvalsNixGrandchild`. `runNixBuildContext` in `internal/image/autoload.go` is covered and tested by `internal/image/nixgroup_test.go`: the interrupt goes to the nix process group, and the group is killed after `nixCancelGrace`. |
 | `git fetch`: `runImportGit` in `internal/gitbroker/importfetch.go` | Covered; fixed with `procgroup.Command`. Ctrl-C ends git and its children through `procgroup.InterruptContext`, tested by `TestInterruptOfImportGitEndsItsGrandchild`. Git cannot prompt here: the environment sets `GIT_TERMINAL_PROMPT=0`. |
 | `aws`: `ExecRunner` in `internal/awsauth/mint.go` | Covered; fixed with `procgroup.Command`. Ctrl-C ends aws and its children through `procgroup.InterruptContext`, tested by `TestInterruptOfAWSModelListEndsItsGrandchild`. It captures both streams and does not read the terminal. |
 | `brew`: `Fetcher.runCmd` in `internal/tapprograms/fetch.go` | Covered; fixed with `procgroup.Command`. Ctrl-C ends brew and its children through `procgroup.InterruptContext`, tested by `TestInterruptOfBrewEndsItsGrandchild`. |
@@ -716,10 +715,10 @@ Full survey rows, by file and function (final verdicts):
 | `RunAgent` in `internal/launchservice/agent.go` | Owns the terminal: the agent inherits the launch's stdio. |
 | `runProvisionStage` in `internal/entrypoint/jailmain.go` | Owns the terminal: its `bash -c` runs in the boot's foreground, so Ctrl-C reaches it. |
 | `commandFor` in `internal/macosuser/real.go` | Owns the terminal: a foreground command run with the launch's stdio. |
-| `setRandomPasswordReal` in `internal/macosuser/real.go` (the `sudo` shell, :346) | Owns the terminal: sudo may prompt on the terminal. Its `openssl rand` call is a separate, not-covered survey row. |
+| `setRandomPasswordReal` in `internal/macosuser/real.go` (the `sudo` shell) | Owns the terminal: sudo may prompt on the terminal. Its `openssl rand` call is a separate, not-covered survey row. |
 | `CLIRealDeps.RunTail` in `internal/broker/brokercmd.go` | Owns the terminal: a follow that the user stops with Ctrl-C on the terminal. |
 | `hostRun.execute` in `internal/hostrun/host.go` | Owns the terminal: it keeps the terminal's foreground group (no `Setpgid`), so Ctrl-C and a sudo prompt reach it. The host form ignores INT and forwards TERM and HUP (HX-D8). |
-| `realGuardSeams.start` in `internal/macosuser/sessionguard.go` (the session command, :346) | Owns the terminal: the command gets the process's own stdin, stdout and stderr (`os.Stdin`, `os.Stdout`, `os.Stderr`). |
+| `realGuardSeams.start` in `internal/macosuser/sessionguard.go` (the session command) | Owns the terminal: the command gets the process's own stdin, stdout and stderr (`os.Stdin`, `os.Stdout`, `os.Stderr`). |
 | `Store.gitCmdWith` in `internal/packsrc/store.go`, when the store is not `Detached` | Keeps the terminal's group. Its environment sets `GIT_TERMINAL_PROMPT=0`, but ssh can still read a passphrase from `/dev/tty`, so it is not moved to a group of its own. A `Detached` store already ends its whole group on cancel (`DetachGit`). Consequence: a context cancel that is not a terminal Ctrl-C ends only git, not its transport helper (documented at `store.go`, non-Detached note). |
 | `RunStep` in `internal/selfupdate/apply.go` (the update step run by `yolo update`) | Keeps the terminal's group: a step such as a package manager may prompt on `/dev/tty`, so a Ctrl-C from the terminal reaches it and its grandchildren. Consequence: a cancel that is not a terminal Ctrl-C (a context cancel with no terminal signal) ends only the direct child, not the step's grandchildren. |
 | `runDepInstallCommand` in `internal/cli/applyhostdepgate.go` | Two branches. A package manager's hint keeps the terminal's group (`c.Run()`), because its `sudo` asks for a password on `/dev/tty`. A vendor installer script (`noTerminal`) runs through `internal/notty` with no controlling terminal and a `/dev/null` stdin, so it cannot prompt on the gate's terminal. Its Setsid group has no timeout and no kill-after, so a script that ignores the signal is not forcibly ended. |
