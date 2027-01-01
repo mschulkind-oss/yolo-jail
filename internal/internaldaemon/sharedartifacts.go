@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/sharedartifacts"
 )
 
@@ -121,6 +122,7 @@ func serveSharedArtifacts(ctx context.Context, socket string, b *sharedartifacts
 		_ = ln.Close()
 		return err
 	}
+	hostservice.NotifyReady(socket)
 	// A request's context ends with ctx, so a download in flight stops with the daemon.
 	srv := &http.Server{Handler: b.Handler(), ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}

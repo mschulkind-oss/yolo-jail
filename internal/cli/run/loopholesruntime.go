@@ -1359,8 +1359,13 @@ const serviceRecheckInitial = time.Millisecond
 const serviceRecheckMax = 25 * time.Millisecond
 
 // serviceFallbackPollInterval is used only when no filesystem watch or
-// notification channel is available for the readiness wait.
+// notification channel is available for the readiness wait, or the channel
+// ended without leaving the service reachable and there is no watch.
 const serviceFallbackPollInterval = 10 * time.Millisecond
+
+// watchServicePath is the readiness wait's filesystem watch. Replaceable so a test can stand in for
+// a host that has none.
+var watchServicePath = watchTargetPath
 
 func (o *Options) serviceReadyTimeout() time.Duration {
 	if o.ServiceReadyTimeout > 0 {
@@ -1430,7 +1435,7 @@ func (o *Options) waitServiceReadyUntilWithEvents(
 	var watcher pathWatcher
 	var watchEvents <-chan struct{}
 	if awaitedPath != "" {
-		watcher = watchTargetPath(awaitedPath)
+		watcher = watchServicePath(awaitedPath)
 		if watcher != nil {
 			defer watcher.close()
 			watchEvents = watcher.events()
@@ -1504,12 +1509,17 @@ func (o *Options) waitServiceReadyUntilWithEvents(
 			recheckDelay = serviceRecheckInitial
 			armRecheck(recheckDelay)
 
-		case _, ok := <-readyNotify:
-			if !ok {
-				readyNotify = nil
-			}
+		case <-readyNotify:
+			// One event, the daemon's byte or its end of the pipe closing, and the channel has
+			// nothing more to say. A service still unreachable is looked for the other ways:
+			// without this recheck a host with no filesystem watch would stall to the deadline.
+			readyNotify = nil
 			if reachable() {
 				return ""
+			}
+			if watchEvents == nil {
+				recheckDelay = serviceFallbackPollInterval
+				armRecheck(recheckDelay)
 			}
 
 		case <-recheckC:
@@ -1656,21 +1666,7 @@ func (o *Options) resolveDaemonArgv(name string, spec *jsonx.OrderedMap, daemonP
 		return nil, false
 	}
 	var cmdArgs []string
-	for _, a := range cmdTemplate {
-		s := pyStrCoerce(a)
-		if strings.HasPrefix(s, "~") {
-			s = expandUser(s)
-		}
-		// {endpoint} is canonical; {socket} stays an accepted alias so a
-		// third-party manifest written against the older name keeps working. Both
-		// expand to the same host-side path — the framework decides what that path
-		// IS, which is the whole point of owning the transport. (Under
-		// publishes:"socket" that path is the upstream socket; a MANIFEST naming
-		// {endpoint} there was already refused at load, so the alias only ever
-		// fires for a config entry, whose daemon wants the socket path whichever
-		// spelling it used.)
-		s = strings.ReplaceAll(s, "{endpoint}", daemonPath)
-		s = strings.ReplaceAll(s, "{socket}", daemonPath)
+	for _, s := range o.stableDaemonArgv(name, cmdTemplate, daemonPath) {
 		// {repository_scope}: the scope file THIS launch wrote for a brokered loophole
 		// (brokeredscope.go). A per-launch fact, like {socket}, so it resolves here and not
 		// at load. With no file there is no approved scope to hand the daemon, and it does
@@ -1697,8 +1693,7 @@ func (o *Options) resolveDaemonArgv(name string, spec *jsonx.OrderedMap, daemonP
 	// that validator, and deliberately BEFORE SelfExecArgv: after the substitution
 	// argv[0] is yolo's own path, which during nested-jail verification legitimately
 	// lives in the workspace.
-	if probs := config.LoopholePlacementProblems(
-		"loopholes."+name+".command", cmdArgs, o.placementWorkspace()); len(probs) > 0 {
+	if probs := o.daemonPlacementProblems(name, cmdArgs); len(probs) > 0 {
 		p := o.pr(o.Stderr)
 		for _, prob := range probs {
 			p.print("[red]Refusing to start host service '" + name + "': " + prob + "[/red]")
@@ -1720,6 +1715,68 @@ func (o *Options) resolveDaemonArgv(name string, spec *jsonx.OrderedMap, daemonP
 		return nil, false
 	}
 	return argv, true
+}
+
+// stableDaemonArgv is the part of a daemon's argv that no launch input changes: its template with
+// a leading "~" expanded and {endpoint}/{socket} replaced by daemonPath. It is remembered per launch
+// for the same name, path, home and template. {endpoint} is canonical; {socket} stays an accepted
+// alias so a third-party manifest written against the older name keeps working. Both expand to the
+// same host-side path — the framework decides what that path IS, which is the whole point of owning
+// the transport. (Under publishes:"socket" that path is the upstream socket; a MANIFEST naming
+// {endpoint} there was already refused at load, so the alias only ever fires for a config entry,
+// whose daemon wants the socket path whichever spelling it used.) The mutable tokens
+// ({repository_scope}, {launch_input}) are NOT in this memo: resolveDaemonArgv substitutes them
+// from this launch's files on every call, and the pinned yolo is checked before every exec.
+func (o *Options) stableDaemonArgv(name string, template []any, daemonPath string) []string {
+	parts := []string{name, daemonPath, os.Getenv("HOME")}
+	for _, a := range template {
+		parts = append(parts, pyStrCoerce(a))
+	}
+	key := strings.Join(parts, "\x00")
+	unlock := o.lockLoopholeState()
+	defer unlock()
+	if words, ok := o.daemonArgvStable[key]; ok {
+		return append([]string(nil), words...)
+	}
+	words := make([]string, 0, len(template))
+	for _, a := range template {
+		s := pyStrCoerce(a)
+		if strings.HasPrefix(s, "~") {
+			s = expandUser(s)
+		}
+		s = strings.ReplaceAll(s, "{endpoint}", daemonPath)
+		s = strings.ReplaceAll(s, "{socket}", daemonPath)
+		words = append(words, s)
+	}
+	if o.daemonArgvStable == nil {
+		o.daemonArgvStable = map[string][]string{}
+	}
+	o.daemonArgvStable[key] = words
+	return append([]string(nil), words...)
+}
+
+// daemonPlacementProblems is the placement rule's answer for name's argv, remembered per launch
+// once it is clean. The rule reads only the argv, the workspace and the jail home's path, never the
+// disk, so the same three always answer the same. Only that is remembered: the scope and input
+// files are looked up each time, and the pinned yolo is checked before every exec (selfExecArgv).
+func (o *Options) daemonPlacementProblems(name string, argv []string) []string {
+	key := strings.Join(append([]string{o.placementWorkspace(), paths.GlobalHome()}, argv...), "\x00")
+	unlock := o.lockLoopholeState()
+	clean := o.placementClean[key]
+	unlock()
+	if clean {
+		return nil
+	}
+	probs := config.LoopholePlacementProblems("loopholes."+name+".command", argv, o.placementWorkspace())
+	if len(probs) == 0 {
+		unlock := o.lockLoopholeState()
+		if o.placementClean == nil {
+			o.placementClean = map[string]bool{}
+		}
+		o.placementClean[key] = true
+		unlock()
+	}
+	return probs
 }
 
 func isShellCommand(command string) bool {
@@ -1891,6 +1948,8 @@ func (o *Options) startExternalService(
 	privateEnv := env[:0]
 	for _, entry := range env {
 		if !strings.HasPrefix(entry, hostservice.PublicationPathEnv+"=") &&
+			!strings.HasPrefix(entry, hostservice.ReadyFDEnv+"=") &&
+			!strings.HasPrefix(entry, hostservice.ReadyPathEnv+"=") &&
 			!strings.HasPrefix(entry, jailtrace.Env+"=") {
 			privateEnv = append(privateEnv, entry)
 		}
@@ -1943,6 +2002,12 @@ func (o *Options) startExternalService(
 		outcome.ReasonRead = hostservice.StartupReasonReadOutcome{Kind: hostservice.StartupReasonReadUnknown}
 		cmd.ExtraFiles = append(cmd.ExtraFiles, reasonChild)
 	}
+	// One of yolo's own daemons says when it is bound; any other command is watched for.
+	var ready *readyPipe
+	if isInternalDaemonCommand(asAnyList(mapGet(spec, "command"))) {
+		ready = newReadyPipe()
+	}
+	defer ready.close()
 	serviceLog := ""
 	if lf != nil {
 		serviceLog = logPath
@@ -1954,7 +2019,7 @@ func (o *Options) startExternalService(
 		o.pr(o.Stderr).printf("[yellow]Warning: host service '%s' will run with no log: "+
 			"could not open %s (%v).[/yellow]", name, logPath, logErr)
 	}
-	if reasonConn != nil || traceCtx != "" {
+	if reasonConn != nil || traceCtx != "" || ready != nil {
 		firstEnv := append([]string(nil), env...)
 		if reasonConn != nil {
 			firstEnv = append(firstEnv,
@@ -1966,8 +2031,10 @@ func (o *Options) startExternalService(
 			firstEnv = append(firstEnv, jailtrace.Env+"="+traceCtx)
 		}
 		cmd.Env = firstEnv
+		ready.attach(cmd, daemonPath)
 	}
 	startErr := cmd.Start()
+	ready.started()
 	spawnSpan.End()
 	if startErr != nil {
 		if reasonChild != nil {
@@ -2060,9 +2127,9 @@ func (o *Options) startExternalService(
 	if reasonConn == nil {
 		// Keep the legacy readiness path and its caller-owned timeout for services without
 		// the opt-in startup-reason channel.
-		failure = o.waitServiceReadyUntilWithEvents(time.Now().Add(readyWait), awaited, nil, reachable, exited, nil, cmd, readyWait)
+		failure = o.waitServiceReadyUntilWithEvents(time.Now().Add(readyWait), awaited, ready.notify(), reachable, exited, nil, cmd, readyWait)
 	} else {
-		failure = o.waitServiceReadyUntilWithEvents(readyDeadline, awaited, nil, reachable, exited, recordAccepted, cmd, readyWait)
+		failure = o.waitServiceReadyUntilWithEvents(readyDeadline, awaited, ready.notify(), reachable, exited, recordAccepted, cmd, readyWait)
 	}
 	var readResult reasonReadResult
 	readReceived := false
@@ -2755,7 +2822,12 @@ func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMa
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	ready := newReadyPipe()
+	defer ready.close()
+	ready.attach(cmd, daemonSock)
+	err = cmd.Start()
+	ready.started()
+	if err != nil {
 		o.pr(o.Stderr).printf("[yellow]Warning: could not start pack-upgrade doorway: %v[/yellow]", err)
 		return loopholeDaemon{}, false
 	}
@@ -2769,7 +2841,7 @@ func (o *Options) startPackUpgradeDoorway(cname, rt string, cfg *jsonx.OrderedMa
 	failure := o.waitServiceReadyUntilWithEvents(
 		time.Now().Add(readyTimeout),
 		daemonSock,
-		nil,
+		ready.notify(),
 		func() bool { return socketConnectable(daemonSock, 200*time.Millisecond) },
 		exited,
 		nil,

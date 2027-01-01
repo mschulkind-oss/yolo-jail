@@ -89,6 +89,8 @@ var notLaunchSettings = func() map[string]string {
 		m[name] = "a loophole's endpoint, recognized when the pack shipping it is selected"
 	}
 	m[hostservice.PublicationPathEnv] = daemonHalf
+	m[hostservice.ReadyFDEnv] = daemonHalf
+	m[hostservice.ReadyPathEnv] = daemonHalf
 	return m
 }()
 

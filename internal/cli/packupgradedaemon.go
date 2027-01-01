@@ -83,6 +83,7 @@ func runPackUpgradeDaemon(args []string) int {
 		return 1
 	}
 	_ = os.Chmod(cfg.socket, 0o600)
+	hostservice.NotifyReady(cfg.socket)
 	defer func() {
 		_ = ln.Close()
 		_ = os.Remove(cfg.socket)

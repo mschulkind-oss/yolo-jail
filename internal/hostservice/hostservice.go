@@ -488,6 +488,7 @@ func bindUnixSocket(socketPath string) (*net.UnixListener, error) {
 			return nil, err
 		}
 	}
+	NotifyReady(socketPath)
 	return ln, nil
 }
 
@@ -555,6 +556,7 @@ func serveEndpoint(handler Handler, endpointPath, advertiseHost string, stop <-c
 	if err != nil {
 		return err
 	}
+	NotifyReady(endpointPath)
 	return serveListener(handler, ln, stop, true)
 }
 
@@ -569,6 +571,7 @@ func ServeHTTPBrokerEndpoint(handler Handler, endpointPath string, stop <-chan s
 	if err != nil {
 		return err
 	}
+	NotifyReady(endpointPath)
 	return serveListenerWithRequestLimit(handler, ln, stop, true, httpBrokerRequestFrameLimit)
 }
 

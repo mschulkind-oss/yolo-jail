@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/logstamp"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
 )
@@ -182,6 +183,7 @@ func serveUnixConns(socket string, stop <-chan struct{}, onConn func(net.Conn)) 
 	}
 	ln.SetUnlinkOnClose(false)
 	_ = os.Chmod(socket, 0o777)
+	hostservice.NotifyReady(socket)
 
 	var mu sync.Mutex
 	shuttingDown := false

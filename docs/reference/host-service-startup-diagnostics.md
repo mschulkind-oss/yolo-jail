@@ -246,6 +246,20 @@ readiness keeps its authority.
   gets a short grace to exit first so its exit status is recorded, then its process group is
   killed.
 
+## The readiness pipe
+
+**Readiness pipe** *(coined here)*: a pipe yolo hands each of its own host daemons
+(`yolo internal daemon <name>`), whose write end the daemon uses once, as soon as the socket or
+endpoint file the launch waits on accepts connections. The launch wakes on that byte instead of
+looking again on a timer. The byte only wakes it: the launch still connects before it calls the
+service ready, and the deadline is unchanged.
+
+The daemon takes the pipe before it does anything else, so no child of its own inherits it. A
+daemon that binds several sockets signals only for the path the launch named. Any other command is
+never handed the pipe, since it would not know about the descriptor; the launch watches the
+filesystem for its socket, and looks on a timer where there is no watch. The same applies to a
+daemon whose pipe closes with no byte, and to every restart after the first start.
+
 ## Typed startup outcomes
 
 Every start attempt yields a `StartupOutcome`: its owner (always the launch-owned child since
@@ -361,6 +375,7 @@ place the numbers themselves are stated.
 | Attempt token | 24 random bytes, hex | `hostservice.NewStartupReasonChannel` |
 | Child fd | 3 | `startExternalService` |
 | Channel variables | `YOLO_HOST_SERVICE_REASON_FD`, `YOLO_HOST_SERVICE_ATTEMPT`, `YOLO_HOST_SERVICE_NAME` | `hostservice.StartupReason*Env` |
+| Readiness pipe variables | `YOLO_HOST_SERVICE_READY_FD`, `YOLO_HOST_SERVICE_READY_PATH` | `hostservice.Ready*Env` |
 | Per-jail readiness window | 30s | `run.serviceReadyTimeoutDefault` |
 | Per-jail refusing-child exit grace | 1s | `run.refusalExitGrace` |
 | Private snapshot location | `<loophole state dir>/settings-<settings file name>-*`, mode `0600` | `loopholes.WritePrivateSettingsSnapshot` |

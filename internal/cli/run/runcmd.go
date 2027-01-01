@@ -548,6 +548,10 @@ type Options struct {
 	// scopeFiles are the scope files this launch wrote, per brokered loophole name, which
 	// {repository_scope} resolves to at the spawn and the loophole's stop removes (BB-D32).
 	scopeFiles map[string]string
+	// placementClean are the daemon argvs the placement rule passed (daemonPlacementProblems).
+	placementClean map[string]bool
+	// daemonArgvStable are the expanded templates of the host daemons' argvs (stableDaemonArgv).
+	daemonArgvStable map[string][]string
 	// launchInputFiles are per-launch generic inputs owned by the daemon that receives them.
 	launchInputFiles map[string]string
 	// The inode this launch published at each destination; old exit must not

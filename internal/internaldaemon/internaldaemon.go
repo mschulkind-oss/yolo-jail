@@ -178,6 +178,8 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "yolo internal daemon: unknown daemon %q\n", args[0])
 		return 2
 	}
+	// First, so nothing the daemon starts inherits the launch's pipe (hostservice/readypipe.go).
+	hostservice.AdoptReadyPipe()
 	logStart(args[0], rest)
 	if args[0] != "jail-keeper" && !slices.Contains(rest, "--self-check") && !slices.Contains(rest, "--settings-check") {
 		defer hostservice.StartStartupTrace(args[0])()

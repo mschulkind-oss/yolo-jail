@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholedecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholegrant"
 	"github.com/mschulkind-oss/yolo-jail/internal/svcendpoint"
@@ -376,6 +377,7 @@ func bindUnixSocket(socketPath string) (*net.UnixListener, error) {
 			return nil, err
 		}
 	}
+	hostservice.NotifyReady(socketPath)
 	return ln, nil
 }
 

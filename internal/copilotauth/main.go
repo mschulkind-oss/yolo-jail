@@ -289,6 +289,7 @@ func bindUnixSocket(socketPath string) (*net.UnixListener, error) {
 			return nil, err
 		}
 	}
+	hostservice.NotifyReady(socketPath)
 	return ln, nil
 }
 
