@@ -1230,26 +1230,41 @@ Two existing paths need no special case:
 step (`publishJailBriefingBatch`) already leaves an unchanged file alone. Equal inputs compose equal
 bytes, so that comparison is their gate.
 
-**It is one change, built in three steps.** A gate that leaves out an input or the staged-file check
-can keep a wrong tree, so no step ships as a working gate before the others. Each step is small, and
-`builtinSkillSet`, `workspaceLayer` and `toolSkillsLayer` are private to `internal/jailcontent`, the
-package the gate is in, so it reads them directly:
+**It can be built in three commits, each safe to ship alone.** The rule that makes this so: an input
+the gate cannot hash *yet* is not a match, the same as one that cannot be read. An unfinished gate
+then rebuilds more often than it must, as today, and never keeps a wrong tree. The staged-file check
+is in the first commit, so no version of the gate runs without it.
 
-1. **List a tree.** One function returns a directory's entries: relative path, type, permission bits,
-   and the content hash or link target. It serves the workspace and tool scratch copies, which hold
-   no links, and the staged destinations. Pack sources and plugin directories use
-   `deliveredDigest` in `internal/hostskills` with `resolve` set, through an exported wrapper,
-   because it already hashes a source the way the copier delivers it.
-2. **Hash the inputs.** One function walks the table above in order. Any error means no match.
-3. **Record and check.** Read and check the record, replay the report, and wrap the existing
-   destination loop: remove the record, compose, write the record.
+1. **The gate, with the simple rows.** The record, its four checks, the replayed report, and the
+   hashes for the composer, the mode, the destinations, each layer's plain fields, the pack source
+   directories, the built-in skills and the LSP plugin. It is not a match when a layer has `Plugins`
+   or `Registrations`, when the workspace layer has any `sources` or `refused`, or when there is a
+   tool-skills layer.
+2. **The workspace layer.** Its row replaces that refusal, imported skills included.
+3. **Plugins, registrations and the tool-skills layer.** Their rows replace the last refusals.
 
-**The build adds these tests.** The first goes through `refreshJailBriefings`, which is the
-production call. The others may call `PrepareSkillsWithToolSkills` directly:
+The gate is finished, and its decisions are marked built, only after the third commit, when every row
+is hashed. Until then a run that stops early leaves working code for the next one to extend.
+
+The code is one new file in `internal/jailcontent`, called from `prepareSkillsWithPlan`.
+`builtinSkillSet`, `workspaceLayer` and `toolSkillsLayer` are private to that package, so the file
+reads them directly. Two functions read trees:
+
+- One new function lists a directory's entries: relative path, type, permission bits, and the
+  content hash or link target. It serves the staged destinations, and the workspace and tool scratch
+  copies, which hold no links.
+- Pack sources and plugin directories use `deliveredDigest` in `internal/hostskills` with `resolve`
+  set, because it already hashes a source the way the copier delivers it. An exported wrapper for it
+  is the only change outside `internal/jailcontent`.
+
+**The build adds these tests**, each in the commit that makes it pass. The first goes through
+`refreshJailBriefings`, which is the production call. The others may call
+`PrepareSkillsWithToolSkills` directly:
 
 - A second entry with nothing changed writes no staged file, prints the same notices and returns the
-  same path, with a skill import configured as well. The test fails if the gate's call in
-  `prepareSkillsWithPlan` is removed.
+  same path. The test fails if the gate's call in `prepareSkillsWithPlan` is removed. From the second
+  commit on, it runs with a skill import configured as well.
+- Until its row is hashed, each refused input in the list above causes a rebuild on every entry.
 - One table-driven test, with a case per row of the input table: changing that input alone causes a
   rebuild. Its cases include a same-size edit to a workspace skill, a changed file behind a link in
   a pack source, a changed plugin file and a new tool snapshot.
@@ -1263,6 +1278,7 @@ production call. The others may call `PrepareSkillsWithToolSkills` directly:
 | <a id="sg-d1"></a>SG-D1 | *Designer's decision, from an operator request; the owner may overturn it.* The staging gate digests the content of every input in the table above, after that content is read. Rejected: encoding `PackSkillSource` and `ToolSkillsInput` as they are, which cannot hold a function and misses the files they point at | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 | <a id="sg-d2"></a>SG-D2 | *Designer's decision, from an operator request; the owner may overturn it.* A match also checks every staged entry against the record and replays the recorded report. Rejected: trusting the input digest alone, which would keep a damaged tree and lose the notices | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 | <a id="sg-d3"></a>SG-D3 | *Designer's decision, from an operator request; the owner may overturn it.* Briefing files keep their existing unchanged-file check and get no second one | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
+| <a id="sg-d4"></a>SG-D4 | *Designer's decision, from an operator request; the owner may overturn it.* An input the gate does not hash yet is not a match, so the gate can land in three commits. Replaces this section's earlier rule that no step ships before the others, which two build runs stopped at. Rejected: splitting the request, since the later commits only extend the first | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 
 ## Refresh — a live jail sees host edits
 
