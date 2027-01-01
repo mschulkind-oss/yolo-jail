@@ -358,7 +358,7 @@ reason.
 The survey covers `internal/` and `cmd/`. Every non-test file was searched for `runtime.GOMAXPROCS`,
 `runtime.NumCPU` and the bounded-worker helpers (`orderedpar.Map`, semaphores and `make(chan struct{}, n)` pools).
 `cmd/` holds no worker count and no `exec.Command` site; its only `exec` use is `syscall.Exec` in
-`cmd/yolo-cglimit/main.go`, which replaces the process and starts no child.
+`cmd/yolo-cglimit/main.go`, which replaces the process and starts no child. The six `syscall.Exec` sites under `internal/` (see the group row in the survey) do the same.
 
 | Count at `8f94929cf` | Verdict |
 | :--- | :--- |
@@ -379,6 +379,32 @@ The survey covers `internal/` and `cmd/`. Every non-test file was searched for `
 | `numCPU` in `internal/cli/run/helpers.go` | Exempt: machine size. Its one caller, `appliedResourceLimits` in `internal/cli/run/backendcaps.go`, sizes the Apple Container virtual machine, which is not a job count. Named in `numCPUAllowed` in `internal/workerbounds/workerbounds_test.go`. |
 | `HostCPUs` in `internal/macosuser/orchestrator.go` | Exempt: machine size. It caps a declared `resources.cpus` at this Mac's CPU count. Named in `numCPUAllowed`. |
 | `cpuCount` in `internal/cgd/cgd.go` | Exempt: machine size. It is the base of a cgroup `cpu_pct` percentage. Named in `numCPUAllowed`. |
+| `startEgressProbeAsync` in `internal/entrypoint/egress.go` | Worker-count-ok: one probe per target, at most 4 (`egressNeutralHost` plus at most `egressMaxPackTargets`, which is 3), under one shared budget. |
+| `parallelReadinessChecks` in `internal/entrypoint/readiness.go` (builds the generated shell script, :302) | Worker-count-ok: at most `maxReadyLanes` (4) background lanes at a time. |
+| `ModelLister.Fetch` in `internal/awsauth/modellist.go` | Worker-count-ok: a fixed set of AWS calls. |
+| `(*buildPool).runUnder` in `internal/cli/buildpool.go` | Worker-count-ok: one goroutine per non-`preResolved` item, behind the FIFO check and build slots. |
+| `runTreesUnder` and `newAdvancePool` in `internal/cli/treepool.go` | Worker-count-ok: one goroutine per `trees` fork, behind the check pool and build slots. |
+| `runPreparationScheduler` in `internal/cli/preparationscheduler.go` | Worker-count-ok: one active preparation task at a time. |
+| `psDiscover` in `internal/cli/ps.go` | Worker-count-ok: one job per applicable source. |
+| `psAskContainer` in `internal/cli/ps.go` | Worker-count-ok: one job per listed container row. |
+| `runLaunchChecks` in `internal/cli/run/launchcheck.go` | Worker-count-ok: one job per due host-service handle. |
+| `stopLoopholeProcesses` in `internal/cli/run/loopholesruntime.go` | Worker-count-ok: one stop job per handle. |
+| `cleanupPortForwardingWith` in `internal/cli/run/network.go` | Worker-count-ok: one stop job per forward process. |
+| `(*keeperLive).shutdown` in `internal/cli/run/keeperlive.go` | Worker-count-ok: one end job per active live broker. |
+| `collectPackContent` in `internal/cli/run/packs.go` | Worker-count-ok: one job per loaded pack when there is more than one. |
+| `stageFromPlan` in `internal/cli/run/packstageplan.go` | Worker-count-ok: one job per planned pack. |
+| `writePackTreeDigests` in `internal/cli/run/packtree.go` | Worker-count-ok: one job per pack when there is more than one. |
+| `diffPackSetsWithMeta` in `internal/cli/run/packtree.go` | Worker-count-ok: two jobs per digest pair that needs comparing. |
+| `startNode` in `internal/cli/run/startupdag.go` | Worker-count-ok: one job per dependency-ready node. A positive `dag.MaxParallel` caps the in-flight nodes; no production caller sets it. |
+| `cachedEmbeddedProfileCLIs` in `internal/config/packs.go` | Worker-count-ok: one job per embedded pack name, once per embedded generation. |
+| `useProfileCLIs` in `internal/config/packs.go` | Worker-count-ok: one job per configured non-embedded entry. |
+| `selectPacksWithEmbeddedLookup` in `internal/config/packselection.go` | Worker-count-ok: one job per configured entry, and one per closure-added pack, in concurrent mode only. |
+| `ProbeServiceReachability` in `internal/entrypoint/reachability.go` | Worker-count-ok: one job per enabled ready service endpoint. |
+| `CheckPhase` in `internal/hostfloor/ensure.go` | Worker-count-ok: one version-check job per eligible program. |
+| `refreshGrouped` in `internal/packsrc/refresh.go` | Worker-count-ok: one refresh job per distinct repository mirror, with no cap; mirror locks and budgets apply. |
+| child teardown in `run` in `internal/supervisor/supervisor.go` | Worker-count-ok: one termination job per child. |
+
+**Goroutines that are not worker counts.** A goroutine per connection, per long-lived process or per stream is not a job count, and a list of several items does not turn it into one. Server per connection: `internal/hostservice/hostservice.go:663`. Watcher or supervisor per long-lived process: `internal/supervisor/supervisor.go:581`. Process reaper: `internal/cli/run/network.go:84`. Output copier: `internal/cli/run/jailmain.go:180`. The `housekeepingSlots` WaitGroup (`internal/cli/run/housekeeping.go:365`) runs one background task per invocation. To find the batch sites, search `rg -n 'go func|\.Go\(' internal cmd --glob '!*_test.go'` (260 hits, read each one) and `rg -n 'orderedpar.Map|make\(chan struct\{\}' internal cmd --glob '!*_test.go'`.
 
 **Children.** A child is covered when both of these hold:
 
@@ -482,7 +508,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/capture/supervisor_linux.go | driver.installArtifacts | :170 self; ctx | covered-already-ends-group |
 | internal/claudesecurity/claudesecurity.go | runSecurity | :457 security; no ctx | not-covered: uncancellable wrapper |
 | internal/cli/agyusage.go | runAgyUsage callback | :23 usage --json; no ctx | not-covered: usage query |
-| internal/cli/applyhostdepgate.go | runDepInstallCommand | :148 shell; no ctx | not-covered: uncancellable; terminal possible |
+| internal/cli/applyhostdepgate.go | runDepInstallCommand | :148 shell; no ctx | not-covered: uncancellable; terminal possible (the package-manager branch keeps the terminal; the vendor branch runs through `notty`, see the exempt table) |
 | internal/cli/approveelicit.go | openURLOnHost | :39 URL opener; no ctx | not-covered: uncancellable browser launch |
 | internal/cli/auth.go | openBrowserURL | :70 open; no ctx | not-covered: uncancellable browser launch |
 | internal/cli/auth.go | openBrowserURL | :72 rundll32; no ctx | not-covered: uncancellable browser launch |
@@ -501,6 +527,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/cli/hostfloor.go | startHostFloorHousekeepingChild | :1691 self; detached | daemon-exempt |
 | internal/cli/import.go | hostImportEnv callback | :87 --version; no ctx | not-covered: version probe |
 | internal/cli/internalimagecopy.go | imageCopyCapture | :79 argv; no ctx | not-covered: uncancellable runtime query |
+| internal/cli/internalimagecopy.go | imageCopyRun | :90 copier argv; no ctx; inherited stdio | not-covered: no context or timer; synchronous copy, no own group |
 | internal/cli/macosuserprofile.go | runMacosUserProfile callback | :70 getconf; no ctx | not-covered: simple query |
 | internal/cli/packaddlocal.go | gitOutput | :130 git; no ctx | not-covered: uncancellable |
 | internal/cli/packlintlocalbranch.go | publishedURLOf | :47 git config; no ctx | not-covered: uncancellable query |
@@ -530,8 +557,8 @@ Full survey rows, by file and function (final verdicts):
 | internal/cli/run/proxy_other.go | runMacosUserProxy | session argv :84 | terminal-exempt |
 | internal/cli/run/runcmd.go | realExec | arbitrary argv :1708 | covered-fixed: a timeout and a yolo interrupt both end the group, except a container runtime ([GF-D13](#GF-D13)); trunk test `TestASignalToRunEndsItsProbesGrandchild`. |
 | internal/cli/run/scratchremoval.go | startDetached | detached argv :255 | daemon-exempt |
-| internal/cli/run/storepackages.go | nixBuildImageExtrasProfile | nix build :308 | not-covered: no context or timer |
-| internal/cli/run/storepackages.go | ResolvePackageLibraries | nix :459 | not-covered: no context or timer |
+| internal/cli/run/storepackages.go | nixBuildImageExtrasProfile | nix build :308 | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/cli/run/storepackages.go | ResolvePackageLibraries | nix :459 | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
 | internal/cli/shareddemand.go | sharedPreparationSpawn | yolo worker :242 | daemon-exempt |
 | internal/cli/stop.go | realStopExec | runtime argv :177 | not-covered: runtime stop/query |
 | internal/cli/storegc.go | reconcileStoreGCWith | yolo store-gc :182 | not-covered: no context or timer |
@@ -544,8 +571,8 @@ Full survey rows, by file and function (final verdicts):
 | internal/compat/detect.go | realDSCLUserExists | dscl :142 | not-covered: account query |
 | internal/config/localclones.go | gitRead | git :206 | not-covered: no context or timer |
 | internal/copilotauth/privatedaemon.go | startPrivateMode | yolo daemon :112 | not-covered: no context or timer |
-| internal/darwinpkg/gcroot.go | addRoot | nix-store :238 | not-covered: no context or timer |
-| internal/darwinpkg/materialize.go | materializeWithArgv | nix build :262 | not-covered: no context or timer |
+| internal/darwinpkg/gcroot.go | addRoot | nix-store :238 | not-covered: no context or timer; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/darwinpkg/materialize.go | materializeWithArgv | nix build :262 | not-covered: no context or timer; leads its own group (`nixchildren.Start`), ended by the launch signal arm when one is armed |
 | internal/darwinpkg/materialize.go | skippedNames | nix eval :339 | covered-fixed; trunk test `TestASigtermToSkippedNamesEndsItsNixGrandchild`. |
 | internal/entrypoint/boot.go | miseUninstallTools | mise uninstall :545 | covered-fixed: its timeout and an interrupt of the entrypoint both end the group (`runWithTimeout`, [runtime.go](../../internal/entrypoint/runtime.go)); the boot is still ended by the signal; trunk test `TestASignalToTheEntrypointEndsItsMiseUninstallsGrandchild`. |
 | internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size :107 | daemon-exempt |
@@ -586,11 +613,12 @@ Full survey rows, by file and function (final verdicts):
 | internal/image/autoload.go | runCapture | :1398 runtime query | not-covered: no context/deadline |
 | internal/hostrun/host.go | hostRun.execute | &exec.Cmd literal :371 | terminal-exempt |
 | internal/image/autoload.go | runNixBuildContext | :1483 nix; context | covered-fixed; trunk test `TestASigtermEndsTheImageBuildsNixGrandchild`. |
-| internal/image/build.go | BuildOCIImage | :121 nix build | not-covered: no context/deadline |
-| internal/image/builderoffload.go | ensureBuilderKey | :33 ssh-keygen | not-covered: no context/deadline |
+| internal/image/build.go | BuildOCIImage | :121 nix build | not-covered: no context/deadline; leads its own group (`nixchildren.Start`), ended by the launch signal arm when one is armed |
+| internal/image/builderoffload.go | ensureBuilderKey | :33 ssh-keygen | not-covered: no context/deadline; no terminal (it runs only when the public key is missing, with `-N ""` and no passphrase prompt) |
 | internal/image/builderoffload.go | realSessionDeps.Run | :49 runtime command | not-covered: no context/deadline |
 | internal/image/builderoffload.go | realSessionDeps.Output | :60 runtime/ssh query | not-covered: no context/deadline |
-| internal/image/gcroot.go | AddRoot | :89 nix-store | not-covered: no context/deadline |
+| internal/image/gcroot.go | AddRoot | :89 nix-store | not-covered: no context/deadline; leads its own group (`nixchildren.Run`), ended by the launch signal arm when one is armed |
+| internal/image/layercopy.go | copyImageWatched | :373 copier argv (`execx.NixClosureCommand`); no ctx | not-covered: no context or timer; synchronous copy, no own group (`copier` or `podman unshare -- copier`) |
 | internal/image/stockimage.go | EvalImageIdentityContext | :356 nix eval; timed | covered-already-ends-group |
 | internal/image/stockimage.go | nixStorePathValid | :512 nix-store; timed | not-covered: simple validity query |
 | internal/journald/journaldcmd.go | spawnAndStreamWithStop | :303 journalctl/log; stop channel | not-covered: log query/stream |
@@ -662,6 +690,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/version/srcskew.go | gitOut | :154 git; timed | not-covered: repository queries |
 | internal/version/version.go | binaryDescribe | :163 git describe; timed | not-covered: version query |
 | internal/worktreereap/reap.go | ProcessCwds | :643 lsof; timed | not-covered: simple query |
+| `cmd/yolo-cglimit/main.go`, `internal/capture/landlock_linux.go`, `internal/entrypoint/exec.go`, `internal/entrypoint/iopriority.go`, `internal/sandbox/sandbox_linux.go`, `internal/cli/internal.go` | syscall.Exec group (six sites, lines 449, 285, 15, 53, 285, 885) | terminal-exempt: replaces the process and starts no child. |
 | internal/worktreereap/reap.go | runGit | :661 git; timed; Ctrl-C via NotifyContext | covered-fixed; trunk test `TestInterruptOfRunGitEndsItsGrandchild`. |
 
 | Child | Verdict |
@@ -691,8 +720,9 @@ Full survey rows, by file and function (final verdicts):
 | `CLIRealDeps.RunTail` in `internal/broker/brokercmd.go` | Owns the terminal: a follow that the user stops with Ctrl-C on the terminal. |
 | `hostRun.execute` in `internal/hostrun/host.go` | Owns the terminal: it keeps the terminal's foreground group (no `Setpgid`), so Ctrl-C and a sudo prompt reach it. The host form ignores INT and forwards TERM and HUP (HX-D8). |
 | `realGuardSeams.start` in `internal/macosuser/sessionguard.go` (the session command, :346) | Owns the terminal: the command gets the process's own stdin, stdout and stderr (`os.Stdin`, `os.Stdout`, `os.Stderr`). |
-| `Store.gitCmdWith` in `internal/packsrc/store.go`, when the store is not `Detached` | Keeps the terminal's group. Its environment sets `GIT_TERMINAL_PROMPT=0`, but ssh can still read a passphrase from `/dev/tty`, so it is not moved to a group of its own. A `Detached` store already ends its whole group on cancel (`DetachGit`). Consequence: a context cancel that is not a terminal Ctrl-C ends only git, not its transport helper (documented at `store.go`, non-Detached note). Whether a non-Detached store should end its group is an owner decision, not settled here. |
-| `RunStep` in `internal/selfupdate/apply.go` (the update step run by `yolo update`) | Keeps the terminal's group: a step such as a package manager may prompt on `/dev/tty`, so a Ctrl-C from the terminal reaches it and its grandchildren. Consequence: a cancel that is not a terminal Ctrl-C (a context cancel with no terminal signal) ends only the direct child, not the step's grandchildren. Whether the update context must be interrupt-aware is an owner decision, not settled here. |
+| `Store.gitCmdWith` in `internal/packsrc/store.go`, when the store is not `Detached` | Keeps the terminal's group. Its environment sets `GIT_TERMINAL_PROMPT=0`, but ssh can still read a passphrase from `/dev/tty`, so it is not moved to a group of its own. A `Detached` store already ends its whole group on cancel (`DetachGit`). Consequence: a context cancel that is not a terminal Ctrl-C ends only git, not its transport helper (documented at `store.go`, non-Detached note). |
+| `RunStep` in `internal/selfupdate/apply.go` (the update step run by `yolo update`) | Keeps the terminal's group: a step such as a package manager may prompt on `/dev/tty`, so a Ctrl-C from the terminal reaches it and its grandchildren. Consequence: a cancel that is not a terminal Ctrl-C (a context cancel with no terminal signal) ends only the direct child, not the step's grandchildren. |
+| `runDepInstallCommand` in `internal/cli/applyhostdepgate.go` | Two branches. A package manager's hint keeps the terminal's group (`c.Run()`), because its `sudo` asks for a password on `/dev/tty`. A vendor installer script (`noTerminal`) runs through `internal/notty` with no controlling terminal and a `/dev/null` stdin, so it cannot prompt on the gate's terminal. Its Setsid group has no timeout and no kill-after, so a script that ignores the signal is not forcibly ended. |
 | `spawnGuard` in `internal/approvalnotify/guard.go` | Meant to outlive its parent (Setsid). |
 | `startBackgroundAdvance` in `internal/cli/backgroundadvance.go` | Meant to outlive its parent: a detached self-run. |
 | `startHostClaudeAccessBroker` and `startHostViewBroker` in `internal/cli/hostclaudeview.go` | Meant to outlive its parent (Setsid). |
