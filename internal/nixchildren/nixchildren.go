@@ -243,13 +243,26 @@ var exit = os.Exit
 // of its own. A signal already delivered to the arm as it is disarmed is raised again, to take
 // whatever action it has without the arm.
 func StopOnSignal(cleanup ...func()) (disarm func()) {
+	return stopOnSignals([]os.Signal{syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM}, cleanup)
+}
+
+// StopOnSigterm is StopOnSignal for a command whose Ctrl-C belongs to an interrupt scope of its own
+// (run.InterruptScope), which cancels the scope's work and goes on. It arms SIGTERM alone, so a
+// SIGTERM to yolo ends the nix its command started, and a SIGINT keeps the meaning that scope gives it.
+func StopOnSigterm(cleanup ...func()) (disarm func()) {
+	return stopOnSignals([]os.Signal{syscall.SIGTERM}, cleanup)
+}
+
+// stopOnSignals is StopOnSignal over the signals it is given, each armed unless this process started
+// with it ignored.
+func stopOnSignals(want []os.Signal, cleanup []func()) (disarm func()) {
 	s, end := current, exit
 	var onSignal func()
 	if len(cleanup) > 0 {
 		onSignal = cleanup[0]
 	}
 	var armed []os.Signal
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM} {
+	for _, sig := range want {
 		if !signal.Ignored(sig) {
 			armed = append(armed, sig)
 		}

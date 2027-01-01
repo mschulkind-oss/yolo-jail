@@ -656,13 +656,19 @@ func ProcessCwds() ([]string, error) {
 	return out, nil
 }
 
+// gitContext bounds one git call: the gitTimeout deadline over base. A test replaces it to end a git
+// call with no signal, once its grandchild runs, without waiting out the real timeout.
+var gitContext = func(base context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(base, gitTimeout)
+}
+
 // runGit runs git in dir (`-C`), with no repository chosen by the environment and no optional
 // locks, so a status never contends with the tool's own git calls.
 func runGit(dir string, args ...string) (string, error) {
 	// Ctrl-C ends git and its children too, as the timeout does (GOOD-CITIZEN §4.5).
 	base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	ctx, cancel := context.WithTimeout(base, gitTimeout)
+	ctx, cancel := gitContext(base)
 	defer cancel()
 	cmd := procgroup.Command(ctx, "git", append([]string{"-C", dir}, args...)...)
 	env := make([]string, 0, len(os.Environ())+1)

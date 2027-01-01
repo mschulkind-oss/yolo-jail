@@ -30,6 +30,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/darwinpkg"
 	"github.com/mschulkind-oss/yolo-jail/internal/entrypoint"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/outfmt"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
@@ -42,6 +43,10 @@ import (
 )
 
 func runApply(args []string) int {
+	// The host floor's nix closure (hostFloorNixMaterialize, darwinpkg.MaterializeAt) is tracked
+	// through nixchildren.Start: a SIGTERM to yolo alone must stop it. SIGINT is left to the
+	// interrupt scopes the patched advances run under.
+	defer nixchildren.StopOnSigterm()()
 	return applyMain(args[1:], os.Stdout, os.Stderr, colorForWriter(os.Stdout), os.Stdin)
 }
 

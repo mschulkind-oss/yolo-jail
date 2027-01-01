@@ -272,13 +272,19 @@ func copyHostsFile(getenv func(string) string, dst string) string {
 	return src
 }
 
+// captureContext bounds one capture: the 30-second deadline over base. A test replaces it to end a
+// capture with no signal, once its grandchild runs, without a short real timeout.
+var captureContext = func(base context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(base, 30*time.Second)
+}
+
 // capture runs gh once with the broker's environment and returns its stdout, stderr and
 // exit code. It is for the broker's own startup reads, never for a jail's command.
 func (r *Runner) capture(args []string) (string, string, int) {
 	// Ctrl-C ends gh and its children too, as the timeout does (GOOD-CITIZEN §4.5).
 	base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	ctx, cancel := context.WithTimeout(base, 30*time.Second)
+	ctx, cancel := captureContext(base)
 	defer cancel()
 	cmd := procgroup.Command(ctx, r.GhPath, args...)
 	cmd.Env, cmd.Dir = r.env, filepath.Join(r.runDir, "cwd")

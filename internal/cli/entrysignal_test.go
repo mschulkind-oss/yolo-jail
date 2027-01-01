@@ -22,6 +22,7 @@ import (
 const (
 	captureSignalChildEnv = "YOLO_CAPTURE_SIGNAL_CHILD"
 	hostSignalChildEnv    = "YOLO_HOST_SIGNAL_CHILD"
+	applySignalChildEnv   = "YOLO_APPLY_SIGNAL_CHILD"
 	entrySignalHeldEnv    = "YOLO_ENTRY_SIGNAL_HELD"
 )
 
@@ -116,6 +117,48 @@ func TestASigtermToHostEndsItsNixGrandchild(t *testing.T) {
 	h := procgrouptest.NewHolder(t)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestASigtermToHostEndsItsNixGrandchild$")
 	cmd.Env = testtmp.ChildEnv(append(os.Environ(), hostSignalChildEnv+"=1", entrySignalHeldEnv+"="+h.Path, "TMPDIR="+t.TempDir()))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = cmd.Wait()
+	}()
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	procgrouptest.AwaitGrandchildEnd(t, h, func() {
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+	}, done)
+}
+
+// TestASigtermToApplyEndsItsNixGrandchild (PS-D2, the apply entry): a SIGTERM sent to `yolo apply`
+// alone, while its host apply materializes the floor's nix closure, ends that nix and its grandchild.
+// The floor is reached through applyHostFloor -> floor.Ensure -> hostFloorNixMaterialize, which no
+// arm of its own covers.
+func TestASigtermToApplyEndsItsNixGrandchild(t *testing.T) {
+	if os.Getenv(applySignalChildEnv) == "1" {
+		held := os.Getenv(entrySignalHeldEnv)
+		const floorNixProgram = `{"kind":"program","bin":"floorcli","via":"npm","package":"floorcli-pkg",` +
+			`"install_hints":{"nix":"floorcli-nix"}}`
+		floorHostFixtureWith(t, floorNixProgram, `,"provisioners":{"host":["nix"]}`)
+		stubBins(t, "nix")
+		repo := t.TempDir()
+		resolveHostFloorBundle = func() (reporoot.Resolution, bool) {
+			return reporoot.Resolution{Root: repo}, true
+		}
+		standIn := entryNixStandIn(t, held)
+		hostFloorNixMaterialize = func(string, []any, string, string, io.Writer) (*darwinpkg.DarwinPackages, error) {
+			return nil, standIn()
+		}
+		captureHostExec(t)
+		runApply([]string{"apply", "--setup", "host-self", "--assert"})
+		os.Exit(0)
+	}
+	h := procgrouptest.NewHolder(t)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestASigtermToApplyEndsItsNixGrandchild$")
+	cmd.Env = testtmp.ChildEnv(append(os.Environ(), applySignalChildEnv+"=1", entrySignalHeldEnv+"="+h.Path, "TMPDIR="+t.TempDir()))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

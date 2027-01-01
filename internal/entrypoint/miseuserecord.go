@@ -82,7 +82,7 @@ func newMiseUseRecorder(e *Env) *miseUseRecorder {
 			// Ctrl-C ends mise and its children too, as the timeout does (GOOD-CITIZEN §4.5).
 			base, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 			defer stop()
-			ctx, cancel := context.WithTimeout(base, miseUseLsTimeout)
+			ctx, cancel := miseUseLsContext(base)
 			defer cancel()
 			cmd := procgroup.Command(ctx, bin, args...)
 			cmd.Dir, cmd.Env = dir, env
@@ -101,6 +101,12 @@ func newMiseUseRecorder(e *Env) *miseUseRecorder {
 			return stdout.Bytes(), nil
 		},
 	}
+}
+
+// miseUseLsContext bounds one mise call: the miseUseLsTimeout deadline over base. A test replaces it
+// to end a mise call with no signal, once its grandchild runs, without waiting out the real timeout.
+var miseUseLsContext = func(base context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(base, miseUseLsTimeout)
 }
 
 // record writes the record once: what the workspace uses now, or why that could not be told.
