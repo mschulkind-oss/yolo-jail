@@ -3,6 +3,7 @@ package gitbroker
 // Architecture and invariants: docs/reference/workspace-git-skills/README.md
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/brokercore"
 	"github.com/mschulkind-oss/yolo-jail/internal/brokerscope"
 	"github.com/mschulkind-oss/yolo-jail/internal/hostservice"
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 	runtimeidentity "github.com/mschulkind-oss/yolo-jail/internal/runtime"
@@ -476,11 +478,13 @@ func runImportGit(ctx context.Context, git string, env []string, args ...string)
 	defer stop()
 	cmd := procgroup.Command(ctx, git, args...) // GIT_TERMINAL_PROMPT=0: git cannot prompt on the terminal
 	cmd.Env = env
-	out, err := cmd.CombinedOutput()
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := nixchildren.RunChild(cmd)
 	if err != nil {
-		return strings.TrimSpace(string(out)), fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+		return strings.TrimSpace(out.String()), fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, strings.TrimSpace(out.String()))
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSpace(out.String()), nil
 }
 
 func waitForEndpoint(ctx context.Context, endpoint string, done <-chan error) error {
@@ -505,4 +509,10 @@ func waitForEndpoint(ctx context.Context, endpoint string, done <-chan error) er
 		case <-ticker.C:
 		}
 	}
+}
+
+// RunImportGitForTesting is the production import git run (runImportGit) for tests only: the
+// launch-signal tests drive it through the signal arm without a remote to fetch from.
+func RunImportGitForTesting(ctx context.Context, git string, env []string, args ...string) (string, error) {
+	return runImportGit(ctx, git, env, args...)
 }

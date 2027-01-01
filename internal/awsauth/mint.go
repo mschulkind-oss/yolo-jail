@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
 
@@ -52,7 +53,7 @@ func ExecRunner() Runner {
 		var stdout, stderr strings.Builder
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
-		err := cmd.Run()
+		err := nixchildren.RunChild(cmd)
 		out := Output{Stdout: stdout.String(), Stderr: stderr.String(), Spawned: true}
 		if err == nil {
 			return out

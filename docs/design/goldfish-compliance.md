@@ -435,10 +435,11 @@ arm can exit before the group is killed, and only SIGINT cancels that context. T
 
 Container runtime commands stay outside all of this ([GF-D13](#GF-D13)).
 
-*Status:* not yet built for four children a launch can run: `Fetcher.runCmd` (brew), `runImportGit`, `ExecRunner`
-(the aws model-list fetch) and `scratch.gitRun` (the replay git). They are not tracked. Their `covered-fixed` rows
-below describe a cancelled context, not a signal to a launch. The kill of a group whose child exited in time is not
-built for any tracked child.
+*Status:* built. The four children a launch can run, `Fetcher.runCmd` (brew), `runImportGit`, `ExecRunner`
+(the aws model-list fetch) and `scratch.gitRun` (the replay git), start through `nixchildren.RunChild` and are
+released once their `Wait` returns. A signal to a launch ends their groups through the stop, and the stop kills the
+group of a child that exited in time. Tests: `TestASignalToALaunchEndsEachChildsGrandchild` (SIGINT and SIGTERM to
+the launch alone, each child) and `TestStopKillsTheGroupOfATrackedChildThatExitedInTime`.
 
 **What is in this item.** All covered children are, including the npm, approval and nix ones. They share one fix,
 so a second item would repeat the survey and the helper.
@@ -468,7 +469,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/approvalqueue/decider/decider.go | Runner.Decide | :68 yolo approve; timed | covered-already-ends-group |
 | internal/approvalqueue/fakeyolo/fakeyolo.go | startGrandchild | :25 self; no ctx | not-covered: test fixture; uncancellable |
 | internal/approvalqueue/supervisor/supervisor.go | Supervisor.command | :423 yolo; ctx | covered-already-ends-group |
-| internal/awsauth/mint.go | ExecRunner callback | :49 argv; ctx | covered-fixed |
+| internal/awsauth/mint.go | ExecRunner callback | :49 argv; ctx | covered-fixed; tracked by the launch stop (`RunChild`) |
 | internal/awsebs/creds.go | runAWS | :67 aws; ctx; Ctrl-C via InterruptContext | covered-fixed |
 | internal/broker/brokercmd.go | CLIRealDeps.RunTail | :104 tail; no ctx | terminal-exempt |
 | internal/broker/brokerlifecycle.go | pgrepArgv | :249 pgrep; no ctx | not-covered: process query |
@@ -567,7 +568,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/ghbroker/runner.go | capture | :278 gh; timed; Ctrl-C via NotifyContext | covered-fixed |
 | internal/ghbroker/runner.go | RunContextWithTimeout | :376 gh; context/timed | covered-already-ends-group |
 | internal/gitbroker/https.go | credentialRunOutput | :384 git credential; timed | covered-already-ends-group |
-| internal/gitbroker/importfetch.go | runImportGit | :475 git; context | covered-fixed |
+| internal/gitbroker/importfetch.go | runImportGit | :475 git; context | covered-fixed; tracked by the launch stop (`RunChild`) |
 | internal/gitbroker/selfcheck.go | probeVersion | :70 version; timed | not-covered: version probe |
 | internal/gitbroker/upstream.go | startUpstream | :308 git; context | covered-already-ends-group |
 | internal/gitexclude/gitexclude.go | Check | :30 git check-ignore | not-covered: no context; simple query |
@@ -628,7 +629,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/packmigrate/apply.go | tracked | :148 git ls-files | not-covered: simple query; no context |
 | internal/packmigrate/apply.go | gitMove | :152 git mv | not-covered: no context/timer |
 | internal/packsrc/gitbin.go | askXcrunForGit | :46 xcrun --find; timed | not-covered: simple query |
-| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context; Ctrl-C via NotifyContext | covered-fixed |
+| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context; Ctrl-C via NotifyContext | covered-fixed; tracked by the launch stop (`RunChild`) |
 | internal/packsrc/replay.go | Store.GitVersionContext | :1255 git version; context | not-covered: version probe |
 | internal/packsrc/store.go | Store.gitCmdWith | :509 git; non-Detached owns the terminal, Detached ends its group (DetachGit) | terminal-exempt |
 | internal/procgroup/procgroup.go | Command | :63 arbitrary command; context | covered-already-ends-group |
@@ -649,7 +650,7 @@ Full survey rows, by file and function (final verdicts):
 | internal/storegc/scheduler.go | ExecCommand | :99 scheduler command | not-covered: no context/timer |
 | internal/supervisor/supervisor.go | child.start | :285 supervised daemon | not-covered: no context/timer; parent-owned |
 | internal/tapprograms/archive.go | ExtractBinary | :54 xz -dc | not-covered: no context/timer; decompressor |
-| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context; Ctrl-C via InterruptContext | covered-fixed |
+| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context; Ctrl-C via InterruptContext | covered-fixed; tracked by the launch stop (`RunChild`) |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :44 podman inspect; timed | not-covered: simple query |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :61 runtime inspect; timed | not-covered: simple query |
 | internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; Ctrl-C via NotifyContext | covered-fixed |
@@ -737,7 +738,7 @@ filed request and answers a build worker's question: how a signal to a launch en
 | <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). For child processes, a child that yolo can cancel or time out and that can start processes of its own is covered, and one item fixes all of them, including the npm, approval and nix children ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)); a covered child must still end on Ctrl-C. Rejected: timing each operation, since the result depends on the machine; replacing `progressCoordinator` with the build panel, which is built around builds; and a follow-up item for the children the first survey did not examine. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. Two tests decide every child. | No |
 | <a id="GF-D12"></a>**GF-D12** | The audit's own item reports only findings that a run of the installed `goldfish` shows ([§4.6](#46-feedback-to-goldfish-gf-d9)). A gap in Goldfish's Go packages is reported by the item whose code meets it: the missing `ActionResult` assertion in `clitest` belongs to [the everyday actions item](#add-json-results-to-everyday-yolo-actions). Rejected: dropping that gap, since it is real in the installed source. | A run is evidence anyone can repeat, and the worker who needs the assertion can say what it should check. | Not applicable |
 | <a id="GF-D13"></a>**GF-D13** | A timed-out child is ended with its process group unless its program is a container runtime, `podman` or `container`; then only the process yolo started is killed, as today ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)). Rejected: ending the group for every program, which can abort the cleanup Podman does after a reboot; leaving the three mixed functions unfixed, which keeps their `nix` and `git` children running after a timeout; and marking Podman's own child so that it is spared, since yolo does not start that process. | [`podman-readiness.md`](../reference/podman-readiness.md#the-gate) already forbids killing the readiness attempt's process group, for the same reason ([PR-D2](../reference/podman-readiness.md#PR-D2)). | No |
-| <a id="GF-D14"></a>**GF-D14** | SIGINT, SIGTERM and SIGHUP to a launch end its covered children the same way: the launch's stop interrupts each tracked group, waits up to the existing 10 seconds for all of them together, and kills what is left, including a group whose child exited in time ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)). Rejected: cancelling each child's context on SIGTERM and SIGHUP too, since the launch could still exit before the group is killed, and the aws-auth daemon would lose a mint in flight; and refusing every command after the stop, since the teardown runs commands of its own. | The stop already tracks, waits and has a limit, so one mechanism covers every signal. | No: brew, import git, the aws model-list fetch and the replay git are not tracked, and the kill after a child's exit is missing |
+| <a id="GF-D14"></a>**GF-D14** | SIGINT, SIGTERM and SIGHUP to a launch end its covered children the same way: the launch's stop interrupts each tracked group, waits up to the existing 10 seconds for all of them together, and kills what is left, including a group whose child exited in time ([§4.5.1](#451-which-workers-and-children-the-rules-cover-gf-d11)). Rejected: cancelling each child's context on SIGTERM and SIGHUP too, since the launch could still exit before the group is killed, and the aws-auth daemon would lose a mint in flight; and refusing every command after the stop, since the teardown runs commands of its own. | The stop already tracks, waits and has a limit, so one mechanism covers every signal. | Yes: brew, import git, the aws model-list fetch and the replay git are tracked through `nixchildren.RunChild`, and the stop kills a group whose child exited in time (`TestASignalToALaunchEndsEachChildsGrandchild`, `TestStopKillsTheGroupOfATrackedChildThatExitedInTime`) |
 
 ---
 

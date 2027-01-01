@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
@@ -171,7 +172,7 @@ func (f *Fetcher) runCmd(ctx context.Context, brewPath string, args []string, en
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err := nixchildren.RunChild(cmd)
 	exitCode := 0
 	if err != nil {
 		var ee *exec.ExitError
@@ -628,4 +629,10 @@ func lastGoodResult(rec *Record, path, logPath string) FetchResult {
 		UsedLastGood: true,
 		HostLogPath:  logPath,
 	}
+}
+
+// RunCmdForTesting is the production brew run (Fetcher.runCmd) for tests only: the launch-signal
+// tests drive it through the signal arm without a brew to fetch with.
+func RunCmdForTesting(ctx context.Context, brewPath string, args []string, env []string) CmdResult {
+	return (&Fetcher{}).runCmd(ctx, brewPath, args, env)
 }

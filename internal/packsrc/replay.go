@@ -62,6 +62,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mschulkind-oss/yolo-jail/internal/nixchildren"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/procgroup"
 )
@@ -699,7 +700,7 @@ func (sc *scratch) gitRun(dir string, env []string, stdin io.Reader, args ...str
 	}
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err := nixchildren.RunChild(cmd)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		if errors.Is(ctxErr, context.Canceled) {
 			return "", -1, fmt.Errorf("the series' replay was cancelled: %w", ctxErr)
@@ -1298,4 +1299,12 @@ func gitAtLeast(v string, min [2]int) bool {
 		return true
 	}
 	return major > min[0] || major == min[0] && minor >= min[1]
+}
+
+// GitRunForTesting is the production replay git run (scratch.gitRun) for tests only: the
+// launch-signal tests drive it through the signal arm with a fake git in place of the real one.
+func GitRunForTesting(ctx context.Context, gitBin string, args ...string) error {
+	sc := &scratch{gitBin: gitBin, b: budget{ctx: ctx}}
+	_, _, err := sc.gitRun("", nil, nil, args...)
+	return err
 }

@@ -159,17 +159,25 @@ func (s *Set) stop(grace time.Duration, awaitExit func()) {
 		if !expired {
 			select {
 			case <-done:
-				continue
 			case <-deadline.C:
 				expired = true
 			}
 		}
-		select {
-		case <-done:
-		default:
-			procgroup.Kill(p.Pid)
-		}
+		// Released or past the limit, the group is killed with no further wait: whatever is still in
+		// it (a grandchild that ignored the interrupt) must not outlive the launch, even when its child
+		// exited in time.
+		procgroup.Kill(p.Pid)
 	}
+}
+
+// RunChild is cmd.Run for a child this process runs, tracked while it runs (StartChild).
+func RunChild(cmd *exec.Cmd) error {
+	release, err := StartChild(cmd)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return cmd.Wait()
 }
 
 // Start starts cmd, a nix this process runs, and tracks it until release, which the caller calls
