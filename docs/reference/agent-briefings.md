@@ -1240,7 +1240,11 @@ is in the first commit, so no version of the gate runs without it.
    directories, the built-in skills and the LSP plugin. It is not a match when a layer has `Plugins`
    or `Registrations`, when the workspace layer has any `sources` or `refused`, or when there is a
    tool-skills layer.
-2. **The workspace layer.** Its row replaces that refusal, imported skills included.
+2. **The workspace layer.** Its row replaces that refusal, imported skills included. **Built**: the
+   gate hashes the workspace row and no longer refuses a workspace with skills or refusals. Until
+   step 3 the gate still refuses a layer with `Plugins` or `Registrations` and any tool-skills layer.
+   The record also keeps each pack source directory in plan order, and check 4 compares that list
+   only when a recorded notice names one of those directories.
 3. **Plugins, registrations and the tool-skills layer.** Their rows replace the last refusals.
 
 The gate is finished, and its decisions are marked built, only after the third commit, when every row

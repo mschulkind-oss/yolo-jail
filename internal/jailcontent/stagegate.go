@@ -1,13 +1,14 @@
 package jailcontent
 
-// The staging gate (docs/reference/agent-briefings.md#the-staging-gate), first of its three commits.
+// The staging gate (docs/reference/agent-briefings.md#the-staging-gate).
 //
 // It skips RESTAGING only. The reads that decide the output (the pack collision check, the
 // workspace layer read, the tool-skills snapshot read and the built-in render) run on every entry,
-// before the gate. The gate digests the inputs it can hash now and compares them with a record the
-// last complete composition wrote beside the destinations, then checks every staged entry against
-// that record's manifest. Any input this commit does not hash yet makes the entry NOT a match, so
-// the full rebuild runs, as it does without the gate.
+// before the gate. The gate digests the inputs it hashes, compares them with a record the last
+// complete composition wrote beside the destinations, then checks every staged entry against that
+// record's manifest and any recorded notice against the recorded pack source directories. Any input
+// it does not hash yet (plugins, registrations, sign-in formats, the tool-skills layer) makes the
+// entry NOT a match, so the full rebuild runs, as it does without the gate.
 
 import (
 	"crypto/sha256"
@@ -22,6 +23,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/hostskills"
@@ -33,7 +35,7 @@ const stagingRecordName = ".staging-gate.json"
 
 // stagingGateFormat is bumped whenever the digest or the record changes shape; a record of another
 // format is not a match.
-const stagingGateFormat = 1
+const stagingGateFormat = 2
 
 // stagedEntry is one entry of a destination's staged tree, as it is on disk after a composition.
 type stagedEntry struct {
@@ -47,9 +49,12 @@ type stagedEntry struct {
 // stagingRecord is what the last COMPLETE composition left: the input digest, the report it
 // returned, and every destination's staged entries.
 type stagingRecord struct {
-	Format  int                      `json:"format"`
-	Digest  string                   `json:"digest"`
-	Report  *WorkspaceSkillsReport   `json:"report"`
+	Format int                    `json:"format"`
+	Digest string                 `json:"digest"`
+	Report *WorkspaceSkillsReport `json:"report"`
+	// Dirs are the pack source directories in plan order. They stay out of the digest (the same
+	// content can be staged at a new path); stagingMatch compares them only when a notice names one.
+	Dirs    []string                 `json:"dirs"`
 	Entries map[string][]stagedEntry `json:"entries"`
 }
 
@@ -69,15 +74,14 @@ func (d digestWriter) num(n int64) { d.str(strconv.FormatInt(n, 10)) }
 
 func (d digestWriter) flag(b bool) { d.str(strconv.FormatBool(b)) }
 
-// stagingDigest digests every input this commit hashes. ok is false when the entry must rebuild
-// regardless. An entry with no declared target has no staged tree to gate, so it writes no record
-// (a jail with no packs stages nothing at all). Otherwise: an input is not hashed yet (a layer's plugins, registrations or sign-in formats, a
-// workspace layer with sources or refusals, a tool-skills layer), or an input cannot be read.
+// stagingDigest digests every input the gate hashes. ok is false when the entry must rebuild
+// regardless: an entry with no declared target has no staged tree to gate, so it writes no record
+// (a jail with no packs stages nothing at all); an input the gate does not hash yet (a layer's
+// plugins, registrations or sign-in formats, or a tool-skills layer) is not a match; and so is an
+// input that cannot be read.
 func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserveMechanics bool,
 	layer *workspaceLayer, toolLayer *toolSkillsLayer, builtinSet *builtinSkillSet) (string, bool) {
-	if toolLayer != nil || layer == nil || len(layer.sources) > 0 || len(layer.skills) > 0 ||
-		len(layer.refused) > 0 || len(layer.collOrder) > 0 || len(layer.shadowOrd) > 0 ||
-		len(layer.heldOrd) > 0 || len(layer.compOrd) > 0 || len(targets) == 0 ||
+	if toolLayer != nil || layer == nil || len(targets) == 0 ||
 		len(plan) != len(targets) || builtinSet == nil {
 		return "", false
 	}
@@ -159,9 +163,10 @@ func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserv
 			d.str(l.NamespaceStep)
 			d.flag(l.Shipped)
 			d.flag(l.Local)
-			// A source's content, links followed, as the copier delivers it. Its path is hashed
-			// too: a notice can name it, so a moved source is a rebuild, not a silent match.
-			d.strs(l.Sources)
+			// Each source's content, links followed, as the copier delivers it, in plan order. Its path
+			// stays out: the same content can be staged at a new path. stagingMatch checks a notice that
+			// names a recorded directory (the record's Dirs) instead.
+			d.num(int64(len(l.Sources)))
 			for _, src := range l.Sources {
 				sum, err := hostskills.SourceDigest(src)
 				if err != nil {
@@ -171,8 +176,11 @@ func stagingDigest(plan []hostskills.Destination, targets []SkillTarget, preserv
 			}
 		}
 	}
-	d.str("workspace-none")
-	d.str("tools-none")
+	d.str("workspace")
+	if !digestWorkspace(d, layer, targets) {
+		return "", false
+	}
+	d.str("tools-none") // a tool-skills layer is refused above
 	return fmt.Sprintf("%x", h.Sum(nil)), true
 }
 
@@ -288,8 +296,8 @@ func removeStagingRecord(staging string) error {
 // writeStagingRecord records a complete composition: the digest, the report, and every
 // destination's entries as they now stand on disk. Failing to write it does not fail the entry;
 // the next entry then simply rebuilds.
-func writeStagingRecord(staging, digest string, rep *WorkspaceSkillsReport, targets []SkillTarget) {
-	rec := stagingRecord{Format: stagingGateFormat, Digest: digest, Report: rep, Entries: map[string][]stagedEntry{}}
+func writeStagingRecord(staging, digest string, dirs []string, rep *WorkspaceSkillsReport, targets []SkillTarget) {
+	rec := stagingRecord{Format: stagingGateFormat, Digest: digest, Report: rep, Dirs: dirs, Entries: map[string][]stagedEntry{}}
 	for _, t := range targets {
 		if _, dup := rec.Entries[t.Staging]; dup {
 			return
@@ -317,6 +325,99 @@ func writeStagingRecord(staging, digest string, rep *WorkspaceSkillsReport, targ
 		return
 	}
 	_ = os.Rename(tmp.Name(), filepath.Join(staging, stagingRecordName))
+}
+
+// packSourceDirs is every pack source directory in plan order, the list the record keeps.
+func packSourceDirs(plan []hostskills.Destination) []string {
+	var dirs []string
+	for _, dest := range plan {
+		for _, l := range dest.Layers {
+			dirs = append(dirs, l.Sources...)
+		}
+	}
+	return dirs
+}
+
+// digestWorkspace hashes the workspace layer's row: exactly what deliver and report read. An
+// imported skill's real path stays out, because projectSkillImports makes that directory for one
+// entry and removes it afterwards. false means a skill's copy could not be read.
+func digestWorkspace(d digestWriter, layer *workspaceLayer, targets []SkillTarget) bool {
+	d.num(int64(len(layer.sources)))
+	for _, src := range layer.sources {
+		d.str(src.rel)
+		d.flag(src.imported)
+		d.strs(sortedSet(src.names))
+		if !src.imported {
+			d.str(src.real)
+			d.strs(sortedSet(src.entryReals))
+		}
+	}
+	d.num(int64(len(layer.skills)))
+	for _, sk := range layer.skills {
+		d.str(sk.name)
+		d.str(sk.source.rel)
+		if !sk.source.imported {
+			d.str(sk.real)
+		}
+		sum, err := hostskills.SourceDigest(sk.stored)
+		if err != nil {
+			return false
+		}
+		d.str(sum)
+	}
+	d.num(int64(len(layer.collOrder)))
+	for _, name := range layer.collOrder {
+		c := layer.collisions[name]
+		if c == nil || c.winner == nil {
+			return false
+		}
+		d.str(name)
+		d.str(c.winner.rel)
+		d.num(int64(len(c.losers)))
+		for _, lo := range c.losers {
+			d.str(lo.rel)
+		}
+	}
+	d.num(int64(len(layer.refused)))
+	for _, r := range layer.refused {
+		d.str(r.Path)
+		d.str(r.Reason)
+	}
+	for _, t := range targets {
+		d.num(int64(len(t.ProjectDirs)))
+		for _, rel := range t.ProjectDirs {
+			d.str(layer.resolveQuiet(rel))
+		}
+	}
+	return true
+}
+
+// stagingMatch is the record check for one entry: the record is present and of this format, its
+// digest is this entry's, every destination holds exactly its entries (check 3), and, when a
+// recorded notice names a recorded pack source directory, this entry's directory list is the same
+// (check 4). It returns the recorded report, which the entry replays.
+func stagingMatch(staging, digest string, dirs []string, targets []SkillTarget) (*WorkspaceSkillsReport, bool) {
+	rec, ok := readStagingRecord(staging)
+	if !ok || rec.Digest != digest || !stagedMatches(staging, targets, rec) {
+		return nil, false
+	}
+	if noticeNamesDir(rec.Report, rec.Dirs) && !slices.Equal(rec.Dirs, dirs) {
+		return nil, false
+	}
+	return rec.Report, true
+}
+
+// noticeNamesDir reports whether a pack notice of rep names one of dirs.
+func noticeNamesDir(rep *WorkspaceSkillsReport, dirs []string) bool {
+	for _, n := range rep.PackNotices {
+		text := n.Name + "\x00" + n.Detail + "\x00" + strings.Join(n.In, "\x00")
+		for _, dir := range dirs {
+			if dir != "" && strings.Contains(text, dir) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // fileInode is the entry's inode, 0 where the platform does not report one.
