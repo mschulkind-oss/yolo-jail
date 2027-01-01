@@ -357,12 +357,12 @@ func (o *Options) gitIdentityMountArgs(rt, wsState string, mountTargets map[stri
 	// Identity uses `--get` (effective config for the host CWD, i.e. repo-local
 	// wins) to match the old collectIdentityEnv; the gitignore path stays
 	// `--global --get` as before.
-	// Three `git config` execs, spanned together: the other half of what made
-	// argv assembly cost seconds on a real host.
+	// Two `git config` execs, spanned together: one for the identity (both keys in a
+	// single --get-regexp call) and one for the global gitignore. The other half of what
+	// made argv assembly cost seconds on a real host.
 	gsp := o.Perf.Span("assemble.host_git_identity")
 	defer gsp.End()
-	name := o.hostGitConfigGet([]string{"git", "config", "--get", "user.name"})
-	email := o.hostGitConfigGet([]string{"git", "config", "--get", "user.email"})
+	name, email := o.hostGitIdentity()
 
 	excludesPath := o.hostGlobalGitignore()
 	haveIgnore := excludesPath != ""
@@ -445,6 +445,32 @@ func (o *Options) hostGlobalGitignore() string {
 		return ""
 	}
 	return excludesPath
+}
+
+// parseGitIdentityRecords reads the `--null --get-regexp` output of the identity probe: each
+// record is "key\nvalue\0", so a value containing a newline stays whole. A repeated key keeps
+// its last value (as `--get` does), each value is trimmed, and a missing key is "".
+func parseGitIdentityRecords(stdout string) (name, email string) {
+	for _, rec := range strings.Split(stdout, "\x00") {
+		key, val, _ := strings.Cut(rec, "\n")
+		switch key {
+		case "user.name":
+			name = strings.TrimSpace(val)
+		case "user.email":
+			email = strings.TrimSpace(val)
+		}
+	}
+	return name, email
+}
+
+// hostGitIdentity reads user.name and user.email with ONE `git config` call. A missing git, a
+// timeout, or any failure (git exits 1 when nothing matches) yields two empty values.
+func (o *Options) hostGitIdentity() (name, email string) {
+	res := o.Exec([]string{"git", "config", "--null", "--get-regexp", `^user\.(name|email)$`}, "", nil, 30*time.Second)
+	if !res.Ran || res.Timeout || res.RC != 0 {
+		return "", ""
+	}
+	return parseGitIdentityRecords(res.Stdout)
 }
 
 // hostGitConfigGet runs the given `git config … --get <key>` argv on the host,

@@ -418,8 +418,7 @@ func TestROFileMountArgDerefNeverWritesThroughALink(t *testing.T) {
 // podman, wsState/.config/git/config on Apple Container.
 func TestGitIdentityNeverWritesThroughALink(t *testing.T) {
 	probes := map[string]string{
-		"git config --get user.name":  "Ada\n",
-		"git config --get user.email": "ada@example.com\n",
+		gitIdentityProbe: identityRecords("Ada", "ada@example.com"),
 	}
 	for _, tc := range []struct{ name, rt, linked, file string }{
 		{"podman, a link at the staged file", "podman", "yolo-gitconfig", "yolo-gitconfig"},

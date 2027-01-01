@@ -63,6 +63,21 @@ func TestGitConfigValueQuoting(t *testing.T) {
 	}
 }
 
+// gitIdentityProbe is the one host call that reads user.name and user.email (argv joined).
+const gitIdentityProbe = `git config --null --get-regexp ^user\.(name|email)$`
+
+// identityRecords renders the probe's `--null --get-regexp` output for the keys that are set.
+func identityRecords(name, email string) string {
+	var b strings.Builder
+	if name != "" {
+		b.WriteString("user.name\n" + name + "\x00")
+	}
+	if email != "" {
+		b.WriteString("user.email\n" + email + "\x00")
+	}
+	return b.String()
+}
+
 // gitIdentityEnv builds Options whose Exec seam answers the host git-config
 // probes from the given map (key = joined argv), plus a temp wsState dir.
 func gitIdentityTestOpts(t *testing.T, probes map[string]string) (*Options, string) {
@@ -103,10 +118,8 @@ func TestAssembleGitIdentityWriteFailureDoesNotEmitMount(t *testing.T) {
 			o := goldenOptions("/ws", t.TempDir())
 			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 				switch strings.Join(argv, " ") {
-				case "git config --get user.name":
-					return ExecResult{Stdout: "Ada Lovelace\n", Ran: true, RC: 0}
-				case "git config --get user.email":
-					return ExecResult{Stdout: "ada@example.com\n", Ran: true, RC: 0}
+				case gitIdentityProbe:
+					return ExecResult{Stdout: identityRecords("Ada Lovelace", "ada@example.com"), Ran: true, RC: 0}
 				default:
 					return ExecResult{Ran: false}
 				}
@@ -181,10 +194,8 @@ func TestRunRefusesFailedGitIdentityStaging(t *testing.T) {
 			}
 			o.Exec = func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
 				switch strings.Join(append([]string{filepath.Base(argv[0])}, argv[1:]...), " ") { // the probe runs the path LookPath found
-				case "git config --get user.name":
-					return ExecResult{Stdout: "Ada Lovelace\n", Ran: true, RC: 0}
-				case "git config --get user.email":
-					return ExecResult{Stdout: "ada@example.com\n", Ran: true, RC: 0}
+				case gitIdentityProbe:
+					return ExecResult{Stdout: identityRecords("Ada Lovelace", "ada@example.com"), Ran: true, RC: 0}
 				case "container --version":
 					return ExecResult{Stdout: "Apple container CLI version 1.1.0", Ran: true, RC: 0}
 				case "container system status":
@@ -243,8 +254,7 @@ func TestGitIdentityMountComposesAndMounts(t *testing.T) {
 	// ~/.config/git/ignore does not resolve to a real file.
 	t.Setenv("HOME", t.TempDir())
 	o, wsState := gitIdentityTestOpts(t, map[string]string{
-		"git config --get user.name":  "Ada Lovelace\n",
-		"git config --get user.email": "ada@example.com\n",
+		gitIdentityProbe: identityRecords("Ada Lovelace", "ada@example.com"),
 	})
 	args, err := o.gitIdentityMountArgs("podman", wsState, map[string]struct{}{})
 	if err != nil {
@@ -289,8 +299,7 @@ func TestGitIdentityMountStaleClearedEmail(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	// Run 1: host has name + email.
 	o1, wsState := gitIdentityTestOpts(t, map[string]string{
-		"git config --get user.name":  "Ada\n",
-		"git config --get user.email": "ada@example.com\n",
+		gitIdentityProbe: identityRecords("Ada", "ada@example.com"),
 	})
 	if _, err := o1.gitIdentityMountArgs("podman", wsState, map[string]struct{}{}); err != nil {
 		t.Fatal(err)
@@ -298,8 +307,8 @@ func TestGitIdentityMountStaleClearedEmail(t *testing.T) {
 
 	// Run 2 (same wsState): host has cleared email; name remains.
 	o2 := &Options{Exec: fakeExec(map[string]ExecResult{
-		"git config --get user.name": {Stdout: "Ada\n", Ran: true, RC: 0},
-		// user.email probe misses → "" (cleared on host).
+		// user.email is absent from the probe → "" (cleared on host).
+		gitIdentityProbe: {Stdout: identityRecords("Ada", ""), Ran: true, RC: 0},
 	})}
 	if _, err := o2.gitIdentityMountArgs("podman", wsState, map[string]struct{}{}); err != nil {
 		t.Fatal(err)
@@ -344,5 +353,65 @@ func TestComposeGitconfigIncludesWritableSiblingFirst(t *testing.T) {
 	// And the header must point the user at the writable file.
 	if !strings.Contains(got, "git config --global") {
 		t.Errorf("header does not tell the user where their writes go:\n%s", got)
+	}
+}
+
+// TestAssemblyReadsIdentityInOneCall: the assembly path (gitIdentityMountArgs) probes the host
+// with exactly one identity call plus the unchanged global core.excludesFile call. A second
+// helper call or a separate identity lookup would show up here.
+func TestAssemblyReadsIdentityInOneCall(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var calls []string
+	o := &Options{Exec: func(argv []string, _ string, _ []string, _ time.Duration) ExecResult {
+		key := strings.Join(argv, " ")
+		calls = append(calls, key)
+		switch key {
+		case gitIdentityProbe:
+			return ExecResult{Stdout: identityRecords("Ada", "ada@example.com"), Ran: true, RC: 0}
+		default:
+			return ExecResult{Ran: false}
+		}
+	}}
+	if _, err := o.gitIdentityMountArgs("podman", t.TempDir(), map[string]struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	wantExcludes := "git config --global --get core.excludesFile"
+	if len(calls) != 2 || calls[0] != gitIdentityProbe || calls[1] != wantExcludes {
+		t.Errorf("assembly host git calls = %q, want [%q %q]", calls, gitIdentityProbe, wantExcludes)
+	}
+}
+
+// TestHostGitIdentityCases pins the answers: one key set, neither set (exit 1, no output),
+// a repeated key (last wins), a value with a newline, surrounding whitespace, and a failed call.
+func TestHostGitIdentityCases(t *testing.T) {
+	for _, tc := range []struct {
+		name, stdout string
+		rc           int
+		ran, timeout bool
+		wantName     string
+		wantEmail    string
+	}{
+		{name: "both set", stdout: identityRecords("Ada", "ada@example.com"), wantName: "Ada", wantEmail: "ada@example.com"},
+		{name: "only email set", stdout: identityRecords("", "ada@example.com"), wantEmail: "ada@example.com"},
+		{name: "neither set", rc: 1},
+		{name: "repeated key, last wins", stdout: "user.name\nFirst\x00user.email\nfirst@example.com\x00user.name\nSecond\x00", wantName: "Second", wantEmail: "first@example.com"},
+		{name: "newline in value", stdout: "user.name\nAda\nLovelace\x00user.email\na@example.com\x00", wantName: "Ada\nLovelace", wantEmail: "a@example.com"},
+		{name: "whitespace trimmed", stdout: "user.name\n  Ada  \x00user.email\n\tada@example.com \n\x00", wantName: "Ada", wantEmail: "ada@example.com"},
+		{name: "failed call", stdout: identityRecords("Ada", "ada@example.com"), rc: 128},
+		{name: "missing git", ran: false, stdout: identityRecords("Ada", "ada@example.com")},
+		{name: "timeout", timeout: true, stdout: identityRecords("Ada", "ada@example.com")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := &Options{Exec: func([]string, string, []string, time.Duration) ExecResult {
+				return ExecResult{Stdout: tc.stdout, Ran: !tc.ran && tc.rc >= 0, RC: tc.rc, Timeout: tc.timeout}
+			}}
+			if tc.name == "missing git" {
+				o.Exec = func([]string, string, []string, time.Duration) ExecResult { return ExecResult{} }
+			}
+			name, email := o.hostGitIdentity()
+			if name != tc.wantName || email != tc.wantEmail {
+				t.Errorf("identity = %q <%q>, want %q <%q>", name, email, tc.wantName, tc.wantEmail)
+			}
+		})
 	}
 }
