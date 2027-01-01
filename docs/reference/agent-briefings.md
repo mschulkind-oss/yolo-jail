@@ -1155,6 +1155,93 @@ or "done criterion" names one of those. [`OQ-WS1`](#oq-ws1) to [`OQ-WS5`](#oq-ws
 | <a id="ws-d23"></a>WS-D23 | **Superseded by [WS-D24](#ws-d24), 2026-11-07: removed with the host half.** *Implementation decision, under the same delegation; reversible.* **A link is yolo's only by a record, and every launch says what it did.** The record is a file under yolo's state dir (`paths.HostWorkspaceSkillsDir`), named by a digest of the workspace's resolved path and the link's path, never in the workspace's `.yolo/`, which the repository's agent can write. A link is refreshed or removed only while its `readlink` equals the record. It is removed, with any parents yolo made that are left empty, when its source vanishes, when another path the agent reads appears, or when the check refuses its source; an unrecorded link at the same path is the repository's and is untouched. Each launch prints, after a `yolo host: workspace skills:` prefix, what it placed, kept, refreshed or removed, the sources it did not hand the agent, every refusal, the ignore line, and each skill name the agent's home-scope directory also has. A line saying yolo could not do something also names the next step: make a linked parent a real directory or create the link by hand, remove a link it could not refresh, fix the temporary folder its check copies into, or add the ignore line by hand. No line claims the agent reads the link: whether `codex`, `copilot`, `opencode` and `agy` follow a symlinked project skills directory is unmeasured ([where each agent reads skills](#where-each-agent-reads-skills)) | 2026-10-04 | [the host half](#the-host-has-no-workspace-skills-layer) | ❌ removed by WS-D24 |
 | <a id="ws-d24"></a>WS-D24 | *Owner's ruling.* **The host has no workspace skills layer.** `yolo host -- <agent>` writes nothing into the workspace for skills: no link, no `.gitignore` line, no record. The owner: *"maybe the answer is just for yolo host we don't try to help with this I don't see any way around that because everything else is worse."* and *"this agent skill stuff and the gitignore … those aren't features that were opted in. They create files that are left around that are hard to put in ignore rules"*. The link was a surprising file a launch created in the user's repository, and it could not be reliably ignored because which agent's path is canonical is not knowable. Supersedes WS-D19 to WS-D23 and [OQ-WS6](#OQ-WS6)'s 2026-10-04 decision, which were agent decisions under delegation. Nothing a past launch wrote is removed: no silent edit to a user's repository | 2026-11-07 | [the host has no workspace skills layer](#the-host-has-no-workspace-skills-layer) | ✅ the host-link code and `paths.HostWorkspaceSkillsDir` deleted; `TestHostLaunchWritesNothingIntoTheWorkspaceForSkills` |
 
+### The staging gate
+
+**Decided on 2027-01-01, not built.** Until it is built, every entry composes the skills tree
+again, as [Skills](#skills) says. The *staging gate* (a term coined here) is a check that lets a
+launch or an attach keep the staged skills it finds when nothing that decides them has changed.
+The requirement comes from an operator's request. The mechanism below is the designer's decision,
+not an owner ruling, and the owner may overturn it.
+
+**It skips work, never reading.** The pack collision check, the workspace read
+([`WS-D9`](#ws-d9)), the tool-skills read and the built-in render run on every entry, as today. The
+gate sits in `prepareSkillsWithPlan`, after those reads and before the first destination is
+composed, so every caller passes through it. The workspace and tool layers still make their scratch
+copies, because that copy is how they are read safely.
+
+**The digest covers what the inputs contain, not the Go values that carry them.** `PackSkillSource`
+holds a function and parsed plugins, and `ToolSkillsInput` holds only a request, so encoding either
+one is not enough. Each input enters in a fixed order, with its name and length:
+
+| Input | What enters the digest |
+| :--- | :--- |
+| The composer | A format number for the record, and the running `yolo` executable's identity: resolved path, size, modification time and inode. New code can stage different files from the same sources |
+| Mode | Whether the legacy mechanics guidance is being preserved (`preserveMechanics`) |
+| Each destination, in order | `Staging`, `Dest`, `Agent`, `ProjectDirs`, `Reserved` and `ReservedNotes` |
+| Each pack layer, in plan order | Every `hostskills.Layer` field that can change a staged file or a notice: the pack, its tier and whether that was inferred, its naming fields and its description |
+| Each pack source directory | Its relative paths, execute bits and bytes, **with links followed**, because the pack copier follows them. Hashing a link's target text would miss an edit behind the link |
+| Each wrapped plugin | The same content hash of `Plugin.Dir`, which holds the manifests the parsed fields come from, and the plugin's own entry in `SignInFormats` |
+| Each `Registration` row | The delivered name, the withheld reason, the outcome state, the marker and license bytes, and every link name and target the row stages |
+| Built-in skills | The names and bytes already rendered for this entry, not the fact sheet they came from |
+| The LSP plugin | The result of `RenderLSPPlugin`: its bytes, or that there is none |
+| The workspace layer | What `stageWorkspaceLayer` found: the sources with their names and real paths, each winning skill with the content of its scratch copy, the collisions and the refusals. Also what each destination's `ProjectDirs` resolve to through `confinedTree`, which decides what that destination is sent |
+| The tool-skills layer | Whether there is a layer, and if so its snapshot digest, each skill's name, tool and scratch content in order, and each skipped skill with its reason |
+
+`SourceOf` stays out. It only words a collision refusal, and that check has already passed on this
+entry. A source's absolute path stays out too, since the same content can be staged at a new path;
+a link target that is itself staged goes in.
+
+**The record** is one file directly under the jail's staging directory, beside the destination
+directories and never inside one, so no mount carries it into the jail. It holds the input digest,
+the `WorkspaceSkillsReport` the composition returned, and for every destination the exact set of
+staged entries: relative path, type, permission bits, and the content hash or link target.
+
+**A match needs all of these.** Anything else is the full rebuild done today:
+
+1. The record is present, readable and in the current format.
+2. Its input digest equals this entry's. An input that cannot be hashed is not a match.
+3. Every destination holds exactly the recorded entries, with nothing missing, changed or added.
+   Contents are hashed, because size and time do not show a same-size edit.
+4. Any absolute source path that a recorded notice quotes is still that source's path.
+
+**A rebuild removes the record before it changes a destination**, and writes the new one by rename
+after the last destination is complete. An interrupted rebuild therefore leaves no record, and the
+next entry rebuilds. If two entries overlap and the surviving record does not describe the files,
+check 3 rejects it. Failing to write the record does not fail the entry; failing to remove the old
+one does.
+
+**A match returns the recorded report and the same staging path**, so the workspace, pack and
+tool-skills notices print as they do after a rebuild. The staged skills are not written.
+
+Two existing paths need no special case:
+
+- **Preserved mechanics guidance** is copied from the staged tree itself, so that tree is an input.
+  Check 3 covers it: a match proves those files are the ones the last composition left.
+- **A live apply** rewrites mechanics files in place (`RefreshMechanicsFiles`). The staged files
+  then differ from the record, and the next entry rebuilds once.
+
+**Briefing files are outside the record.** They are composed on every entry, and the existing write
+step (`publishJailBriefingBatch`) already leaves an unchanged file alone. Equal inputs compose equal
+bytes, so that comparison is their gate.
+
+**The build adds these tests**, each through `refreshJailBriefings` unless it says otherwise:
+
+- A second entry with nothing changed writes no staged file, prints the same notices and returns the
+  same path. The test fails if the gate's call in `prepareSkillsWithPlan` is removed.
+- Each row of the input table, changed alone, causes a rebuild. That includes a same-size edit to a
+  workspace skill, a changed file behind a link in a pack source, a changed plugin file and a new
+  tool snapshot.
+- A missing record, a corrupt record, and a rebuild that fails between two destinations each cause a
+  rebuild on the next entry.
+- A staged file that is edited, removed, added or given another mode causes a rebuild, with
+  preserved mechanics guidance as well.
+
+| ID | Ruling / Decision | Date | Settled in | Built |
+| :--- | :--- | :--- | :--- | :--- |
+| <a id="sg-d1"></a>SG-D1 | *Designer's decision, from an operator request; the owner may overturn it.* The staging gate digests the content of every input in the table above, after that content is read. Rejected: encoding `PackSkillSource` and `ToolSkillsInput` as they are, which cannot hold a function and misses the files they point at | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
+| <a id="sg-d2"></a>SG-D2 | *Designer's decision, from an operator request; the owner may overturn it.* A match also checks every staged entry against the record and replays the recorded report. Rejected: trusting the input digest alone, which would keep a damaged tree and lose the notices | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
+| <a id="sg-d3"></a>SG-D3 | *Designer's decision, from an operator request; the owner may overturn it.* Briefing files keep their existing unchanged-file check and get no second one | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
+
 ## Refresh — a live jail sees host edits
 
 The refresh runs on **every** `yolo` invocation, fresh launch *and* attach-to-running, so
