@@ -1178,23 +1178,28 @@ one is not enough. Each input enters in a fixed order, with its name and length:
 | The composer | A format number for the record, and the running `yolo` executable's identity: resolved path, size, modification time and inode. New code can stage different files from the same sources |
 | Mode | Whether the legacy mechanics guidance is being preserved (`preserveMechanics`) |
 | Each destination, in order | `Staging`, `Dest`, `Agent`, `ProjectDirs`, `Reserved` and `ReservedNotes` |
-| Each pack layer, in plan order | Every `hostskills.Layer` field that can change a staged file or a notice: the pack, its tier and whether that was inferred, its naming fields and its description |
+| Each pack layer, in plan order | The nine plain fields `SkillPlan` sets: `Pack`, `Description`, `Tier`, `InferredTier`, `Namespace`, `BareStep`, `NamespaceStep`, `Shipped` and `Local`. `Sources`, `Plugins`, `SignInFormats` and `Registrations` have the rows below. `SkillPlan` never sets `Generated`, `Aliases`, `RegistrationReserved`, `Problem` or `Unresolved`, so they are not hashed; a plan that does set one is not a match |
 | Each pack source directory | Its relative paths, execute bits and bytes, **with links followed**, because the pack copier follows them. Hashing a link's target text would miss an edit behind the link |
 | Each wrapped plugin | The same content hash of `Plugin.Dir`, which holds the manifests the parsed fields come from, and the plugin's own entry in `SignInFormats` |
 | Each `Registration` row | The delivered name, the withheld reason, the outcome state, the marker and license bytes, and every link name and target the row stages |
-| Built-in skills | The names and bytes already rendered for this entry, not the fact sheet they came from |
+| Built-in skills | The `files`, `names` and `prefix` of the `builtinSkillSet` already rendered for this entry, not the fact sheet they came from |
 | The LSP plugin | The result of `RenderLSPPlugin`: its bytes, or that there is none |
-| The workspace layer | What `stageWorkspaceLayer` found: the sources with their names and real paths, each winning skill with the content of its scratch copy, the collisions and the refusals. Also what each destination's `ProjectDirs` resolve to through `confinedTree`, which decides what that destination is sent |
+| The workspace layer | Four lists `stageWorkspaceLayer` leaves, each in its own order, and one lookup. `sources`: `rel`, `imported`, the sorted `names`, and, for a source that is not imported, `real` and the sorted `entryReals`. `skills`: `name`, the source's `rel`, `real` unless imported, and the content of the `stored` copy. `collOrder`, with each collision's winner and losers by `rel`. `refused`. Then, per destination, what `resolveQuiet` returns for each of its `ProjectDirs`. These are all that `deliver` and `report` read; the layer's other fields are caps, caches and totals they fill themselves |
 | The tool-skills layer | Whether there is a layer, and if so its snapshot digest, each skill's name, tool and scratch content in order, and each skipped skill with its reason |
 
 `SourceOf` stays out. It only words a collision refusal, and that check has already passed on this
 entry. A source's absolute path stays out too, since the same content can be staged at a new path;
-a link target that is itself staged goes in.
+a link target that is itself staged goes in. An imported skill's real path is such a path:
+`projectSkillImports` makes the directory for one entry and removes it afterwards, so hashing it
+would keep a workspace with `skill_imports` from ever matching.
 
 **The record** is one file directly under the jail's staging directory, beside the destination
-directories and never inside one, so no mount carries it into the jail. It holds the input digest,
-the `WorkspaceSkillsReport` the composition returned, and for every destination the exact set of
-staged entries: relative path, type, permission bits, and the content hash or link target.
+directories and never inside one, so no mount carries it into the jail. The
+[effective-config record](../../internal/config/effectiveconfig.go) already sits under that
+directory on the same terms. The gate's record holds the input digest, the `WorkspaceSkillsReport`
+the composition returned, the pack source and plugin directories in plan order, and for every
+destination the exact set of staged entries: relative path, type, permission bits, and the content
+hash or link target.
 
 **A match needs all of these.** Anything else is the full rebuild done today:
 
@@ -1202,7 +1207,8 @@ staged entries: relative path, type, permission bits, and the content hash or li
 2. Its input digest equals this entry's. An input that cannot be hashed is not a match.
 3. Every destination holds exactly the recorded entries, with nothing missing, changed or added.
    Contents are hashed, because size and time do not show a same-size edit.
-4. Any absolute source path that a recorded notice quotes is still that source's path.
+4. If a recorded notice contains one of the recorded pack source or plugin directories, this entry's
+   list of those directories is the same as the recorded one.
 
 **A rebuild removes the record before it changes a destination**, and writes the new one by rename
 after the last destination is complete. An interrupted rebuild therefore leaves no record, and the
@@ -1224,13 +1230,29 @@ Two existing paths need no special case:
 step (`publishJailBriefingBatch`) already leaves an unchanged file alone. Equal inputs compose equal
 bytes, so that comparison is their gate.
 
-**The build adds these tests**, each through `refreshJailBriefings` unless it says otherwise:
+**It is one change, built in three steps.** A gate that leaves out an input or the staged-file check
+can keep a wrong tree, so no step ships as a working gate before the others. Each step is small, and
+`builtinSkillSet`, `workspaceLayer` and `toolSkillsLayer` are private to `internal/jailcontent`, the
+package the gate is in, so it reads them directly:
+
+1. **List a tree.** One function returns a directory's entries: relative path, type, permission bits,
+   and the content hash or link target. It serves the workspace and tool scratch copies, which hold
+   no links, and the staged destinations. Pack sources and plugin directories use
+   `deliveredDigest` in `internal/hostskills` with `resolve` set, through an exported wrapper,
+   because it already hashes a source the way the copier delivers it.
+2. **Hash the inputs.** One function walks the table above in order. Any error means no match.
+3. **Record and check.** Read and check the record, replay the report, and wrap the existing
+   destination loop: remove the record, compose, write the record.
+
+**The build adds these tests.** The first goes through `refreshJailBriefings`, which is the
+production call. The others may call `PrepareSkillsWithToolSkills` directly:
 
 - A second entry with nothing changed writes no staged file, prints the same notices and returns the
-  same path. The test fails if the gate's call in `prepareSkillsWithPlan` is removed.
-- Each row of the input table, changed alone, causes a rebuild. That includes a same-size edit to a
-  workspace skill, a changed file behind a link in a pack source, a changed plugin file and a new
-  tool snapshot.
+  same path, with a skill import configured as well. The test fails if the gate's call in
+  `prepareSkillsWithPlan` is removed.
+- One table-driven test, with a case per row of the input table: changing that input alone causes a
+  rebuild. Its cases include a same-size edit to a workspace skill, a changed file behind a link in
+  a pack source, a changed plugin file and a new tool snapshot.
 - A missing record, a corrupt record, and a rebuild that fails between two destinations each cause a
   rebuild on the next entry.
 - A staged file that is edited, removed, added or given another mode causes a rebuild, with
