@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,6 +70,10 @@ type SkillResolveOptions struct {
 	Force    bool
 	Now      func() time.Time
 	Waiting  func(string)
+	// Prior holds the results of a read pass this invocation already made. A group reuses its
+	// validated plan only when the commit selected under the mirror lock equals the plan's commit
+	// and the group's rows equal the rows the plan validated; otherwise the plan is validated in full.
+	Prior []SkillPayloadResult
 }
 
 // SkillOmission records a whole-root omission; counts include omitted entries.
@@ -274,7 +279,7 @@ func (s *Store) resolveSkillGroup(g skillGroup, opts SkillResolveOptions) SkillP
 		}
 	}
 	if candidate != "" && candidateErr == nil {
-		c := s.inspectSkillGroup(g, candidate)
+		c := s.inspectSkillGroupPrior(g, candidate, opts.Prior)
 		if c.State == SkillReady || c.State == SkillNotMaterialized {
 			_, payloadErr := os.Lstat(c.Payload)
 			created := os.IsNotExist(payloadErr)
@@ -300,7 +305,7 @@ func (s *Store) resolveSkillGroup(g skillGroup, opts SkillResolveOptions) SkillP
 		}
 	}
 	if recorded {
-		fallback := s.inspectSkillGroup(g, record.Commit)
+		fallback := s.inspectSkillGroupPrior(g, record.Commit, opts.Prior)
 		fallback.Fetched = r.Fetched
 		if fallback.State == SkillNotMaterialized {
 			if err = s.publishSkillPayload(fallback.Payload, fallback.Plan); err != nil {
@@ -342,6 +347,42 @@ func (s *Store) inspectSkillGroup(g skillGroup, commit string) SkillPayloadResul
 		}
 		return r
 	}
+	return s.inspectSkillPlan(g, commit, plan)
+}
+
+// inspectSkillGroupPrior is inspectSkillGroup that reuses a plan from prior (this invocation's
+// read pass) when that plan is for the same repository, ref and commit and validated exactly the
+// group's rows. Objects of a full commit are immutable, so the plan's validation still holds; the
+// payload on disk is still checked against it. Any other case validates the commit in full.
+func (s *Store) inspectSkillGroupPrior(g skillGroup, commit string, prior []SkillPayloadResult) SkillPayloadResult {
+	for _, p := range prior {
+		if p.Repo != g.addr.Repo || p.Ref != g.addr.Ref || p.Commit != commit || p.Plan == nil {
+			continue
+		}
+		if skillPlanValidatedRows(p.Plan, g.rows) {
+			return s.inspectSkillPlan(g, commit, p.Plan)
+		}
+		break
+	}
+	return s.inspectSkillGroup(g, commit)
+}
+
+// skillPlanValidatedRows reports whether plan validated exactly rows, in order.
+func skillPlanValidatedRows(plan *SkillPayloadPlan, rows []SkillRequest) bool {
+	if len(plan.Rows) != len(rows) {
+		return false
+	}
+	for i := range rows {
+		if !reflect.DeepEqual(plan.Rows[i].Request, rows[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// inspectSkillPlan classifies the published payload of commit against an already validated plan.
+func (s *Store) inspectSkillPlan(g skillGroup, commit string, plan *SkillPayloadPlan) SkillPayloadResult {
+	r := SkillPayloadResult{Repo: g.addr.Repo, Ref: g.addr.Ref, Commit: commit, Payload: s.SkillPayloadPath(g.addr.Repo, commit)}
 	r.Plan = plan
 	fi, err := os.Lstat(r.Payload)
 	if os.IsNotExist(err) {

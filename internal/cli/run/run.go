@@ -34,6 +34,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 	_ "github.com/mschulkind-oss/yolo-jail/internal/packreg" // registers the embedded packs with packload
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
 	"github.com/mschulkind-oss/yolo-jail/internal/prune"
@@ -1884,6 +1885,9 @@ type stagedPacks struct {
 	meta                 map[string]packStageMeta
 	// plan stages these packs without resolving them again; nil for a set already staged.
 	plan *packStagePlan
+	// skillRead is the read-only skill pass's result for these packs. The fresh launch's writer
+	// reuses a group's validated plan from it when the commit and rows still match (Prior).
+	skillRead []packsrc.SkillPayloadResult
 }
 
 func selectedHostImportExclusions(policy map[string][]string, packs []*packload.Pack) map[string][]string {
@@ -1935,7 +1939,8 @@ func selectedHostImportExclusions(policy map[string][]string, packs []*packload.
 // The tree is recorded as this launch's own (Options.packTree), so Run's deferred
 // discardUnheldPackTree removes it at any return that did not hand it to a started container.
 func (o *Options) stageRunPacks(cname string) (stagedPacks, bool) {
-	root, packs, briefings, entries, meta, err := o.stagePacksWithMode(cname, true)
+	var read []packsrc.SkillPayloadResult
+	root, packs, briefings, entries, meta, err := o.stagePacksWithMode(cname, true, &read)
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return stagedPacks{}, false
@@ -1947,7 +1952,7 @@ func (o *Options) stageRunPacks(cname string) (stagedPacks, bool) {
 	if o.OnlyPacks == nil && o.EnvPacks == nil {
 		o.recordAndRetirePackLoopholes(packs)
 	}
-	return stagedPacks{root: root, packs: packs, briefings: briefings, entries: entries, meta: meta}, true
+	return stagedPacks{root: root, packs: packs, briefings: briefings, entries: entries, meta: meta, skillRead: read}, true
 }
 
 // resolveRunPacks resolves this run's packs in declaration mode (no per-launch pack tree
@@ -1955,7 +1960,8 @@ func (o *Options) stageRunPacks(cname string) (stagedPacks, bool) {
 // If the launch ends up on the fresh-container path, runContainer materializes the tree via
 // materializeRunPacks.
 func (o *Options) resolveRunPacks(cname string) (stagedPacks, bool) {
-	_, packs, briefings, entries, meta, err := o.stagePacksWithMode(cname, false)
+	var read []packsrc.SkillPayloadResult
+	_, packs, briefings, entries, meta, err := o.stagePacksWithMode(cname, false, &read)
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return stagedPacks{}, false
@@ -1964,7 +1970,7 @@ func (o *Options) resolveRunPacks(cname string) (stagedPacks, bool) {
 		o.recordAndRetirePackLoopholes(packs)
 	}
 	return stagedPacks{packs: packs, briefings: briefings, entries: entries, meta: meta,
-		plan: newPackStagePlan(packs, meta)}, true
+		plan: newPackStagePlan(packs, meta), skillRead: read}, true
 }
 
 // materializeRunPacks materializes a per-launch pack tree on disk for a fresh container launch
@@ -1994,6 +2000,7 @@ func (o *Options) materializeRunPacks(cname string, prev stagedPacks) (stagedPac
 		hostImportExclusions: prev.hostImportExclusions,
 		entries:              prev.entries,
 		meta:                 meta,
+		skillRead:            prev.skillRead,
 	}, true
 }
 

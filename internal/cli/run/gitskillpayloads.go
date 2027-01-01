@@ -8,11 +8,14 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 )
 
-func (o *Options) resolveSelectedSkillPayloads(packs []*packload.Pack, write bool) []packsrc.SkillPayloadResult {
+// resolveSelectedSkillPayloads resolves the packs' sourced skills. prior is the read pass's
+// result for this invocation, which a write may reuse per group (packsrc.SkillResolveOptions.Prior).
+func (o *Options) resolveSelectedSkillPayloads(packs []*packload.Pack, write bool, prior []packsrc.SkillPayloadResult) []packsrc.SkillPayloadResult {
+	opts := packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update, Prior: prior}
 	if o.skillPayloadResolver != nil {
-		return o.skillPayloadResolver(packs, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update}, write)
+		return o.skillPayloadResolver(packs, launchStore(), opts, write)
 	}
-	return packload.ResolveSelectedSkillPayloads(packs, launchStore(), packsrc.SkillResolveOptions{LockPath: packsrc.SkillsLockPath(paths.UserConfigPath()), Force: o.Update}, write)
+	return packload.ResolveSelectedSkillPayloads(packs, launchStore(), opts, write)
 }
 
 func skillPayloadReadingRoot(cname, rt, hostRoot string) string {
@@ -39,7 +42,7 @@ func (o *Options) prepareFreshSkillPayloads(cname, rt string, staged stagedPacks
 		return true
 	}
 	resolveSp := o.Perf.Span("launch.prepare_fresh_skills.resolve")
-	results := o.resolveSelectedSkillPayloads(staged.packs, true)
+	results := o.resolveSelectedSkillPayloads(staged.packs, true, staged.skillRead)
 	resolveSp.End()
 	for _, result := range results {
 		if result.Warning != "" {

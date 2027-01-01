@@ -25,6 +25,7 @@ import (
 	"github.com/mschulkind-oss/yolo-jail/internal/loopholes"
 	"github.com/mschulkind-oss/yolo-jail/internal/packdecl"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
+	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/paths"
 	"github.com/mschulkind-oss/yolo-jail/internal/richtext"
 	"github.com/mschulkind-oss/yolo-jail/internal/wirebridged"
@@ -122,11 +123,14 @@ func touchAgentStagingDir(cname string) {
 // Sets jailcontent.SetPackSkillDirs as a side effect, which PrepareSkills consumes on the
 // next call. Ordering is therefore load-bearing: stagePacks runs first.
 func (o *Options) stagePacks(cname string) (string, []*packload.Pack, []jailcontent.PackBriefing, error) {
-	tree, loaded, briefings, _, _, err := o.stagePacksWithMode(cname, true)
+	var read []packsrc.SkillPayloadResult
+	tree, loaded, briefings, _, _, err := o.stagePacksWithMode(cname, true, &read)
 	return tree, loaded, briefings, err
 }
 
-func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []*packload.Pack, []jailcontent.PackBriefing, []config.PackEntry, map[string]packStageMeta, error) {
+// stagePacksWithMode stages the selected packs. When read is non-nil it receives the results of the
+// read-only skill pass, which the fresh launch's writer reuses (SkillResolveOptions.Prior).
+func (o *Options) stagePacksWithMode(cname string, materialize bool, read *[]packsrc.SkillPayloadResult) (string, []*packload.Pack, []jailcontent.PackBriefing, []config.PackEntry, map[string]packStageMeta, error) {
 	var entries []config.PackEntry
 	var wsRes config.WorkspacePacksResult
 	var err error
@@ -165,7 +169,7 @@ func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []
 		}
 		touchAgentStagingDir(cname)
 	}
-	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, false, true)
+	loaded, briefings, meta, err := o.stagePacksReusing(tree, entries, false, true, nil, read)
 	if err == nil && materialize {
 		err = writePackTreeRecord(tree, loaded, o.Workspace)
 		if err == nil {
@@ -206,7 +210,7 @@ func (o *Options) materializePacks(cname string, entries []config.PackEntry, pla
 		}
 	}
 	if !planned {
-		loaded, briefings, meta, err = o.stagePacksReusing(tree, entries, true, false, ready)
+		loaded, briefings, meta, err = o.stagePacksReusing(tree, entries, true, false, ready, nil)
 		if err == nil {
 			err = ready.discardUnselected(loaded)
 		}
@@ -343,13 +347,10 @@ func packStageMetaFor(entry config.PackEntry, res config.ResolvedPack) packStage
 	}
 }
 
-func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet, resolveSkillPayloads bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
-	return o.stagePacksReusing(stagingRoot, entries, quiet, resolveSkillPayloads, nil)
-}
-
-// stagePacksReusing is stagePacksIntoWithMeta where a pack in ready is already staged at its place in
-// stagingRoot: it is selected and checked like any other, and not resolved or copied again.
-func (o *Options) stagePacksReusing(stagingRoot string, entries []config.PackEntry, quiet, resolveSkillPayloads bool, ready readyPacks) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
+// stagePacksReusing stages the selected packs into stagingRoot. A pack in ready is already staged at
+// its place in stagingRoot: it is selected and checked like any other, and not resolved or copied
+// again. read, when non-nil, receives the read-only skill pass results (see stagePacksWithMode).
+func (o *Options) stagePacksReusing(stagingRoot string, entries []config.PackEntry, quiet, resolveSkillPayloads bool, ready readyPacks, read *[]packsrc.SkillPayloadResult) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	// The OFFICIAL packs, materialized out of the binary — but only the ones the config
 	// NAMED. A bare `packs: ["claude"]` entry selects one; nothing is on by default.
 	//
@@ -540,7 +541,10 @@ func (o *Options) stagePacksReusing(stagingRoot string, entries []config.PackEnt
 	}
 	loaded := sel.Packs()
 	if resolveSkillPayloads {
-		o.resolveSelectedSkillPayloads(loaded, false)
+		results := o.resolveSelectedSkillPayloads(loaded, false, nil)
+		if read != nil {
+			*read = results
+		}
 	}
 	skillDirs, briefings := o.collectPackContent(loaded, quiet)
 	if err := o.validatePackDeclarations(loaded, skillDirs, quiet); err != nil {
