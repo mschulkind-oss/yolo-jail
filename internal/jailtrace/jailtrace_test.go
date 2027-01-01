@@ -199,3 +199,31 @@ func BenchmarkWriterEvent(b *testing.B) {
 		w.Mark("boot.configure_pack_surfaces")
 	}
 }
+
+// TestWriterStampsBackdatedLines pins that StartAt and MarkAt stamp the instant they are given,
+// not the writer's clock, so a span begun before the trace file existed keeps its real start.
+func TestWriterStampsBackdatedLines(t *testing.T) {
+	var buf bytes.Buffer
+	now := time.Unix(1795111200, 0)
+	early := time.Unix(1795111105, 285000000)
+	w := NewWriter(&buf, 7, func() time.Time { return now })
+	w.MarkAt("entrypoint.main_started", early)
+	w.StartAt("entrypoint.pre_boot", early)
+	w.End("entrypoint.pre_boot")
+	got := parseLines(t, buf.Bytes())
+	if len(got) != 3 {
+		t.Fatalf("got %d lines: %s", len(got), buf.String())
+	}
+	if got[0].K != "mark" || got[0].Name != "entrypoint.main_started" || got[1].K != "start" || got[1].Name != "entrypoint.pre_boot" {
+		t.Errorf("lines = %+v", got)
+	}
+	if first := strings.SplitN(buf.String(), "\n", 2)[0]; first != `{"t":1795111105285000000,"k":"mark","name":"entrypoint.main_started","pid":7}` {
+		t.Errorf("first line = %s", first)
+	}
+	if !strings.Contains(buf.String(), `"t":1795111200`) {
+		t.Errorf("End was not stamped at now: %s", buf.String())
+	}
+	var nilW *Writer
+	nilW.StartAt("x", early)
+	nilW.MarkAt("x", early)
+}

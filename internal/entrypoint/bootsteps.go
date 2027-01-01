@@ -165,7 +165,11 @@ func (b *bootRun) jailPacks() ([]*packload.Pack, error) {
 
 // runBootSteps runs every step of the table that b's boot runs, in table order, marking the
 // perf log after each on the container boot.
-func runBootSteps(b *bootRun) { runSteps(b, bootSteps()) }
+// bootStepsTable is the table runBootSteps runs. A var so a test can drive Main past its boot with
+// an empty table; production never reassigns it.
+var bootStepsTable = bootSteps
+
+func runBootSteps(b *bootRun) { runSteps(b, bootStepsTable()) }
 
 // runSteps is runBootSteps over a given table, split out so the runner's own rules can be
 // driven over a synthetic table.

@@ -353,12 +353,17 @@ func TestMainAppliesTheIOPriorityFirstAndReportsItAfterTheLog(t *testing.T) {
 	if main == nil || len(main.Body.List) == 0 {
 		t.Fatal("boot.go has no Main")
 	}
-	if !callsFunc(main.Body.List[0], "applyIOPriority") {
+	stmts := main.Body.List
+	// The entry instant may come first: it is a clock read with no effect, so a re-exec repeats nothing.
+	if a, ok := stmts[0].(*ast.AssignStmt); ok && len(a.Lhs) == 1 && len(a.Rhs) == 1 && a.Lhs[0].(*ast.Ident).Name == "entered" {
+		stmts = stmts[1:]
+	}
+	if len(stmts) == 0 || !callsFunc(stmts[0], "applyIOPriority") {
 		t.Fatal("Main's first statement is not the applyIOPriority call. Anything before it " +
 			"runs twice (the first image re-executes), and a re-exec after the boot log " +
 			"rotates boot.log twice.")
 	}
-	first := main.Body.List[0].(*ast.AssignStmt).Rhs[0].(*ast.CallExpr)
+	first := stmts[0].(*ast.AssignStmt).Rhs[0].(*ast.CallExpr)
 	if sel, ok := first.Args[0].(*ast.SelectorExpr); !ok || sel.Sel.Name != "Args" {
 		t.Error("applyIOPriority must re-execute with exactly os.Args")
 	}

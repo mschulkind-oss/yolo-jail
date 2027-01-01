@@ -100,10 +100,17 @@ func TestLauncherToKeeperHandoffSpans(t *testing.T) {
 		"launch.post_briefing.records",
 		"launch.post_briefing.disclosures",
 		"launch.build_keeper_plan",
+		"launch.prepare_keeper_handoff",
 		"launch.keeper_write_plan",
 		"launch.keeper_spawn",
 		"launch.await_keeper_started",
 		"launch.await_container_spawned",
+	}
+	// The launch's own commit and image record run on the real Run path, before the handoff.
+	for _, name := range []string{"launch.record_current_image", "launch.commit_home", "launch.prepare_keeper_handoff"} {
+		if starts[name] != 1 || ends[name] != 1 {
+			t.Errorf("real launch caller for %s: starts=%d ends=%d, want 1/1", name, starts[name], ends[name])
+		}
 	}
 	prevEnd := -1
 	for _, name := range wantOrdered {

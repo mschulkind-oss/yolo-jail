@@ -1876,6 +1876,10 @@ func Run(opts Options) (rc int) {
 	}
 	// AUTO-CAPTURE is not in this slot any more: it runs on the fresh-launch path inside
 	// runContainer, below every attach decision, beside the fork builds (OQ-PD25).
+	// THE BACKEND DISPATCH: the span from the host's choice of backend to the container path's
+	// return, so the interval before its first phase is attributed (process.dispatch).
+	dispatchSp := o.Perf.Span("process.dispatch")
+	defer dispatchSp.End()
 	return o.runContainer(cfg, rt, repoRoot, cname, staged, injectedArgs, channel, jailDaemons)
 }
 
@@ -2839,7 +2843,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	var tapDeliveries []tapProgramDelivery
 	if !o.Sealed {
 		var tapOK bool
+		tapSp := o.Perf.Span("launch.prepare_tap_programs")
 		tapDeliveries, tapOK = o.prepareTapPrograms(context.Background(), staged.packs, containerJailPlatform(), rt, o.podmanVMArch())
+		tapSp.End()
 		if !tapOK {
 			probes.join()
 			lock.Close()
@@ -3011,7 +3017,9 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// running, so a launch that does not record one leaves its own image
 	// unprotected the moment the jail stops. currentimage.go carries the window
 	// that survives and what a failed write costs.
+	recordImageSp := o.Perf.Span("launch.record_current_image")
 	o.recordCurrentImage(loadedImage, cname)
+	recordImageSp.End()
 
 	// LEDGER C USED TO BE REAPED HERE, before the container started, and it
 	// MOVED into the post-launch housekeeping slot (OQ-BF5, housekeeping.go).
@@ -3025,10 +3033,14 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// THE LEGACY HOME MOVES HERE (legacyhome.go commitHome): the config approval, the image build
 	// and every refusal before them have passed, so the launch is committed, and prepareWsState is
 	// the first write into the home.
-	if !o.commitHome() {
+	commitSp := o.Perf.Span("launch.commit_home")
+	commitOK := o.commitHome()
+	commitSp.End()
+	if !commitOK {
 		return 1
 	}
 
+	liveSp := o.Perf.Span("launch.prepare_live_files")
 	var liveBoot *liveFilesBoot
 	if !o.Sealed && rt == "podman" && o.launchID() != "" { // parity: Honored — fresh unsealed Podman launches create the live-files anchor.
 		liveFilesDir := paths.LiveFilesDir(cname, o.launchID())
@@ -3047,6 +3059,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 	}
 
+	liveSp.End()
 	// ws_state overlay prep.
 	sp = o.Perf.Span("launch.prepare_ws_state")
 	wsState := o.prepareWsState(cfg, loadedPacks, rt, liveBoot)
@@ -3813,8 +3826,12 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	sp = o.Perf.Span("launch.build_keeper_plan")
 	plan, err := o.keeperPlanFor(cfg, rt, cname, staged, services, jailDaemons, forwards,
 		portSocketDir, socketsDir, runCmd, in)
+	sp.End()
+	// THE HANDOFF starts the moment the plan exists, so the interval to the keeper's spawn is
+	// attributed to it, the refusal path included.
+	handoffSp := o.Perf.Span("launch.prepare_keeper_handoff")
 	if err != nil {
-		sp.End()
+		handoffSp.End()
 		out.printf("[bold red]Refusing to launch: %s[/bold red]", err.Error())
 		o.unwindUnspawned(cname, rt, packStaging, in.homeSkeleton)
 		return 1
@@ -3842,7 +3859,6 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// THE JAIL HALF'S BOOT TIMINGS (jailperf.go): its last block before the boot, so a block the
 	// boot never wrote is never recorded as this launch's.
 	jailPerf := o.snapshotJailPerf(rt)
-	sp.End()
 	sp = o.Perf.Span("launch.run_with_proxy")
 	plan.TraceContext = o.keeperTraceContext(sp)
 	var mountSources []string
@@ -3852,6 +3868,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}
 	}
 	o.InvocationScope.registerJailSource(o.Workspace, o.Setup.Name, rt, o.homeRel(), rt == "podman" && !o.IsMacOS, sp, mountSources) // parity: HonoredBy — Linux podman shares the host kernel clock directly; VM-backed macOS runtimes use separate guest clocks
+	handoffSp.End()
 	kp, err := o.startKeeper(plan)
 	if errors.Is(err, errLaunchEnded) {
 		select {} // the launch guard is ending this launch, with what it made; never race it
@@ -3986,7 +4003,11 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	if !o.Sealed {
 		housekeepingSlots.Go(func() { safeRun(func() { o.runHousekeeping(rt, reclaimConsent, cname) }) })
 	}
+	// THE SESSION'S LIFETIME, from the exec to its return: the interval the jail was serving the
+	// session, which the endSession reader's attach.why_the_jail_ended follows (session.active).
+	activeSp := o.Perf.Span("session.active")
 	rc, execErr := runArmedSession(firstExec, arm, o)
+	activeSp.End()
 	o.onImagePaste = nil
 	if !arm.detach() {
 		select {} // the signal arm is ending this launch; never race it
@@ -5053,7 +5074,9 @@ func (o *Options) attachExisting(cname, rt, targetCmd string, cfg *jsonx.Ordered
 	// THE ATTACH'S TRACE CARRIER: that actual span, or the explicit empty carrier (traceenv.go).
 	runCmd = o.withTraceEnv(runCmd, cname, o.keeperTraceContext(sp))
 	pasteSession := o.prepareImagePaste(out, jailWorkspace)
+	activeSp := o.Perf.Span("session.active")
 	rc, err := runArmedSession(runCmd, arm, o)
+	activeSp.End()
 	o.onImagePaste = nil
 	o.InvocationScope.refreshJailSources(0)
 	sp.End()

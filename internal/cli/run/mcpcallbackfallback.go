@@ -72,9 +72,17 @@ func (f firstWriteWriter) Write(p []byte) (int, error) {
 }
 
 func (k *keeper) endCreateSpan() {
+	k.runtimeSpan.End()
 	if k.createSpan != nil {
 		k.createSpan.End()
 	}
+}
+
+// endPid1Span ends container.pid1_ready at the entrypoint's own boot-ready line (jm.ready), the
+// first point its boot is known done. It is not ended on the runtime's start or on first output:
+// either can come before the entrypoint runs.
+func (k *keeper) endPid1Span() {
+	k.pid1Span.End()
 }
 
 func (k *keeper) startMCPCallbackAttempt(argv []string) (*jailMain, error) {

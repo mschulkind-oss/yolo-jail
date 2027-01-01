@@ -145,36 +145,30 @@ func startupLogWorkspace(logPath string) string {
 // They are constants rather than a rendered script because the two backends take
 // DIFFERENT SUBSETS, and a subset is only legible if the members have names. What each
 // backend takes, and why, is stated at its own composition site.
-const (
-	// StepPruneStore removes mise `installs/<tool>/<alias>` symlinks left dangling by a
-	// nix GC. Gated on YOLO_STORE_PRUNE_OK, which the container's launcher sets only
-	// when it has proved no other jail is live (run.storePruneEnv) — so the step is
-	// inert without that proof, which is the state of every backend that cannot produce
-	// one.
-	StepPruneStore = `if [ "${YOLO_STORE_PRUNE_OK:-0}" = "1" ]; then ` +
-		`for _p in "$MISE_DATA_DIR"/installs/*/*; do ` +
-		`if [ -L "$_p" ] && [ ! -e "$_p" ]; then ` +
-		`rm -f -- "$_p" && echo "  ↳ pruned dangling store symlink: $_p" >&2; ` +
-		`fi; done; fi`
-	// StepMiseInstall shows mise's own progress exactly when there is something to
-	// install. `--quiet` silenced it unconditionally, so a first boot's toolchain
-	// downloads — minutes — ran under nothing but the announce line above; without
-	// `--quiet`, a warm launch would print "mise all tools are installed" every time.
-	// So the step asks first (`mise ls --missing`, ~16 ms measured warm) and installs
-	// verbosely only when a line comes back. mise's progress through the stage's pipe
-	// is line-oriented ("mise jq@1.7.1 [1/2] download …", "✓ installed"), so it reads
-	// the same in startup.log as on the terminal. The install's own status is the
-	// step's status on both branches; a `mise ls` that fails prints nothing and takes
-	// the quiet branch, which is the old step unchanged.
-	// StepRunBootstrap execs the generated bootstrap script at the path the container
-	// BINDS it to. macos-user has no bind and names the real file instead — see
-	// StepRunBootstrapAt.
-	// StepRunVenvPrecreate is CONTAINER-ONLY, and not by omission: its body is
-	// Linux-absolute (it tests /workspace/mise.toml and shells out to /bin/python3,
-	// entrypoint.venvPrecreateScript), so on a Mac it would find neither and exit 0 on
-	// every launch — a step that reports success without ever having run.
-	StepRunVenvPrecreate = "~/.yolo-venv-precreate.sh >&2"
-)
+// Per-step notes, each step named where it is defined below.
+//
+// StepPruneStore removes mise `installs/<tool>/<alias>` symlinks left dangling by a
+// nix GC. Gated on YOLO_STORE_PRUNE_OK, which the container's launcher sets only
+// when it has proved no other jail is live (run.storePruneEnv) — so the step is
+// inert without that proof, which is the state of every backend that cannot produce
+// one.
+// StepMiseInstall shows mise's own progress exactly when there is something to
+// install. `--quiet` silenced it unconditionally, so a first boot's toolchain
+// downloads — minutes — ran under nothing but the announce line above; without
+// `--quiet`, a warm launch would print "mise all tools are installed" every time.
+// So the step asks first (`mise ls --missing`, ~16 ms measured warm) and installs
+// verbosely only when a line comes back. mise's progress through the stage's pipe
+// is line-oriented ("mise jq@1.7.1 [1/2] download …", "✓ installed"), so it reads
+// the same in startup.log as on the terminal. The install's own status is the
+// step's status on both branches; a `mise ls` that fails prints nothing and takes
+// the quiet branch, which is the old step unchanged.
+// StepRunBootstrap execs the generated bootstrap script at the path the container
+// BINDS it to. macos-user has no bind and names the real file instead — see
+// StepRunBootstrapAt.
+// StepRunVenvPrecreate is CONTAINER-ONLY, and not by omission: its body is
+// Linux-absolute (it tests /workspace/mise.toml and shells out to /bin/python3,
+// entrypoint.venvPrecreateScript), so on a Mac it would find neither and exit 0 on
+// every launch — a step that reports success without ever having run.
 
 // StepMiseInstall and StepRunBootstrap are the timed steps (TimedStep): vars because they are
 // computed, constants to every reader. StepMiseInstall shows mise's own progress exactly when there
@@ -185,10 +179,20 @@ const (
 // install's own status is the step's status on both branches; a `mise ls` that fails prints
 // nothing and takes the quiet branch. StepRunBootstrap execs the generated bootstrap at the path
 // the container BINDS it to (macos-user names the real file: StepRunBootstrapAt).
+//
+// StepPruneStore and StepRunVenvPrecreate are timed too (phases "prune" and "venv"), so the
+// provisioning stage's subphases each leave a line in the perf file beside mise_install and
+// bootstrap, and none of the stage's time goes unattributed.
 var (
+	StepPruneStore = TimedStep("prune", "-", `if [ "${YOLO_STORE_PRUNE_OK:-0}" = "1" ]; then `+
+		`for _p in "$MISE_DATA_DIR"/installs/*/*; do `+
+		`if [ -L "$_p" ] && [ ! -e "$_p" ]; then `+
+		`rm -f -- "$_p" && echo "  ↳ pruned dangling store symlink: $_p" >&2; `+
+		`fi; done; fi`)
 	StepMiseInstall = TimedStep("mise_install", "-",
 		"if mise ls --missing 2>/dev/null | read -r _; then mise install; else mise install --quiet; fi")
-	StepRunBootstrap = TimedStep("bootstrap", "-", "~/.yolo-bootstrap.sh >&2")
+	StepRunBootstrap     = TimedStep("bootstrap", "-", "~/.yolo-bootstrap.sh >&2")
+	StepRunVenvPrecreate = TimedStep("venv", "-", "~/.yolo-venv-precreate.sh >&2")
 )
 
 // StepAnnounceMiseInstall / StepAnnounceBootstrap are the progress lines. They are

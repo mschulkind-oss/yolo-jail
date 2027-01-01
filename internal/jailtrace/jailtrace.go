@@ -218,6 +218,14 @@ func (w *Writer) End(name string) { w.write("end", name) }
 // Mark records an instant.
 func (w *Writer) Mark(name string) { w.write("mark", name) }
 
+// StartAt and MarkAt write a line stamped at the given instant rather than now. They let a span
+// that began before the trace file existed (the entrypoint's pre-boot interval, which runs before
+// EnvFromOS names the file) be recorded from its real start. A nil Writer writes nothing.
+func (w *Writer) StartAt(name string, at time.Time) { w.writeAt("start", name, at) }
+
+// MarkAt records an instant stamped at the given time (see StartAt).
+func (w *Writer) MarkAt(name string, at time.Time) { w.writeAt("mark", name, at) }
+
 // Close releases the descriptor Open took. Later writes are dropped.
 func (w *Writer) Close() {
 	if w == nil {
@@ -232,7 +240,10 @@ func (w *Writer) Close() {
 	}
 }
 
-func (w *Writer) write(kind, name string) {
+func (w *Writer) write(kind, name string) { w.writeAt(kind, name, time.Time{}) }
+
+// writeAt writes one line stamped at, or now when at is the zero time.
+func (w *Writer) writeAt(kind, name string, at time.Time) {
 	if w == nil {
 		return
 	}
@@ -245,9 +256,12 @@ func (w *Writer) write(kind, name string) {
 		kind, name, w.done = "mark", "truncated", true
 	}
 	w.n++
+	if at.IsZero() {
+		at = w.now()
+	}
 	b := w.buf[:0]
 	b = append(b, `{"t":`...)
-	b = strconv.AppendInt(b, w.now().UnixNano(), 10)
+	b = strconv.AppendInt(b, at.UnixNano(), 10)
 	b = append(b, `,"k":"`...)
 	b = append(b, kind...)
 	b = append(b, `","name":"`...)

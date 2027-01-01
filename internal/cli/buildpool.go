@@ -1082,6 +1082,7 @@ func runBuildSlot(req run.BuildSlotRequest, stream io.Writer, color bool) (map[s
 // selected subscription is recorded by runBuildSlot after the pool completes.
 func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer func(string, entrypoint.ForkDelivery)) {
 	store := &capture.Store{Dir: paths.CapturesDir()}
+	planSp := pool.report.perf.Span("launch.fork_builds.plan_batch")
 	missing, packTrees := 0, 0
 	type poolAction struct {
 		index int
@@ -1238,6 +1239,7 @@ func addForkKeys(pool *buildPool, req run.ForkBuildRequest, color bool, answer f
 	}
 
 	slices.SortFunc(actions, func(a, b poolAction) int { return a.index - b.index })
+	planSp.End()
 	for _, action := range actions {
 		action.add()
 	}

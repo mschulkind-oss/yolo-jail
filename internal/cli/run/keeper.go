@@ -262,6 +262,8 @@ type keeper struct {
 	control                 *keeperControl
 	jm                      *jailMain
 	createSpan              *perf.Span
+	runtimeSpan             *perf.Span
+	pid1Span                *perf.Span
 	callbackRunCmd          []string
 	callbackPreserveRuntime bool
 	running                 chan struct{} // closed once the container was seen running, or the wait gave up
@@ -687,7 +689,10 @@ func (k *keeper) run() int {
 	runCmd = o.withTraceEnv(runCmd, p.ImageRef, o.keeperLifetimeContext())
 	k.callbackRunCmd = runCmd
 	k.createSpan = o.Perf.Span("container.create")
-	defer k.endCreateSpan()
+	k.runtimeSpan = o.Perf.Span("container.runtime_start")
+	// Every exit ends the PID-1 span too; a span's end is once-only, so a ready or ended path that
+	// already ended it is unaffected.
+	defer func() { k.endCreateSpan(); k.endPid1Span() }()
 	jm, err := k.startMCPCallbackAttempt(runCmd)
 	if err != nil {
 		if !k.retryMCPCallbackFailure(callbackBindConflicts(err.Error(), p.CallbackLeases), "start") {
@@ -699,6 +704,8 @@ func (k *keeper) run() int {
 		k.jm = jm
 		go k.awaitRunning(jm, k.running, len(p.CallbackLeases) > 0)
 	}
+	k.runtimeSpan.End()
+	k.pid1Span = o.Perf.Span("container.pid1_ready")
 	o.Perf.Mark("jail_main.spawned")
 	k.sink.event(frameSpawned, "")
 
@@ -706,10 +713,12 @@ func (k *keeper) run() int {
 	for {
 		ready, rc, ended := k.beforeReady()
 		if ended {
+			k.endPid1Span()
 			k.endCreateSpan()
 			return rc
 		}
 		if ready {
+			k.endPid1Span()
 			k.endCreateSpan()
 			k.confirmMCPCallbackPublications()
 			break

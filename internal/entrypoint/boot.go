@@ -803,7 +803,18 @@ func frontPathShell(dirs ...string) string {
 // wiring the pure generators together and re-attaching the two deferred
 // subprocess side effects (mise uninstall, claude plugins). On success it never
 // returns (execs bash). It returns an error only if the final exec itself fails.
+// startPreBoot stamps the pre-boot interval on the jail trace: entrypoint.main_started as a mark and
+// entrypoint.pre_boot as an open span, both backdated to entered, the instant Main began.
+func startPreBoot(tr *jailtrace.Writer, entered time.Time) {
+	tr.MarkAt("entrypoint.main_started", entered)
+	tr.StartAt("entrypoint.pre_boot", entered)
+}
+
 func Main(args []string) error {
+	// THE ENTRY INSTANT, the first thing Main does: entrypoint.pre_boot is stamped from it, so the span
+	// covers every step from entry to the perf log open. The trace file names itself only after
+	// EnvFromOS, so the span cannot start from there.
+	entered := time.Now()
 	// THE DISK I/O PRIORITY, FIRST: before EnvFromOS (the second image removes its re-exec
 	// marker from the environment that call copies) and before attachPassLog (a re-exec
 	// after it would rotate boot.log twice). Nothing above this line may start a process
@@ -867,6 +878,10 @@ func Main(args []string) error {
 	// the readers the design allows that variable; no id is minted here. Nil when there is none,
 	// and every write below is then a no-op.
 	e.trace = jailtrace.Open(e.Home, e.Getenv(jailtrace.Env))
+	// THE PRE-BOOT INTERVAL (entrypoint.main_started, entrypoint.pre_boot): stamped from entered, so
+	// the time the priority, session gate and environment took is attributed to the trace, which
+	// could not be opened until now. The span ends after the gate and the boot log (below).
+	startPreBoot(e.trace, entered)
 
 	// THE MAIN PROCESS SAYS ITS BOOT HAS BEGUN, before the boot, so a session exec'd into the
 	// container meanwhile waits for it rather than finding nothing. A SESSION of a jail whose
@@ -917,9 +932,9 @@ func Main(args []string) error {
 	// The last refused boot's record goes with this boot, which writes its own if it refuses too.
 	clearBootRefusal(e)
 	reportIOPriority(e, ioOutcome)
-
 	p := newPerfLog()
 	p.mark("start")
+	e.trace.End("entrypoint.pre_boot")
 
 	// EVERY STEP OF THE BOOT'S CONTENT, from the one table the macos-user bootstrap runs
 	// too (bootsteps.go). The container runs each step the table does not exclude from it,

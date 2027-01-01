@@ -26,6 +26,12 @@ import (
 // answers, as when it is not on PATH.
 func freshLaunch(t *testing.T, path, started, psAnswer string) (ws, cname, stdout, stderr string, rc int) {
 	t.Helper()
+	return freshLaunchWith(t, path, started, psAnswer, nil)
+}
+
+// freshLaunchWith is freshLaunch with mutate applied to the launch's options before Run.
+func freshLaunchWith(t *testing.T, path, started, psAnswer string, mutate func(*Options)) (ws, cname, stdout, stderr string, rc int) {
+	t.Helper()
 	home := packHome(t)
 	writeUserPacks(t, home, `[]`)
 	ws = t.TempDir()
@@ -68,6 +74,9 @@ func freshLaunch(t *testing.T, path, started, psAnswer string) (ws, cname, stdou
 	}
 	dir := hostServiceSocketsDir(cname, false)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if mutate != nil {
+		mutate(o)
+	}
 	rc = Run(*o)
 	return ws, cname, out.String(), errOut.String(), rc
 }

@@ -87,7 +87,9 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt string, parent *per
 	// lean store, is not known here: a sealed build then keeps the non-store image, a divergence.
 	o.launchImagePackages = config.EffectivePackages(cfg, config.PlatformLinux)
 	if o.BuildSlot == nil {
+		planSp := o.Perf.Span("launch.prepare_fork_plan")
 		forks, fReq := o.forkBuildPlan(rt)
+		planSp.End()
 		if forks != nil {
 			if fReq != nil {
 				if o.BuildForks != nil {
@@ -98,7 +100,9 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt string, parent *per
 			o.recordHandedForks(forks)
 			o.forkDelivered = forks
 		}
+		planSp = o.Perf.Span("launch.prepare_fork_plan")
 		trees, tReq := o.treeBuildPlan(rt)
+		planSp.End()
 		if trees != nil {
 			if tReq != nil {
 				if o.BuildTrees != nil {
@@ -111,8 +115,10 @@ func (o *Options) runForkBuildSlot(cfg *jsonx.OrderedMap, rt string, parent *per
 		}
 		return plannedForks, plannedTrees
 	}
+	planSp := o.Perf.Span("launch.prepare_fork_plan")
 	forks, fReq := o.forkBuildPlan(rt)
 	trees, tReq := o.treeBuildPlan(rt)
+	planSp.End()
 	if fReq != nil || tReq != nil {
 		fAns, tAns := o.BuildSlot(BuildSlotRequest{Forks: fReq, Trees: tReq, Perf: o.Perf, Parent: parent, MaxChecks: SlotChecks,
 			MaxBuilds: SlotBuildJails(rt)})
