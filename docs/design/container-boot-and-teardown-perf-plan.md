@@ -4,7 +4,7 @@ date: 2026-12-11
 status: draft
 stage: DESIGN
 tags: [plan, startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
-summary: "Implementation seed for CBT-D1–CBT-D12 parked during design; expand against the live tree before building."
+summary: "Implementation seed for CBT-D1–CBT-D13 parked during design; expand against the live tree before building."
 next: "Expand this seed into a tree-grounded implementation plan or execute directly from the three hand-off items in container-boot-and-teardown-perf.md"
 depends-on:
   - container-boot-and-teardown-perf.md
@@ -12,7 +12,7 @@ depends-on:
 
 # Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency: build seed
 
-**Status:** 2026-12-11 — seeded during design; not a hand-off, and incomplete until expanded against the live tree. **Design:** [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`–`CBT-D8` settled as designer decisions on 2026-12-11 and `CBT-D9`–`CBT-D12` on 2027-01-01, reversible by the owner). Precedence: the design wins on behavior; the tree wins on cosmetic facts.
+**Status:** 2026-12-11 — seeded during design; not a hand-off, and incomplete until expanded against the live tree. **Design:** [`container-boot-and-teardown-perf.md`](container-boot-and-teardown-perf.md) (`CBT-D1`–`CBT-D8` settled as designer decisions on 2026-12-11 and `CBT-D9`–`CBT-D13` on 2027-01-01, reversible by the owner). Precedence: the design wins on behavior; the tree wins on cosmetic facts.
 
 ## Surfaces noticed during design
 
@@ -35,6 +35,12 @@ depends-on:
 - **Library cache and surface writes (`CBT-D10`):**
   - `internal/entrypoint/system_boot.go` (`generateLdCache`, which drops `runBoundedStep`'s outcome), `internal/entrypoint/bootcache.go` (new `ld_cache` family), and the three surface writers reached from `internal/entrypoint/surfaceloop.go`.
   - Test that an unchanged second render of every surface mode leaves each file's inode and modification time alone.
+- **Surface fingerprint gate (`CBT-D13`):**
+  - `internal/entrypoint/packsurfaces.go` (`ConfigurePackSurfaces`, `renderPlannedSurface`), `internal/entrypoint/surfaceloop.go` (`writeSurfaceThrough`, `surfaceLayers`, `surfaceWrite`), `internal/entrypoint/prism.go` (the three writers and `surfaceContribs`), `internal/entrypoint/bootcache.go` (the record file, `startCapture`, `replayLines`), `internal/entrypoint/surfaceretire.go` (`retireMatchingCopies`).
+  - `bootCacheFile` needs the new map before any family rewrites the file, or `storeBootCache` erases it.
+  - Detecting a session's own home may need a small exported question on `render.Target`, or a comparison of the surface path under the session target and the shared one.
+  - Read first: `agentcfg.ComposeStateful`, the session redirect in `internal/render`, and `logOverlayChange`.
+  - Tests go through `ConfigurePackSurfaces` and count writer calls for a `computed`, an `rmw` and a `stateful` surface: first boot writes, second stores, third skips. Removing the gate's call site must fail them.
 - **Provisioning warm cache (`CBT-D11`) and Python environment skip (`CBT-D12`):**
   - `internal/entrypoint/jailmain.go` (`provisionThisSession`, `runProvisionStage`), `internal/provision/provision.go` (`StepMiseInstall`, `StepRunBootstrap`), `internal/entrypoint/readiness.go`, `internal/entrypoint/nodefloor.go` (`ResolveNodeForFloor`), `internal/entrypoint/shell.go` (`BootstrapScript`, `venvPrecreateScript`).
   - Not read during design: `programCaptureShell`'s effects when an npm program is already present, and the tests that pin the stage's bytes. Read both before editing.

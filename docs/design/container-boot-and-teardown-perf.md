@@ -3,7 +3,7 @@ title: "Container boot parallelism, unchanged boot artifact caching, and Podman 
 date: 2026-12-11
 status: accepted
 stage: DECIDED
-next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; and CBT-D9 to CBT-D12 in internal/entrypoint and internal/provision under the filed request"
+next: "Implement CBT-D1 and CBT-D2 in internal/entrypoint, internal/perf, and internal/cli/run; and CBT-D13 in internal/entrypoint under the filed request"
 tags: [startup-perf, container-boot, entrypoint, caching, teardown, podman, keeper]
 summary: "Consolidated design for container lifecycle performance: declarative parallel lanes for independent container.boot.* steps in yolo-entrypoint with honest per-step timing, single-load pack sharing plus convergent writes and fail-closed caching for unchanged boot artifacts (including generate_agent_launchers), and lower Podman jail teardown latency across keeper_teardown, yolo stop, and podman_teardown contention."
 vantage:
@@ -12,7 +12,7 @@ vantage:
 
 # Container boot parallelism, unchanged boot artifact caching, and Podman teardown latency
 
-**Status:** 2027-01-01. `CBT-D3` and `CBT-D4` (`17996420f`), and `CBT-D6`–`CBT-D8` (`0fbd15d3b`) built on trunk, and `CBT-D5` is in the tree at `05488d63c`; `CBT-D1`, `CBT-D2`, and `CBT-D9`–`CBT-D12` pending. Initial evidence verified against `5f3d601ee`; `CBT-D9`–`CBT-D12` against `05488d63c`.
+**Status:** 2027-01-01. `CBT-D3` and `CBT-D4` (`17996420f`), and `CBT-D6`–`CBT-D8` (`0fbd15d3b`) built on trunk, and `CBT-D5` is in the tree at `05488d63c`; `CBT-D9` (`0a5199b1c`), and `CBT-D11` and `CBT-D12` (`71c2cc669`) are also built. `CBT-D10` is in the tree (`2e9a27b60`, digest key changed in `f06220b14`), but the digest description in [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) does not match that change yet. `CBT-D1`, `CBT-D2`, and `CBT-D13` are not built. Initial evidence verified against `5f3d601ee`; `CBT-D9`–`CBT-D12` against `05488d63c`.
 
 > **In short.** Container startup and shutdown spend avoidable wall time running independent `yolo-entrypoint` boot steps in series, re-parsing the staged pack tree ten times per boot while deleting and rewriting unchanged scripts on persistent storage, and running redundant sequential Podman probes during keeper teardown. Running independent boot lanes concurrently behind a frozen environment spine, converging and caching unchanged boot artifacts fail-closed, and eliminating redundant Podman teardown round-trips cut both ends of the container lifecycle down to their real critical paths without weakening isolation, disclosures, or refusal guarantees.
 
@@ -22,9 +22,9 @@ vantage:
 
 **Cost.** One small per-step buffering layer inside `internal/entrypoint/bootsteps.go`, one optional explicit-duration column read by `internal/cli/run/jailperf.go`, one fail-closed artifact digest record under persistent/runtime boot state, and a tightened 2-second hold-main stop grace. Zero `flake.nix`, image-layer, config-schema, or CLI-flag changes.
 
-**Start at [§2](#2-design-decisions)** — the decisions (`CBT-D1`–`CBT-D12`). Everything else follows from them.
+**Start at [§2](#2-design-decisions)** — the decisions (`CBT-D1`–`CBT-D13`). Everything else follows from them.
 
-**Needs your ruling:** None. `CBT-D1`–`CBT-D12` are designer decisions grounded in two operator requests and standing repository invariants; the owner may overturn any of them.
+**Needs your ruling:** None. `CBT-D1`–`CBT-D13` are designer decisions grounded in two operator requests and standing repository invariants; the owner may overturn any of them.
 
 **Reads with:** [`container-boot-and-teardown-perf-plan.md`](container-boot-and-teardown-perf-plan.md) (companion implementation seed), [`concurrent-startup-dag.md`](concurrent-startup-dag.md) (sibling host-side startup DAG design), [`host-launch-coalescing.md`](host-launch-coalescing.md) (host-side pack/config caching), [`macos-user-provision-perf.md`](macos-user-provision-perf.md) (macOS non-VM provisioning fast path), [`jail-keeper.md`](../reference/jail-keeper.md) (keeper lifecycle, lock ordering, and hold signals), [`perf-logging.md`](../reference/perf-logging.md) (`container.boot.*`, Window A, and `keeper_teardown` spans), and [`diagnostics-past-the-boundary.md`](../reference/diagnostics-past-the-boundary.md) (`boot.log` and always-on refusal snapshots).
 
@@ -53,7 +53,7 @@ Inspection of the tree at `5f3d601ee` pinpoints the concrete causes behind all t
 
 ## 2. Design decisions
 
-All the decisions below are **designer's decisions**, reversible by the owner. `CBT-D1`–`CBT-D8` come from [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt); `CBT-D9`–`CBT-D12` come from a later operator request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md).
+All the decisions below are **designer's decisions**, reversible by the owner. `CBT-D1`–`CBT-D8` come from [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt); `CBT-D9`–`CBT-D13` come from a later operator request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md).
 
 ### 2.1 Declarative parallel container boot lanes behind a frozen env spine (`CBT-D1`)
 
@@ -215,12 +215,12 @@ Both boots get this, since both run these steps.
 
 ### 2.10 Which unchanged boot work is skipped, and how (`CBT-D10`)
 
-| Step | What a warm boot skips | State at `05488d63c` |
+| Step | What a warm boot skips | State |
 | :--- | :--- | :--- |
 | `generate_shims` | the whole generator, through the `launch_dir` family (`CBT-D5`) | in the tree |
 | `generate_ca_bundle` | the whole generator, through the `ca_bundle` family (`CBT-D5`) | in the tree |
-| `generate_ld_cache` | the `ldconfig` run, through a new `ld_cache` family | not built |
-| `configure_pack_surfaces` | every file write whose bytes and mode already match | to be confirmed writer by writer |
+| `generate_ld_cache` | the `ldconfig` run, through a new `ld_cache` family | in the tree (`2e9a27b60`, digest key changed in `f06220b14`) |
+| `configure_pack_surfaces` | every file write whose bytes already match; and, per surface, the compose and write when its fingerprint is unchanged ([`CBT-D13`](#CBT-D13)) | writes: in the tree since `2e9a27b60`; `CBT-D13`: not built |
 
 **The `ld_cache` family.** `/run` starts empty in every container, so skipping `ldconfig` needs the previous result kept somewhere that survives.
 
@@ -232,13 +232,13 @@ Both boots get this, since both run these steps.
 
 The saved copy sits in agent-writable storage. That grants nothing new: the agent can already write `/run/ld.so.cache` in its own jail, and nixpkgs' loader does not read that file (see the comment on `generateLdCache` in [`system_boot.go`](../../internal/entrypoint/system_boot.go)). Nothing here changes `LD_LIBRARY_PATH`, which must never name `/lib` or `/usr/lib`.
 
-**Pack surfaces skip writes, not the render.** The saved request asks to skip "unchanged outputs", and for this step the output is the file. The render still runs on every pass. Every surface writer, and every writer of a surface's side files, goes through the content check of `CBT-D4`, so a boot that changes nothing writes nothing. Session capture, pack hooks, reconciliation and printed notices are untouched.
+**Pack surfaces skip unchanged writes.** The saved request asks to skip "unchanged outputs", and for this step the output is the file. Every surface writer, and every writer of a surface's side files, goes through the content check of `CBT-D4`, so a boot that changes nothing writes nothing. Session capture, pack hooks, reconciliation and printed notices are untouched. This decision first said the render also runs on every pass. [`CBT-D13`](#CBT-D13) amends that: the step still runs, but one surface's compose and write is skipped when its fingerprint is unchanged ([§2.13](#213-skip-one-pack-surfaces-compose-and-write-when-its-fingerprint-is-unchanged-cbt-d13)). The content check stays as the path every miss takes.
 
 **Shared record file.** `storeBootCache` reads, changes and rewrites one JSON file. That is safe while boot steps run one at a time. Once `CBT-D1` runs them in parallel, the read and write must happen under one lock, or two families finishing together lose one record.
 
 **Rejected alternatives:**
 
-- *Skipping the whole `configure_pack_surfaces` step on a digest match.* A surface's render reads the file's previous contents (`savedSurfaceStrings` in [`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)), which the agent edits while it runs, and it sets in-memory results that later notices read. No complete list of its inputs exists, so a hit could not be proven safe. The audit also puts the step's median at 0.0 ms ([`startup-trace-audit.md`](../research/startup-trace-audit.md)).
+- *Skipping the whole `configure_pack_surfaces` step on a digest match.* A surface's render reads the file's previous contents (`savedSurfaceStrings` in [`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)), which the agent edits while it runs, and it sets in-memory results that later notices read. No complete list of the whole step's inputs exists, so a hit could not be proven safe. `CBT-D13` skips only the part that has such a list. The audit also puts the step's median at 0.0 ms ([`startup-trace-audit.md`](../research/startup-trace-audit.md)).
 - *Building the base library cache into the image.* It needs a `flake.nix` change, which [§3](#3-non-goals-and-forbidden-behavior) rules out.
 
 ### 2.11 Skip a proven `mise install` and bootstrap in the container's provisioning stage (`CBT-D11`)
@@ -284,6 +284,50 @@ On a hit the stage runs `fc-cache` alone in place of the script. It takes about 
 
 The script looks for the declaration first. If none of the four mise files it reads contains the text `venv` or a `\u` or `\U` escape, it exits 0 before starting mise or Python. Otherwise it continues as today. The text test can only let extra cases through, since the full parser still decides; the escape clause covers a key spelled with TOML escapes. The test uses bash alone, because `grep` may be blocked in a jail.
 
+### 2.13 Skip one pack surface's compose and write when its fingerprint is unchanged (`CBT-D13`)
+
+This amends [`CBT-D10`](#CBT-D10), which said the render always runs. `CBT-D10` refused to skip the whole `configure_pack_surfaces` step because that step has no complete input list. That reason still holds, and the step still runs on every pass. One surface's compose and write does have a complete list: the arguments of `writeSurfaceThrough` ([`surfaceloop.go`](../../internal/entrypoint/surfaceloop.go)), the place it writes to, and a fixed set of files. A **surface fingerprint** (a term coined here) is a SHA-256 digest over that list.
+
+**Where the gate sits.** It wraps the one `writeSurfaceThrough` call in `renderPlannedSurface` ([`packsurfaces.go`](../../internal/entrypoint/packsurfaces.go)). Everything before and after that call runs on every pass: looping-link repair, the derive (the pack's Lua that computes the dynamic layer) and its notices, host-layer reads and refusals, session capture, pack hooks, reconciliation and the model-reference reports. The host render calls `writeSurfaceThrough` from [`hostrender.go`](../../internal/entrypoint/hostrender.go) and is not gated. `ConfigurePackSurfaces` turns the gate on, so the single-pack probe of `yolo check` renders as it does today.
+
+**The fingerprint covers all of these:**
+
+1. The build stamp (`buildStamp` in [`bootcache.go`](../../internal/entrypoint/bootcache.go)). It also covers tables compiled into the binary, such as the known-bad values a render repairs.
+2. The mechanism: `computed`, `rmw` or `stateful`.
+3. Every field of the surface declaration, after the autonomy posture is folded in.
+4. The home, the workspace directory, and the resolved path of the surface and of each side file in point 9. Variables that choose those paths enter here.
+5. The host bytes, with "no host layer" distinct from an empty file.
+6. The computed layer exactly as passed, including the reserved selection keys on a `stateful` surface, and the list of tables it declares in full.
+7. Every contribution field, in order: each overlay's pack, data and append flag; every field of each list contribution; and each provider key's pointer and pattern. The host-only fields (`hostLeaves`, `hostClears`, `hostLeafClears`) are never set in a jail. If one is set, no record is used.
+8. What the writers read only to word a notice: `YOLO_JAIL_DIAG`, and, for an `rmw` surface, this pass's record of the MCP servers withheld, gated or superseded for its agent (`mcpWithheld`, `mcpGatedFor`, `mcpGatedReach`, `remoteMCPWithheld`, `mcpPlatformWithheld`, `mcpSuperseded`). An entry that another pack's overlay adds to a table yolo rebuilds is removed and reported on every boot while the file stays the same, and these decide which report it gets.
+9. The state just before the write of the surface file and its `last_render`, seeded marker, overlay, list-capture, config-list insert, selection and provenance files. Each is either absent, or a regular file with its mode and content hash. Session capture can change the shared overlay, so this state is read after it.
+
+Points 4 and 8 add to the list in the request, which asked for any further input the writers read. `surfaceLayers` and `surfaceContribs` have only unexported fields, and `encoding/json` writes such a struct as `{}`. The digest therefore names each field itself, and a value it cannot encode means no record.
+
+**When no record is used.** The surface renders normally, and nothing is stored, when any of these holds:
+
+- One of the files in point 9 is a symlink or other irregular file, is a mount point, or cannot be read. The `computed` and `stateful` writers return success without writing at a mount point, so "no error and no change" proves nothing there.
+- The pass renders this surface into a session's own home. There the `last_render`, selection, provenance and insert records belong to the session while the overlay and list capture stay shared, so a record would mix the two.
+- The pass is a capture of another session's edits (`Env.captureOnly`).
+
+**Storing.** A record is stored only after a write that returned no error and no refusal, reported no adoption archive and no first migration, and left every file in point 9 identical in bytes and mode. That proves the render reproduces its own inputs. The boot that first writes a surface therefore stores nothing, the next unchanged boot stores the record, and later boots hit.
+
+**A hit** needs the fingerprint to match. `writeSurfaceThrough` is then not called, the code after it sees a write that archived and migrated nothing, and the lines the recorded write printed are replayed in order ([`OQ-RO3`](../reference/report-tiers.md#why-its-this-way)). Like the other families, each surface logs whether it hit. An agent's edit changes the file's hash, so it misses and is captured or restored by the normal render.
+
+**Where records live.** They are one map in `.boot-cache.json`, beside the other families, keyed by agent and surface name. `ConfigurePackSurfaces` reads it once and writes it once, after the loop, and drops records of surfaces no pack plans any more. A surface that is planned but not written this pass keeps its record. The other families rewrite the same file, so they must carry this map through. The lock that [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) asks for once steps run in parallel covers it too. A corrupt or unreadable record file is a miss.
+
+**What an agent could do with it.** The record is agent-writable, like the other families' records. An agent that forges one could keep its own edit to a managed key across a restart, and could drop or change the replayed lines, until another input changes. Without the gate, the next boot would restore the key. The agent can already edit the file while it runs, so what a forgery adds is lasting past a restart.
+
+**Old copies.** `retireMatchingCopies` ([`surfaceretire.go`](../../internal/entrypoint/surfaceretire.go)) composes a `stateful` surface a second time before it knows whether an old copy exists. It looks for the copies named by `retireIfMatchesRender` first, and composes only when one is there and decodes. A matching copy is still removed, on a hit as well as a miss.
+
+**Check while building.** Three things were not read for this design: the function bodies under `ComposeStateful` in `internal/agentcfg`, how `internal/render` redirects a path to a session home, and `logOverlayChange`, which appends to `capture.log`. If one of them reads another input, add it to the list above in the same commit. If `logOverlayChange` can write while the overlay is unchanged, such a pass must store nothing.
+
+**Rejected alternatives:**
+
+- *Skipping the whole step.* See [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10).
+- *Storing a record after the first successful write.* The state before that write differs from the state after it, so the record could never match, and nothing would yet show that the render settles.
+- *Digesting every environment variable, as the `launch_dir` family does.* The layers already hold what the environment decided, so an unrelated variable would only cause misses.
+
 ---
 
 ## 3. Non-goals and forbidden behavior
@@ -300,7 +344,7 @@ The script looks for the declaration first. If none of the four mise files it re
 
 ## 4. Decision Ledger
 
-All `CBT-D*` rows below are **designer's decisions** grounded in standing repository invariants and an operator's request: [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) for `CBT-D1`–`CBT-D8`, and a later filed request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md) for `CBT-D9`–`CBT-D12`. None is an owner ruling, and the owner may overturn any of them.
+All `CBT-D*` rows below are **designer's decisions** grounded in standing repository invariants and an operator's request: [`item-idea-f33eac3c42.txt`](../intake/item-idea-f33eac3c42.txt) for `CBT-D1`–`CBT-D8`, and a later filed request drawn from [`startup-trace-audit.md`](../research/startup-trace-audit.md) for `CBT-D9`–`CBT-D13`. None is an owner ruling, and the owner may overturn any of them.
 
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
@@ -312,16 +356,17 @@ All `CBT-D*` rows below are **designer's decisions** grounded in standing reposi
 | <a id="CBT-D6"></a>`CBT-D6` | **Designer's decision (reversible by owner):** Unify `keeper.confirmGone()`'s two `podman ps` calls into one tri-state `probeContainerState` call with short initial backoff (`50ms` → `100ms` → `200ms`, 15s cap), and forward the keeper's proven-absent probe into `teardownAfterExit` → `stopLoopholesWithProbe` (keeping the non-blocking workspace relaunch lock) to eliminate the redundant post-`confirmGone` `podman ps`. | 2026-12-11 | [§2.6](#26-single-call-confirmgone-probe-and-probe-reuse-in-keeper-teardown-cbt-d6) | Yes (`0fbd15d3b`) |
 | <a id="CBT-D7"></a>`CBT-D7` | **Designer's decision (reversible by owner):** Overlap `cleanupPortForwarding` and host-service process stops with `keeper.stop_jail` + `confirmGone()` (after `rescueIfMoved()`, while gating `socketsDir` removal, `forgetGoneContainer`, [E3 config capture](../reference/jail-keeper.md#terms), and `recordWindowA` strictly after `confirmGone()`), and tighten `TeardownStopTimeoutSeconds` from `5` to `2` seconds for hold-main stops. | 2026-12-11 | [§2.7](#27-overlap-host-serviceport-forward-shutdown-with-keeperstop_jail-and-tighten-hold-main-stop-grace-cbt-d7) | Yes (`0fbd15d3b`) |
 | <a id="CBT-D8"></a>`CBT-D8` | **Designer's decision (reversible by owner):** Skip `yolo stop`'s trailing `stopContainerGone` probe when `FinishStop` confirmed a clean keeper drain, cap keeper-side `attributeWindowA` at `1500ms`, and record that Podman/conmon's internal `died` → `remove` teardown (`podman_teardown`) is out of `yolo-jail` scope beyond eliminating self-inflicted Podman DB-lock contention. | 2026-12-11 | [§2.8](#28-trim-redundant-yolo-stop-re-probe-keep-non-reporting-recordwindowa-off-the-terminal-tail-and-state-the-podman_teardown-boundary-cbt-d8) | Yes (`0fbd15d3b`) |
-| <a id="CBT-D9"></a>`CBT-D9` | **Designer's decision, from an operator request (reversible by owner):** Share one in-memory inventory, keyed by directory, across `launchDirDigest` and the steps from `generate_shims` to `assert_required_bins`. Each caller keeps its own search path, and directories the boot writes are always checked live. | 2027-01-01 | [§2.9](#29-one-directory-inventory-for-the-launcher-chain-cbt-d9) | No |
-| <a id="CBT-D10"></a>`CBT-D10` | **Designer's decision, from an operator request (reversible by owner):** Add a fail-closed `ld_cache` family that restores a saved `/run/ld.so.cache` and runs `ldconfig` only when its inputs change. For `configure_pack_surfaces`, skip unchanged file writes and always run the render. | 2027-01-01 | [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) | No |
-| <a id="CBT-D11"></a>`CBT-D11` | **Designer's decision, from an operator request (reversible by owner):** In the container's provisioning stage, skip `mise install` and the bootstrap script only when their digests match and the tools, programs and Node floors they guarantee are proven present again. Never skip on a hash alone. | 2027-01-01 | [§2.11](#211-skip-a-proven-mise-install-and-bootstrap-in-the-containers-provisioning-stage-cbt-d11) | No |
-| <a id="CBT-D12"></a>`CBT-D12` | **Designer's decision, from an operator request (reversible by owner):** The Python environment script looks for a `venv` declaration before it starts mise or Python, and exits when there is none. | 2027-01-01 | [§2.12](#212-skip-the-python-environment-step-when-nothing-declares-one-cbt-d12) | No |
+| <a id="CBT-D9"></a>`CBT-D9` | **Designer's decision, from an operator request (reversible by owner):** Share one in-memory inventory, keyed by directory, across `launchDirDigest` and the steps from `generate_shims` to `assert_required_bins`. Each caller keeps its own search path, and directories the boot writes are always checked live. | 2027-01-01 | [§2.9](#29-one-directory-inventory-for-the-launcher-chain-cbt-d9) | Yes (`0a5199b1c`) |
+| <a id="CBT-D10"></a>`CBT-D10` | **Designer's decision, from an operator request (reversible by owner):** Add a fail-closed `ld_cache` family that restores a saved `/run/ld.so.cache` and runs `ldconfig` only when its inputs change. For `configure_pack_surfaces`, skip unchanged file writes and always run the step; its "always run the render" is amended by [`CBT-D13`](#CBT-D13). | 2027-01-01 | [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) | In the tree (`2e9a27b60`, `f06220b14`); digest text in [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) not yet updated |
+| <a id="CBT-D11"></a>`CBT-D11` | **Designer's decision, from an operator request (reversible by owner):** In the container's provisioning stage, skip `mise install` and the bootstrap script only when their digests match and the tools, programs and Node floors they guarantee are proven present again. Never skip on a hash alone. | 2027-01-01 | [§2.11](#211-skip-a-proven-mise-install-and-bootstrap-in-the-containers-provisioning-stage-cbt-d11) | Yes (`71c2cc669`) |
+| <a id="CBT-D12"></a>`CBT-D12` | **Designer's decision, from an operator request (reversible by owner):** The Python environment script looks for a `venv` declaration before it starts mise or Python, and exits when there is none. | 2027-01-01 | [§2.12](#212-skip-the-python-environment-step-when-nothing-declares-one-cbt-d12) | Yes (`71c2cc669`) |
+| <a id="CBT-D13"></a>`CBT-D13` | **Designer's decision, from an operator request (reversible by owner):** In `renderPlannedSurface`, skip one surface's `writeSurfaceThrough` call when a fingerprint of everything it reads is unchanged, and replay the lines it printed. Store a record only after a write that changed nothing; any doubt renders normally. Amends `CBT-D10`'s "always run the render"; the step itself still runs. The record is agent-writable, so a forged one could keep an agent's edit to a managed key across a restart. `retireMatchingCopies` looks for an old copy before it composes. | 2027-01-01 | [§2.13](#213-skip-one-pack-surfaces-compose-and-write-when-its-fingerprint-is-unchanged-cbt-d13) | No |
 
 ---
 
 ## 5. Queue hand-off
 
-`CBT-D9`–`CBT-D12` are not built yet. The filed request that asked for them will carry that work, so they have no entry here.
+`CBT-D9`, `CBT-D11`, and `CBT-D12` are built, and the code for `CBT-D10` is in the tree. `CBT-D13` is not built. The filed request that asked for all five carries what remains, so they have no entry here: `CBT-D13`, and bringing the `ld_cache` digest description in [§2.10](#210-which-unchanged-boot-work-is-skipped-and-how-cbt-d10) in line with the code.
 
 ### Add parallel container boot lanes and per-step timing
 
