@@ -76,6 +76,8 @@ var startGuard = func(bin, address string) func(string, uint32) (func(), error) 
 // only bounded diagnostics while draining both streams to avoid subprocess deadlock.
 // A cancelled decision is interrupted, not killed, so the CLI can finish the write it is in.
 func Decision(ctx context.Context, bin string, args []string) (int, string, error) {
+	ctx, stop := procgroup.InterruptContext(ctx) // Ctrl-C interrupts the CLI and ends its children too
+	defer stop()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	procgroup.OwnInterrupt(cmd, decisionWaitDelay)
 	out := &boundedOutput{}

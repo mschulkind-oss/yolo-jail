@@ -73,6 +73,8 @@ func runClientSecretCommand(ctx context.Context, argv []string) (string, error) 
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	ctx, stop := procgroup.InterruptContext(ctx) // Ctrl-C ends the command and its children too
+	defer stop()
 	runCtx, cancel := context.WithTimeout(ctx, clientSecretCommandTimeout)
 	defer cancel()
 

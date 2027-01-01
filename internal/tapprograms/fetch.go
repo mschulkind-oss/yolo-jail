@@ -163,6 +163,9 @@ func (f *Fetcher) runCmd(ctx context.Context, brewPath string, args []string, en
 	if f.RunCmd != nil {
 		return f.RunCmd(ctx, brewPath, args, env)
 	}
+	// Ctrl-C ends brew and its children too: brew leads its own group, outside the terminal's.
+	ctx, stop := procgroup.InterruptContext(ctx)
+	defer stop()
 	cmd := procgroup.Command(ctx, brewPath, args...)
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer

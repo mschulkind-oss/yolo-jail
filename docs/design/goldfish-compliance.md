@@ -422,7 +422,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/approvalqueue/fakeyolo/fakeyolo.go | startGrandchild | :25 self; no ctx | not-covered: test fixture; uncancellable |
 | internal/approvalqueue/supervisor/supervisor.go | Supervisor.command | :423 yolo; ctx | covered-already-ends-group |
 | internal/awsauth/mint.go | ExecRunner callback | :49 argv; ctx | covered-fixed |
-| internal/awsebs/creds.go | runAWS | :67 aws; ctx | fixed |
+| internal/awsebs/creds.go | runAWS | :67 aws; ctx; Ctrl-C via InterruptContext | covered-fixed |
 | internal/broker/brokercmd.go | CLIRealDeps.RunTail | :104 tail; no ctx | terminal-exempt |
 | internal/broker/brokerlifecycle.go | pgrepArgv | :249 pgrep; no ctx | not-covered: process query |
 | internal/brokerhook/brokerhook.go | Runner.fire | :396 shell; ctx | covered-already-ends-group |
@@ -602,7 +602,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/storegc/scheduler.go | ExecCommand | :99 scheduler command | not-covered: no context/timer |
 | internal/supervisor/supervisor.go | child.start | :285 supervised daemon | not-covered: no context/timer; parent-owned |
 | internal/tapprograms/archive.go | ExtractBinary | :54 xz -dc | not-covered: no context/timer; decompressor |
-| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context | fixed |
+| internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context; Ctrl-C via InterruptContext | covered-fixed |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :44 podman inspect; timed | not-covered: simple query |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :61 runtime inspect; timed | not-covered: simple query |
 | internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; Ctrl-C via NotifyContext | fixed |
@@ -626,8 +626,9 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | `yolo approve`, started by `Decision` in `internal/approvalnotify/main.go` | Covered; fixed with `procgroup.OwnInterrupt`: the interrupt goes to the group first, and the group is killed after a cancelled wait. |
 | `terminal-notifier`, started from `internal/approvalnotify/terminalnotifier.go` | Not covered: it starts no processes of its own. |
 | `nix eval`: `EvalImageIdentityContext` in `internal/image/stockimage.go`, and the cancellable nix children in `internal/image/autoload.go` | Covered; `EvalImageIdentityContext` already ends through `interruptOnCancel` (no change). `runNixBuildContext` in `internal/image/autoload.go` is covered and tested by `internal/image/nixgroup_test.go`: the interrupt goes to the nix process group, and the group is killed after `nixCancelGrace`. |
-| `git fetch`: `runImportGit` in `internal/gitbroker/importfetch.go` | Covered; fixed with `procgroup.Command`. Git cannot prompt here: the environment sets `GIT_TERMINAL_PROMPT=0`. |
-| `aws`: `ExecRunner` in `internal/awsauth/mint.go` | Covered; fixed with `procgroup.Command`. It captures both streams and does not read the terminal. |
+| `git fetch`: `runImportGit` in `internal/gitbroker/importfetch.go` | Covered; fixed with `procgroup.Command`. Ctrl-C ends git and its children through `procgroup.InterruptContext`, tested by `TestInterruptOfImportGitEndsItsGrandchild`. Git cannot prompt here: the environment sets `GIT_TERMINAL_PROMPT=0`. |
+| `aws`: `ExecRunner` in `internal/awsauth/mint.go` | Covered; fixed with `procgroup.Command`. Ctrl-C ends aws and its children through `procgroup.InterruptContext`, tested by `TestInterruptOfAWSModelListEndsItsGrandchild`. It captures both streams and does not read the terminal. |
+| `brew`: `Fetcher.runCmd` in `internal/tapprograms/fetch.go` | Covered; fixed with `procgroup.Command`. Ctrl-C ends brew and its children through `procgroup.InterruptContext`, tested by `TestInterruptOfBrewEndsItsGrandchild`. |
 | `realProbeExec` in `internal/cli/stores/stores.go` | Not covered: a container query. Its survey row is above. |
 
 **Exempt children.** They keep their behavior. The builder confirmed each row below:

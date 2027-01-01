@@ -11,7 +11,9 @@ package procgroup
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"syscall"
 	"time"
@@ -51,6 +53,14 @@ func End(pgid int) {
 	if !gone() {
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
 	}
+}
+
+// InterruptContext is parent cancelled by Ctrl-C (os.Interrupt) as well. A child run under it ends with
+// its group when the terminal's interrupt reaches this process, not only when parent is cancelled: a
+// function that starts a child outside the terminal's group passes its context through this first.
+// stop releases the handler.
+func InterruptContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, os.Interrupt)
 }
 
 // PipeDelay bounds how long a command's Wait blocks on output pipes that a descendant which left the

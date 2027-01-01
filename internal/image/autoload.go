@@ -1494,6 +1494,8 @@ func runNixBuild(argv []string, repoRoot string, buildEnv []string, outLink stri
 // no nix, and the build fails like one that could not run.
 func runNixBuildContext(ctx context.Context, argv []string, repoRoot string, buildEnv []string, outLink string, out io.Writer) (string, []string) {
 	argv = reporoot.FlakeArgv(repoRoot, argv)
+	ctx, stop := procgroup.InterruptContext(ctx) // Ctrl-C stops nix and its children too
+	defer stop()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	interruptOnCancel(cmd)
 	cmd.Dir = repoRoot

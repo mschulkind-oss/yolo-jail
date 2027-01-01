@@ -472,6 +472,8 @@ func TrustedImportGit(workspace string) (string, error) {
 }
 
 func runImportGit(ctx context.Context, git string, env []string, args ...string) (string, error) {
+	ctx, stop := procgroup.InterruptContext(ctx) // Ctrl-C ends git and its children too
+	defer stop()
 	cmd := procgroup.Command(ctx, git, args...) // GIT_TERMINAL_PROMPT=0: git cannot prompt on the terminal
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()

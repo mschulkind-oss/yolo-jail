@@ -46,6 +46,8 @@ type Runner func(ctx context.Context, argv []string) Output
 // diagnosis and discarding it for an *ExitError would throw the message away.
 func ExecRunner() Runner {
 	return func(ctx context.Context, argv []string) Output {
+		ctx, stop := procgroup.InterruptContext(ctx) // Ctrl-C ends aws and its children too
+		defer stop()
 		cmd := procgroup.Command(ctx, argv[0], argv[1:]...)
 		var stdout, stderr strings.Builder
 		cmd.Stdout = &stdout

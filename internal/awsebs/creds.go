@@ -64,6 +64,8 @@ func ResolveRegion(ctx context.Context, baseEnv []string, fence config.AWSEC2Fen
 }
 
 func runAWS(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	ctx, stop := procgroup.InterruptContext(ctx) // Ctrl-C ends aws and its children too
+	defer stop()
 	cmd := procgroup.Command(ctx, "aws", args...)
 	cmd.Env = env
 	var stdout bytes.Buffer
