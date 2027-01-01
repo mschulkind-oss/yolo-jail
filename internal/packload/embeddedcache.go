@@ -225,9 +225,16 @@ const TestSharedCachePrefix = "yolo-test-embedded-packs-"
 // never mistakes it for a legacy per-process directory.
 const FallbackSharedCachePrefix = "yolo-shared-embedded-packs-"
 
-// testSharedCacheBase is TestSharedCachePrefix's directory for this euid.
+// processStartTempDir is the temp dir this process started with, snapshotted at package
+// init — before any test can run t.Setenv("TMPDIR", t.TempDir()). A test binary's later
+// TMPDIR changes must not move the process-cached shared test base into a per-test dir that
+// t.TempDir cleanup removes while the cache still points into it.
+var processStartTempDir = os.TempDir()
+
+// testSharedCacheBase is TestSharedCachePrefix's directory for this euid, under the
+// process-startup temp dir.
 func testSharedCacheBase() string {
-	return filepath.Join(os.TempDir(), TestSharedCachePrefix+strconv.Itoa(os.Geteuid()))
+	return filepath.Join(processStartTempDir, TestSharedCachePrefix+strconv.Itoa(os.Geteuid()))
 }
 
 // fallbackSharedCacheBase is FallbackSharedCachePrefix's directory for this euid.
