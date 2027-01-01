@@ -1035,7 +1035,7 @@ const (
 func (o *Options) liveReady(run *applyRun, cfg *jsonx.OrderedMap, approved []applyChange) ([]applyChange, applyStop) {
 	rt, cname := run.rt, run.cname
 	if rt != "macos-user" { // parity: HonoredBy — macos-user has no container to probe
-		if !(rt == "podman" && run.mode.running && probeKeeper(cname) == keeperAlive) {
+		if !(rt == "podman" && run.mode.running && probeKeeper(cname) == keeperAlive) { // parity: HonoredBy — keeper liveness shortcut is podman-only; other runtimes fall through to probeJailForApply
 			cid, known, failure := o.probeJailForApply(cname, rt)
 			switch {
 			case !known:

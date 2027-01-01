@@ -5393,7 +5393,7 @@ func (o *Options) inspectContainerEnv(rt, cname string) ([]string, bool) {
 }
 
 func (o *Options) inspectContainerEnvAndMounts(rt, cname string) (envLines []string, mountsJSON string, mountsKnown, envKnown bool) {
-	if rt == "podman" && !o.inJail() && !o.IsMacOS {
+	if rt == "podman" && !o.inJail() && !o.IsMacOS { // parity: HonoredBy — podman.socket fast path for read-only inspect; other runtimes fall through to CLI inspect
 		if sock := o.podmanSocketClient(); sock != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			ins, err := sock.InspectContainer(ctx, cname)

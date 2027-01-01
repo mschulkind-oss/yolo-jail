@@ -110,7 +110,7 @@ func (o *Options) probeRunningContainer(cname, rt string, timeout time.Duration)
 		}
 		return "", !res.Timeout && res.RC == 0
 	}
-	if rt == "podman" {
+	if rt == "podman" { // parity: HonoredBy — podman.socket fast path for running container lookup; other runtimes fall through to CLI ps
 		if sock := o.podmanSocketClient(); sock != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			cid, err := sock.RunningContainerID(ctx, cname)
