@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -177,30 +179,27 @@ func tmuxSetupJailPane() func() {
 	pane := os.Getenv("TMUX_PANE")
 	jailDir := projectName()
 
-	tmuxOpt := func(opt string) (string, bool) {
-		out, err := tmuxCmd("show-option", "-pt", pane, opt)
-		if err != nil {
-			return "", false
+	// THE SETUP IS ONE tmux INVOCATION. It used to be up to sixteen: a presence probe and a
+	// value read per border option, the window name, the automatic-rename read, four option
+	// writes, and the window writes. Each was a process spawn on every interactive launch.
+	// tmux runs a ";"-chained list in order, so the reads complete before the writes that
+	// follow them, and the reads' answers come back on stdout in the same order they were
+	// asked. Each read is followed by a marker line, which is how the answers are split apart
+	// again: an unset option prints nothing at all, so counting lines would not be enough.
+	// The marker is per launch and unguessable, so no option VALUE can equal it. A fixed
+	// marker was ambiguous: a pane-border-format set to that very text split the answers
+	// wrong and lost the original title and border.
+	var nonce [16]byte
+	_, _ = rand.Read(nonce[:])
+	sectionMark := "@@yolo-jail-section-" + hex.EncodeToString(nonce[:]) + "@@"
+	var batch []string
+	add := func(cmd ...string) {
+		if len(batch) > 0 {
+			batch = append(batch, ";")
 		}
-		// Presence only: `show-option -p` prints nothing at all when the pane has
-		// no pane-local override, which is the case that must restore by UNSET.
-		if strings.TrimSpace(string(out)) == "" {
-			return "", false
-		}
-		// The value comes from -v, which prints the value ALONE and unquoted. The
-		// -pt form prints `<name> "<value>"` with tmux's own quoting, and parsing
-		// that kept the literal quote characters in the saved value. Trim only the
-		// trailing newline: `pane-border-format` legitimately begins and ends with
-		// a space (" 🔒 JAIL … "), and TrimSpace silently ate both.
-		v, err := tmuxCmd("show-option", "-pvt", pane, opt)
-		if err != nil {
-			return "", false
-		}
-		return strings.TrimSuffix(strings.TrimSuffix(string(v), "\n"), "\r"), true
+		batch = append(batch, cmd...)
 	}
-	tmuxSet := func(opt, val string) {
-		_, _ = tmuxCmd("set-option", "-pt", pane, opt, val)
-	}
+	mark := func() { add("display-message", "-p", sectionMark) }
 
 	borderOpts := []string{"pane-border-style", "pane-active-border-style", "pane-border-status", "pane-border-format"}
 	// What this launch is about to write. Held as a map so the capture below can
@@ -211,34 +210,11 @@ func tmuxSetupJailPane() func() {
 		"pane-border-status":       "bottom",
 		"pane-border-format":       " 🔒 JAIL " + jailDir + " ",
 	}
-	old := map[string]*string{}
-	for _, opt := range borderOpts {
-		v, ok := tmuxOpt(opt)
-		// A LATCH BREAKER, not an optimisation. If the value already there is one
-		// yolo writes, a previous launch's restore did not run — killed by a signal,
-		// or discarded by the argv bug below. Saving it would make this launch
-		// "restore" the jail border permanently, and every launch after it would do
-		// the same, so a single missed restore used to pin the border forever. A mark
-		// we recognise as ours is therefore treated as absent, which lets the next
-		// clean exit put the pane back even though the pane it found was dirty.
-		//
-		// It is keyed on the option's own jail value, not on a substring, so a user
-		// whose real `pane-border-format` happens to mention a lock glyph keeps it.
-		if ok && v == jailValues[opt] {
-			ok = false
-		}
-		if ok {
-			vv := v
-			old[opt] = &vv
-		} else {
-			old[opt] = nil
-		}
-	}
-	// jailWindowName is written below and recognised here, for the same reason the
-	// border values are: a pane found already named JAIL is a previous launch that
-	// did not clean up, and saving that name would rename the window to JAIL on
-	// every exit forever. Treated as absent, so the restore leaves the name alone
-	// and the next clean run has nothing to re-pin.
+	// jailWindowName is written below and recognised on the read side, for the same reason
+	// the border values are: a pane found already named JAIL is a previous launch that did
+	// not clean up, and saving that name would rename the window to JAIL on every exit
+	// forever. Treated as absent, so the restore leaves the name alone and the next clean
+	// run has nothing to re-pin.
 	//
 	// KNOWN LIMIT, stated because the border half does better: an already-latched
 	// window keeps the name JAIL. The border heals completely (it has an "unset"
@@ -248,29 +224,83 @@ func tmuxSetupJailPane() func() {
 	// back on would re-derive one, and is deliberately NOT done: it would override
 	// a user who turned it off on purpose, to fix a stale string.
 	const jailWindowName = "JAIL"
-	oldWindow := ""
-	if out, err := tmuxCmd("display-message", "-p", "#{window_name}"); err == nil {
-		if n := strings.TrimSpace(string(out)); n != jailWindowName {
-			oldWindow = n
-		}
-	}
-	oldAutoRename := ""
-	if out, err := tmuxCmd("show-window-option", "-v", "automatic-rename"); err == nil {
-		oldAutoRename = strings.TrimSpace(string(out))
-	}
 
-	// Under NO_COLOR the two style options are not SET, and are still captured above
-	// and restored below: the restore then puts back what was already there, and it
-	// still heals a red border an earlier colored launch left latched.
+	// READS. Presence and value are separate spellings: `show-option -p` prints nothing
+	// when the pane has no pane-local override, which is the case that must restore by
+	// UNSET, and `-v` prints the value ALONE and unquoted. The -pt form prints
+	// `<name> "<value>"` with tmux's own quoting, and parsing that kept the literal quote
+	// characters in the saved value.
+	for _, opt := range borderOpts {
+		add("show-option", "-pt", pane, opt)
+		mark()
+		add("show-option", "-pvt", pane, opt)
+		mark()
+	}
+	add("display-message", "-p", "#{window_name}")
+	mark()
+	add("show-window-option", "-v", "automatic-rename")
+	mark()
+
+	// WRITES, in the same invocation and after every read above. Under NO_COLOR the two
+	// style options are not SET, and are still captured and restored: the restore then puts
+	// back what was already there, and it still heals a red border an earlier colored launch
+	// left latched.
 	noColor := tty.NoColor(nil)
 	for _, opt := range borderOpts {
 		if noColor && jailColorOpts[opt] {
 			continue
 		}
-		tmuxSet(opt, jailValues[opt])
+		add("set-option", "-pt", pane, opt, jailValues[opt])
 	}
-	_, _ = tmuxCmd("set-window-option", "automatic-rename", "off")
-	_, _ = tmuxCmd("rename-window", jailWindowName)
+	add("set-window-option", "automatic-rename", "off")
+	add("rename-window", jailWindowName)
+
+	out, _ := tmuxCmd(batch...)
+	// Split the answers on the marker lines. Section i is what read i printed, and a read
+	// that printed nothing leaves its section empty.
+	var sections []string
+	var cur strings.Builder
+	for _, line := range strings.SplitAfter(string(out), "\n") {
+		if strings.TrimSuffix(line, "\n") == sectionMark {
+			sections = append(sections, cur.String())
+			cur.Reset()
+			continue
+		}
+		cur.WriteString(line)
+	}
+	section := func(i int) string {
+		if i < len(sections) {
+			return sections[i]
+		}
+		return ""
+	}
+
+	// The latch breaker, not an optimisation. If the value already there is one yolo
+	// writes, a previous launch's restore did not run — killed by a signal, or discarded by
+	// the argv bug below. Saving it would make this launch "restore" the jail border
+	// permanently, and every launch after it would do the same, so a single missed restore
+	// used to pin the border forever. A mark we recognise as ours is therefore treated as
+	// absent, which lets the next clean exit put the pane back even though the pane it
+	// found was dirty.
+	//
+	// It is keyed on the option's own jail value, not on a substring, so a user whose real
+	// `pane-border-format` happens to mention a lock glyph keeps it.
+	old := map[string]*string{}
+	for i, opt := range borderOpts {
+		presence := strings.TrimSpace(section(2*i)) != ""
+		v := strings.TrimSuffix(strings.TrimSuffix(section(2*i+1), "\n"), "\r")
+		if !presence || v == jailValues[opt] {
+			old[opt] = nil
+			continue
+		}
+		vv := v
+		old[opt] = &vv
+	}
+	oldWindow := ""
+	if n := strings.TrimSpace(section(2 * len(borderOpts))); n != jailWindowName {
+		oldWindow = n
+	}
+	oldAutoRename := strings.TrimSpace(section(2*len(borderOpts) + 1))
 
 	// Each command is built as its own ARGV SLICE and flattened without ever being
 	// re-split. It used to be assembled as a string and split on whitespace, which

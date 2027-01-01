@@ -18,7 +18,38 @@ type fakeTmux struct {
 
 func (f *fakeTmux) run(args ...string) ([]byte, error) {
 	f.calls = append(f.calls, args)
-	return []byte(f.reply[strings.Join(args, " ")]), nil
+	// Answer each ";"-chained command in order, as tmux does. A read with no entry
+	// prints nothing; a literal `display-message -p <text>` (a section marker) echoes
+	// its text, which is what tmux prints for it.
+	var out strings.Builder
+	for _, cmd := range splitSemicolons(args) {
+		key := strings.Join(cmd, " ")
+		if r, ok := f.reply[key]; ok {
+			if r != "" {
+				out.WriteString(r + "\n")
+			}
+			continue
+		}
+		if len(cmd) == 3 && cmd[0] == "display-message" && cmd[1] == "-p" && !strings.Contains(cmd[2], "#{") {
+			out.WriteString(cmd[2] + "\n")
+		}
+	}
+	return []byte(out.String()), nil
+}
+
+// splitSemicolons splits one tmux invocation into its ";"-chained commands.
+func splitSemicolons(args []string) [][]string {
+	var cmds [][]string
+	var cur []string
+	for _, a := range args {
+		if a == ";" {
+			cmds = append(cmds, cur)
+			cur = nil
+			continue
+		}
+		cur = append(cur, a)
+	}
+	return append(cmds, cur)
 }
 
 // restoreArgv returns the single argv the restore func handed to tmux. The restore
@@ -94,6 +125,46 @@ func TestTmuxRestorePassesASpacedValueAsOneArgument(t *testing.T) {
 	if got := argv[i+1]; got != userFormat {
 		t.Errorf("pane-border-format value arrived as %q, want the whole %q as ONE argument.\nfull argv: %q",
 			got, userFormat, argv)
+	}
+}
+
+// TestTmuxSetupKeepsAValueThatLooksLikeTheSectionMark is the regression for the batched
+// read framing. The setup reads every option in ONE invocation and splits the answers on a
+// marker line. The marker is per launch and unguessable, so a pane-border-format whose text
+// is the old fixed marker text must NOT be taken for a separator: the restore has to put back
+// that border text, the window name `custom`, and automatic-rename `on`, as the separate
+// reads used to.
+func TestTmuxSetupKeepsAValueThatLooksLikeTheSectionMark(t *testing.T) {
+	const looksLikeMark = "@@yolo-jail-section@@"
+	f := withFakeTmux(t, map[string]string{
+		"show-option -pt %7 pane-border-format":  `pane-border-format "` + looksLikeMark + `"`,
+		"show-option -pvt %7 pane-border-format": looksLikeMark,
+		"display-message -p #{window_name}":      "custom",
+		"show-window-option -v automatic-rename": "on",
+	})
+	restore := tmuxSetupJailPane()
+	if restore == nil {
+		t.Fatal("tmuxSetupJailPane returned nil restore func")
+	}
+	if n := len(f.calls); n != 1 {
+		t.Fatalf("setup made %d tmux invocations, want 1: %q", n, f.calls)
+	}
+	setupCalls := len(f.calls)
+	restore()
+
+	argv := f.restoreArgv(t, setupCalls)
+	i := indexOf(argv, "pane-border-format")
+	if i < 0 || i+1 >= len(argv) {
+		t.Fatalf("restore does not restore pane-border-format: %q", argv)
+	}
+	if argv[i+1] != looksLikeMark {
+		t.Errorf("border format restored as %q, want %q\nfull argv: %q", argv[i+1], looksLikeMark, argv)
+	}
+	if j := indexOf(argv, "rename-window"); j < 0 || j+1 >= len(argv) || argv[j+1] != "custom" {
+		t.Errorf("window name not restored to custom: %q", argv)
+	}
+	if j := indexOf(argv, "automatic-rename"); j < 0 || j+1 >= len(argv) || argv[j+1] != "on" {
+		t.Errorf("automatic-rename not restored to on: %q", argv)
 	}
 }
 
@@ -264,9 +335,11 @@ var jailColorOptions = []string{"pane-border-style", "pane-active-border-style"}
 // setsOption reports whether any recorded tmux call SETS opt to a value (the
 // `set-option -pt <pane> <opt> <value>` spelling; the restore's unset is `-put`).
 func setsOption(calls [][]string, opt string) bool {
-	for _, c := range calls {
-		if len(c) >= 5 && c[0] == "set-option" && c[1] == "-pt" && c[3] == opt {
-			return true
+	for _, call := range calls {
+		for _, c := range splitSemicolons(call) {
+			if len(c) >= 5 && c[0] == "set-option" && c[1] == "-pt" && c[3] == opt {
+				return true
+			}
 		}
 	}
 	return false
@@ -516,5 +589,86 @@ func TestALaunchArmsTheTerminalRestoreAroundThePipeline(t *testing.T) {
 	}
 	if restores != 1 {
 		t.Errorf("the tab was restored %d times, want once: %q", restores, calls)
+	}
+}
+
+// TestTmuxSetupIsOneInvocation pins the subprocess count of the interactive launch's
+// pane setup. Reads, writes and the window rename are one ";"-chained tmux call, not a
+// call per option (the setup used to spawn up to sixteen). The restore is one more.
+func TestTmuxSetupIsOneInvocation(t *testing.T) {
+	f := withFakeTmux(t, map[string]string{"display-message -p #{window_name}": "zsh"})
+	t.Setenv("KITTY_PID", "")
+	t.Setenv("NO_COLOR", "")
+	if SetupJailIndicator() == nil {
+		t.Fatal("SetupJailIndicator returned no restore func for a tmux pane")
+	}
+	if len(f.calls) != 1 {
+		t.Fatalf("tmux setup made %d invocations, want 1: %q", len(f.calls), f.calls)
+	}
+}
+
+// TestTmuxSetupReadsPrecedeWritesAndRestoreMatches: within the one setup invocation every
+// read comes before the first write, so the capture sees the pane as it was found. The
+// restore of a clean pane unsets each border option, exactly as before the batching.
+func TestTmuxSetupReadsPrecedeWritesAndRestoreMatches(t *testing.T) {
+	f := withFakeTmux(t, map[string]string{"display-message -p #{window_name}": "zsh"})
+	restore := tmuxSetupJailPane()
+	if restore == nil {
+		t.Fatal("tmuxSetupJailPane returned nil restore func")
+	}
+	setup := splitSemicolons(f.calls[0])
+	firstWrite := -1
+	lastRead := -1
+	for i, c := range setup {
+		switch c[0] {
+		case "set-option", "set-window-option", "rename-window":
+			if firstWrite < 0 {
+				firstWrite = i
+			}
+		case "show-option", "show-window-option", "display-message":
+			lastRead = i
+		}
+	}
+	if firstWrite < 0 || lastRead > firstWrite {
+		t.Fatalf("a read follows a write in the setup batch (lastRead=%d firstWrite=%d): %q", lastRead, firstWrite, setup)
+	}
+	setupCalls := len(f.calls)
+	restore()
+	argv := f.restoreArgv(t, setupCalls)
+	for _, opt := range []string{"pane-border-style", "pane-active-border-style", "pane-border-status", "pane-border-format"} {
+		i := indexOf(argv, opt)
+		if i < 0 || !hasUnsetFlagBefore(argv, i) {
+			t.Errorf("restore of a clean pane does not unset %s: %q", opt, argv)
+		}
+	}
+}
+
+// TestKittyJailTabUnderAWindowIDSpawnsNoKittenLs: with KITTY_WINDOW_ID set the tab is named
+// by that id and `kitten @ ls` is never run, so the kitty arm costs only its own set calls.
+func TestKittyJailTabUnderAWindowIDSpawnsNoKittenLs(t *testing.T) {
+	var calls [][]string
+	oldCmd, oldAtty := kittenCmd, isattyStdin
+	kittenCmd = func(args ...string) ([]byte, error) {
+		calls = append(calls, args)
+		return nil, nil
+	}
+	isattyStdin = func() bool { return true }
+	t.Cleanup(func() { kittenCmd, isattyStdin = oldCmd, oldAtty })
+	t.Setenv("KITTY_PID", "4242")
+	t.Setenv("KITTY_WINDOW_ID", "7")
+	t.Setenv("TMUX", "")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("HERDR_ENV", "")
+	t.Setenv("TERM_PROGRAM", "")
+
+	restore := SetupJailIndicator()
+	if restore == nil {
+		t.Fatal("no restore func for a kitty tab")
+	}
+	restore()
+	for _, c := range calls {
+		if len(c) > 0 && c[0] == "ls" {
+			t.Fatalf("kitten @ ls was spawned although KITTY_WINDOW_ID is set: %q", calls)
+		}
 	}
 }
