@@ -158,3 +158,25 @@ func TestDaemonPlacementIsRememberedOnlyWhenClean(t *testing.T) {
 		t.Errorf("%d answers are remembered, want the clean one alone: %v", len(f.o.placementClean), f.o.placementClean)
 	}
 }
+
+// An internal daemon that signals its pipe and exits without creating its socket is not reported
+// ready. It exits non-zero, which ends the wait at once: a clean exit is kept waiting on as a
+// possible daemonizing wrapper, so only the failing exit, not the deadline, may end it here.
+func TestAnInternalDaemonThatExitsWithoutItsSocketIsNotReady(t *testing.T) {
+	f := newSupervisedFixture(t)
+	noServicePathWatch(t)
+	f.o.ServiceReadyTimeout = time.Minute
+	pin := fixturePin(t, []byte("#!/bin/sh\neval \"printf x >&$"+hostservice.ReadyFDEnv+"\"\nexit 1\n"))
+	f.o.helperPin = &pin
+	spec := jsonx.NewOrderedMap()
+	spec.Set("command", []any{"yolo", "internal", "daemon", "probe", "{socket}"})
+	sockets := t.TempDir()
+	h, ok := f.o.startExternalService("internal", spec, sockets, "", "", nil)
+	if ok {
+		h.stop()
+		t.Fatalf("a daemon that never created its socket was reported ready:\n%s", f.terminal.String())
+	}
+	if _, err := os.Stat(filepath.Join(sockets, "internal.sock")); err == nil {
+		t.Fatal("the fixture created the socket it must not")
+	}
+}

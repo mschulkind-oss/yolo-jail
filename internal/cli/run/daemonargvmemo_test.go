@@ -82,3 +82,45 @@ func TestDaemonArgvMemoPicksUpAChangedScopeFile(t *testing.T) {
 		t.Fatalf("the changed scope file was not picked up: %v (ok=%v)", argv, ok)
 	}
 }
+
+// A clean argv remembered for a template is not kept once {repository_scope} names a daemon program
+// inside the workspace: the placement rule refuses it on the first call and on a repeated one.
+func TestDaemonArgvMemoRefusesAScopeThatMovesTheProgramIntoTheWorkspace(t *testing.T) {
+	f := newSupervisedFixture(t)
+	f.o.Workspace = t.TempDir()
+	spec := jsonx.NewOrderedMap()
+	spec.Set("command", []any{"{repository_scope}", "{socket}"})
+	f.o.scopeFiles = map[string]string{"x": filepath.Join(t.TempDir(), "true")}
+	if _, ok := f.o.resolveDaemonArgv("x", spec, "/tmp/x.sock"); !ok {
+		t.Fatalf("a clean program was refused:\n%s", f.terminal.String())
+	}
+	f.o.scopeFiles["x"] = filepath.Join(f.o.Workspace, "daemon.sh")
+	for call := range 2 {
+		if argv, ok := f.o.resolveDaemonArgv("x", spec, "/tmp/x.sock"); ok {
+			t.Fatalf("call %d: a daemon program inside the workspace was started as %v", call+1, argv)
+		}
+	}
+	if out := f.terminal.String(); !strings.Contains(out, "Refusing to start host service") {
+		t.Errorf("the refusal names no step:\n%s", out)
+	}
+}
+
+// A changed {launch_input} file path is picked up on the next call with the same template.
+func TestDaemonArgvMemoPicksUpAChangedLaunchInputPath(t *testing.T) {
+	f := newSupervisedFixture(t)
+	f.o.Workspace = t.TempDir()
+	spec := jsonx.NewOrderedMap()
+	spec.Set("command", []any{"/usr/bin/true", "--input", "{launch_input}", "{socket}"})
+	first := filepath.Join(t.TempDir(), "first.json")
+	second := filepath.Join(t.TempDir(), "second.json")
+	f.o.launchInputFiles = map[string]string{"x": first}
+	argv, ok := f.o.resolveDaemonArgv("x", spec, "/tmp/x.sock")
+	if !ok || argv[2] != first {
+		t.Fatalf("the first launch input was not substituted: %v (ok=%v)", argv, ok)
+	}
+	f.o.launchInputFiles["x"] = second
+	argv, ok = f.o.resolveDaemonArgv("x", spec, "/tmp/x.sock")
+	if !ok || argv[2] != second {
+		t.Fatalf("the changed launch input path was not picked up: %v (ok=%v)", argv, ok)
+	}
+}
