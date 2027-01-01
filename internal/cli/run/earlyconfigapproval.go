@@ -124,6 +124,7 @@ func packGateSignatures(packs []*packload.Pack, localNames map[string]bool) (map
 func (o *Options) earlyConfigRefusals(cfg *jsonx.OrderedMap, rt string, packs []*packload.Pack) bool {
 	// Composition plans services and reserves addresses in Options. Validate on a disposable
 	// copy so keeper arrival later composes afresh against its actual roster.
+	o.ensureProfileMemo()
 	probe := *o
 	probe.launchServices = nil
 	probe.callerTokens = maps.Clone(o.callerTokens)

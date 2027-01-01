@@ -587,6 +587,9 @@ type Options struct {
 	// minted from (profilechannel.go). "" until Run resolves it, which every hand-built test
 	// Options is, and which composes as a container runtime does.
 	runtime string
+	// profileMemo is the process's profileFold memo (profilefoldmemo.go). Shared by pointer with the
+	// copy the early config check validates on; nil until ensureProfileMemo makes one.
+	profileMemo *profileFoldMemo
 	// Args is ctx.args — the command after `--` (empty → interactive bash).
 	Args []string
 
