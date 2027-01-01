@@ -299,15 +299,15 @@ This amends [`CBT-D10`](#CBT-D10), which said the render always runs. `CBT-D10` 
 5. The host bytes, with "no host layer" distinct from an empty file.
 6. The computed layer exactly as passed, including the reserved selection keys on a `stateful` surface, and the list of tables it declares in full.
 7. Every contribution field, in order: each overlay's pack, data and append flag; every field of each list contribution; and each provider key's pointer and pattern. The host-only fields (`hostLeaves`, `hostClears`, `hostLeafClears`) are never set in a jail. If one is set, no record is used.
-8. What the writers read only to word a notice: `YOLO_JAIL_DIAG`, and, for an `rmw` surface, this pass's record of the MCP servers withheld, gated or superseded for its agent (`mcpWithheld`, `mcpGatedFor`, `mcpGatedReach`, `remoteMCPWithheld`, `mcpPlatformWithheld`, `mcpSuperseded`). An entry that another pack's overlay adds to a table yolo rebuilds is removed and reported on every boot while the file stays the same, and these decide which report it gets.
-9. The state just before the write of the surface file and its `last_render`, seeded marker, overlay, list-capture, config-list insert, selection and provenance files. Each is either absent, or a regular file with its mode and content hash. Session capture can change the shared overlay, so this state is read after it.
+8. What the writers read only to word a notice: `YOLO_JAIL_DIAG`, and, for an `rmw` surface, this pass's record of the MCP servers withheld, gated or superseded for its agent (`mcpWithheld`, `mcpGatedFor`, `mcpGatedReach`, `remoteMCPWithheld`, `mcpPlatformWithheld`, `mcpSuperseded`). `mcpGatedFor` is a function that also looks at which agents have environment files, so the digest takes its answer and not the map behind it. An entry that another pack's overlay adds to a table yolo rebuilds is removed and reported on every boot while the file stays the same, and these decide which report it gets.
+9. The state just before the write of the surface file and its `last_render`, seeded marker, overlay, list-capture, config-list insert, selection and provenance files. Each is either absent, or a regular file with its full mode (permission, setuid, setgid and sticky bits) and content hash. Session capture can change the shared overlay, so this state is read after it.
 
-Points 4 and 8 add to the list in the request, which asked for any further input the writers read. `surfaceLayers` and `surfaceContribs` have only unexported fields, and `encoding/json` writes such a struct as `{}`. The digest therefore names each field itself, and a value it cannot encode means no record.
+Points 4 and 8 add to the list in the request, which asked for any further input the writers read. `surfaceLayers` and `surfaceContribs` have only unexported fields, and `encoding/json` writes such a struct as `{}`. The digest therefore names each field itself. It also records each value's type and the key order of an ordered map, because the codecs write an integer and a float differently. A value it cannot encode means no record.
 
 **When no record is used.** The surface renders normally, and nothing is stored, when any of these holds:
 
 - One of the files in point 9 is a symlink or other irregular file, is a mount point, or cannot be read. The `computed` and `stateful` writers return success without writing at a mount point, so "no error and no change" proves nothing there.
-- The pass renders this surface into a session's own home. There the `last_render`, selection, provenance and insert records belong to the session while the overlay and list capture stay shared, so a record would mix the two.
+- The pass renders this surface into a session's own home. That is the case when the surface path or the `last_render` path differs between `Env.renderTarget` and `Env.sharedRenderTarget`. There the `last_render`, selection, provenance and insert records belong to the session while the overlay and list capture stay shared, so a record would mix the two.
 - The pass is a capture of another session's edits (`Env.captureOnly`).
 
 **Storing.** A record is stored only after a write that returned no error and no refusal, reported no adoption archive and no first migration, and left every file in point 9 identical in bytes and mode. That proves the render reproduces its own inputs. The boot that first writes a surface therefore stores nothing, the next unchanged boot stores the record, and later boots hit.
@@ -320,7 +320,11 @@ Points 4 and 8 add to the list in the request, which asked for any further input
 
 **Old copies.** `retireMatchingCopies` ([`surfaceretire.go`](../../internal/entrypoint/surfaceretire.go)) composes a `stateful` surface a second time before it knows whether an old copy exists. It looks for the copies named by `retireIfMatchesRender` first, and composes only when one is there and decodes. A matching copy is still removed, on a hit as well as a miss.
 
-**Check while building.** Three things were not read for this design: the function bodies under `ComposeStateful` in `internal/agentcfg`, how `internal/render` redirects a path to a session home, and `logOverlayChange`, which appends to `capture.log`. If one of them reads another input, add it to the list above in the same commit. If `logOverlayChange` can write while the overlay is unchanged, such a pass must store nothing.
+**Why the list is complete.** These reads were checked in the code, so the builder does not need to repeat them:
+
+- The composer, `internal/agentcfg` with its codecs, reads no file, clock or environment variable. Its output depends on its arguments and on tables compiled into the binary, which points 1 to 9 cover.
+- `internal/render` adds only the home, the workspace and the paths it resolves (point 4). Its one file read, `HostLeafWrote`, answers a question about the host's own files and is not on this path.
+- `logOverlayChange` ([`providerkeys.go`](../../internal/entrypoint/providerkeys.go)) reads the clock and appends to `capture.log`, but only when the overlay changed or a provider key was newly dropped from a captured edit. A write that left the surface file, its `last_render` and its overlay identical had neither. `capture.log` is therefore not an input, and a hit loses no line from it. This follows from reading the code, and the build adds a test for it.
 
 **Rejected alternatives:**
 
