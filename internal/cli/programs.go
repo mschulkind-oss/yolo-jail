@@ -76,7 +76,9 @@ func runPrograms(args []string) int {
 	if len(rest) > 0 {
 		rest = rest[1:]
 	}
-	return programsMain(rest, os.Stdout, os.Stderr, colorForWriter(os.Stdout))
+	return actionDispatch("programs", rest, os.Stdout, os.Stderr, func(r []string, o, e io.Writer) int {
+		return programsMain(r, o, e, colorForWriter(os.Stdout))
+	})
 }
 
 // programsMain dispatches a subcommand. Bare `yolo programs` prints the usage rather than
@@ -238,6 +240,7 @@ func programsRemove(args []string, out, errw io.Writer, color bool) int {
 	}
 	if len(selected) == 0 {
 		pr.Printf("[dim]No orphans — nothing to remove.[/dim]")
+		actionNoChange("No orphans: nothing to remove.")
 		return 0
 	}
 
@@ -257,6 +260,7 @@ func programsRemove(args []string, out, errw io.Writer, color bool) int {
 	if !apply {
 		pr.Printf("")
 		pr.Printf("[dim]Nothing was removed. Re-run with --apply.[/dim]")
+		actionNoChange("Nothing was removed: %s would be removed by a dry run. Run `yolo programs remove --apply` to remove them.", countLabel(len(plan), "orphan"))
 		return 0
 	}
 
@@ -265,7 +269,9 @@ func programsRemove(args []string, out, errw io.Writer, color bool) int {
 		if r.Err != nil {
 			fmt.Fprintf(errw, "yolo programs remove: %s: %v\n", r.Orphan.Display, r.Err)
 			rc = 1
+			continue
 		}
+		actionStep("removed %s", r.Orphan.Display)
 	}
 	return rc
 }

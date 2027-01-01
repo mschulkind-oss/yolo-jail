@@ -117,7 +117,7 @@ func runConfig(args []string) int {
 	if len(rest) > 0 {
 		rest = rest[1:]
 	}
-	return configRunW(rest, os.Stdout, os.Stderr)
+	return actionDispatch("config", rest, os.Stdout, os.Stderr, configRunW)
 }
 
 // configRunW is the testable body: args is everything after `config`.

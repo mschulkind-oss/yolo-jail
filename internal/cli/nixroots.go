@@ -65,7 +65,13 @@ func runNixRoots(args []string) int {
 	} else if ws, ok := resolveWorkspaceRoot(); ok {
 		env.workspace = ws
 	}
-	return nixRootsMain(args, env, os.Stdout, os.Stderr)
+	var rest []string
+	if len(args) > 0 {
+		rest = args[1:]
+	}
+	return actionDispatch("nix-roots", rest, os.Stdout, os.Stderr, func(r []string, o, e io.Writer) int {
+		return nixRootsMain(append([]string{"nix-roots"}, r...), env, o, e)
+	})
 }
 
 // nixRootsEnv is what the command reads from the process, split out so a test can stand in.
@@ -167,6 +173,7 @@ func nixRootsMain(args []string, env nixRootsEnv, out, errw io.Writer) int {
 		}
 		if len(released) == 0 && len(missing) == 0 {
 			fmt.Fprintln(out, "No managed roots to release.")
+			actionNoChange("No managed roots to release.")
 		}
 		if len(missing) > 0 {
 			return 1
@@ -183,6 +190,7 @@ func nixRootsMain(args []string, env nixRootsEnv, out, errw io.Writer) int {
 		}
 		if len(released) == 0 {
 			fmt.Fprintln(out, "Nothing to release: every managed root is within its lease and the cap.")
+			actionNoChange("Nothing to release: every managed root is within its lease and the cap.")
 		}
 		return 0
 	default:
@@ -206,6 +214,7 @@ func printReleased(out io.Writer, released []nixroots.Released) {
 			name = "(unrecorded link " + r.Root.ID + ")"
 		}
 		fmt.Fprintf(out, "Released %s %s: %s\n", r.Root.ID, termsafe.Visible(name), r.Reason)
+		actionStep("released %s %s: %s", r.Root.ID, termsafe.Visible(name), r.Reason)
 	}
 }
 
@@ -314,6 +323,7 @@ func nixRootsKeep(reg *nixroots.Registry, registrar *nixroots.Registrar, m nixro
 		}
 		fmt.Fprintf(out, "%s %s -> %s (id %s, until %s)\n", verb, src, target, adm.Root.ID,
 			adm.Root.Expires(reg.EffectiveLease()).Local().Format("2006-01-02 15:04"))
+		actionStep("%s %s -> %s (id %s)", verb, src, target, adm.Root.ID)
 	}
 	return rc
 }

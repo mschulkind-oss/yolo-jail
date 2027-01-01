@@ -283,6 +283,7 @@ func (m secretMove) moveName(files, all []config.EnvScopeFile, workspace string,
 		}
 		fmt.Fprintf(out, "dropped %s from %s; kept %s in the %s config\n", m.name, src.Place.Describe(),
 			kept.Place.Describe(), strings.TrimPrefix(kept.Scope, "--"))
+		actionStep("dropped %s from %s", m.name, src.Place.Describe())
 		return m.approveLine(h.file, out)
 	}
 	if kept.Place.Key != "" {
@@ -424,6 +425,7 @@ func (m secretMove) moveDotenvEntry(files []config.EnvScopeFile, workspace strin
 	}
 	dest := config.EnvPlace{Private: m.private, Key: filesKey(m.private), Entry: l.entry.Place.Entry}
 	fmt.Fprintf(out, "moved %s from %s to %s\n", l.entry.Raw, l.entry.Place.Describe(), dest.Describe())
+	actionStep("moved %s to %s", l.entry.Raw, dest.Describe())
 	return m.approveLine(l.file, out)
 }
 
@@ -462,6 +464,7 @@ func (m secretMove) edit(f config.EnvScopeFile, workspace string, action confige
 		fmt.Fprintf(errw, "yolo config %s: nothing was written. %s\n", m.verb, scrubValue(err.Error(), value))
 		return 1
 	}
+	actionStep("%s %s in %s", m.verb, m.name, f.ConfigFile)
 	return 0
 }
 

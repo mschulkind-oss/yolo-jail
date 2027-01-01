@@ -93,6 +93,7 @@ func overrideSet(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 		fmt.Fprintf(errw, "yolo programs override set: %v\n", err)
 		return 1
 	}
+	actionStep("set %s -> %s", bin, abs)
 	fmt.Fprintf(out, "%s now runs %s (its next launch in this jail uses it)\n", bin, abs)
 	fmt.Fprintf(out, "remove it with: yolo programs override clear %s\n", bin)
 	return 0
@@ -113,6 +114,10 @@ func overrideClear(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 				fmt.Fprintf(errw, "yolo programs override clear: %v\n", err)
 				return 1
 			}
+			actionStep("cleared %s", entry.Name())
+		}
+		if len(entries) == 0 {
+			actionNoChange("no dev override was set: nothing to clear")
 		}
 		fmt.Fprintln(out, "every dev override is cleared")
 		return 0
@@ -121,9 +126,16 @@ func overrideClear(e *entrypoint.Env, args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "yolo programs override clear: usage: yolo programs override clear <bin> | --all")
 		return 2
 	}
-	if err := os.RemoveAll(entrypoint.DevOverrideFile(e.Home, args[0])); err != nil {
+	record := entrypoint.DevOverrideFile(e.Home, args[0])
+	_, statErr := os.Lstat(record)
+	if err := os.RemoveAll(record); err != nil {
 		fmt.Fprintf(errw, "yolo programs override clear: %v\n", err)
 		return 1
+	}
+	if os.IsNotExist(statErr) {
+		actionNoChange("%s had no dev override: nothing to clear", args[0])
+	} else {
+		actionStep("cleared %s", args[0])
 	}
 	fmt.Fprintf(out, "%s no longer has a dev override\n", args[0])
 	return 0

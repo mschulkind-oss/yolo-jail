@@ -350,7 +350,9 @@ func runPack(args []string) int {
 	if len(rest) > 0 {
 		rest = rest[1:]
 	}
-	return packMain(rest, os.Stdout, os.Stderr, colorForWriter(os.Stdout))
+	return actionDispatch("pack", rest, os.Stdout, os.Stderr, func(r []string, o, e io.Writer) int {
+		return packMain(r, o, e, colorForWriter(os.Stdout))
+	})
 }
 
 // packMain dispatches a pack subcommand.

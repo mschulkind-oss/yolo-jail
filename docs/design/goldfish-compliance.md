@@ -475,13 +475,7 @@ Installing a pack or editing configuration often involves several steps, and a f
   - **Where:** `internal/cli/pack.go` (`runPack`), `internal/cli/config.go` (`runConfig`), and the handlers for `nix-roots` and `programs`.
   - **Verify:** `go test -short ./internal/cli`, including a table test over every changing subcommand.
 
-<!-- tillr: item id="item-goldfish-action-results-pack-config" seat="build" paths="internal/cli/" from="item-idea-91c876e177" prose="2" -->
 
-- **c1:** Every changing subcommand of `pack`, `config`, `nix-roots` and `programs` follows the outcome table in [§4.2](#42-action-results-gf-d6). Each refusal passes `decision.Validate`, so a command that suggests `--force` in text mode offers the inspecting or fixing command in its envelope.
-- **c2:** A test fails one multi-step change partway and shows `ok: false` with exactly the steps that were completed.
-- **c3:** A test lists the subcommands of all four verbs and fails when a new one is not marked as changing or reporting.
-- **c4:** Subcommands that already print JSON keep their documents byte for byte.
-- **c5:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
 
 ### Prevent wrong colors and results in build progress
 

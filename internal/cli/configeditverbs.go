@@ -304,6 +304,7 @@ func applyConfigEditWithOptions(workspace string, target config.ResolvedEditTarg
 	}
 	if result.Plan.Noop {
 		fmt.Fprintf(out, "%s\nNo change. Nothing was written.\n", result.Path)
+		actionNoChange("No change: %s already holds that value; nothing was written.", result.Path)
 		return 0
 	}
 	hunks, safeToDisplay := redactConfigEditHunks(result.Plan.Hunks, target.ExpectedBytes(), result.Plan.Updated, target.Format)
@@ -315,9 +316,11 @@ func applyConfigEditWithOptions(workspace string, target config.ResolvedEditTarg
 			fmt.Fprintln(out, "yolo left out the diff because it could not tell which values are private.")
 		}
 		fmt.Fprintln(out, "Dry run; nothing was written.")
+		actionNoChange("Dry run: %s would change; nothing was written.", result.Path)
 		return 0
 	}
 	fmt.Fprintf(out, "%s\n", result.Path)
+	actionStep("wrote %s", result.Path)
 	if safeToDisplay {
 		writeConfigEditHunks(out, hunks)
 	} else {

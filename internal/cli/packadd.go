@@ -121,9 +121,11 @@ func packAdd(args []string, out, errw io.Writer) int {
 			return 1
 		}
 		fmt.Fprintln(out, "Dry run; nothing was written.")
+		actionNoChange("Dry run: pack add %s would change %s; nothing was written.", handle, result.Path)
 		return 0
 	}
 	fmt.Fprintf(out, "Added %q (%s). It is read at the next launch; `yolo check` reports what it delivers.\n", handle, found)
+	actionStep("added %s", handle)
 	return 0
 }
 
@@ -220,9 +222,11 @@ func packRemove(args []string, out, errw io.Writer) int {
 	if config.IsSelectedByDefault(handle) {
 		// The line is gone, but the pack is not: the next launch selects it anyway.
 		fmt.Fprintf(out, "Removed %q from packs. %s.\n", handle, config.SelectedByDefaultNoOff(handle))
+		actionStep("removed %s from packs", handle)
 		return 0
 	}
 	fmt.Fprintf(out, "Removed %q. The next launch no longer reads it.\n", handle)
+	actionStep("removed %s", handle)
 	return 0
 }
 

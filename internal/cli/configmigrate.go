@@ -327,6 +327,7 @@ func configMigrateLayers(base configmigrate.Request, workspace string, layers []
 			return 1
 		}
 		fmt.Fprintf(out, "Converted: %s.\n", strings.Join(result.Written, ", "))
+		actionStep("converted %s", strings.Join(result.Written, ", "))
 		printLinks(out, workspace, result.Links)
 		if len(result.Backups) > 0 {
 			fmt.Fprintf(out, "Kept the %s as %s; delete %s once the new file works for you.\n",
