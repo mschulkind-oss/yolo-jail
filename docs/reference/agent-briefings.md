@@ -1181,7 +1181,7 @@ one is not enough. Each input enters in a fixed order, with its name and length:
 | Each pack layer, in plan order | The nine plain fields `SkillPlan` sets: `Pack`, `Description`, `Tier`, `InferredTier`, `Namespace`, `BareStep`, `NamespaceStep`, `Shipped` and `Local`. `Sources`, `Plugins`, `SignInFormats` and `Registrations` have the rows below. `SkillPlan` never sets `Generated`, `Aliases`, `RegistrationReserved`, `Problem` or `Unresolved`, so they are not hashed; a plan that does set one is not a match |
 | Each pack source directory | Its relative paths, execute bits and bytes, **with links followed**, because the pack copier follows them. Hashing a link's target text would miss an edit behind the link |
 | Each wrapped plugin | The same content hash of `Plugin.Dir`, which holds the manifests the parsed fields come from, and the plugin's own entry in `SignInFormats` |
-| Each `Registration` row | The delivered name, the withheld reason, the outcome state, the marker and license bytes, and every link name and target the row stages |
+| Each `Registration` row | The delivered name, the withheld reason, the outcome state, whether there is a marker and its bytes, the license file's name and bytes, and every link name and target the row stages. A target goes in as text and is never opened ([registration links](#registration-links-in-the-digest)) |
 | Built-in skills | The `files`, `names` and `prefix` of the `builtinSkillSet` already rendered for this entry, not the fact sheet they came from |
 | The LSP plugin | The result of `RenderLSPPlugin`: its bytes, or that there is none |
 | The workspace layer | Four lists `stageWorkspaceLayer` leaves, each in its own order, and one lookup. `sources`: `rel`, `imported`, the sorted `names`, and, for a source that is not imported, `real` and the sorted `entryReals`. `skills`: `name`, the source's `rel`, `real` unless imported, and the content of the `stored` copy. `collOrder`, with each collision's winner and losers by `rel`. `refused`. Then, per destination, what `resolveQuiet` returns for each of its `ProjectDirs`. These are all that `deliver` and `report` read; the layer's other fields are caps, caches and totals they fill themselves |
@@ -1192,6 +1192,22 @@ entry. A source's absolute path stays out too, since the same content can be sta
 a link target that is itself staged goes in. An imported skill's real path is such a path:
 `projectSkillImports` makes the directory for one entry and removes it afterwards, so hashing it
 would keep a workspace with `skill_imports` from ever matching.
+
+<a id="registration-links-in-the-digest"></a>**A registration's links are hashed as text.** The
+target is the row's `PayloadRoot`, its plan's `Path` (`row.Plan.Path`) and the entry name, joined, as
+`hostskills.RegistrationLinks` builds it. For a Podman jail `PayloadRoot` is the path the *jail*
+reads, under `/ctx/packs`, which the host usually cannot open. Opening it would make every such row
+an unreadable input, so a pack with a sourced skill would never match. The link text is also all
+that is staged: the marker and license bytes come from the row's plan, already in memory.
+
+**Some rows stage nothing.** The gate treats them as the composer does:
+
+- A *withheld* row (`Withheld` is set), or a row whose delivered name the destination reserves
+  (`Destination.IsReserved`), only produces a notice. It needs no plan and need not be ready, so it
+  does not prevent a match. Its delivered name, withheld reason and outcome state still go in, and
+  the destination's `Reserved` list is already in the digest.
+- Any other row that is not ready, or has no plan, is not a match. The rebuild then returns that
+  row's readiness error (`sourcedReadinessError`), as it does without the gate.
 
 **The record** is one file directly under the jail's staging directory, beside the destination
 directories and never inside one, so no mount carries it into the jail. The
@@ -1219,12 +1235,18 @@ one does.
 **A match returns the recorded report and the same staging path**, so the workspace, pack and
 tool-skills notices print as they do after a rebuild. The staged skills are not written.
 
-Two existing paths need no special case:
+Three existing paths need no special case:
 
 - **Preserved mechanics guidance** is copied from the staged tree itself, so that tree is an input.
   Check 3 covers it: a match proves those files are the ones the last composition left.
 - **A live apply** rewrites mechanics files in place (`RefreshMechanicsFiles`). The staged files
   then differ from the record, and the next entry rebuilds once.
+- **An attach without a trusted mechanics record** preserves the old guidance
+  (`refreshLegacyJailBriefings`), while the launch before it did not. Its mode and its built-in set
+  differ, so it is a changed entry: it rebuilds once and replaces the gate's record. The next attach
+  in that mode can match. The rebuild goes through `treesync`, which changes only what differs, so
+  the skills the running jail has mounted stay untouched when their content is the same. The record
+  itself is not mounted, so replacing it cannot affect the jail ([`SG-D5`](#sg-d5)).
 
 **Briefing files are outside the record.** They are composed on every entry, and the existing write
 step (`publishJailBriefingBatch`) already leaves an unchanged file alone. Equal inputs compose equal
@@ -1277,12 +1299,25 @@ reads them directly. Two functions read trees:
 - A staged file that is edited, removed, added or given another mode causes a rebuild, with
   preserved mechanics guidance as well.
 
+The third commit has two more requirements for its tests:
+
+- `TestAnAttachWithAnUnchangedConfigLeavesTheLiveJailsStagingUntouched` launches without a mechanics
+  record, so its attach is the changed-mode entry described above. Until the third commit the gate
+  refuses this test's packs and writes no record. That commit changes the test to leave
+  `.staging-gate.json`, and only that file, out of its before-and-after comparison. Every other path
+  the test compares keeps its inode and modification-time check.
+- The sourced-skill match through `refreshJailBriefings` uses a `PayloadRoot` that does not exist on
+  the test machine, as in a Podman launch. A readable directory there would hide a gate that opens
+  the target. The table-driven test changes the target alone as one of its cases. Another test shows
+  that an unchanged row with a reserved name matches even when the row is not ready.
+
 | ID | Ruling / Decision | Date | Settled in | Built |
 | :--- | :--- | :--- | :--- | :--- |
 | <a id="sg-d1"></a>SG-D1 | *Designer's decision, from an operator request; the owner may overturn it.* The staging gate digests the content of every input in the table above, after that content is read. Rejected: encoding `PackSkillSource` and `ToolSkillsInput` as they are, which cannot hold a function and misses the files they point at | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 | <a id="sg-d2"></a>SG-D2 | *Designer's decision, from an operator request; the owner may overturn it.* A match also checks every staged entry against the record and replays the recorded report. Rejected: trusting the input digest alone, which would keep a damaged tree and lose the notices | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 | <a id="sg-d3"></a>SG-D3 | *Designer's decision, from an operator request; the owner may overturn it.* Briefing files keep their existing unchanged-file check and get no second one | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 | <a id="sg-d4"></a>SG-D4 | *Designer's decision, from an operator request; the owner may overturn it.* An input the gate does not hash yet is not a match, so the gate can land in three commits. Replaces this section's earlier rule that no step ships before the others, which two build runs stopped at. Rejected: splitting the request, since the later commits only extend the first | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
+| <a id="sg-d5"></a>SG-D5 | *Designer's decision, from an operator request; the owner may overturn it.* An entry in another mode than the recorded one is a changed entry: it rebuilds and replaces the record, and the mounted files whose content is the same stay untouched. Rejected: leaving the mode out of the digest, or keeping the old record across modes, because preserving the guidance uses a different built-in set and can give different notices | 2027-01-01 | [the staging gate](#the-staging-gate) | Not built |
 
 ## Refresh — a live jail sees host edits
 
