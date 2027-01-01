@@ -5,7 +5,7 @@ status: accepted
 stage: DECIDED
 next: "Build the nine items in section 7, in any order"
 tags: [design, cli, goldfish, discoverability, json, exit-codes, briefings, anti-rot, good-citizen]
-summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D11, and declares the remaining build items."
+summary: "Audits yolo and its companion binaries against Goldfish Levels 1-3 and GOOD-CITIZEN.md, reconciles the yolo-jail CLI contracts they touch, records designer decisions GF-D1 through GF-D12, and declares the remaining build items."
 vantage:
   status-chip: true
 ---
@@ -13,8 +13,9 @@ vantage:
 # Goldfish compliance audit and contract reconciliation
 
 **Status:** 2027-01-01. Levels 1 and 2 are built (`311489ccb`, `8e24c7193`, `8a1b04271`); Level 3, action
-results and the good-citizen work are not. Evidence was read at `05488d63c`. No conformance run was
-repeated for this revision.
+results and the good-citizen work are not. Evidence was read at `05488d63c`. No conformance run of
+yolo was repeated for this revision. The findings in [§4.6](#46-feedback-to-goldfish-gf-d9) were checked against
+the installed Goldfish, `0.2.0-dev`.
 
 > **In short.** yolo's commands already explain themselves to a newcomer. What is missing is the
 > other half of the Goldfish contract: a refusal or an action that a program can read as reliably
@@ -352,16 +353,15 @@ Friction is filed when it is met, by whoever meets it. Every item in [§7](#7-bu
 filing its own, and one further item files what this audit already found. This way the feedback does not depend
 on which item happens to land last.
 
-These candidates come from reading the vendored version. Each must be confirmed on the installed Goldfish before
-it is filed:
+This audit's own item reports only what a run of the installed `goldfish` shows ([GF-D12](#GF-D12)). These three
+findings are confirmed that way on Goldfish `0.2.0-dev`:
 
-- A probe that allows a non-zero exit accepts any code. It cannot state the code it expects.
+- A probe that allows a non-zero exit accepts any code. It cannot state the code it expects, and an unknown key
+  such as `expect_exit` is ignored without a warning.
 - Probes inherit the caller's environment, apart from the home and XDG directories and `NO_COLOR`, so results can differ
   inside a jail.
 - The bad-envelope message points to `schemas/decision-envelope.schema.json` without saying that the file is in
   Goldfish's repository, not the caller's.
-- `clitest` has no assertion for `ActionResult`, so the one-JSON-object promise has to be tested by hand.
-- `GOOD-CITIZEN.md` asks for quiet degradation but does not say how a tool should report a lost capability.
 
 ---
 
@@ -370,8 +370,8 @@ it is filed:
 Every row is a **designer decision** that the owner may overturn. [GF-D1](#GF-D1) to [GF-D4](#GF-D4) come from
 the owner's request (*"now I want you to make all yolo-jail pieces goldfish compliant."*);
 [GF-D5](#GF-D5) to [GF-D10](#GF-D10) come from the
-[saved request](../intake/item-idea-91c876e177.txt); [GF-D11](#GF-D11) answers a build worker's question about who
-writes the surveys.
+[saved request](../intake/item-idea-91c876e177.txt); [GF-D11](#GF-D11) and [GF-D12](#GF-D12) answer
+build workers' questions: who writes the surveys, and which Goldfish findings the audit's own item reports.
 
 | ID | Decision | Why | Built |
 | :--- | :--- | :--- | :--- |
@@ -386,6 +386,7 @@ writes the surveys.
 | <a id="GF-D9"></a>**GF-D9** | File Goldfish feedback with each item, plus one item for what this audit found ([§4.6](#46-feedback-to-goldfish-gf-d9)). Rejected: one report at the very end, which loses detail and waits on the slowest item. | Friction is described best by whoever just met it. | No |
 | <a id="GF-D10"></a>**GF-D10** | The items in [§7](#7-build-items) can land in any order. An item that needs the shared action-result helper ([§4.2](#42-action-results-gf-d6)) or the shared bypass-flag assertion ([§4.1](#41-level-3-refusals-gf-d5)) adds it if it is not there yet. | No item has to wait for another. | Not applicable |
 | <a id="GF-D11"></a>**GF-D11** | The worker who builds an item does its survey and writes the result into this document. For long operations, five classes of work decide what is listed, and each gap is fixed at its caller in `internal/cli/` or inside `progressCoordinator` ([§4.3](#43-progress-for-long-and-parallel-work-gf-d7)). Rejected: timing each operation, since the result depends on the machine; and replacing `progressCoordinator` with the build panel, which is built around builds. | A survey records what the code does, so it needs no designer, and fixed classes let two readers reach the same list. | No |
+| <a id="GF-D12"></a>**GF-D12** | The audit's own item reports only findings that a run of the installed `goldfish` shows ([§4.6](#46-feedback-to-goldfish-gf-d9)). A gap in Goldfish's Go packages is reported by the item whose code meets it: the missing `ActionResult` assertion in `clitest` belongs to [the everyday actions item](#add-json-results-to-everyday-yolo-actions). Rejected: dropping that gap, since it is real in the installed source. | A run is evidence anyone can repeat, and the worker who needs the assertion can say what it should check. | Not applicable |
 
 ---
 
@@ -452,6 +453,7 @@ When an agent stops a jail or asks for access, no command gives it a result in o
 - **Agent Details:**
   - **Ref:** [§4.2](#42-action-results-gf-d6), [GF-D6](#GF-D6), [GF-D10](#GF-D10).
   - **Where:** `internal/cli/outputformat.go` (`parseOutputFormat`), `internal/cli/stop.go`, `allow.go`, `request.go`, `setupcmd.go`, `commands.go` (`runInit`, `runInitUserConfig`, `runHostDaemon`), the handlers for `active-provider`, `import`, `skills` and `update`, and `docs/reference/self-documenting-cli.md`.
+  - **Known Goldfish friction:** `clitest`, Goldfish's Go test helpers, has no assertion for `ActionResult`, so the table test in c3 checks for one JSON object by hand. Report that gap under c7 ([GF-D12](#GF-D12)).
   - **Verify:** `go test -short ./internal/cli`, including a table test over every adopted verb.
 
 <!-- tillr: item id="item-goldfish-action-results-everyday" seat="build" paths="internal/cli/,docs/reference/self-documenting-cli.md" from="item-idea-91c876e177" prose="2" -->
@@ -558,19 +560,20 @@ A command should not fail because it could not save a cache entry or a timestamp
 
 ### Route the audit's findings to Goldfish
 
-Adopting a new Goldfish release is the best moment to tell its maintainers what was confusing, and the saved request requires it. This audit already found five candidates, but they came from reading the vendored copy rather than from running the installed release. A report that turns out to be wrong wastes the maintainers' time, so each one has to be confirmed first. Friction that the other items meet is filed by those items.
+Adopting a new Goldfish release is the best moment to tell its maintainers what was confusing, and the saved request requires it. This audit found three problems in how the conformance command behaves. A report that is wrong, or that repeats an earlier one, wastes the maintainers' time, so each finding needs a reproduction and a search for duplicates before it is sent. Friction that the other items meet is filed by those items.
 
 - **Outcomes:**
   - Send Goldfish a separate, reproducible report for each confirmed finding.
-  - Keep the design's list of findings accurate by removing any that do not hold.
+  - Record in the design that this audit's findings have been sent.
 - **Agent Details:**
-  - **Ref:** [§4.6](#46-feedback-to-goldfish-gf-d9), [GF-D9](#GF-D9).
-  - **Where:** `docs/design/goldfish-compliance.md` (the candidate list), and the `flapboard` command with `--project goldfish --as project:yolo-jail/agent`.
-  - **Verify:** `goldfish version`, one reproduction command per finding, and a Flapboard search that shows each filed ticket.
+  - **Ref:** [§4.6](#46-feedback-to-goldfish-gf-d9), [GF-D9](#GF-D9), [GF-D12](#GF-D12).
+  - **Where:** the **Built** cell of [GF-D9](#GF-D9) in `docs/design/goldfish-compliance.md`, which the worker who builds this item edits, and the `flapboard` command with `--project goldfish --as project:yolo-jail/agent`.
+  - **Existing tickets:** an earlier run of this item filed all three findings. Find those tickets by searching, and do not file them again.
+  - **Verify:** `goldfish version`, one probe run per finding, and a Flapboard search that shows a ticket for each finding.
 
 <!-- tillr: item id="item-goldfish-audit-feedback" seat="build" paths="docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
 
-- **c1:** Each candidate in [§4.6](#46-feedback-to-goldfish-gf-d9) is tried against the installed `goldfish`, and the run report records the version, command and output.
-- **c2:** Each confirmed candidate is filed on Flapboard under `--project goldfish --as project:yolo-jail/agent`, after a search for duplicates, with its reproduction and a suggested fix.
-- **c3:** The list in [§4.6](#46-feedback-to-goldfish-gf-d9) says which candidates were confirmed and on which version, and drops the others. It contains no ticket numbers.
-- **c4:** The run report names every ticket filed.
+- **c1:** Each finding in [§4.6](#46-feedback-to-goldfish-gf-d9) is shown by a run of the installed `goldfish`, and the run report records the version, command and output.
+- **c2:** Each finding has one ticket on Flapboard under `--project goldfish`, with its reproduction and a suggested fix. An existing ticket is reused; a missing one is filed `--as project:yolo-jail/agent` after a search for duplicates.
+- **c3:** The **Built** cell of [GF-D9](#GF-D9) reads `Partly: this audit's findings`. The list in [§4.6](#46-feedback-to-goldfish-gf-d9) names the version and holds only findings confirmed on it, so a finding that no longer holds is removed. Neither place contains a ticket number.
+- **c4:** The run report names the ticket for every finding, whether this run or an earlier one filed it.
