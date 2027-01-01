@@ -355,13 +355,30 @@ statement of how big the machine is, such as the CPU count a virtual machine is 
 control-group percentage. Those may keep `runtime.NumCPU`, and the test that bans it names each one with its
 reason.
 
+The survey covers `internal/` and `cmd/`. Every non-test file was searched for `runtime.GOMAXPROCS`,
+`runtime.NumCPU` and the bounded-worker helpers (`orderedpar.Map`, semaphores and `make(chan struct{}, n)` pools).
+`cmd/` holds no worker count and no `exec.Command` site; its only `exec` use is `syscall.Exec` in
+`cmd/yolo-cglimit/main.go`, which replaces the process and starts no child.
+
 | Count at `8f94929cf` | Verdict |
 | :--- | :--- |
-| `SlotBuildJails` in `internal/cli/run/buildslot.go` | Fixed: the default is `runtime.GOMAXPROCS(0)`, which follows the CPU quota. A user's `YOLO_MAX_HOST_BUILDS` still wins. |
-| `poolCPUs` in `internal/cli/treepool.go` | Fixed: returns `runtime.GOMAXPROCS(0)`. It stays a variable so a test can stand a machine in. |
+| `SlotBuildJailsOn` and `SlotBuildJails` in `internal/cli/run/buildslot.go` | Covered-fixed: the default count is from `runtime.GOMAXPROCS(0)` (`SlotBuildJails`), or from the count its caller passes (`SlotBuildJailsOn`). |
+| `SlotChecks` in `internal/cli/run/buildslot.go` | Worker-count-ok: a constant of 8 checks, network-bound, not sized from the machine. |
+| `treeCheckSlots` and `buildSlots` in `internal/cli/treepool.go` | Covered-fixed: `buildSlots` is `run.SlotBuildJailsOn` on `poolCPUs`. `treeCheckSlots` is a constant of 8. |
+| `poolCPUs` in `internal/cli/treepool.go` | Covered-fixed: returns `runtime.GOMAXPROCS(0)`. It stays a variable so a test can stand a machine in. |
+| `defaultMaxHostBuildSlots` and `hostBuildSlots` in `internal/cli/hostbuildslot.go` | Covered-fixed: the default is `min(2, SlotBuildJailsOn(rt, cpus))`, and `hostBuildSlots` is called with `poolCPUs()`. A positive `YOLO_MAX_HOST_BUILDS` overrides the default cap when the runtime runs build jails side by side. That override is a user count and wins. It caps the host, not `SlotBuildJails`. |
+| `copyTreeWorkers` in `internal/capture/treecopy.go` | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 4..16 and to the entry count. |
+| `newCopyPool` in `internal/packstage/packstage.go` (used by `internal/packstage/fileplan.go`) | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 4..16. |
+| `statTreeDigest` in `internal/cli/treecopyreuse.go` | Covered-fixed: `runtime.GOMAXPROCS(0)`, clamped to 2..8. |
+| `hostSharedRefreshWorkers` and `floorStatusProbes` in `internal/cli/hostfloor.go` | Worker-count-ok: constants of 4. |
+| `defaultLoopholeStartConcurrency` in `internal/cli/run/loopholesruntime.go` | Worker-count-ok: a constant of 8. |
+| `skillGroupResolves` in `internal/packsrc/skillpayload.go` and `skillPayloadCopyLimit` in `internal/packload/skillpayloadtree.go` | Worker-count-ok: constants of 4. |
+| `DefaultConcurrency` in `internal/awsebs/upload.go` | Worker-count-ok: a constant of 16 for upload parts (`MaxConcurrency` is 32). |
+| `maxJobs` in `BuildersLine` in `internal/containerbuilder/containerbuilder.go` | Worker-count-ok: default of 4 when the caller sets none. |
+| `servePreparationControl` in `internal/cli/preparationcontrol.go` | Worker-count-ok: `slots` of 8 bounds connections, not jobs. |
 | `numCPU` in `internal/cli/run/helpers.go` | Exempt: machine size. Its one caller, `appliedResourceLimits` in `internal/cli/run/backendcaps.go`, sizes the Apple Container virtual machine, which is not a job count. Named in `numCPUAllowed` in `internal/workerbounds/workerbounds_test.go`. |
-| `HostCPUs` in `internal/macosuser/orchestrator.go` | Exempt: machine size. |
-| `cpuCount` in `internal/cgd/cgd.go` | Exempt: machine size. |
+| `HostCPUs` in `internal/macosuser/orchestrator.go` | Exempt: machine size. It caps a declared `resources.cpus` at this Mac's CPU count. Named in `numCPUAllowed`. |
+| `cpuCount` in `internal/cgd/cgd.go` | Exempt: machine size. It is the base of a cgroup `cpu_pct` percentage. Named in `numCPUAllowed`. |
 
 **Children.** A child is covered when both of these hold:
 
@@ -403,12 +420,12 @@ child starts in its own process group, ends with its context (`internal/procgrou
 has a test that starts a grandchild, cancels the command and waits for the grandchild's end event. For a child
 started without a context, its timeout or stop takes the context's place, and yolo's wait after the kill is bounded.
 A function that also runs container runtime commands is `covered-fixed` when its other programs meet this, and its
-row names the exception ([GF-D13](#GF-D13)). `covered-unfixed`
-means the child is open and is left to a later item; it is not claimed as done. No other list of open children exists.
+row names the exception ([GF-D13](#GF-D13)). No child is left open: every covered row is `covered-fixed`, and every
+other row is one of the not-covered or exempt verdicts below.
 The npm runtime probe, `npm install`, the mise runner and `npm ci` are tested in `internal/cli/programnpm_procgroup_test.go`,
 including an interrupt delivered to `runProgramNPM` itself.
 
-Full survey rows, by file and function (final verdicts; `covered-unfixed` marks the open rows above):
+Full survey rows, by file and function (final verdicts):
 
 | file | function | call | verdict |
 | :--- | :--- | :--- | :--- |
@@ -505,7 +522,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/entrypoint/durablereport.go | startDurableCountFn | yolo-jaild durable-size :107 | daemon-exempt |
 | internal/entrypoint/identity.go | gitConfigCmd | git config :403 | not-covered: no context or timer |
 | internal/entrypoint/jailmain.go | runProvisionStage | bash -c :572 | terminal-exempt |
-| internal/entrypoint/miseuserecord.go | newMiseUseRecorder.mise | mise ls :83; Ctrl-C via NotifyContext | fixed |
+| internal/entrypoint/miseuserecord.go | newMiseUseRecorder.mise | mise ls :83; Ctrl-C via NotifyContext | covered-fixed |
 | internal/entrypoint/nixrootwatcher.go | startNixRootWatcherFn | yolo-jaild nix-roots :49 | daemon-exempt |
 | internal/entrypoint/nodefloor.go | nodeVersionAt | node --version :80 | not-covered: version probe |
 | internal/entrypoint/packbootchecks.go | runPackBootCheck | /bin/sh hook :127 | covered-already-ends-group |
@@ -517,7 +534,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/entrypoint/system_boot.go | generateLdCache | :120 ldconfig; timed | not-covered: simple cache update |
 | internal/execx/nixclosure.go | NixClosureCommand | :58 arbitrary binary | not-covered: no context/deadline here |
 | internal/ghbroker/forward.go | gitOriginRepo | :287 git remote; timed | not-covered: simple query |
-| internal/ghbroker/runner.go | capture | :278 gh; timed; Ctrl-C via NotifyContext | fixed |
+| internal/ghbroker/runner.go | capture | :278 gh; timed; Ctrl-C via NotifyContext | covered-fixed |
 | internal/ghbroker/runner.go | RunContextWithTimeout | :376 gh; context/timed | covered-already-ends-group |
 | internal/gitbroker/https.go | credentialRunOutput | :384 git credential; timed | covered-already-ends-group |
 | internal/gitbroker/importfetch.go | runImportGit | :475 git; context | covered-fixed |
@@ -581,7 +598,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/packmigrate/apply.go | tracked | :148 git ls-files | not-covered: simple query; no context |
 | internal/packmigrate/apply.go | gitMove | :152 git mv | not-covered: no context/timer |
 | internal/packsrc/gitbin.go | askXcrunForGit | :46 xcrun --find; timed | not-covered: simple query |
-| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context; Ctrl-C via NotifyContext | fixed |
+| internal/packsrc/replay.go | scratch.gitRun | :688 git; budget context; Ctrl-C via NotifyContext | covered-fixed |
 | internal/packsrc/replay.go | Store.GitVersionContext | :1255 git version; context | not-covered: version probe |
 | internal/packsrc/store.go | Store.gitCmdWith | :509 git; non-Detached owns the terminal, Detached ends its group (DetachGit) | terminal-exempt |
 | internal/procgroup/procgroup.go | Command | :63 arbitrary command; context | covered-already-ends-group |
@@ -605,7 +622,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/tapprograms/fetch.go | Fetcher.runCmd | :165 brew; context; Ctrl-C via InterruptContext | covered-fixed |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :44 podman inspect; timed | not-covered: simple query |
 | internal/telemetryd/cgroup_linux.go | resolveContainerCgroupHost | :61 runtime inspect; timed | not-covered: simple query |
-| internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; Ctrl-C via NotifyContext | fixed |
+| internal/telemetryd/telemetryd.go | defaultProbeRunner closure | :375 yeet run; Ctrl-C via NotifyContext | covered-fixed |
 | internal/testsupport/home.go | startingGoCache | :78 go env GOCACHE | not-covered: simple query; no context |
 | internal/testsupport/releasebaseline/releasebaseline.go | git | :94 git | not-covered: no context/timer |
 | internal/testsupport/shellwords.go | ShellWords | :22 sh -c | not-covered: no context/timer |
@@ -615,8 +632,7 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 | internal/version/srcskew.go | gitOut | :154 git; timed | not-covered: repository queries |
 | internal/version/version.go | binaryDescribe | :163 git describe; timed | not-covered: version query |
 | internal/worktreereap/reap.go | ProcessCwds | :643 lsof; timed | not-covered: simple query |
-| internal/worktreereap/reap.go | runGit | :661 git; timed; Ctrl-C via NotifyContext | fixed |
-| all listed files | worker defaults | no worker-count defaults or NumCPU matches | worker-count-ok |
+| internal/worktreereap/reap.go | runGit | :661 git; timed; Ctrl-C via NotifyContext | covered-fixed |
 
 | Child | Verdict |
 | :--- | :--- |
@@ -635,13 +651,14 @@ Full survey rows, by file and function (final verdicts; `covered-unfixed` marks 
 
 | Child | Exception |
 | :--- | :--- |
-| The session a launch gives the user's terminal to | Owns the terminal. |
-| `git` run by a pack store, `Store.gitCmdWith` in `internal/packsrc/store.go`, when the store is not `Detached` | Keeps the terminal's group. Its environment sets `GIT_TERMINAL_PROMPT=0`, but ssh can still read a passphrase from `/dev/tty`, so it is not moved to a group of its own. A `Detached` store already ends its whole group on cancel (`DetachGit`). Open: a context cancel that is not a terminal Ctrl-C ends only git, not its transport helper (documented at `store.go`, non-Detached note). |
-| The update step run by `yolo update`, `RunStep` in `internal/selfupdate/apply.go` | Keeps the terminal's group: a step such as a package manager may prompt on `/dev/tty`, so a Ctrl-C from the terminal reaches it and its grandchildren. Open: its context comes from `internal/cli/update.go` and is not shown to be interrupt-aware, so a context-only cancel ends only the direct child. Owner to confirm. |
-| The launch's keeper process, in `internal/cli/run/keeperspawn.go` | Meant to outlive its parent. |
-| The notification guard, in `internal/approvalnotify/guard.go` | Meant to outlive its parent. |
-| Background scratch removal, in `internal/cli/run/scratchremoval.go` | Meant to outlive its parent. |
-| The process `wl-copy` or `xclip` leaves serving the clipboard, started from `internal/clipimage/reader.go` | Meant to outlive its parent after a successful copy. |
+| The session a launch gives the user's terminal to: `runArmedSession` and `runWithProxy` in `internal/cli/run/proxy_unix.go` (the `run.go` callers at `runArmedSession`), and `runArmedSession` and `runWithProxy` in `internal/cli/run/proxy_other.go`; the sandbox `Run` in `internal/sandbox/sandbox_linux.go` and `internal/sandbox/sandbox_other.go` | Owns the terminal. |
+| The host-run child, `hostRun.execute` in `internal/hostrun/host.go` | Owns the terminal: it keeps the terminal's foreground group (no `Setpgid`), so Ctrl-C and a sudo prompt reach it. The host form ignores INT and forwards TERM and HUP (HX-D8). |
+| `git` run by a pack store, `Store.gitCmdWith` in `internal/packsrc/store.go`, when the store is not `Detached` | Keeps the terminal's group. Its environment sets `GIT_TERMINAL_PROMPT=0`, but ssh can still read a passphrase from `/dev/tty`, so it is not moved to a group of its own. A `Detached` store already ends its whole group on cancel (`DetachGit`). Consequence: a context cancel that is not a terminal Ctrl-C ends only git, not its transport helper (documented at `store.go`, non-Detached note). Whether a non-Detached store should end its group is an owner decision, not settled here. |
+| The update step run by `yolo update`, `RunStep` in `internal/selfupdate/apply.go` | Keeps the terminal's group: a step such as a package manager may prompt on `/dev/tty`, so a Ctrl-C from the terminal reaches it and its grandchildren. Consequence: a cancel that is not a terminal Ctrl-C (a context cancel with no terminal signal) ends only the direct child, not the step's grandchildren. Whether the update context must be interrupt-aware is an owner decision, not settled here. |
+| The launch's keeper process, `realSpawnKeeper` in `internal/cli/run/keeperspawn.go` | Meant to outlive its parent. |
+| The notification guard, started from `internal/approvalnotify/guard.go` | Meant to outlive its parent. |
+| Background scratch removal: `spawnScratchRemover` and `startDetached` in `internal/cli/run/scratchremoval.go` | Meant to outlive its parent. |
+| The process `wl-copy` or `xclip` leaves serving the clipboard, started by `CopyText` in `internal/clipimage/reader.go` | Meant to outlive its parent after a successful copy. |
 | A `podman` or `container` command run by `realExec` in `internal/cli/run/runcmd.go` or `internal/cli/check/checkcmd.go`, or by `realProbeExec` in `internal/prune/prunecmd.go` | Its own children may be doing work that every later runtime command waits for ([GF-D13](#GF-D13)). Only the process yolo started is killed. |
 
 Filling in and correcting these tables is part of the build. It needs no design ruling, because the two tests
