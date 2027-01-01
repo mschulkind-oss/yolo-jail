@@ -306,6 +306,7 @@ func Run(opts Options) (rc int) {
 	dag := startupDAG{Nodes: []startupNode{
 		{ID: "CFG", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "CFG", 1, "Checking config")
+			defer coord.Done("CFG", abandonLine)
 			cfgView = v
 			sp := v.nodeSpan("launch.probe.config")
 			c, ok := v.validateLoadedConfig(loaded, loadedSrc, loadWarnings, loadErr)
@@ -318,6 +319,7 @@ func Run(opts Options) (rc int) {
 		}},
 		{ID: "RG", Order: 2, Enabled: true, Deps: []string{"CFG"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "RG", 2, "Placing resource group")
+			defer coord.Done("RG", abandonLine)
 			rgView = v
 			sp := v.nodeSpan("launch.probe.resource_group")
 			refused := v.placeOrRefuseResourceGroup(cfg)
@@ -330,6 +332,7 @@ func Run(opts Options) (rc int) {
 		}},
 		{ID: "EXCL", Order: 3, Enabled: true, Deps: []string{"RG"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "EXCL", 3, "Loading host import exclusions")
+			defer coord.Done("EXCL", abandonLine)
 			sp := v.nodeSpan("launch.probe.host_import_exclusions")
 			excl, err := config.LoadHostImportExclusions()
 			sp.End()
@@ -345,6 +348,7 @@ func Run(opts Options) (rc int) {
 		}},
 		{ID: "SETUP", Order: 4, Enabled: true, Deps: setupDeps, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "SETUP", 4, "Resolving setup")
+			defer coord.Done("SETUP", abandonLine)
 			// resolveSetup writes the launch's SetupRef through its pointer, so the view keeps it.
 			setupView = v
 			sp := v.nodeSpan("launch.probe.setup")
@@ -361,6 +365,7 @@ func Run(opts Options) (rc int) {
 		}},
 		{ID: "NET", Order: 5, Enabled: true, Deps: []string{"SETUP", "CFG"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "NET", 5, "Checking network mode")
+			defer coord.Done("NET", abandonLine)
 			v.Setup = setupView.Setup
 			v.configSources = loadedSrc
 			sp := v.nodeSpan("launch.probe.network_refusal")
@@ -373,6 +378,7 @@ func Run(opts Options) (rc int) {
 		}},
 		{ID: "RT", Order: 6, Enabled: !macOSOffer, Deps: rtDeps, Run: func(ctx context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "RT", 6, "Checking runtime")
+			defer coord.Done("RT", abandonLine)
 			v.Setup = setupView.Setup
 			rtView = v
 			// THE EARLY ATTACH (earlyattach.go, A1): a running podman jail of this workspace is
@@ -416,6 +422,7 @@ func Run(opts Options) (rc int) {
 	defer o.releaseLaunchLock()
 	defer o.releaseHomeLock()
 	dagErr := runDAG(context.Background(), dag, o.Stderr)
+	coord.Close()
 	// The merge: every node's result onto o, on this goroutine. A view that never ran is nil.
 	if cfgView != nil {
 		o.configSources = cfgView.configSources
@@ -2857,6 +2864,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		tapSp.End()
 		if !tapOK {
 			probes.join()
+			coord.Close()
 			lock.Close()
 			return 1
 		}
@@ -2913,6 +2921,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	regionDAG := startupDAG{Nodes: []startupNode{
 		{ID: "FORK", Order: 0, Enabled: true, Run: func(ctx context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "FORK", 0, "Building forks")
+			defer coord.Done("FORK", abandonLine)
 			v.wrapBuildActs(o, coord)
 			// A failed sibling may leave IMG unstarted, so the region's end settles the promise too.
 			v.parentImage = parentImage
@@ -2927,6 +2936,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}},
 		{ID: "PREFIX", Order: 1, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "PREFIX", 1, "Resolving jail binaries")
+			defer coord.Done("PREFIX", abandonLine)
 			sp := v.nodeSpan("launch.resolve_jail_prefix")
 			p, ok := v.resolveJailPrefix(repoRoot, rt)
 			sp.End()
@@ -2939,6 +2949,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		}},
 		{ID: "PLAN", Order: 2, Enabled: true, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := o.nodeView(out, coord, "PLAN", 2, "Planning store packages")
+			defer coord.Done("PLAN", abandonLine)
 			// C4/C5: settle where this launch's packages come from BEFORE the image build, since the
 			// answer changes what is built. The store-mounted term is the assembler's own predicate.
 			sp := v.nodeSpan("launch.plan_store_packages")
@@ -2958,6 +2969,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		{ID: "IMG", Order: 3, Enabled: true, Deps: []string{"PLAN"}, Run: func(ctx context.Context, out *nodeBuffer) error {
 			defer parentImage.settle(nil) // whatever this node did not prove, no build waits for
 			v := o.nodeView(out, coord, "IMG", 3, "Loading image")
+			defer coord.Done("IMG", abandonLine)
 			// The launch's image context ends a nix build in flight when a sibling fails. The identity
 			// memo the prewarm installed stays; a launch without one gets the region's memo, which
 			// never reaches o.
@@ -2987,6 +2999,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 		o.mergeForkSlot(forkView)
 	}
 	probes.join()
+	coord.Close()
 	if regionErr != nil {
 		lock.Close()
 		return startupExitCode(regionErr)

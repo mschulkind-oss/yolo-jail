@@ -219,6 +219,7 @@ func (o *Options) startStoreProbes(rt string, coord *progressCoordinator, snap y
 	dag := startupDAG{Nodes: []startupNode{
 		{ID: "PRUNE", Order: 4, Enabled: enabled, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := base.nodeView(out, coord, "PRUNE", 4, "Checking running jails")
+			defer coord.Done("PRUNE", abandonLine)
 			sp := v.nodeSpan("launch.probe_store_prune")
 			// The launch's one container listing, the orphan sweep's (reapSnap), when it answered. Only an
 			// unanswered sweep asks again, so an unknown listing is never read as "nothing live".
@@ -233,6 +234,7 @@ func (o *Options) startStoreProbes(rt string, coord *progressCoordinator, snap y
 		}},
 		{ID: "MISE", Order: 5, Enabled: enabled, Deps: []string{"PRUNE"}, Run: func(_ context.Context, out *nodeBuffer) error {
 			v := base.nodeView(out, coord, "MISE", 5, "Resolving mise store")
+			defer coord.Done("MISE", abandonLine)
 			sp := v.nodeSpan("launch.resolve_mise_store")
 			// A refusal is stored, not returned: the launch reports it once the startup region has
 			// succeeded, so an image failure always wins over it.

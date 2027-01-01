@@ -246,3 +246,108 @@ func TestStartupDAGSpanAttribution(t *testing.T) {
 		t.Errorf("span with no lane: lane = %q, parent = %v; want a flat span", laneOf(e), e.Parent)
 	}
 }
+
+// TestProgressCoordinatorStopsBeforeSessionAndClearsFinishedNodes pins that:
+//   - finishing a DAG node with coord.Done(id, abandonLine) clears its live row so ticks stop
+//     drawing it; and
+//   - coord.Close() is idempotent and stops the ticker goroutine immediately so nothing is
+//     written to stderr once the startup region ends and the jail session begins.
+func TestProgressCoordinatorStopsBeforeSessionAndClearsFinishedNodes(t *testing.T) {
+	now := time.Unix(100, 0)
+	var clockMu sync.Mutex
+	clock := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	tick := make(chan time.Time)
+
+	var buf progressSyncBuffer
+	coord := newProgressCoordinator(&buf, progress.Config{
+		Live:      true,
+		Now:       clock,
+		Tick:      tick,
+		Heartbeat: 15 * time.Second,
+		Width:     func() int { return 80 },
+	})
+	defer coord.Close()
+
+	var nodeBuf nodeBuffer
+	v := (&Options{Stderr: &buf}).nodeView(&nodeBuf, coord, "IMG", 3, "Loading image")
+	if v.Progress == nil || v.Progress.OnShown == nil {
+		t.Fatal("nodeView did not install Progress.OnShown")
+	}
+	v.Progress.OnShown()
+	if got := buf.String(); !strings.Contains(got, "Loading image… (0.0s)") {
+		t.Fatalf("after OnShown: got %q, want live Loading image row", got)
+	}
+
+	// Clearing the finished node removes the row; subsequent ticks must not redraw it.
+	coord.Done("IMG", abandonLine)
+	beforeTick := buf.Len()
+	clockMu.Lock()
+	now = now.Add(time.Second)
+	clockMu.Unlock()
+	tick <- now
+	// Synchronize with the ticker loop by acquiring coord.mu via a no-op Update.
+	coord.Update("IMG", "")
+	if buf.Len() != beforeTick {
+		t.Fatalf("tick after Done wrote %q, want no redraw for finished node", buf.String()[beforeTick:])
+	}
+
+	// Re-activate a row, then close twice: Close must be idempotent and stop further ticks.
+	coord.Start("IMG", 3, "Loading image")
+	coord.Close()
+	coord.Close()
+	afterClose := buf.Len()
+	select {
+	case tick <- now.Add(time.Second):
+		t.Fatal("ticker goroutine still receiving ticks after coord.Close()")
+	default:
+	}
+	if buf.Len() != afterClose {
+		t.Fatalf("bytes written after coord.Close(): %q", buf.String()[afterClose:])
+	}
+}
+
+// TestRunClosesStartupProgressCoordinatorBeforeSession pins that run.go explicitly closes
+// both startup progressCoordinators as soon as their DAG/probes finish rather than waiting for
+// defer coord.Close() when Run() returns after the interactive jail session exits.
+func TestRunClosesStartupProgressCoordinatorBeforeSession(t *testing.T) {
+	src, err := os.ReadFile("run.go")
+	if err != nil {
+		t.Fatalf("read run.go: %v", err)
+	}
+	body := string(src)
+	for _, snippet := range []string{
+		"dagErr := runDAG(context.Background(), dag, o.Stderr)\n\tcoord.Close()",
+		"probes.join()\n\tcoord.Close()",
+	} {
+		if !strings.Contains(body, snippet) {
+			t.Errorf("run.go missing %q — progressCoordinator would keep ticking over the session", snippet)
+		}
+	}
+}
+
+type progressSyncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *progressSyncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *progressSyncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *progressSyncBuffer) Len() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Len()
+}
