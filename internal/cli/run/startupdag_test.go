@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/progress"
@@ -525,10 +526,57 @@ func TestStartupDAGSingleNodePreCancelledContext(t *testing.T) {
 	}
 }
 
+// fixedClock is a coordinator clock that never advances, so every elapsed time is 0.0s.
+func fixedClock() time.Time { return time.Unix(1_000_000, 0) }
+
+// TestProgressCoordinatorHeartbeatOffTerminal drives the coordinator's clock by hand: off a terminal
+// an active step writes a heartbeat with its elapsed time once every heartbeat interval, and its
+// result line carries the time it took.
+func TestProgressCoordinatorHeartbeatOffTerminal(t *testing.T) {
+	var nowNs atomic.Int64
+	nowNs.Store(time.Unix(1_000_000, 0).UnixNano())
+	clock := func() time.Time { return time.Unix(0, nowNs.Load()) }
+	tick := make(chan time.Time)
+	var buf syncBuffer
+	coord := newProgressCoordinator(&buf, progress.Config{Live: false, Now: clock, Tick: tick, Heartbeat: 15 * time.Second})
+
+	coord.Start("img", 10, "Loading image")
+	nowNs.Add(int64(14 * time.Second))
+	tick <- clock() // before the interval: no heartbeat yet
+	nowNs.Add(int64(time.Second))
+	tick <- clock() // at the interval: one heartbeat
+	coord.Close()   // waits for the timer to finish that tick before the row ends
+	coord.Done("img", "done")
+
+	got := buf.String()
+	want := "Loading image…\n  Loading image… (15.0s)\nLoading image: done (15.0s)\n"
+	if got != want {
+		t.Fatalf("heartbeat output = %q, want %q", got, want)
+	}
+}
+
+// TestProgressCoordinatorFailNamesLogOffTerminal pins a failed logged step's result line off a
+// terminal: its elapsed time from the injected clock, and the log path the caller names in the reason.
+func TestProgressCoordinatorFailNamesLogOffTerminal(t *testing.T) {
+	var nowNs atomic.Int64
+	nowNs.Store(time.Unix(1_000_000, 0).UnixNano())
+	clock := func() time.Time { return time.Unix(0, nowNs.Load()) }
+	var buf syncBuffer
+	coord := newProgressCoordinator(&buf, progress.Config{Live: false, Now: clock, Tick: make(chan time.Time)})
+	coord.Start("build", 10, "Building fork")
+	nowNs.Add(int64(2500 * time.Millisecond))
+	coord.Fail("build", "see /ws/.yolo/logs/build.log")
+	coord.Close()
+	want := "Building fork: failed (see /ws/.yolo/logs/build.log, 2.5s)\n"
+	if !strings.HasSuffix(buf.String(), want) {
+		t.Fatalf("fail output = %q, want suffix %q", buf.String(), want)
+	}
+}
+
 func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 	t.Run("non-TTY emits plain milestones without ANSI", func(t *testing.T) {
 		var buf syncBuffer
-		coord := newProgressCoordinator(&buf, progress.Config{Live: false})
+		coord := newProgressCoordinator(&buf, progress.Config{Live: false, Now: fixedClock})
 
 		var wg sync.WaitGroup
 		for i := 0; i < 3; i++ {
@@ -550,7 +598,7 @@ func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 		if strings.Contains(got, "\r") || strings.Contains(got, "\x1b") {
 			t.Fatalf("non-TTY output contained control escapes: %q", got)
 		}
-		if !strings.Contains(got, "Step 0…\n") || !strings.Contains(got, "Step 0: done\n") {
+		if !strings.Contains(got, "Step 0…\n") || !strings.Contains(got, "Step 0: done (0.0s)\n") {
 			t.Fatalf("non-TTY output missing milestones: %q", got)
 		}
 		if !strings.Contains(got, "persistent line\n") {
@@ -564,13 +612,14 @@ func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 		coord := newProgressCoordinator(tee, progress.Config{
 			Live:  true,
 			Width: func() int { return 80 },
+			Now:   fixedClock,
 		})
 
 		// Start higher-order node first, then lower-order node; TTY frame must order them canonically.
 		coord.Start("img", 20, "Loading image")
 		coord.Start("fork", 10, "Building forks")
 		coord.Update("img", "layer 1")
-		coord.Done("fork", "done (1.0s)")
+		coord.Done("fork", "done")
 		coord.SetPanelActive(true)
 		coord.SetPanelActive(false)
 		coord.Fail("img", "bad ref")
@@ -583,17 +632,17 @@ func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 			t.Fatalf("TTY output missing expected frames: %q", termOut)
 		}
 		// In the two-row frame before fork finished, Building forks precedes Loading image.
-		frameIdx := strings.Index(termOut, "Building forks…\nLoading image…")
+		frameIdx := strings.Index(termOut, "Building forks… (0.0s)\nLoading image… (0.0s)")
 		if frameIdx == -1 {
 			t.Fatalf("TTY output did not render rows in canonical Order: %q", termOut)
 		}
 		if strings.Contains(log.String(), "\r") || strings.Contains(log.String(), "\x1b") {
 			t.Fatalf("launch.log received transient TTY escapes: %q", log.String())
 		}
-		if !strings.Contains(log.String(), "Building forks: done (1.0s)\n") {
+		if !strings.Contains(log.String(), "Building forks: done (0.0s)\n") {
 			t.Fatalf("launch.log missing done line: %q", log.String())
 		}
-		if !strings.Contains(log.String(), "Loading image: failed (bad ref)\n") {
+		if !strings.Contains(log.String(), "Loading image: failed (bad ref, 0.0s)\n") {
 			t.Fatalf("launch.log missing fail line: %q", log.String())
 		}
 	})
@@ -603,7 +652,8 @@ func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 		var termExact syncBuffer
 		coordExact := newProgressCoordinator(&termExact, progress.Config{
 			Live:  true,
-			Width: func() int { return 10 },
+			Width: func() int { return 17 },
+			Now:   fixedClock,
 		})
 		coordExact.Start("exact", 10, "Loading")
 		coordExact.Update("exact", "a")
@@ -611,7 +661,7 @@ func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 		if !utf8.ValidString(termExact.String()) {
 			t.Fatalf("exact-width TTY output is invalid UTF-8: %q", termExact.String())
 		}
-		if !strings.Contains(termExact.String(), "Loading… a") {
+		if !strings.Contains(termExact.String(), "Loading… a (0.0s)") {
 			t.Fatalf("expected 10-rune line not to be truncated at width 10, got %q", termExact.String())
 		}
 
@@ -621,6 +671,7 @@ func TestProgressCoordinatorTTYAndNonTTY(t *testing.T) {
 		coordSplit := newProgressCoordinator(&termSplit, progress.Config{
 			Live:  true,
 			Width: func() int { return 9 },
+			Now:   fixedClock,
 		})
 		coordSplit.Start("split", 10, "Loading")
 		coordSplit.Update("split", "a")

@@ -358,7 +358,18 @@ func packBuildPrograms(pr richtext.Printer, programs []packload.Fork, rt string,
 // result line: up to date, built, skipped (not published for this platform) or failed. It reports
 // whether nothing failed. The act's own progress — its lock wait, the build jail's output and
 // where that output is kept — goes to errw, so out carries the result lines alone.
+// packBuildOne builds one fork under a progress line (longOp): a build runs a container or Nix and
+// can take minutes.
 func packBuildOne(pr richtext.Printer, f packload.Fork, rt string, opts packBuildOptions, errw io.Writer, color bool) bool {
+	ok := false
+	longOp(errw, "Building "+richtext.Escape(f.Label()), func(w io.Writer) bool {
+		ok = packBuildOneLocked(pr, f, rt, opts, w, color)
+		return ok
+	})
+	return ok
+}
+
+func packBuildOneLocked(pr richtext.Printer, f packload.Fork, rt string, opts packBuildOptions, errw io.Writer, color bool) bool {
 	label := richtext.Escape(f.Label())
 	retry := "yolo pack build " + f.Pack
 	if opts.setup.Name != "" {

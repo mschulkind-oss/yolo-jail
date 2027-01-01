@@ -167,7 +167,12 @@ func parseSkillAddArgs(args []string) (skillAddArgs, error) {
 }
 
 func skillsAdd(args []string) int {
-	return withSkillsWriterLock(args, func(args []string, store *skillimports.Store) int { return skillsAddLocked(args, store) })
+	rc := 0
+	longOp(os.Stderr, "Fetching the skill", func(io.Writer) bool {
+		rc = withSkillsWriterLock(args, func(args []string, store *skillimports.Store) int { return skillsAddLocked(args, store) })
+		return rc == 0
+	})
+	return rc
 }
 
 func skillsAddLocked(args []string, store *skillimports.Store) int {
@@ -321,7 +326,12 @@ func skillImportVetoRefusal(errw io.Writer) int {
 }
 
 func skillsUpdate(args []string) int {
-	return withSkillsWriterLock(args, func(args []string, store *skillimports.Store) int { return skillsUpdateLocked(args, store) })
+	rc := 0
+	longOp(os.Stderr, "Updating skills", func(io.Writer) bool {
+		rc = withSkillsWriterLock(args, func(args []string, store *skillimports.Store) int { return skillsUpdateLocked(args, store) })
+		return rc == 0
+	})
+	return rc
 }
 
 func skillsUpdateLocked(args []string, store *skillimports.Store) int {

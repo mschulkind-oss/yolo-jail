@@ -213,7 +213,16 @@ func gateHostDeps(pr richtext.Printer, out io.Writer, stdin io.Reader,
 		// Verbatim, as the groups above print it: the command as the pack wrote it, which is
 		// the command that runs (printVerbatim).
 		printVerbatim(pr, "  [cyan]→ ", b.Remedy, "[/cyan]")
-		if err := depInstallRun(b.Remedy, env, out, b.NoTerminal); err != nil {
+		var err error
+		wrap := longOpNoRedraw
+		if b.NoTerminal {
+			wrap = longOp
+		}
+		wrap(out, "Installing "+b.Bin, func(w io.Writer) bool {
+			err = depInstallRun(b.Remedy, env, w, b.NoTerminal)
+			return err == nil
+		})
+		if err != nil {
 			// A STOP IS A STOP. An install run with no terminal is out of the terminal's
 			// foreground group, so a Ctrl-C (or a hangup, or a kill) reaches this process, which
 			// forwards it to the installer rather than dying of it as it did when the installer

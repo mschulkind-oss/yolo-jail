@@ -42,7 +42,12 @@ var packBinaryFetcher = func() packbin.Fetcher {
 // installPackBinaries is the download step over the user's selection, on this machine.
 func installPackBinaries(pr richtext.Printer, errw io.Writer) int {
 	set := selectConfiguredHostPacks()
-	return fetchPackBinaries(set.packs, packBinaryFetcher(), runtime.GOOS, runtime.GOARCH, pr, errw)
+	rc := 0
+	longOp(errw, "Fetching pack binaries", func(w io.Writer) bool {
+		rc = fetchPackBinaries(set.packs, packBinaryFetcher(), runtime.GOOS, runtime.GOARCH, pr, w)
+		return rc == 0
+	})
+	return rc
 }
 
 // fetchPackBinaries ensures every build packs need on a goos/goarch machine is in f's cache, and

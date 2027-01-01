@@ -512,7 +512,12 @@ func (r *packUpgradeRunner) upgrade(ctx context.Context, req packUpgradeRequest)
 			return resp
 		}
 		dest := filepath.Join(stageRoot, fmt.Sprintf("pack-%d", i))
-		p, err := resolveFn(ref, r.workspace, dest)
+		var p *packload.Pack
+		var err error
+		longOp(r.errw, "Fetching "+ref, func(io.Writer) bool {
+			p, err = resolveFn(ref, r.workspace, dest)
+			return err == nil
+		})
 		if err != nil {
 			resp.Results = append(resp.Results, packUpgradeProgramResult{
 				Pack:   ref,
@@ -523,7 +528,12 @@ func (r *packUpgradeRunner) upgrade(ctx context.Context, req packUpgradeRequest)
 			continue
 		}
 
-		results, failed, filesSwapped := r.upgradeOnePack(ctx, store, p, rt, platform, overrides, prebuiltOptIn, buildFn, captureNativeFn)
+		var results []packUpgradeProgramResult
+		var failed, filesSwapped bool
+		longOp(r.errw, "Upgrading pack "+p.Name, func(io.Writer) bool {
+			results, failed, filesSwapped = r.upgradeOnePack(ctx, store, p, rt, platform, overrides, prebuiltOptIn, buildFn, captureNativeFn)
+			return !failed
+		})
 		surfaces := nonBinaryPackSurfaces(p)
 		if filesSwapped {
 			surfaces = slices.DeleteFunc(surfaces, func(kind string) bool { return kind == "files" })

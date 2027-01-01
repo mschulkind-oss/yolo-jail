@@ -795,6 +795,15 @@ func blockedToolRecords(blocked []any) []jailcontent.BlockedTool {
 // wsState or `.yolo` gets nothing written below it (Run has already refused that launch; this
 // is the same check where the writes are), a podman bind source that is a link is replaced by
 // a real one and the launch says so, and the migrations and the seed sync never follow one.
+// migrateStep runs one move of an older workspace state tree under a phase line: it copies and
+// deletes trees whose size the code does not bound, so it can outlast progress.DefaultGrace.
+func (o *Options) migrateStep(step func()) {
+	o.withPhase("launch.ws_state.migrate", "Moving older workspace state", func() bool {
+		step()
+		return true
+	})
+}
+
 func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.Pack, rt string, live ...*liveFilesBoot) string {
 	wsState := o.homeDir()
 	out := o.pr(o.Stderr)
@@ -882,12 +891,12 @@ func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.
 		syncClaudeJSONSeed(
 			filepath.Join(paths.GlobalHome(), ".claude", "claude.json"),
 			ws, claudeJSONRelInWsState(rt))
-		migrateOldOverlay(ws, "claude-projects", ws, wsStateHomeRel(rt, ".claude/projects"))
+		o.migrateStep(func() { migrateOldOverlay(ws, "claude-projects", ws, wsStateHomeRel(rt, ".claude/projects")) })
 		// claude-settings.json → ~/.claude/settings.json (only if new absent).
 		_ = copyFileIfMissing(ws, "claude-settings.json", ws, wsStateHomeRel(rt, ".claude/settings.json"))
 	}
 	if hasWritableDir(loadedPacks, ".copilot") {
-		migrateOldOverlay(ws, "copilot-sessions", ws, wsStateHomeRel(rt, ".copilot/session-state"))
+		o.migrateStep(func() { migrateOldOverlay(ws, "copilot-sessions", ws, wsStateHomeRel(rt, ".copilot/session-state")) })
 	}
 
 	// THE MACHINE-WIDE TIER, RESCUED OUT OF THE PER-WORKSPACE ONE (#39).
@@ -935,10 +944,12 @@ func (o *Options) prepareWsState(cfg *jsonx.OrderedMap, loadedPacks []*packload.
 	}
 	for _, dir := range packload.SharedDirs(loadedPacks) {
 		dest := filepath.Join(paths.GlobalHome(), dir)
-		rescueSharedDir(ws, filepath.FromSlash(dir), dest)
-		if legacyRoot != nil {
-			rescueSharedDir(legacyRoot, filepath.FromSlash(dir), dest)
-		}
+		o.migrateStep(func() {
+			rescueSharedDir(ws, filepath.FromSlash(dir), dest)
+			if legacyRoot != nil {
+				rescueSharedDir(legacyRoot, filepath.FromSlash(dir), dest)
+			}
+		})
 	}
 	tagRegeneratableSetupCacheDirs(ws, rt)
 	return wsState

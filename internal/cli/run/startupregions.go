@@ -40,9 +40,10 @@ func (o *Options) nodeView(out *nodeBuffer, coord *progressCoordinator, id strin
 // buffer, so the heartbeat has nothing to say.
 const nodeProgressHeartbeat = 24 * time.Hour
 
-// nodeProgressConfig is the launch's rendering for a node's line: no live redraw, a heartbeat that does
-// not fire, and the node's row in coord started the first time its line is shown. The launch's own
-// OnShown still runs first.
+// nodeProgressConfig is the launch's rendering for a node's line: no live redraw, and the node's row in
+// coord started the first time its line is shown. The row's elapsed time and heartbeat are coord's
+// (progressCoordinator), so the node's own line heartbeat does not fire. The launch's own OnShown
+// still runs first.
 func (o *Options) nodeProgressConfig(coord *progressCoordinator, id string, order int, label string) progress.Config {
 	cfg := o.progressConfig()
 	cfg.Live = false

@@ -738,7 +738,11 @@ func packLint(args []string, out, errw io.Writer, color bool) int {
 	problems = append(problems, seriesProblems...)
 	var onlineLines []string
 	if online {
-		onlineProblems, lines := lintOnline(pr, readSeries)
+		var onlineProblems, lines []string
+		longOp(errw, "Checking upstreams", func(w io.Writer) bool {
+			onlineProblems, lines = lintOnline(pr, readSeries)
+			return len(onlineProblems) == 0
+		})
 		problems = append(problems, onlineProblems...)
 		onlineLines = lines
 		sourceProblems, sourceLines := lintSourcedSkillsOnline(pack)
@@ -2257,19 +2261,24 @@ func packInstallPins(out, errw io.Writer, color, repinForks bool) int {
 	// footprint`, which shows the same claims on demand, and the launch banner, which
 	// shows what actually crossed.
 	var pruned []string
-	outcomes, lockErr := store.Refresh(git, packsrc.RefreshOptions{
-		Force:    true,
-		LockPath: lockPath,
-		Waiting:  func(line string) { pr.Printf("[dim]%s[/dim]", line) },
-		EditLock: func(l *packsrc.Lock) {
-			for _, e := range locals {
-				l.Set(e)
-			}
-			// Prune entries for packs that left the config, and SAY SO: a lock entry
-			// vanishing means content is about to stop being delivered. An entry an identity
-			// still claims (parked, or a pack not selected now) is kept for its return (PN-D15).
-			pruned = l.PruneUnclaimed(names, packsrc.ClaimedHandles(packsrc.IdentityIndexPath(paths.UserConfigPath()), names))
-		},
+	var outcomes []packsrc.Outcome
+	var lockErr error
+	longOp(errw, "Fetching packs", func(w io.Writer) bool {
+		outcomes, lockErr = store.Refresh(git, packsrc.RefreshOptions{
+			Force:    true,
+			LockPath: lockPath,
+			Waiting:  func(line string) { fmt.Fprintf(w, "%s\n", line) },
+			EditLock: func(l *packsrc.Lock) {
+				for _, e := range locals {
+					l.Set(e)
+				}
+				// Prune entries for packs that left the config, and SAY SO: a lock entry
+				// vanishing means content is about to stop being delivered. An entry an identity
+				// still claims (parked, or a pack not selected now) is kept for its return (PN-D15).
+				pruned = l.PruneUnclaimed(names, packsrc.ClaimedHandles(packsrc.IdentityIndexPath(paths.UserConfigPath()), names))
+			},
+		})
+		return lockErr == nil
 	})
 	byName := map[string]packsrc.Outcome{}
 	for _, o := range outcomes {

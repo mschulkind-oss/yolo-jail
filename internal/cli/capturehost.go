@@ -273,7 +273,12 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 		return 1
 	}
 	cname := actJailName(staging, arm.runtime)
-	defer cleanupCaptureWorkspace(staging, cname)
+	defer func() {
+		longOp(errw, "Cleaning up capture workspace", func(io.Writer) bool {
+			cleanupCaptureWorkspace(staging, cname)
+			return true
+		})
+	}()
 
 	pr.Printf("[bold]capture[/bold] [cyan]%s[/cyan]  [dim]%s[/dim]", bin, target.URL)
 	runJail := func() int {
@@ -379,7 +384,18 @@ func captureHostWith(args []string, out, errw io.Writer, color bool, act capture
 // (docs/reference/forked-programs-as-packs.md, "Invariants" / "no implicit rebuilds", OQ-FP2's forced rebuild). It
 // builds even when the store holds this build, and REFUSES on contention, as a capture does: a human
 // who typed it can re-run it, where a launch waits (FP-D1).
+// captureFork captures one fork under a progress line (longOp): the fork's fetch and its build can
+// each outlast progress.DefaultGrace.
 func captureFork(f packload.Fork, out, errw io.Writer, color bool) int {
+	rc := 0
+	longOp(errw, "Capturing "+richtext.Escape(f.Label()), func(w io.Writer) bool {
+		rc = captureForkLocked(f, out, w, color)
+		return rc == 0
+	})
+	return rc
+}
+
+func captureForkLocked(f packload.Fork, out, errw io.Writer, color bool) int {
 	if f.Patched() {
 		return capturePatchedFork(f, out, errw, color)
 	}

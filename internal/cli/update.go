@@ -443,7 +443,11 @@ func updateMain(args []string, d updateDeps) int {
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	st := d.check(ctx, ch, selfupdate.LoadState(d.statePath))
+	var st selfupdate.State
+	longOp(d.stderr, "Checking for a newer yolo", func(io.Writer) bool {
+		st = d.check(ctx, ch, selfupdate.LoadState(d.statePath))
+		return true
+	})
 	cancel()
 	_ = selfupdate.SaveState(d.statePath, st)
 
@@ -525,8 +529,13 @@ func deployFrom(ch selfupdate.Channel, from string, checkOnly bool, opts selfupd
 		return 1
 	}
 	fmt.Fprintln(d.stderr, "  `just deploy` restarts the Claude OAuth broker; any jail using it loses it briefly.")
-	if err := d.deploy(context.Background(), ch.Exe, dir, opts, d.stderr, d.stderr); err != nil {
-		fmt.Fprintf(d.stderr, "✗ deploy failed: %v\n", err)
+	var deployErr error
+	longOp(d.stderr, "Deploying the checkout", func(w io.Writer) bool {
+		deployErr = d.deploy(context.Background(), ch.Exe, dir, opts, w, w)
+		return deployErr == nil
+	})
+	if deployErr != nil {
+		fmt.Fprintf(d.stderr, "✗ deploy failed: %v\n", deployErr)
 		return 1
 	}
 	_ = selfupdate.InvalidateState(d.statePath)

@@ -293,18 +293,19 @@ choice, so adding, correcting or removing a row needs no designer. A row names t
 
 | Operation | File and function | Verdict |
 | :--- | :--- | :--- |
-| Concurrent startup steps | `internal/cli/run/launchprogress.go`, `progressCoordinator` (`Start`, `Done`, `Fail`) | `gap`: no elapsed time and no heartbeat |
-
-**The table is incomplete.** A partial read on 2027-01-01 reported the functions below as showing no elapsed time or
-heartbeat. They are leads, not verdicts, and each must be confirmed in the code before it gets a row:
-
-- **Pack install and update:** `packInstallPins`, `fetchPackBinaries`, `fetchPackTreePrebuilts`.
-- **Pack upgrade, build and lint:** `fetchRemotePackRef`, `upgradeOnePack`, `packBuildOne`, `lintOnline`.
-- **`yolo update` and `yolo skills`:** `updateMain`, `deployFrom`, `skillsAddLocked`, `skillsUpdateLocked`.
-- **Startup steps:** `nodeProgressConfig` in `internal/cli/run/startupregions.go` may switch off the heartbeat of any
-  line that a concurrent step starts for itself.
-
-Store cleanup, `yolo capture`, migration and host apply have not been checked at all.
+| Concurrent startup steps (network, image load, runtime waits) | `internal/cli/run/launchprogress.go`, `progressCoordinator` (`Start`, `Done`, `Fail`, its timer): elapsed time and a 15-second heartbeat per active row; `internal/cli/run/startupregions.go`, `nodeProgressConfig` keeps the node's own heartbeat off so only the row's heartbeat shows | `fixed` |
+| Pack install (network fetch, lock waits) | `internal/cli/pack.go`, `packInstallPins` (`Refresh` under a `longOp` line) | `fixed` |
+| Pack binaries and prebuilt artifacts (downloads) | `internal/cli/packbinaries.go`, `fetchPackBinaries` (covers `fetchPackTreePrebuilts`) | `fixed` |
+| Pack build (container or Nix builds) | `internal/cli/packbuild.go`, `packBuildOne` | `fixed` |
+| Pack upgrade (remote ref fetch, then upgrade) | `internal/cli/packupgrade.go`, `packUpgradeRunner.upgrade` (`resolveFn`, `upgradeOnePack`) | `fixed` |
+| Pack lint with `--online` (upstream checks) | `internal/cli/pack.go`, `packLint` (`lintOnline`) | `fixed` |
+| `yolo update` check and deploy (network, installer-style deploy) | `internal/cli/update.go`, `updateMain` (check) and `deployFrom` (deploy) | `fixed` |
+| `yolo skills add` and `update` (fetch) | `internal/cli/skills.go`, `skillsAdd` and `skillsUpdate` | `fixed` |
+| Store cleanup (`yolo prune`, tree walks and deletes) | `internal/cli/commands.go`, `runPrune` | `fixed` |
+| Migration of older workspace state (tree copies) | `internal/cli/run/prepare.go`, `prepareWsState` (`migrateStep`) | `fixed` |
+| Host apply dependency installers (runs the installer) | `internal/cli/applyhostdepgate.go`, `gateHostDeps`: a `longOp` line when the installer has no terminal, and a non-redrawing line when it keeps the terminal for a password | `fixed` |
+| `yolo capture` (fork fetch and build) | `internal/cli/capturehost.go`, `captureFork` | `fixed` |
+| `yolo capture` (workspace cleanup, which can wait up to two minutes for a scratch remover) | `internal/cli/capturehost.go`, `captureHostWith`: its deferred `cleanupCaptureWorkspace` runs under a `longOp` line | `fixed` |
 
 #### How a gap is fixed
 
@@ -511,14 +512,7 @@ Outside the build panel, some long steps print a line when they start and nothin
   - **Where:** `internal/cli/run/launchprogress.go` (`progressCoordinator`), `internal/progress/`, and the callers in `internal/cli/` for image build and load, pack fetch and upgrade, prune, capture, migration and host apply.
   - **Verify:** `go test -short ./internal/progress ./internal/cli ./internal/cli/run` with injected clocks.
 
-<!-- tillr: item id="item-goldfish-long-operation-progress" seat="build" paths="internal/progress/,internal/cli/,internal/capture/,docs/design/goldfish-compliance.md" from="item-idea-91c876e177" prose="2" -->
 
-- **c1:** This item's worker completes the table in [§4.3](#43-progress-for-long-and-parallel-work-gf-d7): one row, with file, function and verdict, for every operation that fits the five classes there. Each row is confirmed by reading the code, and the lists of leads and unchecked areas are gone.
-- **c2:** Concurrent startup steps show elapsed time and, off a terminal, a heartbeat every 15 seconds.
-- **c3:** No row still says `gap`. Each is fixed at its caller with `progress.Line` or `progress.Panel`, or inside `progressCoordinator` for the startup steps. No new renderer is added.
-- **c4:** Tests use an injected clock to show the start, heartbeat and result lines off a terminal, and the log path on a failed operation that has a log.
-- **c5:** `TestTheLaunchHasNoQuietFlag` passes unchanged, and no disclosure is removed or shortened.
-- **c6:** Any Goldfish friction met is filed under `--project goldfish --as project:yolo-jail/agent` after a search for duplicates, and the run report names it or says there was none.
 
 ### Hold worker counts and child processes within bounds
 

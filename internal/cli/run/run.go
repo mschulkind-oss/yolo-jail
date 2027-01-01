@@ -276,6 +276,7 @@ func Run(opts Options) (rc int) {
 	// and NET run after CFG, RG and EXCL when the macOS default offer could act, because that offer
 	// may prompt (DAG-D3), and so does RT, which then runs serially after them.
 	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
+	defer coord.Close() // stops the row timer: elapsed time and heartbeats
 	setupDeps := []string{}
 	macOSOffer := o.macOSOfferCouldAct()
 	if macOSOffer {
@@ -2824,6 +2825,7 @@ func (o *Options) runContainer(cfg *jsonx.OrderedMap, rt, repoRoot, cname string
 	// which they read (startStoreProbes). Joined after the startup region; the deferred join covers
 	// every return before that, so no probe outlives the launch.
 	coord := newProgressCoordinator(o.Stderr, o.progressConfig())
+	defer coord.Close() // stops the row timer: elapsed time and heartbeats
 	probes := o.startStoreProbes(rt, coord)
 	defer probes.join()
 	o.withPhaseSpan("launch.auto_capture", "Capturing installer programs", func(sp *perf.Span) bool {

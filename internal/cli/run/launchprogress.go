@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mschulkind-oss/yolo-jail/internal/packsrc"
 	"github.com/mschulkind-oss/yolo-jail/internal/perf"
@@ -197,12 +198,14 @@ func lineTailOpener(line *progress.Line) packsrc.TailOpener {
 }
 
 type progressRow struct {
-	id     string
-	order  int
-	seq    int
-	label  string
-	detail string
-	active bool
+	id       string
+	order    int
+	seq      int
+	label    string
+	detail   string
+	active   bool
+	started  time.Time // when the step began, for its elapsed time
+	lastBeat time.Time // when its last heartbeat line was written (off a terminal)
 }
 
 // progressCoordinator is a mutex-guarded single-writer coordinator for live
@@ -218,14 +221,98 @@ type progressCoordinator struct {
 	nextSeq     int
 	drawnRows   int
 	panelActive bool
+	// stop ends the timer goroutine that redraws live rows once a second and writes a
+	// heartbeat for each active row off a terminal. Close closes it once.
+	stop     chan struct{}
+	stopped  chan struct{}
+	stopOnce sync.Once
+}
+
+// now is the coordinator's clock: cfg.Now when a test injects one, else time.Now.
+func (c *progressCoordinator) now() time.Time {
+	if c.cfg.Now != nil {
+		return c.cfg.Now()
+	}
+	return time.Now()
+}
+
+func (c *progressCoordinator) heartbeat() time.Duration {
+	if c.cfg.Heartbeat > 0 {
+		return c.cfg.Heartbeat
+	}
+	return progress.DefaultHeartbeat
 }
 
 func newProgressCoordinator(w io.Writer, cfg progress.Config) *progressCoordinator {
-	return &progressCoordinator{
-		w:    w,
-		cfg:  cfg,
-		rows: make(map[string]*progressRow),
+	c := &progressCoordinator{
+		w:       w,
+		cfg:     cfg,
+		rows:    make(map[string]*progressRow),
+		stop:    make(chan struct{}),
+		stopped: make(chan struct{}),
 	}
+	if w == nil {
+		close(c.stopped)
+		return c
+	}
+	tick := cfg.Tick
+	var ticker *time.Ticker
+	if tick == nil {
+		ticker = time.NewTicker(time.Second)
+		tick = ticker.C
+	}
+	go func() {
+		defer close(c.stopped)
+		if ticker != nil {
+			defer ticker.Stop()
+		}
+		for {
+			select {
+			case <-c.stop:
+				return
+			case <-tick:
+				c.tick()
+			}
+		}
+	}()
+	return c
+}
+
+// tick redraws the live rows with their elapsed time, or writes a heartbeat line for each active
+// row that has been quiet for the heartbeat interval off a terminal.
+func (c *progressCoordinator) tick() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cfg.Live {
+		if !c.panelActive {
+			c.redrawLocked()
+		}
+		return
+	}
+	now := c.now()
+	for _, r := range c.sortedActiveLocked() {
+		if now.Sub(r.lastBeat) >= c.heartbeat() {
+			r.lastBeat = now
+			_, _ = fmt.Fprintf(c.w, "  %s… (%s)\n", r.label, progress.Elapsed(now.Sub(r.started)))
+		}
+	}
+}
+
+// sortedActiveLocked is the active rows in canonical order. Callers hold mu.
+func (c *progressCoordinator) sortedActiveLocked() []*progressRow {
+	active := make([]*progressRow, 0, len(c.rows))
+	for _, r := range c.rows {
+		if r.active {
+			active = append(active, r)
+		}
+	}
+	sort.Slice(active, func(i, j int) bool {
+		if active[i].order != active[j].order {
+			return active[i].order < active[j].order
+		}
+		return active[i].seq < active[j].seq
+	})
+	return active
 }
 
 // Start registers or activates a node's progress row in canonical order.
@@ -235,22 +322,26 @@ func (c *progressCoordinator) Start(id string, order int, label string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	now := c.now()
 	row, ok := c.rows[id]
 	if !ok {
 		c.nextSeq++
 		row = &progressRow{
-			id:     id,
-			order:  order,
-			seq:    c.nextSeq,
-			label:  label,
-			active: true,
+			id:      id,
+			order:   order,
+			seq:     c.nextSeq,
+			label:   label,
+			active:  true,
+			started: now,
 		}
 		c.rows[id] = row
 	} else {
 		row.order = order
 		row.label = label
 		row.active = true
+		row.started = now
 	}
+	row.lastBeat = now
 	if c.cfg.Live {
 		if !c.panelActive {
 			c.redrawLocked()
@@ -296,7 +387,7 @@ func (c *progressCoordinator) Done(id string, result string) {
 		if result == "" {
 			result = "done"
 		}
-		_, _ = fmt.Fprintf(c.w, "%s: %s\n", row.label, result)
+		_, _ = fmt.Fprintf(c.w, "%s: %s (%s)\n", row.label, result, progress.Elapsed(c.now().Sub(row.started)))
 	}
 	if c.cfg.Live && !c.panelActive {
 		c.redrawLocked()
@@ -319,10 +410,11 @@ func (c *progressCoordinator) Fail(id string, reason string) {
 		c.clearLocked()
 	}
 	if reason != abandonLine {
+		elapsed := progress.Elapsed(c.now().Sub(row.started))
 		if reason == "" {
-			_, _ = fmt.Fprintf(c.w, "%s: failed\n", row.label)
+			_, _ = fmt.Fprintf(c.w, "%s: failed (%s)\n", row.label, elapsed)
 		} else {
-			_, _ = fmt.Fprintf(c.w, "%s: failed (%s)\n", row.label, reason)
+			_, _ = fmt.Fprintf(c.w, "%s: failed (%s, %s)\n", row.label, reason, elapsed)
 		}
 	}
 	if c.cfg.Live && !c.panelActive {
@@ -388,6 +480,8 @@ func (c *progressCoordinator) Close() {
 	if c == nil || c.w == nil {
 		return
 	}
+	c.stopOnce.Do(func() { close(c.stop) })
+	<-c.stopped
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.cfg.Live {
@@ -413,21 +507,11 @@ func (c *progressCoordinator) redrawLocked() {
 		return
 	}
 	c.clearLocked()
-	active := make([]*progressRow, 0, len(c.rows))
-	for _, r := range c.rows {
-		if r.active {
-			active = append(active, r)
-		}
-	}
+	active := c.sortedActiveLocked()
 	if len(active) == 0 {
 		return
 	}
-	sort.Slice(active, func(i, j int) bool {
-		if active[i].order != active[j].order {
-			return active[i].order < active[j].order
-		}
-		return active[i].seq < active[j].seq
-	})
+	now := c.now()
 	maxWidth := 0
 	if c.cfg.Width != nil {
 		maxWidth = c.cfg.Width()
@@ -441,6 +525,7 @@ func (c *progressCoordinator) redrawLocked() {
 		if r.detail != "" {
 			line = r.label + "… " + r.detail
 		}
+		line += " (" + progress.Elapsed(now.Sub(r.started)) + ")"
 		if maxWidth > 0 {
 			if runes := []rune(line); len(runes) > maxWidth {
 				if maxWidth > 1 {

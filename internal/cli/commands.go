@@ -367,7 +367,12 @@ func runPrune(args []string) int {
 		return 2
 	}
 	writeVersionHeader(os.Stderr)
-	return prune.Run(pruneOptions(args))
+	rc := 0
+	longOp(os.Stderr, "Pruning", func(io.Writer) bool {
+		rc = prune.Run(pruneOptions(args))
+		return rc == 0
+	})
+	return rc
 }
 
 // refuseRemovedPruneFlags fails the command when argv carries a flag `yolo
