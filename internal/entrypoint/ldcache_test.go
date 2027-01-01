@@ -29,10 +29,20 @@ printf 'cache-of-inputs\n' > "$2"`)
 	if err := os.WriteFile(ldSoConfPath, []byte("# farm\n"+filepath.Join(dir, "libs")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{filepath.Join(dir, "libs"), filepath.Join(dir, "store", "pkg", "lib")} {
+	for _, d := range []string{filepath.Join(dir, "libs"), filepath.Join(dir, "store", "pkg-1", "lib")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The store-package lib dir is a link into the store, as a farm's is: re-pointing it is a change.
+	if err := os.MkdirAll(filepath.Join(dir, "store", "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "store", "pkg-1", "lib"), filepath.Join(dir, "store", "pkg", "lib")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "store", "pkg-1", "lib", "libq.so.1"), []byte("q"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "libs", "libx.so.1"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
@@ -91,7 +101,34 @@ func TestLdCacheMissesOnEachChangedInput(t *testing.T) {
 		},
 		"changed store-package lib dir": func(t *testing.T, _ *Env) {
 			dir := filepath.Dir(ldSoConfPath)
-			if err := os.Symlink("/nix/store/other/lib/libz.so", filepath.Join(dir, "store", "pkg", "lib", "libz.so")); err != nil {
+			repointed := filepath.Join(dir, "store", "pkg-2", "lib")
+			if err := os.MkdirAll(repointed, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(dir, "store", "pkg", "lib")
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(repointed, link); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"changed glibc-hwcaps lib": func(t *testing.T, _ *Env) {
+			dir := filepath.Join(filepath.Dir(ldSoConfPath), "libs", "glibc-hwcaps", "x86-64-v3")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "libh.so.1"), []byte("h"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"changed ldconfig": func(t *testing.T, _ *Env) {
+			bin := filepath.Join(os.Getenv("PATH"), "ldconfig")
+			raw, err := os.ReadFile(bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(bin, append(raw, []byte("# changed\n")...), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -166,5 +203,62 @@ func TestLdCacheStoreDirHitsWhenUnchanged(t *testing.T) {
 	runLdCache(e)
 	if count() != 1 {
 		t.Fatalf("unchanged store dir ran ldconfig %d times, want 1", count())
+	}
+}
+
+// Bytes behind an unchanged store path are never read, so they still hit (c6).
+func TestLdCacheStoreBytesChangeStillHits(t *testing.T) {
+	e, count := ldCacheHarness(t)
+	runLdCache(e)
+	dir := filepath.Dir(ldSoConfPath)
+	if err := os.WriteFile(filepath.Join(dir, "store", "pkg-1", "lib", "libq.so.1"), []byte("changed bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runLdCache(e)
+	if count() != 1 {
+		t.Fatalf("changed bytes behind a store path ran ldconfig again (calls=%d), want a hit", count())
+	}
+}
+
+// A scanned directory reached through a symlink is read at its resolved root, so a change in it misses (c7).
+func TestLdCacheSymlinkedScanDirChangeMisses(t *testing.T) {
+	e, count := ldCacheHarness(t)
+	dir := filepath.Dir(ldSoConfPath)
+	real := filepath.Join(dir, "reallibs")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "librl.so.1"), []byte("r"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "linked")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ldSoConfPath, []byte("# farm\n"+link+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runLdCache(e)
+	if err := os.WriteFile(filepath.Join(real, "librl.so.1"), []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := count()
+	runLdCache(e)
+	if count() != before+1 {
+		t.Fatalf("change in a symlinked scan dir ran ldconfig %d times, want a miss", count()-before)
+	}
+}
+
+// The digest does not name the yolo build stamp: a new build over unchanged inputs still hits (c5).
+func TestLdCacheKeyIgnoresBuildStamp(t *testing.T) {
+	e, count := ldCacheHarness(t)
+	runLdCache(e)
+	buildStamp()
+	prev := buildStampOnce.val
+	t.Cleanup(func() { buildStampOnce.val = prev })
+	buildStampOnce.val = "a-different-build"
+	runLdCache(e)
+	if count() != 1 {
+		t.Fatalf("new build stamp over unchanged inputs ran ldconfig again (calls=%d), want a hit", count())
 	}
 }

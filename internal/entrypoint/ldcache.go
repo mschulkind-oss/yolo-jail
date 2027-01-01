@@ -4,10 +4,10 @@ package entrypoint
 // §2.10, CBT-D10). generate_ld_cache runs ldconfig to populate /run/ld.so.cache. On an unchanged
 // input set the saved copy beside the boot record is restored instead, and ldconfig does not run.
 //
-// The digest covers the build, the resolved ldconfig, its arguments, /etc/ld.so.conf, and every
-// directory ldconfig will scan. Store directories (/nix/store) are read as a listing with link
-// targets, so a changed store-package farm misses. Any other directory is read as its *.so* files
-// by content hash. An ld.so.conf line that is neither a comment nor an absolute path (an `include`)
+// The digest covers the family version, the resolved ldconfig, /etc/ld.so.conf, and every directory
+// ldconfig will scan. A directory that resolves into /nix/store is identified by its resolved path,
+// and its contents are never read. Any other directory is read as its *.so* entries (top level and
+// glibc-hwcaps), each by resolved path when that is in the store and by content hash otherwise. An ld.so.conf line that is neither a comment nor an absolute path (an `include`)
 // makes the input set uncacheable: ldconfig would read files the digest never saw.
 //
 // A run's record is dropped BEFORE ldconfig starts, so a failed or killed run leaves nothing to
@@ -25,6 +25,11 @@ import (
 const (
 	familyLdCache    = "ld_cache"
 	ldCacheSavedName = ".ld.so.cache"
+
+	// ldCacheDigestVersion names the digest's shape and the ldconfig arguments. Bump it by hand when
+	// either changes. It stands in the key for the build stamp and the argument list, so a new yolo
+	// build does not rerun ldconfig over unchanged libraries.
+	ldCacheDigestVersion = "1"
 )
 
 // ldStoreRoot is the store whose directories are identified by listing rather than content. It is
@@ -51,11 +56,17 @@ func ldCacheConfDirs(conf []byte) ([]string, bool) {
 	return dirs, true
 }
 
-// ldCacheInputDigest hashes every input ldconfig reads for this run. It reports false when any
-// input cannot be recorded faithfully, and the run then is never cached.
-func ldCacheInputDigest(e *Env, ldconfig string, argv, extraDirs []string) (string, bool) {
+// ldCacheInputDigest hashes every input ldconfig reads for this run: the family version, the
+// resolved ldconfig, /etc/ld.so.conf, and each scanned directory (the store-package lib dirs and the
+// dirs the conf names). It reports false when any input cannot be recorded faithfully, and the run
+// then is never cached.
+func ldCacheInputDigest(e *Env, ldconfig string, extraDirs []string) (string, bool) {
 	resolved, err := filepath.EvalSymlinks(ldconfig)
 	if err != nil {
+		return "", false
+	}
+	binID, ok := ldCacheBinaryID(resolved)
+	if !ok {
 		return "", false
 	}
 	conf, err := os.ReadFile(ldSoConfPath)
@@ -68,8 +79,8 @@ func ldCacheInputDigest(e *Env, ldconfig string, argv, extraDirs []string) (stri
 	}
 	h := sha256.New()
 	d := digester{h}
-	d.str("boot-cache", string(rune(bootCacheVersion)), familyLdCache, buildStamp(), resolved)
-	d.str(append([]string{"argv"}, argv...)...)
+	d.str("boot-cache", string(rune(bootCacheVersion)), familyLdCache, ldCacheDigestVersion)
+	d.str("ldconfig", resolved, binID)
 	d.str("conf", ldSoConfPath, string(conf))
 	for _, dir := range append(append([]string(nil), extraDirs...), confDirs...) {
 		if !digestLdDir(d, dir) {
@@ -79,8 +90,22 @@ func ldCacheInputDigest(e *Env, ldconfig string, argv, extraDirs []string) (stri
 	return hex.EncodeToString(h.Sum(nil)), true
 }
 
+// inLdStore reports whether a resolved path lies in the store.
+func inLdStore(resolved string) bool { return strings.HasPrefix(resolved+"/", ldStoreRoot) }
+
+// ldCacheBinaryID identifies ldconfig: a store binary by its resolved path alone (the path is
+// already in the key), any other by its content hash.
+func ldCacheBinaryID(resolved string) (string, bool) {
+	if inLdStore(resolved) {
+		return "store", true
+	}
+	sum, ok := hashFile(resolved)
+	return "content:" + sum, ok
+}
+
 // digestLdDir records one scanned directory. A missing directory is an input (it is absent today),
-// not an error, because ldconfig skips it.
+// not an error, because ldconfig skips it. A directory that resolves into the store is its resolved
+// path alone: store contents never change under the same path, and their bytes are never read.
 func digestLdDir(d digester, dir string) bool {
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
@@ -94,45 +119,75 @@ func digestLdDir(d digester, dir string) bool {
 	if err != nil {
 		return false
 	}
-	if strings.HasPrefix(resolved+"/", ldStoreRoot) {
+	if inLdStore(resolved) {
 		d.str("ldir", dir, "store", resolved)
-		return walkLdEntries(d, dir, false)
+		return true
 	}
 	d.str("ldir", dir, "tree", resolved)
-	return walkLdEntries(d, dir, true)
+	return digestLdTree(d, resolved)
 }
 
-// walkLdEntries records the entries under dir in lexical order. With hash set, each *.so* file is
-// recorded by content; otherwise each entry is recorded by name, type and link target.
-func walkLdEntries(d digester, dir string, hash bool) bool {
+// digestLdTree records the *.so* entries ldconfig reads from a non-store directory: those at its top
+// level, and those under glibc-hwcaps. root is already resolved, because WalkDir does not follow a
+// symlinked root.
+func digestLdTree(d digester, root string) bool {
+	top, err := os.ReadDir(root)
+	if err != nil {
+		return false
+	}
+	for _, de := range top {
+		if !strings.Contains(de.Name(), ".so") {
+			continue
+		}
+		if !digestLdEntry(d, root, de.Name()) {
+			return false
+		}
+	}
+	hw := filepath.Join(root, "glibc-hwcaps")
+	info, err := os.Stat(hw)
+	if os.IsNotExist(err) {
+		return true
+	}
+	if err != nil || !info.IsDir() {
+		return false
+	}
 	ok := true
-	err := filepath.WalkDir(dir, func(p string, de fs.DirEntry, err error) error {
+	err = filepath.WalkDir(hw, func(p string, de fs.DirEntry, err error) error {
 		if err != nil {
 			ok = false
 			return fs.SkipAll
 		}
-		rel, _ := filepath.Rel(dir, p)
-		if de.IsDir() {
-			d.str("dir", rel)
+		if de.IsDir() || !strings.Contains(de.Name(), ".so") {
 			return nil
 		}
-		if !hash {
-			target, _ := os.Readlink(p)
-			d.str("entry", rel, de.Type().String(), target)
-			return nil
-		}
-		if !strings.Contains(de.Name(), ".so") {
-			return nil
-		}
-		sum, good := hashFile(p)
-		if !good {
+		rel, _ := filepath.Rel(root, p)
+		if !digestLdEntry(d, root, rel) {
 			ok = false
 			return fs.SkipAll
 		}
-		d.str("so", rel, sum)
 		return nil
 	})
 	return ok && err == nil
+}
+
+// digestLdEntry records one library entry by name: with its resolved path when that is in the store,
+// and by content hash otherwise.
+func digestLdEntry(d digester, root, rel string) bool {
+	p := filepath.Join(root, rel)
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return false
+	}
+	if inLdStore(real) {
+		d.str("so", rel, "store", real)
+		return true
+	}
+	sum, ok := hashFile(p)
+	if !ok {
+		return false
+	}
+	d.str("so", rel, "content", sum)
+	return true
 }
 
 // restoreLdCache writes the saved copy to /run/ld.so.cache when the record still matches and the

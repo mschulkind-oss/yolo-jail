@@ -106,7 +106,7 @@ func generateLdCache(e *Env, extraDirs ...string) {
 		}
 	}
 	argv := append([]string{"-C", ldSoCachePath, "-f", ldSoConfPath}, scan...)
-	key, cacheable := ldCacheInputDigest(e, ldconfig, argv, extraDirs)
+	key, cacheable := ldCacheInputDigest(e, ldconfig, extraDirs)
 	if cacheable {
 		if restoreLdCache(e, key) {
 			e.note("boot_cache_hit=true family=" + familyLdCache)
