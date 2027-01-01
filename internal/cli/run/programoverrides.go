@@ -98,11 +98,18 @@ func ProgramCheckout(f packload.Fork, overrides map[string]config.ProgramOverrid
 // usePrebuilt the user's prebuilt opt-in (BG-D18).
 func ResolvePackTreeProgram(f packload.Fork, platform string, usePrebuilt bool,
 	overrides map[string]config.ProgramOverride) packload.ForkPin {
+	return resolvePackTreeProgramWith(f, platform, usePrebuilt, overrides, nil)
+}
+
+// resolvePackTreeProgramWith is ResolvePackTreeProgram with the staged source's digest read through
+// digestOf (packload.PackTreeResolveWith).
+func resolvePackTreeProgramWith(f packload.Fork, platform string, usePrebuilt bool,
+	overrides map[string]config.ProgramOverride, digestOf func(packload.Fork) (string, error)) packload.ForkPin {
 	f, why := ProgramCheckout(f, overrides)
 	if why != "" {
 		return packload.ForkPin{Fork: f, Reason: why}
 	}
-	return packload.PackTreeResolve(f, platform, usePrebuilt)
+	return packload.PackTreeResolveWith(f, platform, usePrebuilt, digestOf)
 }
 
 // CheckoutLine is a checkout build's disclosure (BG-D10, OQ-BG3's ruling): "<bin>: built from your

@@ -106,6 +106,17 @@ type StageRequest struct {
 	// a resolved commit. A local file:// pack and a `local` clone's working tree are never
 	// cacheable, because the user edits them in place.
 	Cacheable bool
+	// files copies the pack from a file list already made, in place of walking Spec.Root (StagePlan).
+	files func(dest string) (*packstage.Result, error)
+}
+
+// Copy stages the request from its source: the recorded file list when it has one, else
+// packstage.Stage over Spec.
+func (r StageRequest) Copy() (*packstage.Result, error) {
+	if r.files != nil {
+		return r.files(r.Spec.Dest)
+	}
+	return packstage.Stage(r.Spec)
 }
 
 // ResolvedPack is one entry the resolver loaded.
@@ -143,6 +154,11 @@ type ResolvedPack struct {
 	// PreStagedRepoSources is set when the working-tree snapshot already holds .yolo-repo-sources/
 	// (WorkingTreeSpec.RepoPaths staged it), so packstage must not stage them again.
 	PreStagedRepoSources bool
+	// Plan is how to stage this pack later without resolving it again, set by DECLARATION mode
+	// (packstageplan.go). Nil in STAGE mode, for a pack with problems, and where only a full
+	// resolution can stage it: a `local` clone's snapshot, which is gone by the time this returns,
+	// and a scoped projection.
+	Plan *StagePlan
 }
 
 // PackResolveError is a resolution the resolver could not complete: the address, the store, the
@@ -252,7 +268,10 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		if spec.Dest == "" && !spec.ProcessStage && !filtered && entry.Skills == nil {
 			// The one materialization, read in place: it is yolo's own immutable tree, leased for
 			// the process, with nothing to filter and nothing a no-escape check could find.
-			return ResolvedPack{Pack: p}, nil
+			named := *p
+			applyEntryNaming(&named, entry)
+			return ResolvedPack{Pack: p, Plan: newStagePlan(StageRequest{Spec: packstage.Spec{Root: p.Root},
+				Entry: entry, Cacheable: true}, &named, nil)}, nil
 		}
 		root = p.Root
 	} else {
@@ -491,6 +510,10 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 		packName = entry.EmbeddedName
 	}
 	var err error
+	plannable := spec.Dest == "" && !spec.ProcessStage && !spec.processReader && !inspection && out.WorkingTree == nil
+	// The walk below runs BEFORE the manifest is read, so an edit in between makes a mutable source's
+	// plan stale rather than wrong.
+	stage.Identify = plannable && !cacheable
 	switch {
 	case spec.ProcessStage || (spec.processReader && out.WorkingTree != nil) || (len(out.RepoSources) > 0 && spec.Dest == "" && !inspection):
 		identity := ""
@@ -601,12 +624,21 @@ func resolvePack(entry PackEntry, spec ResolvePackSpec, inspection bool) (Resolv
 			out.Pack.SourcedSkillsWithheld = "legacy only filter withholds every sourced skill; remove only to register these rows"
 		}
 		// The agent-facing naming the config entry computed (docs/reference/pack-system.md#delivered-names).
-		out.Pack.KeepNamesStep, out.Pack.AcceptNamesStep, out.Pack.BareStep, out.Pack.NamespaceStep =
-			entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep, entry.NamespaceStep
-		out.Pack.Namespace, out.Pack.NamespaceOwner, out.Pack.Landing =
-			entry.Namespace, entry.NamespaceOwner, entry.Landing
+		applyEntryNaming(out.Pack, entry)
+		if plannable && len(out.Problems) == 0 {
+			stage.Dest = ""
+			out.Plan = newStagePlan(StageRequest{Spec: stage, Entry: entry, Commit: commit, Cacheable: cacheable},
+				out.Pack, out.Staged)
+		}
 	}
 	return out, nil
+}
+
+// applyEntryNaming gives p the agent-facing naming its config entry computed.
+func applyEntryNaming(p *packload.Pack, entry PackEntry) {
+	p.KeepNamesStep, p.AcceptNamesStep, p.BareStep, p.NamespaceStep =
+		entry.KeepNamesStep, entry.AcceptNamesStep, entry.BareStep, entry.NamespaceStep
+	p.Namespace, p.NamespaceOwner, p.Landing = entry.Namespace, entry.NamespaceOwner, entry.Landing
 }
 
 // followsSymlinks reports whether entry's pack is staged with packstage.Spec.FollowSymlinks: every

@@ -24,7 +24,7 @@ func TestMaterializePacksSkipsReadOnlySkillPayloadResolution(t *testing.T) {
 			return nil
 		},
 	}
-	root, _, _, _, err := o.materializePacks("yolo-test-materialize-skills", nil)
+	root, _, _, _, err := o.materializePacks("yolo-test-materialize-skills", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

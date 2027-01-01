@@ -197,6 +197,16 @@ type Pack struct {
 	embeddedMetadata *embeddedMetadataBinding
 }
 
+// AtStagedRoot is p as it loads from root, a staged copy of sourceRoot holding the same selected
+// files: the same declaration, read from the copy. The source-bound metadata view is dropped, since
+// it reads the source; the copy's own files answer instead.
+func (p *Pack) AtStagedRoot(root, sourceRoot string) *Pack {
+	cp := *p
+	cp.Root, cp.SourceRoot = root, sourceRoot
+	cp.embeddedMetadata = nil
+	return &cp
+}
+
 // MayRunHostHalf reports whether a launch runs this pack's HOST CODE as its own child, outside
 // every sandbox: a service's host half (`host_daemon`) and a loophole doorway's host argv
 // (`jail_daemon.host_cmd`). True for a pack yolo ships (Official) and for one at a path on this

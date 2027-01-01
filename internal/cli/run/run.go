@@ -1882,6 +1882,8 @@ type stagedPacks struct {
 	hostImportExclusions map[string][]string
 	entries              []config.PackEntry
 	meta                 map[string]packStageMeta
+	// plan stages these packs without resolving them again; nil for a set already staged.
+	plan *packStagePlan
 }
 
 func selectedHostImportExclusions(policy map[string][]string, packs []*packload.Pack) map[string][]string {
@@ -1961,16 +1963,18 @@ func (o *Options) resolveRunPacks(cname string) (stagedPacks, bool) {
 	if o.OnlyPacks == nil {
 		o.recordAndRetirePackLoopholes(packs)
 	}
-	return stagedPacks{packs: packs, briefings: briefings, entries: entries, meta: meta}, true
+	return stagedPacks{packs: packs, briefings: briefings, entries: entries, meta: meta,
+		plan: newPackStagePlan(packs, meta)}, true
 }
 
 // materializeRunPacks materializes a per-launch pack tree on disk for a fresh container launch
-// whose packs were initially resolved in declaration mode by resolveRunPacks.
+// whose packs were initially resolved in declaration mode by resolveRunPacks, from the staging plan
+// that resolution made (packstageplan.go).
 func (o *Options) materializeRunPacks(cname string, prev stagedPacks) (stagedPacks, bool) {
 	sp := o.Perf.Span("launch.materialize_packs")
 	o.fastPath.reset()
 	defer func() { sp.EndWith(fastpathAttr(o.fastPath.outcome())) }()
-	root, packs, briefings, meta, err := o.materializePacks(cname, prev.entries)
+	root, packs, briefings, meta, err := o.materializePacks(cname, prev.entries, prev.plan)
 	if err != nil {
 		o.pr(o.Stderr).printf("[bold red]%s[/bold red]", err.Error())
 		return stagedPacks{}, false

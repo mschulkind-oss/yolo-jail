@@ -184,13 +184,33 @@ func (o *Options) stagePacksWithMode(cname string, materialize bool) (string, []
 // materializePacks stages already-resolved pack entries into a new per-launch pack tree on disk
 // for a fresh container launch that initially resolved packs in declaration mode. Disclosures
 // already printed by resolveRunPacks are suppressed so they are not emitted twice.
-func (o *Options) materializePacks(cname string, entries []config.PackEntry) (string, []*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
+//
+// With a plan (packstageplan.go) it copies the files that resolution chose and resolves nothing
+// again. A pack the plan no longer matches is staged from its entry, which is where a changed pack is
+// read, checked and refused, and the rest keep the copies the plan made.
+func (o *Options) materializePacks(cname string, entries []config.PackEntry, plan *packStagePlan) (string, []*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	tree, err := newPackTree(cname)
 	if err != nil {
 		return "", nil, nil, nil, err
 	}
 	touchAgentStagingDir(cname)
-	loaded, briefings, meta, err := o.stagePacksIntoWithMeta(tree, entries, true, false)
+	var loaded []*packload.Pack
+	var briefings []jailcontent.PackBriefing
+	var meta map[string]packStageMeta
+	planned := false
+	var ready readyPacks
+	if plan != nil {
+		loaded, briefings, meta, ready, err = o.stageFromPlan(tree, plan)
+		if planned = err == nil; !planned {
+			o.Perf.Note("launch.materialize_packs.reselect", err.Error())
+		}
+	}
+	if !planned {
+		loaded, briefings, meta, err = o.stagePacksReusing(tree, entries, true, false, ready)
+		if err == nil {
+			err = ready.discardUnselected(loaded)
+		}
+	}
 	if err == nil {
 		hasSourcedSkills := false
 		for _, p := range loaded {
@@ -324,6 +344,12 @@ func packStageMetaFor(entry config.PackEntry, res config.ResolvedPack) packStage
 }
 
 func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.PackEntry, quiet, resolveSkillPayloads bool) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
+	return o.stagePacksReusing(stagingRoot, entries, quiet, resolveSkillPayloads, nil)
+}
+
+// stagePacksReusing is stagePacksIntoWithMeta where a pack in ready is already staged at its place in
+// stagingRoot: it is selected and checked like any other, and not resolved or copied again.
+func (o *Options) stagePacksReusing(stagingRoot string, entries []config.PackEntry, quiet, resolveSkillPayloads bool, ready readyPacks) ([]*packload.Pack, []jailcontent.PackBriefing, map[string]packStageMeta, error) {
 	// The OFFICIAL packs, materialized out of the binary — but only the ones the config
 	// NAMED. A bare `packs: ["claude"]` entry selects one; nothing is on by default.
 	//
@@ -428,13 +454,19 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	entryKey := func(e config.PackEntry) string {
 		return e.Name + "\x00" + e.Source + "\x00" + e.Slug()
 	}
+	stageEntry := func(entry config.PackEntry, dest string) (*packload.Pack, packStageMeta, []string, error) {
+		if r, ok := ready[dest]; ok {
+			return r.pack, r.meta, nil, nil
+		}
+		return o.stagePackEntryCollectWithMeta(entry, dest)
+	}
 	sel, err := config.SelectPacks(entries, config.PackSelectSpec{
 		Resolve: func(entry config.PackEntry) (*packload.Pack, error) {
 			dest := ""
 			if stagingRoot != "" {
 				dest = stageEntryDest(stagingRoot, officialRoot, entry)
 			}
-			p, m, warns, rerr := o.stagePackEntryCollectWithMeta(entry, dest)
+			p, m, warns, rerr := stageEntry(entry, dest)
 			warnMu.Lock()
 			entryWarns[entryKey(entry)] = stagedEntryWarnings{pack: p, warnings: warns, err: rerr}
 			if rerr == nil && p != nil {
@@ -456,7 +488,7 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 			if stagingRoot != "" {
 				dest = filepath.Join(officialRoot, p.Name)
 			}
-			p2, m, warns, jerr := o.stagePackEntryCollectWithMeta(config.EmbeddedPackEntry(p.Name), dest)
+			p2, m, warns, jerr := stageEntry(config.EmbeddedPackEntry(p.Name), dest)
 			warnMu.Lock()
 			joinWarns[p.Name] = stagedEntryWarnings{pack: p2, warnings: warns, err: jerr}
 			if jerr == nil && p2 != nil {
@@ -510,6 +542,18 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	if resolveSkillPayloads {
 		o.resolveSelectedSkillPayloads(loaded, false)
 	}
+	skillDirs, briefings := o.collectPackContent(loaded, quiet)
+	if err := o.validatePackDeclarations(loaded, skillDirs, quiet); err != nil {
+		return nil, nil, nil, err
+	}
+
+	publishStagedPacks(loaded, skillDirs)
+	return loaded, briefings, meta, nil
+}
+
+// collectPackContent reads the skills and briefings loaded delivers, in the packs' order. quiet
+// suppresses the warnings about sources that cannot be honored.
+func (o *Options) collectPackContent(loaded []*packload.Pack, quiet bool) ([]jailcontent.PackSkillSource, []jailcontent.PackBriefing) {
 	var skillDirs []jailcontent.PackSkillSource
 	var briefings []jailcontent.PackBriefing
 	if len(loaded) > 1 {
@@ -558,10 +602,11 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// Route every skills record through the resolved destinations BEFORE anything reads them: the
 	// collision pre-flight below and the staging the jail reads (packload.SkillRoutes, OQ-S4).
 	skillDirs = routeSkillSources(skillDirs, loaded)
-	if err := o.validatePackDeclarations(loaded, skillDirs, quiet); err != nil {
-		return nil, nil, nil, err
-	}
+	return skillDirs, briefings
+}
 
+// publishStagedPacks records this launch's pack set for the consumers that read it process-wide.
+func publishStagedPacks(loaded []*packload.Pack, skillDirs []jailcontent.PackSkillSource) {
 	jailcontent.SetPackSkillDirs(skillDirs)
 	// Record the pack-contributed loophole modules for every host-side consumer, with
 	// each one's origin gate already evaluated. THE convergence point
@@ -574,7 +619,6 @@ func (o *Options) stagePacksIntoWithMeta(stagingRoot string, entries []config.Pa
 	// capability a selected pack says needs no doing is a fact about THIS launch, so it
 	// has to come from what actually staged rather than from what config named.
 	loopholes.SetPackSupersessions(packSupersessions(loaded))
-	return loaded, briefings, meta, nil
 }
 
 // validatePackDeclarations is shared by the cached pre-approval view and actual staging.
@@ -1330,7 +1374,11 @@ func (o *Options) stagePackEntryCollectWithMeta(entry config.PackEntry, dest str
 	for _, note := range res.Pack.SkewNotes {
 		warnings = append(warnings, "[yellow]Warning: "+note+"[/yellow]")
 	}
-	return res.Pack, packStageMetaFor(entry, res), warnings, nil
+	m := packStageMetaFor(entry, res)
+	if dest == "" {
+		m.resolved = o.newPackResolution(entry, res)
+	}
+	return res.Pack, m, warnings, nil
 }
 
 // noteProvidedPrograms prints, to stderr, one line per `program` need another selected pack

@@ -405,6 +405,9 @@ type packStageMeta struct {
 	Source         string
 	Local          bool
 	Official       bool
+	// resolved is how a DECLARATION-mode resolution would stage this pack (packstageplan.go); nil
+	// for a pack already staged.
+	resolved *packResolution
 }
 
 // digestFilter is the selection a staged copy of this pack applied (packload.StagedContentDigest).
@@ -413,15 +416,18 @@ func (m packStageMeta) digestFilter() packload.DigestFilter {
 }
 
 type packTreeDigestEntry struct {
-	ContentDigest  string   `json:"content_digest,omitempty"`
-	EmbeddedHash   string   `json:"embedded_hash,omitempty"`
-	GitCommit      string   `json:"git_commit,omitempty"`
-	Source         string   `json:"source,omitempty"`
-	Subdir         string   `json:"subdir,omitempty"`
-	Only           []string `json:"only,omitempty"`
-	Exclude        []string `json:"exclude,omitempty"`
-	FollowSymlinks bool     `json:"follow_symlinks,omitempty"`
-	Local          bool     `json:"local,omitempty"`
+	ContentDigest string `json:"content_digest,omitempty"`
+	// SourceDigests is packload.PackTreeDigest of each pack-tree program's source directory, keyed by
+	// its path in the pack (packload.PackTreeSourcePaths), for the launch's pins (packtreepins.go).
+	SourceDigests  map[string]string `json:"source_digests,omitempty"`
+	EmbeddedHash   string            `json:"embedded_hash,omitempty"`
+	GitCommit      string            `json:"git_commit,omitempty"`
+	Source         string            `json:"source,omitempty"`
+	Subdir         string            `json:"subdir,omitempty"`
+	Only           []string          `json:"only,omitempty"`
+	Exclude        []string          `json:"exclude,omitempty"`
+	FollowSymlinks bool              `json:"follow_symlinks,omitempty"`
+	Local          bool              `json:"local,omitempty"`
 }
 
 var embeddedDigestCache sync.Map // string (pack root) -> string (hex digest)
@@ -474,16 +480,14 @@ func writePackTreeDigests(root string, packs []*packload.Pack, meta map[string]p
 		}
 		if cached, ok := snapshotDigests.Load(p.Root); ok && p.Projection == nil {
 			// Populated from a verified snapshot: its recorded digest stands, no re-hash.
-			e.ContentDigest = cached.(packTreeDigestEntry).ContentDigest
+			c := cached.(packTreeDigestEntry)
+			e.ContentDigest, e.SourceDigests = c.ContentDigest, c.SourceDigests
 		} else if p.Projection != nil {
 			e.ContentDigest = p.Projection.Digest
-		} else if p.Official && len(m.Only) == 0 && len(m.Exclude) == 0 {
-			if d, err := memoizedPackContentDigest(p.Root); err == nil {
-				e.ContentDigest = d
-			}
-		} else {
-			if d, err := packload.ContentDigest(p.Root); err == nil {
-				e.ContentDigest = d
+		} else if d, sources, err := packload.ContentDigests(p.Root, packload.PackTreeSourcePaths(p)); err == nil {
+			e.ContentDigest, e.SourceDigests = d, sources
+			if p.Official && len(m.Only) == 0 && len(m.Exclude) == 0 {
+				embeddedDigestCache.Store(p.Root, d)
 			}
 		}
 		return digestItem{key: key, entry: e}
@@ -798,6 +802,8 @@ func (o *Options) tryFastWarmAttachPacks(cname, rt string) (stagedPacks, packSet
 		if err != nil {
 			return stagedPacks{}, packSetDiff{receipt: use}, "the running jail's pack tree did not load: " + err.Error()
 		}
+		// Kept whether or not this path takes the attach: the full path reads the same tree.
+		o.bootedTree = newBootedPackTree(liveDir, booted)
 		if receipt != nil {
 			// Before the payload targets are mapped. A pack the receipt cannot keep leaves Packs nil,
 			// and writeOwedReceipt refuses the write.
@@ -912,6 +918,37 @@ func (o *Options) materializeFreshPacksAfterFastAttach(cfg *jsonx.OrderedMap, rt
 	return staged, channel, injectedArgs, jailDaemons, true
 }
 
+// bootedPackTree is a running jail's pack tree as this process loaded it. The tree is never edited
+// after the launch that staged it (docs/reference/pack-system.md#oq-pk2), so one load stands for
+// the whole attach.
+type bootedPackTree struct {
+	dir   string
+	packs []packload.Pack
+}
+
+// newBootedPackTree copies packs, so what the caller goes on to do to them stays out of the record.
+func newBootedPackTree(dir string, packs []*packload.Pack) *bootedPackTree {
+	t := &bootedPackTree{dir: dir}
+	for _, p := range packs {
+		t.packs = append(t.packs, *p)
+	}
+	return t
+}
+
+// loadBootedPackTree is loadPackTree, answered from the warm-attach fast path's own load when that
+// path read dir and then declined the attach.
+func (o *Options) loadBootedPackTree(dir string) ([]*packload.Pack, error) {
+	if o.bootedTree == nil || o.bootedTree.dir != dir {
+		return loadPackTree(dir)
+	}
+	packs := make([]*packload.Pack, len(o.bootedTree.packs))
+	for i := range o.bootedTree.packs {
+		p := o.bootedTree.packs[i]
+		packs[i] = &p
+	}
+	return packs, nil
+}
+
 func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, fresh stagedPacks,
 	channel *packChannel, targetCmd string) (attachPackView, *attachPackSkew) {
 	locateSp := o.Perf.Span("attach.running_pack_view.locate_tree")
@@ -951,7 +988,7 @@ func (o *Options) runningJailPackView(cname, rt string, cfg *jsonx.OrderedMap, f
 		return attachPackView{staged: fresh, channel: channel, targetCmd: targetCmd, unfound: unfound}, nil
 	}
 	loadSp := o.Perf.Span("attach.running_pack_view.load_tree")
-	booted, err := loadPackTree(dir)
+	booted, err := o.loadBootedPackTree(dir)
 	if err != nil {
 		loadSp.End()
 		return attachPackView{channel: channel, targetCmd: targetCmd, unreadable: true},

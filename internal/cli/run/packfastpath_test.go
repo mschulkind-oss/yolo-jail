@@ -700,7 +700,7 @@ to = "pi/rules"
 	}
 	// The fresh stage is stored under the versioned key, which is the entry a later launch reuses.
 	versioned := strings.Join([]string{packSnapshotFormat, "git", req.Entry.Source, req.Commit, req.Entry.Subdir,
-		"only", "", "exclude", "", "false"}, "\x00")
+		"only", "", "exclude", "", "false", snapshotDigestFormat}, "\x00")
 	sum := sha256.Sum256([]byte(versioned))
 	if _, err := os.Stat(filepath.Join(o.snapshotDir, hex.EncodeToString(sum[:]), snapshotMetaFile)); err != nil {
 		t.Errorf("fresh stage not stored under %s: %v", packSnapshotFormat, err)

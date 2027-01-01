@@ -47,6 +47,7 @@ func forkLaunchHome(t *testing.T, source string) string {
 	write("basepack", `{"contributes":[{"kind":"program","bin":"tool","via":"npm","package":"tool"}]}`)
 	write("forkpack", `{"contributes":[{"kind":"program","bin":"tool","via":"source","fork_of":"basepack",`+
 		`"source":"`+source+`","build":"make install","produces":[".local/bin/tool"]}]}`)
+	settleTree(t, packs)
 	writeUserPacks(t, home, `[{"source":"file://`+filepath.Join(packs, "basepack")+`","name":"basepack"},`+
 		`{"source":"file://`+filepath.Join(packs, "forkpack")+`","name":"forkpack"}]`)
 	return home

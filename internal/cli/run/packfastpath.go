@@ -96,6 +96,10 @@ func fastpathAttr(outcome string) perf.Attr { return perf.Attr{Key: "fastpath", 
 // never serves a pack whose `//` sources it did not stage.
 const packSnapshotFormat = "yolo-pack-snapshots/v2"
 
+// snapshotDigestFormat versions, in the same key, what a snapshot's digest entry records: v2 adds the
+// digest of each pack-tree program's source directory, so a snapshot without it is stored again.
+const snapshotDigestFormat = "digests/v2"
+
 func snapshotKey(req config.StageRequest) (string, bool) {
 	parts := []string{packSnapshotFormat}
 	if req.Entry.Embedded() {
@@ -115,7 +119,8 @@ func snapshotKey(req config.StageRequest) (string, bool) {
 		parts = append(parts, "git", req.Entry.Source, req.Commit, req.Entry.Subdir)
 	}
 	parts = append(parts, "only", strings.Join(req.Entry.Only, "\x01"),
-		"exclude", strings.Join(req.Entry.Exclude, "\x01"), fmt.Sprint(req.Spec.FollowSymlinks))
+		"exclude", strings.Join(req.Entry.Exclude, "\x01"), fmt.Sprint(req.Spec.FollowSymlinks),
+		snapshotDigestFormat)
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:]), true
 }
@@ -123,24 +128,48 @@ func snapshotKey(req config.StageRequest) (string, bool) {
 // snapshotStage is config.ResolvePackSpec.Stage for a launch.
 func (o *Options) snapshotStage(req config.StageRequest) (*packstage.Result, error) {
 	if !req.Cacheable || req.Spec.FollowSymlinks {
-		return packstage.Stage(req.Spec)
+		return req.Copy()
 	}
 	base := o.snapshotBase()
 	key, ok := snapshotKey(req)
 	if base == "" || !ok {
-		return packstage.Stage(req.Spec)
+		return req.Copy()
 	}
 	if res, ok := populateFromSnapshot(filepath.Join(base, key), req.Spec.Dest); ok {
 		o.fastPath.noteHit()
 		return res, nil
 	}
 	o.fastPath.noteMiss()
-	res, err := packstage.Stage(req.Spec)
+	res, err := req.Copy()
 	if err != nil {
 		return nil, err
 	}
 	storeSnapshot(base, key, req.Spec.Dest, res)
 	return res, nil
+}
+
+// snapshotDigest is the digest entry recorded in the snapshot that would serve req, empty when there
+// is none.
+func (o *Options) snapshotDigest(req config.StageRequest) packTreeDigestEntry {
+	if !req.Cacheable || req.Spec.FollowSymlinks {
+		return packTreeDigestEntry{}
+	}
+	base := o.snapshotBase()
+	key, ok := snapshotKey(req)
+	if base == "" || !ok {
+		return packTreeDigestEntry{}
+	}
+	raw, err := os.ReadFile(filepath.Join(base, key, snapshotMetaFile))
+	if err != nil {
+		return packTreeDigestEntry{}
+	}
+	var meta struct {
+		Digest packTreeDigestEntry `json:"digest"`
+	}
+	if json.Unmarshal(raw, &meta) != nil {
+		return packTreeDigestEntry{}
+	}
+	return meta.Digest
 }
 
 // snapshotsOffByDefault is set by this package's TestMain: see there.
@@ -390,11 +419,15 @@ func storeSnapshot(base, key, dest string, res *packstage.Result) {
 	if err != nil {
 		return
 	}
-	digest, err := packload.ContentDigest(tree)
+	// The manifest is read for which source directories to digest in the same pass. A tree that does
+	// not load names none, and the launch refuses it a moment later.
+	staged, _ := packload.LoadDirStagedForUse(tree, filepath.Base(dest))
+	content, sources, err := packload.ContentDigests(tree, packload.PackTreeSourcePaths(staged))
 	if err != nil {
 		return
 	}
-	meta := snapshotMeta{Result: *res, Digest: packTreeDigestEntry{ContentDigest: digest}, Manifest: manifest}
+	digest := packTreeDigestEntry{ContentDigest: content, SourceDigests: sources}
+	meta := snapshotMeta{Result: *res, Digest: digest, Manifest: manifest}
 	raw, err := json.Marshal(meta)
 	if err != nil {
 		return
@@ -410,7 +443,7 @@ func storeSnapshot(base, key, dest string, res *packstage.Result) {
 	}
 	committed = true
 	_ = os.Chmod(final, 0o555)
-	snapshotDigests.Store(dest, packTreeDigestEntry{ContentDigest: digest})
+	snapshotDigests.Store(dest, digest)
 }
 
 // removeReadOnlyTree deletes a snapshot tree whose directories are 0555.

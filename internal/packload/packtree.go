@@ -123,6 +123,16 @@ func (f Fork) PrebuiltOptInClause(platform string) string {
 //
 // A prebuilt pin's Fork carries the artifact (Prebuilt) and why it was chosen (PrebuiltWhy).
 func PackTreeResolve(f Fork, platform string, usePrebuilt bool) ForkPin {
+	return PackTreeResolveWith(f, platform, usePrebuilt, nil)
+}
+
+// PackTreeResolveWith is PackTreeResolve with the source digest read through digestOf, for a launch
+// that already knows its staged packs' content. digestOf must answer what Fork.Digest would; nil is
+// Fork.Digest. A checkout is always digested where it sits, since nothing else has read it.
+func PackTreeResolveWith(f Fork, platform string, usePrebuilt bool, digestOf func(Fork) (string, error)) ForkPin {
+	if digestOf == nil {
+		digestOf = Fork.Digest
+	}
 	p := ForkPin{Fork: f}
 	if f.Checkout != "" {
 		// A dev checkout override builds the user's own tree, never the pack's commit (PKC-D1, BG-D19).
@@ -160,7 +170,7 @@ func PackTreeResolve(f Fork, platform string, usePrebuilt bool) ForkPin {
 		p.Fork, p.Commit = f, pb.SHA256
 		return p
 	}
-	digest, err := f.Digest()
+	digest, err := digestOf(f)
 	if err != nil {
 		p.Reason = "pack " + f.Pack + "'s source directory " + f.From + " could not be read (" + err.Error() +
 			") — fix the pack's tree and launch again"
@@ -204,7 +214,7 @@ func (f Fork) SourceDir() string {
 	if f.Checkout != "" {
 		return f.Checkout
 	}
-	return filepath.Join(f.Root, filepath.FromSlash(packdecl.StagedSourcePath(f.From)))
+	return filepath.Join(f.Root, filepath.FromSlash(f.PackTreeSourcePath()))
 }
 
 // PackTreePrograms lists every pack-tree program the packs carry, in pack order and then
@@ -233,6 +243,18 @@ func PackTreePrograms(packs []*Pack) []Fork {
 				PackCommit: p.Commit,
 			})
 		}
+	}
+	return out
+}
+
+// PackTreeSourcePath is f's `from` as a path under its pack's staged root.
+func (f Fork) PackTreeSourcePath() string { return packdecl.StagedSourcePath(f.From) }
+
+// PackTreeSourcePaths are the source directories of p's pack-tree programs, relative to its root.
+func PackTreeSourcePaths(p *Pack) []string {
+	var out []string
+	for _, f := range PackTreePrograms([]*Pack{p}) {
+		out = append(out, f.PackTreeSourcePath())
 	}
 	return out
 }

@@ -18,6 +18,9 @@ package run
 // changed, reused when it did not, and named on every fresh launch and attach (OQ-BG3, BG-D19).
 
 import (
+	"path/filepath"
+	"strings"
+
 	"github.com/mschulkind-oss/yolo-jail/internal/config"
 	"github.com/mschulkind-oss/yolo-jail/internal/packload"
 )
@@ -26,9 +29,8 @@ import (
 // artifact each takes in its place, or why it has neither. Like noteForkPins, nothing is decided
 // inside a capture or build jail (CapturesDir ""), whose own launch never builds.
 //
-// The digest reads the source directory whole on every fresh launch: the same order as the staging
-// copy every launch already makes of the pack (the design's §6.1 warning), and a hit costs nothing
-// more.
+// A staged source directory is not read here: staging recorded its digest beside the tree
+// (packTreeSourceDigests). A checkout is read whole on every fresh launch.
 func (o *Options) packTreePins(packs []*packload.Pack, rt string) []packload.ForkPin {
 	if o.CapturesDir() == "" {
 		return nil
@@ -48,6 +50,7 @@ func (o *Options) packTreePins(packs []*packload.Pack, rt string) []packload.For
 	if !o.Sealed {
 		overrides = config.ProgramOverrides(nil)
 	}
+	digestOf := o.packTreeSourceDigests(packs)
 	for _, f := range progs {
 		// EVERY BACKEND BUILDS A PACK'S TREE: a container backend in its sealed build jail, and
 		// macos-user in the darwin sealed act (FP-D24's path), in either mode. A launch never meets the
@@ -55,16 +58,40 @@ func (o *Options) packTreePins(packs []*packload.Pack, rt string) []packload.For
 		// backend's preflight refuses that launch, naming the setup, before any build is pinned
 		// (Run's macosUserPreflight). A build that cannot run is refused, never answered with the
 		// prebuilt (OQ-BG2).
-		out = append(out, ResolvePackTreeProgram(f, platform, optIn[f.Bin], overrides))
+		out = append(out, resolvePackTreeProgramWith(f, platform, optIn[f.Bin], overrides, digestOf))
 	}
 	return out
+}
+
+// packTreeSourceDigests is packload.Fork.Digest for the packs this launch staged, answered from the
+// record staging left beside the tree: it digests every pack-tree program's source directory in the
+// same read as the pack's content, or takes both from the pack's snapshot
+// (packTreeDigestEntry.SourceDigests).
+//
+// A checkout, or a directory the record does not answer for, is digested where it sits.
+func (o *Options) packTreeSourceDigests(packs []*packload.Pack) func(packload.Fork) (string, error) {
+	recorded := readPackTreeDigests(o.packTree)
+	sources := map[string]map[string]string{}
+	for _, p := range packs {
+		if p != nil && strings.HasPrefix(p.Root, o.packTree+string(filepath.Separator)) {
+			sources[p.Root] = recorded[packDiffKey(p)].SourceDigests
+		}
+	}
+	return func(f packload.Fork) (string, error) {
+		if f.Checkout == "" {
+			if d := sources[f.Root][f.PackTreeSourcePath()]; d != "" {
+				return d, nil
+			}
+		}
+		return f.Digest()
+	}
 }
 
 // addPackTreePins joins this launch's pack-tree pins to the fork pins the slot reads: keyed on their
 // staged tree's (or the user's checkout's) digest, they ride the
 // forks' trigger and slot from here, and say nothing above the dispatch — a hit is silent, and a
 // build says its own lines (BG-D10). Called on the FRESH-LAUNCH path alone, just before the slot,
-// on both arms: the digest reads each source directory whole, which an attach and a dry run never
+// on both arms: the digest can read a source directory whole, which an attach and a dry run never
 // do (§10). Idempotent, for a path that reaches the slot again.
 func (o *Options) addPackTreePins(packs []*packload.Pack, rt string) {
 	kept := o.forkPinned[:0:0]

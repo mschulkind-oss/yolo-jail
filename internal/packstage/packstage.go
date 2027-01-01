@@ -51,6 +51,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Spec is what the executor needs to stage one pack: where the tree is, where it
@@ -84,6 +85,9 @@ type Spec struct {
 	// snapshot whose caller placed the repo-relative files there itself. Only that caller sets it; a
 	// pack that carries the directory on its own is refused, so it cannot spoof a repository source.
 	AllowPreStagedRepoSources bool
+	// Identify records the identity of every file and directory the walk reads, so the Result's
+	// FilePlan can refuse a source that was edited since. An immutable source needs none.
+	Identify bool
 }
 
 // repoSourcesDir is the reserved directory of a staged tree holding the repo-relative sources. It
@@ -112,6 +116,16 @@ type Result struct {
 	// `node_modules` directory at any depth), sorted. Reported so a skip is never silent:
 	// `yolo pack lint` names each one.
 	Skipped []string
+	// plan is how to copy Staged again without walking the source (FilePlan).
+	plan *FilePlan
+}
+
+// Plan is the recorded file list of the walk that made r, nil for a Result no walk here made.
+func (r *Result) Plan() *FilePlan {
+	if r == nil {
+		return nil
+	}
+	return r.plan
 }
 
 // SkippedNote is the one line naming the dependency trees the walk did not enter, or "" when it
@@ -174,7 +188,7 @@ func walk(spec Spec, write bool) (*Result, error) {
 		rootResolved = rootAbs
 	}
 
-	res := &Result{}
+	res := &Result{plan: &FilePlan{identified: spec.Identify, taken: time.Now()}}
 	w := walker{
 		spec:         spec,
 		write:        write,
@@ -185,56 +199,14 @@ func walk(spec Spec, write bool) (*Result, error) {
 		createdDirs:  map[string]bool{},
 	}
 	// The repository's os.Root (repoSources) must outlive the copy workers, which read through it
-	// until wg.Wait; this defer runs after that wait.
+	// until the pool has finished; this defer runs after that.
 	defer func() {
 		if w.root != nil {
 			w.root.Close()
 		}
 	}()
-
-	var (
-		wg        sync.WaitGroup
-		abortOnce sync.Once
-		errOnce   sync.Once
-		firstErr  error
-	)
 	if write {
-		w.jobs = make(chan copyJob, 256)
-		w.abortCh = make(chan struct{})
-		recordErr := func(err error) {
-			errOnce.Do(func() {
-				firstErr = err
-				abortOnce.Do(func() { close(w.abortCh) })
-			})
-		}
-		workers := runtime.GOMAXPROCS(0)
-		if workers < 4 {
-			workers = 4
-		} else if workers > 16 {
-			workers = 16
-		}
-		for range workers {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				buf := make([]byte, 32*1024)
-				for job := range w.jobs {
-					if w.aborted() {
-						return
-					}
-					var err error
-					if job.root != nil {
-						err = copyFromRoot(job.root, job.src, job.dst, job.mode, buf)
-					} else {
-						err = copyFileWithBuf(job.src, job.dst, job.mode, buf)
-					}
-					if err != nil {
-						recordErr(fmt.Errorf("staging %s: %w", job.rel, err))
-						return
-					}
-				}
-			}()
-		}
+		w.pool = newCopyPool()
 	}
 
 	walkErr := w.dir(rootAbs, "")
@@ -242,12 +214,10 @@ func walk(spec Spec, write bool) (*Result, error) {
 		walkErr = w.repoSources()
 	}
 	if write {
-		close(w.jobs)
-		wg.Wait()
-	}
-	// A worker's error is the cause of any abort the walk saw, so it is reported first.
-	if firstErr != nil {
-		return nil, firstErr
+		// A worker's error is the cause of any abort the walk saw, so it is reported first.
+		if err := w.pool.finish(); err != nil {
+			return nil, err
+		}
 	}
 	if walkErr != nil {
 		return nil, walkErr
@@ -255,7 +225,75 @@ func walk(spec Spec, write bool) (*Result, error) {
 	sort.Strings(res.Staged)
 	sort.Strings(res.Excluded)
 	sort.Strings(res.Skipped)
+	res.plan.result = Result{Staged: res.Staged, Excluded: res.Excluded, Skipped: res.Skipped}
 	return res, nil
+}
+
+// copyPool is the workers that copy a staging's files while its caller lists them.
+type copyPool struct {
+	jobs      chan copyJob
+	abortCh   chan struct{}
+	wg        sync.WaitGroup
+	abortOnce sync.Once
+	firstErr  error
+}
+
+func newCopyPool() *copyPool {
+	p := &copyPool{jobs: make(chan copyJob, 256), abortCh: make(chan struct{})}
+	for range min(max(runtime.GOMAXPROCS(0), 4), 16) {
+		p.wg.Add(1)
+		go p.work()
+	}
+	return p
+}
+
+func (p *copyPool) work() {
+	defer p.wg.Done()
+	buf := make([]byte, 32*1024)
+	for job := range p.jobs {
+		if p.aborted() {
+			return
+		}
+		var err error
+		if job.root != nil {
+			err = copyFromRoot(job.root, job.src, job.dst, job.mode, buf)
+		} else {
+			err = copyFileWithBuf(job.src, job.dst, job.mode, buf)
+		}
+		if err != nil {
+			p.abortOnce.Do(func() {
+				p.firstErr = fmt.Errorf("staging %s: %w", job.rel, err)
+				close(p.abortCh)
+			})
+			return
+		}
+	}
+}
+
+func (p *copyPool) aborted() bool {
+	select {
+	case <-p.abortCh:
+		return true
+	default:
+		return false
+	}
+}
+
+// add queues job, and reports false once a worker has failed.
+func (p *copyPool) add(job copyJob) bool {
+	select {
+	case p.jobs <- job:
+		return true
+	case <-p.abortCh:
+		return false
+	}
+}
+
+// finish waits for every queued copy and returns the first worker's error. Call it once.
+func (p *copyPool) finish() error {
+	close(p.jobs)
+	p.wg.Wait()
+	return p.firstErr
 }
 
 type copyJob struct {
@@ -281,22 +319,13 @@ type walker struct {
 	res         *Result
 	following   map[string]bool
 	createdDirs map[string]bool
-	jobs        chan copyJob
-	abortCh     chan struct{}
+	pool        *copyPool
 	// root is the repository's os.Root for a FollowSymlinks == false repo-relative walk (repoSources).
 	root *os.Root
 }
 
 func (w *walker) aborted() bool {
-	if w.abortCh == nil {
-		return false
-	}
-	select {
-	case <-w.abortCh:
-		return true
-	default:
-		return false
-	}
+	return w.pool != nil && w.pool.aborted()
 }
 
 func (w *walker) ensureDir(dir string) error {
@@ -324,7 +353,7 @@ func (w *walker) dir(path, prefix string) error {
 			return err
 		}
 		if sub == "." {
-			return nil
+			return w.sawDir(p, d.Info)
 		}
 		rel := filepath.ToSlash(sub)
 		if prefix != "" {
@@ -370,7 +399,8 @@ func (w *walker) dir(path, prefix string) error {
 			return nil
 		}
 		if isDir {
-			return nil // directories are created lazily, per staged file
+			// Directories are created lazily, per staged file.
+			return w.sawDir(p, d.Info)
 		}
 		// A pipe, socket, or device is never pack content, and reading one can block the whole
 		// walk (a FIFO's open waits for a writer). It is refused before anything reads it.
@@ -383,21 +413,19 @@ func (w *walker) dir(path, prefix string) error {
 			if err != nil || resolved == nil {
 				return err
 			}
-			return w.file(p, rel, resolved.Mode())
+			return w.file(p, rel, resolved)
 		}
 		if !matches(w.filterPath(rel), w.spec.Only, w.spec.Exclude) {
 			w.res.Excluded = append(w.res.Excluded, rel)
 			return nil
 		}
-		var mode os.FileMode
-		if w.write {
-			fi, err := d.Info()
-			if err != nil {
+		var info os.FileInfo
+		if w.write || w.spec.Identify {
+			if info, err = d.Info(); err != nil {
 				return err
 			}
-			mode = fi.Mode()
 		}
-		return w.stageFile(p, rel, mode)
+		return w.stageFile(p, rel, info)
 	})
 }
 
@@ -424,6 +452,9 @@ func (w *walker) link(path, rel string) (os.FileInfo, error) {
 		}
 		if w.following[real] {
 			return nil, fmt.Errorf("pack file %s is a symlink loop (it leads back into %s)", rel, real)
+		}
+		if err := w.sawDir(path, func() (os.FileInfo, error) { return resolved, nil }); err != nil {
+			return nil, err
 		}
 		w.following[real] = true
 		defer delete(w.following, real)
@@ -492,15 +523,16 @@ func (w *walker) filterPath(rel string) string {
 
 // file stages one regular file (a followed link's target included) at rel, or records it
 // excluded.
-func (w *walker) file(path, rel string, mode os.FileMode) error {
+func (w *walker) file(path, rel string, info os.FileInfo) error {
 	if !matches(w.filterPath(rel), w.spec.Only, w.spec.Exclude) {
 		w.res.Excluded = append(w.res.Excluded, rel)
 		return nil
 	}
-	return w.stageFile(path, rel, mode)
+	return w.stageFile(path, rel, info)
 }
 
-func (w *walker) stageFile(path, rel string, mode os.FileMode) error {
+// stageFile's info may be nil in a walk that neither writes nor identifies.
+func (w *walker) stageFile(path, rel string, info os.FileInfo) error {
 	stagedRel := rel
 	if w.destRoot != "" {
 		stagedRel = w.destRoot + "/" + rel
@@ -514,13 +546,12 @@ func (w *walker) stageFile(path, rel string, mode os.FileMode) error {
 		if err := w.ensureDir(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("staging %s: %w", rel, err)
 		}
-		select {
-		case w.jobs <- copyJob{src: path, dst: dst, rel: rel, mode: mode}:
-		case <-w.abortCh:
+		if !w.pool.add(copyJob{src: path, dst: dst, rel: rel, mode: info.Mode()}) {
 			return filepath.SkipAll
 		}
 	}
 	w.res.Staged = append(w.res.Staged, stagedRel)
+	w.sawFile(plannedFile{rel: stagedRel, src: path, info: info})
 	return nil
 }
 
@@ -559,6 +590,7 @@ func (w *walker) repoSources() error {
 		return fmt.Errorf("repository root %s: %w", w.spec.RepoRoot, err)
 	}
 	w.rootResolved = rootResolved
+	w.res.plan.repoRoot = rootResolved
 	w.destRoot = repoSourcesDir
 	defer func() { w.destRoot = "" }()
 
@@ -604,7 +636,7 @@ func (w *walker) followedRepoSource(rootAbs, p string) error {
 	if !fi.Mode().IsRegular() {
 		return specialFileError(p)
 	}
-	return w.file(real, p, fi.Mode())
+	return w.file(real, p, fi)
 }
 
 // repoSource stages one repo-relative source under FollowSymlinks == false, reading only through root.
@@ -619,14 +651,20 @@ func (w *walker) repoSource(root *os.Root, p string) error {
 		}
 		return w.repoTree(root, p)
 	}
-	return w.repoEntry(root, p, lfi.Mode())
+	return w.repoEntry(root, p, lfi)
 }
 
 // declaredDir creates a declared repo-relative directory's staged counterpart even when it holds no
 // file, so an empty source is delivered as the empty directory it is (RSM-D3). An exclude filter that
 // names the directory leaves it absent.
 func (w *walker) declaredDir(p string) error {
-	if !w.write || !matches(p, w.spec.Only, w.spec.Exclude) {
+	if !matches(p, w.spec.Only, w.spec.Exclude) {
+		return nil
+	}
+	if w.res.plan != nil {
+		w.res.plan.emptyDirs = append(w.res.plan.emptyDirs, repoSourcesDir+"/"+p)
+	}
+	if !w.write {
 		return nil
 	}
 	return w.ensureDir(filepath.Join(w.spec.Dest, repoSourcesDir, filepath.FromSlash(p)))
@@ -640,7 +678,11 @@ func (w *walker) repoTree(root *os.Root, rel string) error {
 	if err != nil {
 		return fmt.Errorf("repo-relative source %s: %w", rel, err)
 	}
-	entries, err := dir.ReadDir(-1)
+	err = w.sawDir(filepath.Join(w.rootResolved, filepath.FromSlash(rel)), dir.Stat)
+	var entries []fs.DirEntry
+	if err == nil {
+		entries, err = dir.ReadDir(-1)
+	}
 	dir.Close()
 	if err != nil {
 		return fmt.Errorf("repo-relative source %s: %w", rel, err)
@@ -660,21 +702,21 @@ func (w *walker) repoTree(root *os.Root, rel string) error {
 		if err != nil {
 			return fmt.Errorf("repo-relative source %s: %w", child, err)
 		}
-		if err := w.repoEntry(root, child, lfi.Mode()); err != nil {
+		if err := w.repoEntry(root, child, lfi); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// repoEntry stages one repository entry rel, whose Lstat mode is mode. A directory is walked; a symlink
+// repoEntry stages one repository entry rel, whose Lstat is info. A directory is walked; a symlink
 // is resolved through root (a dangling, escaping, or looping link is refused, a directory link is refused,
 // a file link is copied); any other non-regular entry is a special file and is refused.
-func (w *walker) repoEntry(root *os.Root, rel string, mode fs.FileMode) error {
+func (w *walker) repoEntry(root *os.Root, rel string, info fs.FileInfo) error {
 	switch {
-	case mode.IsDir():
+	case info.IsDir():
 		return w.repoTree(root, rel)
-	case mode&fs.ModeSymlink != 0:
+	case info.Mode()&fs.ModeSymlink != 0:
 		// The link is resolved in full, as the pack walk resolves one, so a chain of links cannot hide an
 		// escape. os.Root refuses an absolute target even when it lands inside the repository, so the
 		// resolved path is then re-expressed relative to the repository and read through root: that read is
@@ -702,9 +744,9 @@ func (w *walker) repoEntry(root *os.Root, rel string, mode fs.FileMode) error {
 			return fmt.Errorf("repo-relative source %s is a directory symlink (refusing: a directory link is "+
 				"neither traversed nor skipped; name the real directory instead)", rel)
 		}
-		return w.repoFile(root, rel, slashRel(w.rootResolved, real), target.Mode())
+		return w.repoFile(root, rel, slashRel(w.rootResolved, real), target)
 	default:
-		return w.repoFile(root, rel, rel, mode)
+		return w.repoFile(root, rel, rel, info)
 	}
 }
 
@@ -728,8 +770,8 @@ func slashRel(root, path string) string {
 // repoFile stages one repository file: rel is its repository-relative name (what the filters and the staged
 // tree see), and from is the path under root it is read from (rel itself, or a link's resolved target). The
 // special-file refusal and the filters apply to rel.
-func (w *walker) repoFile(root *os.Root, rel, from string, mode fs.FileMode) error {
-	if !mode.IsRegular() {
+func (w *walker) repoFile(root *os.Root, rel, from string, info fs.FileInfo) error {
+	if !info.Mode().IsRegular() {
 		return specialFileError(rel)
 	}
 	if !matches(rel, w.spec.Only, w.spec.Exclude) {
@@ -742,13 +784,12 @@ func (w *walker) repoFile(root *os.Root, rel, from string, mode fs.FileMode) err
 		if err := w.ensureDir(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("staging %s: %w", rel, err)
 		}
-		select {
-		case w.jobs <- copyJob{root: root, src: from, dst: dst, rel: rel, mode: mode}:
-		case <-w.abortCh:
+		if !w.pool.add(copyJob{root: root, src: from, dst: dst, rel: rel, mode: info.Mode()}) {
 			return errStagingAborted
 		}
 	}
 	w.res.Staged = append(w.res.Staged, stagedRel)
+	w.sawFile(plannedFile{rel: stagedRel, src: from, inRepo: true, info: info})
 	return nil
 }
 

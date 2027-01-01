@@ -337,6 +337,7 @@ type Options struct {
 	// throwaway staging because a running jail's pack-trees/.live tree was present and readable).
 	fastAttached        bool
 	fastAttachDiff      packSetDiff
+	bootedTree          *bootedPackTree // the running jail's tree, once the fast path has loaded it
 	workspacePacksNoted bool
 
 	// Unchanged-input fast paths (packfastpath.go, HLC-D3, HLC-D4). The two dirs are test seams;

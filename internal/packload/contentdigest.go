@@ -9,9 +9,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -29,7 +31,50 @@ type DigestFilter struct {
 // ContentDigest hashes one pack's staged directory: every entry's path, its type, a file's
 // execute bit and its bytes. Two packs with the same digest render the same jail.
 func ContentDigest(root string) (string, error) {
+	d, _, err := ContentDigests(root, nil)
+	return d, err
+}
+
+// sourceDigest is one source directory's treedigest stream; h is nil once it cannot be answered.
+type sourceDigest struct {
+	h    hash.Hash
+	seen bool
+}
+
+func (s *sourceDigest) write(format string, args ...any) {
+	if s.h != nil {
+		fmt.Fprintf(s.h, format, args...)
+	}
+}
+
+// ContentDigests is ContentDigest and, from the same single read of root, PackTreeDigest of each of
+// its directories named in sources (slash-separated, relative to root), keyed as sources names them.
+// One this pass cannot answer for is left out: a path that is absent, is not a directory or is
+// reached through a link, or one holding a `.git` directory, which ContentDigest does not read.
+func ContentDigests(root string, sources []string) (string, map[string]string, error) {
+	trees := map[string]*sourceDigest{}
+	for _, s := range sources {
+		trees[s] = &sourceDigest{h: sha256.New()}
+	}
 	h := sha256.New()
+	// each calls fn for every source directory holding rel, with rel's path inside it.
+	each := func(rel string, fn func(s *sourceDigest, sub string)) {
+		for dir, s := range trees {
+			sub := rel
+			if d := path.Clean(dir); d != "." {
+				if rel != d && !strings.HasPrefix(rel, d+"/") {
+					continue
+				}
+				if sub = strings.TrimPrefix(rel[len(d):], "/"); sub == "" {
+					sub = "."
+				}
+			}
+			first, _, _ := strings.Cut(sub, "/")
+			if !packTreeDigestSkip[first] {
+				fn(s, sub)
+			}
+		}
+	}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -38,29 +83,43 @@ func ContentDigest(root string) (string, error) {
 		if err != nil {
 			return err
 		}
+		rel = filepath.ToSlash(rel)
 		switch {
 		case d.IsDir():
 			if d.Name() == ".git" && rel != "." {
+				each(rel, func(s *sourceDigest, _ string) { s.h = nil })
 				return filepath.SkipDir
 			}
-			fmt.Fprintf(h, "d %s\n", filepath.ToSlash(rel))
+			fmt.Fprintf(h, "d %s\n", rel)
+			each(rel, func(s *sourceDigest, sub string) {
+				s.seen = s.seen || sub == "."
+				s.write("d %s\n", sub)
+			})
 		case d.Type()&fs.ModeSymlink != 0:
 			target, err := os.Readlink(p)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(h, "l %s %s\n", filepath.ToSlash(rel), target)
+			fmt.Fprintf(h, "l %s %s\n", rel, target)
+			each(rel, func(s *sourceDigest, sub string) { s.write("l %s %s\n", sub, target) })
 		default:
 			info, err := d.Info()
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(h, "f %s %t %d\n", filepath.ToSlash(rel), info.Mode().Perm()&0o111 != 0, info.Size())
+			fmt.Fprintf(h, "f %s %t %d\n", rel, info.Mode().Perm()&0o111 != 0, info.Size())
+			to := []io.Writer{h}
+			each(rel, func(s *sourceDigest, sub string) {
+				s.write("f %s %o\n", sub, info.Mode().Perm()&0o111)
+				if s.h != nil {
+					to = append(to, s.h)
+				}
+			})
 			f, err := os.Open(p)
 			if err != nil {
 				return err
 			}
-			_, err = io.Copy(h, f)
+			_, err = io.Copy(io.MultiWriter(to...), f)
 			_ = f.Close()
 			if err != nil {
 				return err
@@ -69,9 +128,18 @@ func ContentDigest(root string) (string, error) {
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	var digests map[string]string
+	for dir, s := range trees {
+		if s.seen && s.h != nil {
+			if digests == nil {
+				digests = map[string]string{}
+			}
+			digests[dir] = hex.EncodeToString(s.h.Sum(nil))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), digests, nil
 }
 
 // StagedContentDigest computes the same digest as ContentDigest on a staged copy of
